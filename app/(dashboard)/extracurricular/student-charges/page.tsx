@@ -499,7 +499,7 @@ function ChargeCell({
             placeholder="—"
             onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ""))}
             className={`w-full h-9 rounded-lg border text-center text-sm tabular-nums outline-none bg-white dark:bg-zinc-900 placeholder:text-zinc-300 dark:placeholder:text-zinc-700 ${
-                changed ? "border-orange-400 ring-2 ring-orange-500/20" : "border-zinc-200 dark:border-zinc-800"
+                changed ? "border-primary/60 ring-2 ring-primary/20" : "border-zinc-200 dark:border-zinc-800"
             }`}
         />
     );
@@ -616,7 +616,7 @@ function AddHeadDialog({
                                                     aria-pressed={on}
                                                     onClick={() => head.frequency !== "ONE_TIME" && setMonths((p) => (p.includes(m) ? p.filter((x) => x !== m) : [...p, m]))}
                                                     className={`h-8 px-3 rounded-lg text-xs font-semibold border ${
-                                                        on ? "bg-orange-600 border-orange-600 text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
+                                                        on ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
                                                     }`}
                                                 >
                                                     {ecMonthShort(m)}

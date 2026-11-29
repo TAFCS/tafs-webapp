@@ -219,7 +219,7 @@ function EcFeeHeadsInner() {
                                         <td className="py-3 px-4">
                                             <div className="flex flex-wrap gap-1">
                                                 {h.months.length === 12 ? (
-                                                    <span className="text-xs rounded-md bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 px-1.5 py-0.5">Every month</span>
+                                                    <span className="text-xs rounded-md bg-primary/5 dark:bg-primary/10 text-primary dark:text-primary px-1.5 py-0.5">Every month</span>
                                                 ) : (
                                                     h.months.map((m) => (
                                                         <span key={m} className="text-xs rounded-md bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-zinc-600 dark:text-zinc-300">
@@ -384,7 +384,7 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
                             onClick={() => changeFrequency(f)}
                             className={`text-left rounded-xl border px-3 py-2.5 ${
                                 frequency === f
-                                    ? "border-orange-400 bg-orange-50 dark:bg-orange-950/30 ring-2 ring-orange-500/20"
+                                    ? "border-primary/60 bg-primary/5 dark:bg-primary/10 ring-2 ring-primary/20"
                                     : "border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900"
                             }`}
                         >
@@ -410,7 +410,7 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
                                 aria-pressed={on}
                                 className={`h-9 rounded-lg text-xs font-semibold border ${
                                     on
-                                        ? "bg-orange-600 border-orange-600 text-white"
+                                        ? "bg-primary border-primary text-white"
                                         : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900"
                                 }`}
                             >
@@ -421,7 +421,7 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
                 </div>
                 {frequency === "MONTHLY" && (
                     <div className="flex gap-3 text-xs mt-1 ml-1">
-                        <button type="button" className="font-semibold text-orange-600 hover:underline" onClick={() => setMonths(EC_MONTHS.map((m) => m.num))}>
+                        <button type="button" className="font-semibold text-primary hover:underline" onClick={() => setMonths(EC_MONTHS.map((m) => m.num))}>
                             Every month
                         </button>
                         <button type="button" className="font-semibold text-zinc-500 hover:underline" onClick={() => setMonths([])}>

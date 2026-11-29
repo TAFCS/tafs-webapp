@@ -300,7 +300,7 @@ function EcClassScheduleInner() {
                                             const changed = edits.has(key) && value.trim() !== (current ? String(current.amount) : "");
                                             return (
                                                 <td key={h.id} className="py-2 px-3">
-                                                    <div className={`flex items-center h-9 rounded-lg border ${changed ? "border-orange-400 ring-2 ring-orange-500/20" : "border-zinc-200 dark:border-zinc-800"} bg-white dark:bg-zinc-900 ${readOnly ? "opacity-70" : ""}`}>
+                                                    <div className={`flex items-center h-9 rounded-lg border ${changed ? "border-primary/60 ring-2 ring-primary/20" : "border-zinc-200 dark:border-zinc-800"} bg-white dark:bg-zinc-900 ${readOnly ? "opacity-70" : ""}`}>
                                                         <span className="pl-2 pr-1 text-[11px] text-zinc-400 select-none">Rs</span>
                                                         <input
                                                             aria-label={`${h.name} amount for ${c.description}, ${tabName}, in rupees`}
@@ -370,7 +370,7 @@ function TabButton({ active, locked, onClick, children }: { active: boolean; loc
             onClick={onClick}
             className={`h-9 px-3.5 rounded-xl text-sm font-semibold border inline-flex items-center gap-1.5 ${
                 active
-                    ? "bg-orange-600 border-orange-600 text-white"
+                    ? "bg-primary border-primary text-white"
                     : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900"
             }`}
         >

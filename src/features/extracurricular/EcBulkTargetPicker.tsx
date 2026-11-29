@@ -76,7 +76,7 @@ export function EcBulkTargetPicker({ value, onChange }: { value: EcTargetState; 
                         aria-selected={value.mode === mode}
                         onClick={() => set({ mode })}
                         className={`h-8 px-3 rounded-lg text-xs font-semibold border ${
-                            value.mode === mode ? "bg-orange-600 border-orange-600 text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
+                            value.mode === mode ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
                         }`}
                     >
                         {label}

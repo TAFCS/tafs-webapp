@@ -221,7 +221,7 @@ function EcReportsInner() {
                         role="tab"
                         aria-selected={tab === t.id}
                         onClick={() => setTab(t.id)}
-                        className={`h-9 px-3.5 rounded-xl text-sm font-semibold border ${tab === t.id ? "bg-orange-600 border-orange-600 text-white" : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300"}`}
+                        className={`h-9 px-3.5 rounded-xl text-sm font-semibold border ${tab === t.id ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300"}`}
                     >
                         {t.label}
                     </button>
@@ -290,7 +290,7 @@ function EcReportsInner() {
                         empty={typing || loading ? "Searching…" : filtersActive ? "No voucher matches these filters." : "Nothing is outstanding."}
                         head={["Voucher", "Student", "Class", "Valid till", "State", "Total (Rs)", "Received (Rs)", "Balance (Rs)"]}
                         rows={outstanding.items.map((v) => [
-                            <button key="v" type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-orange-600 hover:underline">
+                            <button key="v" type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-primary hover:underline">
                                 {v.voucher_number}
                             </button>,
                             <span key="s">
@@ -327,7 +327,7 @@ function EcReportsInner() {
                                     {p.section_name ? ` ${p.section_name}` : ""}
                                 </span>
                             </span>,
-                            <button key="v" type="button" onClick={() => setOpenId(p.voucher.id)} className="font-semibold text-orange-600 hover:underline">
+                            <button key="v" type="button" onClick={() => setOpenId(p.voucher.id)} className="font-semibold text-primary hover:underline">
                                 {p.voucher.voucher_number}
                             </button>,
                             formatPaymentMethod(p.payment_method),

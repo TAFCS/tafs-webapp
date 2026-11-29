@@ -23,9 +23,9 @@ export function EcPageHeader({
     return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-orange-500">Extracurricular Fees</p>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Extracurricular Fees</p>
                 <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center gap-2 mt-1">
-                    <Icon className="h-6 w-6 text-orange-500" /> {title}
+                    <Icon className="h-6 w-6 text-primary" /> {title}
                 </h1>
                 <p className="text-sm text-zinc-500 mt-1 max-w-3xl">{description}</p>
             </div>
@@ -61,10 +61,10 @@ export function EcField({
 }
 
 export const ecInputClass =
-    "w-full h-11 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-orange-500/20 disabled:opacity-60";
+    "w-full h-11 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60";
 
 export const ecPrimaryButton =
-    "inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold bg-orange-600 text-white hover:bg-orange-700 disabled:opacity-60 disabled:cursor-not-allowed";
+    "inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold bg-primary text-white hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed";
 
 export const ecSecondaryButton =
     "inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-900 disabled:opacity-60 disabled:cursor-not-allowed";
@@ -162,7 +162,7 @@ export function EcConfirmDialog({
                         type="button"
                         onClick={onConfirm}
                         disabled={busy}
-                        className={danger ? ecPrimaryButton.replace("bg-orange-600", "bg-rose-600").replace("hover:bg-orange-700", "hover:bg-rose-700") : ecPrimaryButton}
+                        className={danger ? ecPrimaryButton.replace("bg-primary", "bg-rose-600").replace("hover:bg-primary/90", "hover:bg-rose-700") : ecPrimaryButton}
                     >
                         {busy && <Loader2 className="h-4 w-4 animate-spin" />} {confirmLabel}
                     </button>
@@ -181,7 +181,7 @@ export function EcStat({ label, value, hint, accent }: { label: string; value: R
     return (
         <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-5 py-4">
             <div className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">{label}</div>
-            <div className={`text-xl font-black mt-1 ${accent ? "text-orange-600 dark:text-orange-400" : "text-zinc-900 dark:text-zinc-100"}`}>{value}</div>
+            <div className={`text-xl font-black mt-1 ${accent ? "text-primary dark:text-primary" : "text-zinc-900 dark:text-zinc-100"}`}>{value}</div>
             {hint && <div className="text-xs text-zinc-400 mt-0.5">{hint}</div>}
         </div>
     );

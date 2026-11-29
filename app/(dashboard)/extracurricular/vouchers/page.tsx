@@ -307,7 +307,7 @@ function EcVouchersInner() {
                     </EcField>
                 </div>
                 {runId && (
-                    <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 dark:border-orange-900 bg-orange-50 dark:bg-orange-950/30 px-3 py-1 text-xs text-orange-700 dark:text-orange-300">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 dark:border-primary/30 bg-primary/5 dark:bg-primary/10 px-3 py-1 text-xs text-primary dark:text-primary">
                         Showing one bulk run only
                         <button type="button" onClick={() => setRunId("")} className="font-semibold hover:underline">
                             Show all
@@ -367,7 +367,7 @@ function EcVouchersInner() {
                                             <input type="checkbox" aria-label={`Pick ${v.voucher_number}`} checked={selected.includes(v.id)} onChange={() => setSelected((p) => toggleId(p, v.id))} />
                                         </td>
                                         <td className="py-3 px-2">
-                                            <button type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-orange-600 hover:underline">
+                                            <button type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-primary hover:underline">
                                                 {v.voucher_number}
                                             </button>
                                             <div className="text-[11px] text-zinc-400">{v.academic_year}</div>

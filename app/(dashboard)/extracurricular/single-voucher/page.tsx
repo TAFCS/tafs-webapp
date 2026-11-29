@@ -210,7 +210,7 @@ function EcSingleVoucherInner() {
                                                     setSelected([]);
                                                 }}
                                                 className={`h-8 px-3 rounded-lg text-xs font-semibold border ${
-                                                    year === y ? "bg-orange-600 border-orange-600 text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
+                                                    year === y ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
                                                 }`}
                                             >
                                                 {y}
@@ -302,7 +302,7 @@ function EcSingleVoucherInner() {
                             <div className="flex flex-wrap items-center justify-between gap-3 mt-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 px-5 py-4">
                                 <div>
                                     <div className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">Total payable</div>
-                                    <div className="text-2xl font-black text-orange-600">{ecRs(total)}</div>
+                                    <div className="text-2xl font-black text-primary">{ecRs(total)}</div>
                                     <div className="text-xs text-zinc-500">
                                         {selected.length} charge{selected.length === 1 ? "" : "s"} · {year}
                                     </div>
@@ -328,7 +328,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
     return (
         <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5">
             <h2 className="font-black text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
-                <span className="h-6 w-6 rounded-full bg-orange-600 text-white text-xs flex items-center justify-center">{n}</span> {title}
+                <span className="h-6 w-6 rounded-full bg-primary text-white text-xs flex items-center justify-center">{n}</span> {title}
             </h2>
             {children}
         </section>

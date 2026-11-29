@@ -82,7 +82,7 @@ function VoucherHeader({ v }: { v: EcVoucherDetail }) {
             </div>
             <div className="text-right">
                 <div className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-400">Balance</div>
-                <div className="font-black text-orange-600">{ecRs(v.balance)}</div>
+                <div className="font-black text-primary">{ecRs(v.balance)}</div>
                 <div className="text-xs text-zinc-500">valid till {ecDate(v.expiry_date)}</div>
             </div>
         </div>
@@ -220,7 +220,7 @@ export function EcDepositModal({ voucher, onClose, onDone }: { voucher: EcVouche
                             key={m}
                             type="button"
                             onClick={() => setMode(m)}
-                            className={`h-8 px-3 rounded-lg text-xs font-semibold border ${mode === m ? "bg-orange-600 border-orange-600 text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"}`}
+                            className={`h-8 px-3 rounded-lg text-xs font-semibold border ${mode === m ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"}`}
                         >
                             {label}
                         </button>
@@ -470,7 +470,7 @@ export function EcReverseDialog({
                     </button>
                     <button
                         type="button"
-                        className={ecPrimaryButton.replace("bg-orange-600", "bg-rose-600").replace("hover:bg-orange-700", "hover:bg-rose-700")}
+                        className={ecPrimaryButton.replace("bg-primary", "bg-rose-600").replace("hover:bg-primary/90", "hover:bg-rose-700")}
                         onClick={submit}
                         disabled={busy}
                     >

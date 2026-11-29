@@ -30,7 +30,7 @@ function MonthChips({ months, selected, onToggle }: { months: number[]; selected
                         aria-pressed={on}
                         onClick={() => onToggle(m)}
                         className={`h-8 px-3 rounded-lg text-xs font-semibold border ${
-                            on ? "bg-orange-600 border-orange-600 text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
+                            on ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
                         }`}
                     >
                         {ecMonthShort(m)}
@@ -311,7 +311,7 @@ export function EcBulkRemoveDialog({
                     </button>
                     <button
                         type="button"
-                        className={ecPrimaryButton.replace("bg-orange-600", "bg-rose-600").replace("hover:bg-orange-700", "hover:bg-rose-700")}
+                        className={ecPrimaryButton.replace("bg-primary", "bg-rose-600").replace("hover:bg-primary/90", "hover:bg-rose-700")}
                         onClick={apply}
                         disabled={!preview || preview.charges_to_remove === 0 || !!busy}
                     >

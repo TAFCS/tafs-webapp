@@ -52,8 +52,8 @@ export function EcStudentPicker({
         return (
             <div className="flex flex-col gap-1.5">
                 <span className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.18em] ml-1">{label}</span>
-                <div className="flex items-center gap-3 rounded-xl border border-orange-200 dark:border-orange-900/60 bg-orange-50/60 dark:bg-orange-950/20 px-4 py-2.5">
-                    <UserCircle className="h-8 w-8 text-orange-500 shrink-0" />
+                <div className="flex items-center gap-3 rounded-xl border border-primary/20 dark:border-primary/30 bg-primary/5 dark:bg-primary/10 px-4 py-2.5">
+                    <UserCircle className="h-8 w-8 text-primary shrink-0" />
                     <div className="min-w-0 flex-1">
                         <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{value.full_name ?? `Student ${value.cc}`}</div>
                         <div className="text-xs text-zinc-500 truncate">

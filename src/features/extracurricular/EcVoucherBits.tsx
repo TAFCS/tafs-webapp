@@ -98,7 +98,7 @@ export function EcVoucherDrawer({
             <aside role="dialog" aria-modal="true" className="w-full max-w-xl h-full bg-white dark:bg-zinc-950 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col">
                 <div className="px-6 py-5 border-b border-zinc-100 dark:border-zinc-900 flex items-start justify-between gap-3">
                     <div>
-                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-orange-500">Extracurricular voucher</p>
+                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Extracurricular voucher</p>
                         <h2 className="text-lg font-black text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                             {shown?.voucher_number ?? "…"} {shown && <EcStateBadge state={shown.state} />}
                         </h2>
@@ -244,7 +244,7 @@ function Fact({ label, value, danger }: { label: string; value: ReactNode; dange
 function VoucherLink({ v, onOpen }: { v: { id: number; voucher_number: string | null }; onOpen?: (id: number) => void }) {
     if (!onOpen) return <span className="font-semibold">{v.voucher_number}</span>;
     return (
-        <button type="button" onClick={() => onOpen(v.id)} className="font-semibold text-orange-600 hover:underline inline-flex items-center gap-1">
+        <button type="button" onClick={() => onOpen(v.id)} className="font-semibold text-primary hover:underline inline-flex items-center gap-1">
             <FileText className="h-3.5 w-3.5" /> {v.voucher_number}
         </button>
     );

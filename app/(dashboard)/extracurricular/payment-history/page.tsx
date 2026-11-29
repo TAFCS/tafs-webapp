@@ -180,7 +180,7 @@ function EcPaymentHistoryInner() {
                                         shown.map((v) => (
                                             <tr key={v.id} className="border-b border-zinc-50 dark:border-zinc-900/60 last:border-0 hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
                                                 <td className="py-2.5 px-4">
-                                                    <button type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-orange-600 hover:underline">
+                                                    <button type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-primary hover:underline">
                                                         {v.voucher_number}
                                                     </button>
                                                     <div className="text-[11px] text-zinc-400">{v.academic_year}</div>

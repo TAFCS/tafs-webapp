@@ -204,7 +204,7 @@ function EcBulkVoucherInner() {
                                     type="button"
                                     aria-pressed={on}
                                     onClick={() => setMonths((p) => toggleId(p, m.num))}
-                                    className={`h-8 px-3 rounded-lg text-xs font-semibold border ${on ? "bg-orange-600 border-orange-600 text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"}`}
+                                    className={`h-8 px-3 rounded-lg text-xs font-semibold border ${on ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"}`}
                                 >
                                     {m.short}
                                 </button>
@@ -302,7 +302,7 @@ function EcBulkVoucherInner() {
                 <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                         <h2 className="font-black text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                            {run.finished ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : <Loader2 className="h-5 w-5 animate-spin text-orange-500" />}
+                            {run.finished ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : <Loader2 className="h-5 w-5 animate-spin text-primary" />}
                             {run.finished ? "Done" : "Issuing…"}
                         </h2>
                         {!run.finished && (
@@ -312,7 +312,7 @@ function EcBulkVoucherInner() {
                         )}
                     </div>
                     <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-900 overflow-hidden">
-                        <div className="h-full bg-orange-500 transition-all" style={{ width: `${run.total ? Math.round((run.done / run.total) * 100) : 100}%` }} />
+                        <div className="h-full bg-primary transition-all" style={{ width: `${run.total ? Math.round((run.done / run.total) * 100) : 100}%` }} />
                     </div>
                     <p className="text-sm text-zinc-600 dark:text-zinc-300">
                         {run.done} of {run.total} students · {issuedIds.length} issued · {skipped.length} skipped · {failed.length} failed

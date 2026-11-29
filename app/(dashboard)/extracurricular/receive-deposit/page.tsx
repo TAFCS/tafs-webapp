@@ -103,7 +103,7 @@ function EcReceiveDepositInner() {
                         aria-selected={mode === m}
                         onClick={() => setMode(m)}
                         className={`h-9 px-3.5 rounded-xl text-sm font-semibold border inline-flex items-center gap-1.5 ${
-                            mode === m ? "bg-orange-600 border-orange-600 text-white" : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300"
+                            mode === m ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300"
                         }`}
                     >
                         <Icon className="h-4 w-4" /> {label}
@@ -153,7 +153,7 @@ function EcReceiveDepositInner() {
                                             <button
                                                 type="button"
                                                 onClick={() => setPaying(v)}
-                                                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-semibold bg-orange-600 text-white hover:bg-orange-700"
+                                                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-semibold bg-primary text-white hover:bg-primary/90"
                                             >
                                                 <HandCoins className="h-4 w-4" /> Record payment
                                             </button>
@@ -234,11 +234,11 @@ function VoucherCard({
     children?: React.ReactNode;
 }) {
     return (
-        <div className={`rounded-2xl border bg-white dark:bg-zinc-950 p-4 space-y-3 ${highlighted ? "border-orange-400 ring-2 ring-orange-500/20" : "border-zinc-200 dark:border-zinc-800"}`}>
+        <div className={`rounded-2xl border bg-white dark:bg-zinc-950 p-4 space-y-3 ${highlighted ? "border-primary/60 ring-2 ring-primary/20" : "border-zinc-200 dark:border-zinc-800"}`}>
             <div className="flex items-start justify-between gap-3">
                 <div>
-                    <button type="button" onClick={onOpen} className="font-black text-zinc-900 dark:text-zinc-100 hover:text-orange-600 inline-flex items-center gap-1.5">
-                        <FileText className="h-4 w-4 text-orange-500" /> {v.voucher_number}
+                    <button type="button" onClick={onOpen} className="font-black text-zinc-900 dark:text-zinc-100 hover:text-primary inline-flex items-center gap-1.5">
+                        <FileText className="h-4 w-4 text-primary" /> {v.voucher_number}
                     </button>
                     <div className="text-xs text-zinc-500">
                         {v.academic_year} · issued {ecDate(v.issue_date)} · valid till{" "}
@@ -251,7 +251,7 @@ function VoucherCard({
             <div className="flex items-end justify-between gap-3">
                 <div className="text-sm">
                     <span className="text-zinc-500">Total {ecRs(v.total_amount)} · received {ecRs(v.amount_paid)} · </span>
-                    <span className="font-black text-orange-600">balance {ecRs(v.balance)}</span>
+                    <span className="font-black text-primary">balance {ecRs(v.balance)}</span>
                 </div>
                 <div className="flex items-center gap-2">
                     <button type="button" onClick={onDownload} disabled={downloading} className="p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-900" aria-label={`Download ${v.voucher_number}`}>
