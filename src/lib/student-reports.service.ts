@@ -127,8 +127,14 @@ export interface StrengthCellStudent {
     }>;
 }
 
+/**
+ * Another student of the same family. TAFSD-573: a sibling outside the
+ * caller's scope comes back with `in_scope: false` and only its status and
+ * campus (cc, name, class and section are null).
+ */
 export interface SiblingRef {
-    cc: number;
+    cc: number | null;
+    in_scope: boolean;
     full_name: string | null;
     status: string;
     class_name: string | null;
