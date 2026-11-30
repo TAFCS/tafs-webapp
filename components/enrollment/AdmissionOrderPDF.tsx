@@ -1,5 +1,6 @@
 import React from 'react';
 import { Page, Text, View, Document, StyleSheet, Image } from '@react-pdf/renderer';
+import { schoolNameFont } from '@/lib/school-font';
 
 const styles = StyleSheet.create({
     page: {
@@ -270,7 +271,7 @@ export const AdmissionOrderPDF = ({ data }: { data: AdmissionOrderData }) => {
                         <Image src={data.logo_url || "/logo.png"} style={styles.logo} />
                         <View style={styles.titleContainer}>
                             <Text style={[styles.title, { color: '#0047AB' }]}>ADMISSION ORDER</Text>
-                            <Text style={styles.schoolName}>The American Foundation School for A Level Studies</Text>
+                            <Text style={[styles.schoolName, schoolNameFont('Helvetica-Bold')]}>The American Foundation School for A Level Studies</Text>
                             <Text style={styles.campusName}>{data.campus_name || '________________'}</Text>
                         </View>
                         {data.photograph_url && data.photograph_url.trim() !== '' ? (

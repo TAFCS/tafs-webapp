@@ -181,6 +181,8 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                 const orderData = res.data;
                 const { pdf } = await import("@react-pdf/renderer");
                 const { AdmissionOrderPDF } = await import("@/components/enrollment/AdmissionOrderPDF");
+                const { loadSchoolFont } = await import("@/lib/school-font");
+                await loadSchoolFont(); // TAFSD-623
                 const doc = <AdmissionOrderPDF data={{ ...orderData, remarks: orderData.remarks || item.notes || "" }} />;
                 const blob = await pdf(doc).toBlob();
                 downloadBlob(blob, `admission-order-${cc}.pdf`);

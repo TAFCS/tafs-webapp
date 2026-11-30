@@ -1,5 +1,6 @@
 import React from 'react';
 import { Document, Page, Text, View, Image, StyleSheet, Font } from '@react-pdf/renderer';
+import { schoolNameFont } from '@/lib/school-font';
 
 // Don't break words like "Campus" across lines.
 Font.registerHyphenationCallback((word) => [word]);
@@ -420,7 +421,7 @@ export function StudentProfilePDF({ data }: { data: StudentProfileData }) {
                     <View style={s.header}>
                         {data.logoUrl ? <Image src={data.logoUrl} style={s.logo} /> : <View style={s.logo} />}
                         <View style={s.titleBox}>
-                            <Text style={s.school}>{toUpper(data.schoolName)}</Text>
+                            <Text style={[s.school, schoolNameFont('Helvetica-Bold')]}>{toUpper(data.schoolName)}</Text>
                             <Text style={s.title}>STUDENT PROFILE</Text>
                             {data.campusName ? (
                                 <Text style={s.campus}>{toUpper(data.campusName)}</Text>
