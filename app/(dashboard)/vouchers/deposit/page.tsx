@@ -33,6 +33,7 @@ import VoucherSettingsPanel, {
 // "Unreleased" = held / pending-release voucher (released_to_parent_at == null).
 import { isVoucherHeld, RevisedBadge, UnreleasedBadge } from "@/features/vouchers/components/held-voucher";
 import { compareArrearGroups, type ArrearGroupOrderKey } from "@/features/vouchers/arrear-group-order";
+import { ExamAutoReleaseLine, announceAutoRelease } from "./ExamAutoReleaseLine";
 
 
 
@@ -176,6 +177,8 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
     // TAFSD-421: family credit. The backend decides everything; these only drive the form.
     const [familyCredit, setFamilyCredit] = useState<{ can_hold_credit: boolean; balance: number } | null>(null);
     const [payFromCredit, setPayFromCredit] = useState(false);
+    // TAFSD-630: "Don't release yet": a statement of entry / admit card this payment clears is issued and printed here.
+    const [holdExamDocs, setHoldExamDocs] = useState(false);
     const [keepExcess, setKeepExcess] = useState(false);
 
     // Order comes from the backend: group by fee type, groups by priority,
@@ -440,7 +443,7 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
             .map(s => ({ surcharge_id: s.id, amount: Number(surchargeDistributions[s.id]) }));
         setIsSaving(true);
         try {
-            await api.post(`/v1/vouchers/${voucher.id}/deposit`, {
+            const res = await api.post(`/v1/vouchers/${voucher.id}/deposit`, {
                 amount: Number(amount),
                 distributions: manualDistributions,
                 late_fee: Number(manualLateFee),
@@ -452,8 +455,10 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
                         reference_number: referenceNumber.trim() || undefined,
                     }),
                 ...(excessAmount > 0 ? { excess_amount: Number(amount) - enteredDistribution } : {}),
+                ...(holdExamDocs && !payFromCredit ? { hold_exam_documents: true } : {}),
             });
             toast.success(payFromCredit ? "Paid from family credit" : excessAmount > 0 ? "Deposit recorded, excess kept as family credit" : "Deposit recorded successfully");
+            void announceAutoRelease(res.data?.exam_documents);
             onSuccess();
         } catch (err: any) {
             toast.error(err.response?.data?.message || "Failed to record deposit");
@@ -1027,6 +1032,19 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
 
                 {/* Modal Footer */}
                 <div className="px-8 py-6 border-t border-zinc-100 dark:border-zinc-900 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center justify-end gap-3">
+                    {!wholeVoucherWaived && access.can("record") && (
+                        <div className="mr-auto min-w-0">
+                            <ExamAutoReleaseLine
+                                studentId={voucher.student_id}
+                                voucherId={voucher.id}
+                                distributions={manualDistributions}
+                                surchargeAmount={arrearSurcharges.reduce((sum, x) => sum + (Number(surchargeDistributions[x.id]) || 0), 0)}
+                                disabled={payFromCredit}
+                                hold={holdExamDocs}
+                                onHoldChange={setHoldExamDocs}
+                            />
+                        </div>
+                    )}
                     <button onClick={onClose} className="px-6 py-2.5 text-sm font-bold text-zinc-500 hover:text-zinc-700 transition-colors">
                         {wholeVoucherWaived ? "Close" : "Cancel"}
                     </button>

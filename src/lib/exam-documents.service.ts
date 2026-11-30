@@ -163,6 +163,10 @@ export interface ExamSchedule {
     back_notice_items: string[];
     /** TAFSD-631: the line under NOTICE TO CANDIDATES; null keeps the standard one. */
     back_notice_subtitle: string | null;
+    /** TAFSD-630: a counter or bank payment that clears a student issues and releases their document. */
+    auto_release: boolean;
+    /** TAFSD-630: sent with every automatic release from this schedule. */
+    auto_release_message: string | null;
     layout: ScheduleLayout;
     /** False when the layout was taken from the classes rather than chosen. */
     layout_chosen: boolean;
@@ -250,6 +254,10 @@ export interface ExamDocumentInfo {
     release_message?: string | null;
     /** When the parent first opened it in the app. */
     parent_opened_at?: string | null;
+    /** TAFSD-630: issued by a payment, not by staff. */
+    auto_issued?: boolean;
+    /** TAFSD-630: the deposit behind it; null for the catch-up when release started. */
+    auto_deposit_id?: number | null;
 }
 
 /** TAFSD-544: what one release did with each student asked for. */
@@ -475,6 +483,11 @@ export const examDocumentsService = {
         const { data } = await api.patch(`/v1/exam-documents/schedules/${id}/status`, { status });
         return data.data;
     },
+    /** TAFSD-630: switch automatic release on or off, with its message. Needs the release grant. */
+    async setAutoRelease(id: number, enabled: boolean, message: string | null): Promise<ExamSchedule> {
+        const { data } = await api.patch(`/v1/exam-documents/schedules/${id}/auto-release`, { enabled, message });
+        return data.data;
+    },
     async deleteSchedule(id: number): Promise<void> {
         await api.delete(`/v1/exam-documents/schedules/${id}`);
     },
@@ -633,3 +646,43 @@ export function scheduleHeadingFor(title: string, heading?: string | null): stri
     return /\bSCHEDULE\b/.test(t) ? t : `SCHEDULE OF ${t}`;
 }
 
+
+// ─── TAFSD-630: the counter's side of automatic release ─────────────────────
+
+/** What a payment will do for one schedule, shown under the amount before Save. */
+export interface AutoReleasePreview {
+    schedule_id: number;
+    schedule_title: string;
+    doc_type: ExamDocType;
+    fee_date: string;
+    owed_now: number;
+    owed_after: number;
+    not_billed: number;
+    clears: boolean;
+}
+
+/** What a saved deposit did for one schedule. */
+export interface AutoReleaseResult {
+    schedule_id: number;
+    schedule_title: string;
+    doc_type: ExamDocType;
+    outcome: "RELEASED" | "HELD" | "NO_FAMILY" | "NOT_CLEARED" | "ALREADY_ISSUED" | "FAILED";
+    serial: string | null;
+    document_id: number | null;
+    reason: string | null;
+}
+
+export const autoReleaseService = {
+    async preview(
+        body: { student_id: number; voucher_id: number; distributions: Record<string, number>; surcharge_amount?: number },
+        signal?: AbortSignal,
+    ): Promise<AutoReleasePreview[]> {
+        const { data } = await api.post(`/v1/vouchers/exam-documents/auto-release-preview`, body, { signal });
+        return data.data ?? [];
+    },
+    /** A document held at the counter with "Don't release yet", as a PDF to print. */
+    async heldPdf(documentId: number): Promise<{ blob: Blob; filename: string }> {
+        const res = await api.get(`/v1/vouchers/exam-documents/held/${documentId}/pdf`, { responseType: "blob" });
+        return { blob: res.data as Blob, filename: filenameFrom(res.headers["content-disposition"], `exam-document-${documentId}.pdf`) };
+    },
+};

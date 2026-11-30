@@ -23,6 +23,7 @@ import {
     SlidersHorizontal,
     UserX,
     X,
+    Zap,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
@@ -734,8 +735,22 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
 function ReleaseCell({ row, onUndo }: { row: RosterRow; onUndo?: () => void }) {
     const d = row.document;
     if (!d) return <span className="text-zinc-400">—</span>;
+    // TAFSD-630: issued by a payment, not by staff.
+    const auto = d.auto_issued ? (
+        <div className="mt-0.5">
+            <span className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-400 whitespace-nowrap">
+                <Zap className="h-3 w-3" /> {d.released_at ? "Auto-released" : "Auto-issued"}
+                {d.auto_deposit_id ? `, deposit #${d.auto_deposit_id}` : ", when release started"}
+            </span>
+        </div>
+    ) : null;
     if (!d.released_at) {
-        return <span className="inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-bold bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">Not released</span>;
+        return (
+            <div>
+                <span className="inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-bold bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">Not released</span>
+                {auto}
+            </div>
+        );
     }
     const chip = (
         <span className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 whitespace-nowrap">
@@ -746,7 +761,14 @@ function ReleaseCell({ row, onUndo }: { row: RosterRow; onUndo?: () => void }) {
         <div>
             {d.release_message ? <InfoTip content={<>Message: {d.release_message}</>}>{chip}</InfoTip> : chip}
             <div className="text-zinc-500 mt-0.5">{d.parent_opened_at ? `Seen by parent · ${fmtDate(d.parent_opened_at)}` : "Not opened yet"}</div>
-            {d.released_by && <div className="text-zinc-400">by {d.released_by}</div>}
+            {d.released_by && !d.auto_issued && <div className="text-zinc-400">by {d.released_by}</div>}
+            {auto}
+            {/* TAFSD-630: released, then the payment behind it was reversed (or new dues arrived). */}
+            {row.owed > 0 && (
+                <div className="mt-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                    Released, now owes Rs {row.owed.toLocaleString("en-US")}
+                </div>
+            )}
             {onUndo && (
                 <button type="button" onClick={onUndo} className="mt-0.5 text-xs font-semibold text-zinc-500 underline-offset-2 hover:underline hover:text-zinc-900 dark:hover:text-zinc-100">
                     Undo release

@@ -7,6 +7,7 @@ import { ArrowLeft, CheckCircle2, FileSpreadsheet, Loader2, ScrollText, Trash2 }
 import toast from "react-hot-toast";
 import { downloadBlob, examDocumentsService, type ExamSchedule } from "@/lib/exam-documents.service";
 import { useExamDocumentsAccess } from "@/hooks/use-exam-documents-access";
+import { AutoReleaseCard } from "../_components/AutoReleaseCard";
 import { RosterTab } from "../_components/RosterTab";
 import { errMsg, fmtDate } from "../_components/format";
 import { ScheduleEditor } from "../_components/ScheduleEditor";
@@ -164,7 +165,10 @@ function ExamScheduleView() {
             </div>
 
             {tab === "students" ? (
-                <RosterTab schedule={schedule} onScheduleChanged={loadSchedule} />
+                <>
+                    <AutoReleaseCard key={schedule.id} schedule={schedule} canRelease={access.can("release")} onChanged={setSchedule} />
+                    <RosterTab schedule={schedule} onScheduleChanged={loadSchedule} />
+                </>
             ) : (
                 <ScheduleEditor
                     key={schedule.updated_at}
