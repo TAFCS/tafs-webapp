@@ -110,6 +110,8 @@ const MAX_FRONT_CHARS = 250;
 
 /** TAFSD-631: the most rules the back of a statement of entry may have (the backend's BACK_NOTICE_MAX_ITEMS). */
 const MAX_BACK_RULES = 25;
+/** TAFSD-632: the reporting time, as the backend caps it. */
+const MAX_REPORTING_CHARS = 20;
 const SUB_POINT = /^\s*[-•]\s+/;
 
 /** TAFSD-631: the back page's rules as the editor shows them: one rule per line, its sub-points under it as "- " lines. */
@@ -160,6 +162,8 @@ export function ScheduleEditor({
     // TAFSD-631: the back of the statement of entry. Null: the standard notice; text: this schedule's own rules.
     const [backText, setBackText] = useState<string | null>(schedule?.back_notice_items?.length ? backTextFrom(schedule.back_notice_items) : null);
     const [backSubtitle, setBackSubtitle] = useState(schedule?.back_notice_subtitle ?? "");
+    // TAFSD-632: REPORT BY on every statement of entry; empty prints a dash.
+    const [reportingTime, setReportingTime] = useState(schedule?.reporting_time ?? "");
     const [backPreview, setBackPreview] = useState<BackPreview | null>(null);
     const [backVerdict, setBackVerdict] = useState<BackNoticeVerdict>({ blocking: null });
     const backItems = useMemo(() => (backText === null ? [] : backItemsFrom(backText)), [backText]);
@@ -241,6 +245,7 @@ export function ScheduleEditor({
         setFrontText("");
         setBackText(p.back_notice_items?.length ? backTextFrom(p.back_notice_items) : null);
         setBackSubtitle(p.back_notice_subtitle ?? "");
+        setReportingTime(p.reporting_time ?? "");
         toast.success("Preset filled in. Enter the date of each paper day, and check the notes for this term's dates.");
     };
 
@@ -286,6 +291,7 @@ export function ScheduleEditor({
                 notes: noteLines(notesText),
                 back_notice_items: backItems,
                 back_notice_subtitle: backItems.length ? backSubtitle.trim() || undefined : undefined,
+                reporting_time: reportingTime.trim() || undefined,
             });
             setPresets((prev) => [...prev, saved]);
             setPresetId(saved.id);
@@ -327,6 +333,7 @@ export function ScheduleEditor({
             document_notes: noteLines(frontText),
             back_notice_items: backItems,
             back_notice_subtitle: backItems.length ? backSubtitle.trim() || undefined : undefined,
+            reporting_time: reportingTime.trim() || undefined,
             class_ids: sortedClassIds,
             papers: papers(),
         };
@@ -362,6 +369,7 @@ export function ScheduleEditor({
                       title: title.trim(),
                       segment_line: segmentLine.trim() || undefined,
                       document_notes: noteLines(frontText),
+                      reporting_time: reportingTime.trim() || undefined,
                       class_ids: sortedClassIds,
                       papers: rows.flatMap((r) =>
                           sortedClassIds
@@ -377,7 +385,7 @@ export function ScheduleEditor({
                   }
                 : null,
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [campusId, academicYear, title, segmentLine, frontText, sortedClassIds, rows, timingPerClass],
+        [campusId, academicYear, title, segmentLine, frontText, reportingTime, sortedClassIds, rows, timingPerClass],
     );
 
     // TAFSD-631: the back of the statement of entry. Admit-card classes (VI–X) have none.
@@ -512,6 +520,18 @@ export function ScheduleEditor({
                     <FieldLabel printsOn="nowhere">Issue from</FieldLabel>
                     <input disabled={ro} type="date" value={issueFrom} onChange={(e) => setIssueFrom(e.target.value)} className={input} />
                     <span className="text-xs text-zinc-500 ml-1">No document can be issued before this date.</span>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                    <FieldLabel printsOn={["entry"]}>Reporting time</FieldLabel>
+                    <input
+                        disabled={ro}
+                        value={reportingTime}
+                        maxLength={MAX_REPORTING_CHARS}
+                        onChange={(e) => setReportingTime(e.target.value)}
+                        placeholder="7:45 AM"
+                        className={input}
+                    />
+                    <span className="text-xs text-zinc-500 ml-1">Prints as REPORT BY on every statement of entry. Empty: a dash.</span>
                 </div>
             </div>
 

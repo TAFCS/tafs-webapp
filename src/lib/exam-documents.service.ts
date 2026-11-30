@@ -68,6 +68,8 @@ export interface ExamPreset {
     /** TAFSD-631: the back page a schedule made from it starts with; empty is the standard notice. */
     back_notice_items: string[];
     back_notice_subtitle: string | null;
+    /** TAFSD-632: the reporting time a schedule made from it starts with. */
+    reporting_time: string | null;
     created_by: string | null;
     updated_at: string;
 }
@@ -83,6 +85,7 @@ export interface ExamPresetCreate {
     notes: string[];
     back_notice_items?: string[];
     back_notice_subtitle?: string;
+    reporting_time?: string;
 }
 
 /** TAFSD-555: an unsaved schedule as the front-note preview takes it; papers may still be half filled in. */
@@ -92,6 +95,8 @@ export interface FrontNotePreviewRequest {
     title?: string;
     segment_line?: string;
     document_notes: string[];
+    /** TAFSD-632: REPORT BY on the statement of entry. */
+    reporting_time?: string;
     class_ids: number[];
     papers: { class_id: number; paper_date?: string; time_text?: string; subject?: string; code?: string }[];
     /** The class whose page to return; left out, the tightest. */
@@ -167,6 +172,8 @@ export interface ExamSchedule {
     auto_release: boolean;
     /** TAFSD-630: sent with every automatic release from this schedule. */
     auto_release_message: string | null;
+    /** TAFSD-632: when students report ("7:45 AM"), printed as REPORT BY on its statements of entry. Null: a dash. */
+    reporting_time: string | null;
     layout: ScheduleLayout;
     /** False when the layout was taken from the classes rather than chosen. */
     layout_chosen: boolean;
@@ -196,6 +203,7 @@ export interface ExamScheduleUpsert {
     document_notes?: string[];
     back_notice_items?: string[];
     back_notice_subtitle?: string;
+    reporting_time?: string;
     class_ids: number[];
     papers: ExamPaper[];
 }
