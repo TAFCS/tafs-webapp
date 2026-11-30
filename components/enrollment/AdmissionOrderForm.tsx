@@ -6,6 +6,7 @@ import { pdf } from '@react-pdf/renderer';
 import { AdmissionOrderPDF } from './AdmissionOrderPDF';
 import { useAuthState } from '@/context/AuthContext';
 import api from '@/lib/api';
+import { loadSchoolFont } from '@/lib/school-font';
 
 interface Student {
   cc: number;
@@ -219,6 +220,7 @@ export default function AdmissionOrderForm({ student }: AdmissionOrderFormProps)
         }} />
       );
 
+      await loadSchoolFont(); // TAFSD-623
       const blob = await pdf(doc).toBlob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

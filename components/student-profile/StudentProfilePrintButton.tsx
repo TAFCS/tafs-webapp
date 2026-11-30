@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
 import { schoolHeadingForClass } from "./school-heading";
+import { loadSchoolFont } from "@/lib/school-font";
 import type {
     ProfileFeeCell,
     ProfileFeeSchedule,
@@ -384,6 +385,7 @@ export function StudentProfilePrintButton({ cc, className }: { cc: number; class
                 printedBy: user ? `${user.fullName || user.username} (${user.username})`.toUpperCase() : "STAFF",
             };
 
+            await loadSchoolFont(); // TAFSD-623
             const blob = await pdf(<StudentProfilePDF data={data} />).toBlob();
             const url = URL.createObjectURL(blob);
             if (win) win.location.href = url;
