@@ -192,11 +192,15 @@ function ReverseDepositModal({
             const voucherIds = [...new Set(
                 deposit.allocations.map(a => a.voucher_id).filter((v): v is number => v != null)
             )];
+            // TAFSD-618: the backend says what became of each voucher (split undone,
+            // voucher deleted, or recalculated). Show its words, not a guess.
+            const messages: string[] = [];
             for (const voucherId of voucherIds) {
-                await api.post(`/v1/vouchers/${voucherId}/clear-deposit`, { depositId: deposit.id });
+                const res = await api.post(`/v1/vouchers/${voucherId}/clear-deposit`, { depositId: deposit.id });
+                if (res.data?.message) messages.push(res.data.message);
             }
             toast.dismiss(loadingToast);
-            toast.success("Deposit reversed and removed successfully");
+            toast.success([...new Set(messages)].join("\n") || "Deposit reversed.", { duration: 8000 });
             onSuccess();
             onClose();
         } catch (error: any) {
@@ -237,7 +241,7 @@ function ReverseDepositModal({
                             <ul className="text-xs text-rose-700 dark:text-rose-400 leading-relaxed space-y-1 list-disc list-inside">
                                 <li>This deposit's allocations will be permanently deleted and its amount removed from each affected voucher</li>
                                 <li>Affected vouchers and fee heads are recalculated from whatever payment history remains — fully reverting to UNPAID/ISSUED only if this was their only deposit</li>
-                                <li>A voucher that became fully PAID via a split will be restored and its balance counterpart cleaned up</li>
+                                <li>If the deposit was on a split voucher, the split is undone where possible: the original voucher becomes unpaid again and both split vouchers are deleted. Older or more complicated splits instead delete the paid voucher and set its fee heads back to Not Issued, ready for a new voucher. The message after reversing says which happened.</li>
                                 <li>Issue / due / validity dates are cleared only on fee heads left with no remaining payment</li>
                             </ul>
                         </div>

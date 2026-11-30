@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef, Fragment } from "react";
+import { useState, useEffect, useRef, Fragment, Suspense } from "react";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import {
     Search, Loader2, AlertCircle, FileText,
-    RefreshCw, Filter, CheckCircle2, Clock, XCircle, Receipt,
+    RefreshCw, CheckCircle2, Clock, XCircle, Receipt,
     Hash, SlidersHorizontal, ShieldAlert,
     ChevronLeft, ChevronRight, Wallet, UserCircle, UserSearch, Ban, X,
     Stamp, Split, Calendar, Hourglass, Undo2
@@ -43,8 +44,8 @@ const DEV_SHOW_DISCOUNTS = true;
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
+// TAFSD-618: multi-select (webapp Rule 1). Nothing picked means all statuses.
 const STATUS_OPTIONS = [
-    { value: "", label: "All Statuses", icon: Filter, color: "text-zinc-400" },
     { value: "UNPAID", label: "Unpaid", icon: Clock, color: "text-amber-500" },
     { value: "PARTIALLY_PAID", label: "Partially Paid", icon: FileText, color: "text-blue-500" },
     { value: "PAID", label: "Paid", icon: CheckCircle2, color: "text-emerald-500" },
@@ -1826,7 +1827,24 @@ function VoucherRow({ voucher, index, sections, onDeposit, onRefresh }: { vouche
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
+// useSearchParams needs a Suspense boundary for the static build.
 export default function VoucherDepositPage() {
+    return (
+        <Suspense fallback={null}>
+            <VoucherDepositContent />
+        </Suspense>
+    );
+}
+
+const VALID_STATUSES = new Set(STATUS_OPTIONS.map(o => o.value));
+
+/** ?status=UNPAID,OVERDUE -> ["UNPAID", "OVERDUE"]; unknown values dropped. */
+function parseStatusParam(raw: string | null): string[] {
+    if (!raw) return [];
+    return [...new Set(raw.split(",").map(v => v.trim().toUpperCase()))].filter(v => VALID_STATUSES.has(v));
+}
+
+function VoucherDepositContent() {
     const dispatch = useAppDispatch();
     const user = useAppSelector(s => s.auth.user);
 
@@ -1845,8 +1863,20 @@ export default function VoucherDepositPage() {
     const [showSearchDropdown, setShowSearchDropdown] = useState(false);
     const searchDropdownRef = useRef<HTMLDivElement>(null);
 
-    // Filter state
-    const [statusFilter, setStatusFilter] = useState("");
+    // Filter state. TAFSD-618: an array, round-tripped through ?status=.
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const statusFilter = parseStatusParam(searchParams.get("status"));
+    const setStatusFilter = (next: string[]) => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (next.length) params.set("status", next.join(","));
+        else params.delete("status");
+        const q = params.toString();
+        router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+    };
+    const toggleStatus = (value: string) =>
+        setStatusFilter(statusFilter.includes(value) ? statusFilter.filter(v => v !== value) : [...statusFilter, value]);
     const [activeStudent, setActiveStudent] = useState<{ cc: number; full_name: string | null } | null>(null);
     const [activeVoucherId, setActiveVoucherId] = useState<number | null>(null);
 
@@ -1936,8 +1966,8 @@ export default function VoucherDepositPage() {
     };
 
     // Filter logic locally for status. Newest voucher (highest id) first.
-    const filteredVouchers = (statusFilter
-        ? vouchers.filter(v => v.status === statusFilter)
+    const filteredVouchers = (statusFilter.length
+        ? vouchers.filter(v => statusFilter.includes(v.status ?? ""))
         : [...vouchers]
     ).sort((a, b) => Number(b.id) - Number(a.id));
 
@@ -1963,12 +1993,24 @@ export default function VoucherDepositPage() {
                 <div className="flex items-center gap-3">
                     {/* Status Filter Integrated in Header */}
                     <div className="flex bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-1 rounded-xl shadow-sm">
+                        <button
+                            onClick={() => { setStatusFilter([]); setPage(1); }}
+                            aria-pressed={statusFilter.length === 0}
+                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all
+                                ${statusFilter.length === 0
+                                    ? "bg-primary text-white shadow-md shadow-primary/20"
+                                    : "hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600"
+                                }`}
+                        >
+                            All Statuses
+                        </button>
                         {STATUS_OPTIONS.map(opt => (
                             <button
                                 key={opt.value}
-                                onClick={() => { setStatusFilter(opt.value); setPage(1); }}
+                                onClick={() => { toggleStatus(opt.value); setPage(1); }}
+                                aria-pressed={statusFilter.includes(opt.value)}
                                 className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all
-                                    ${statusFilter === opt.value
+                                    ${statusFilter.includes(opt.value)
                                         ? "bg-primary text-white shadow-md shadow-primary/20"
                                         : "hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600"
                                     }`}
@@ -2136,10 +2178,20 @@ export default function VoucherDepositPage() {
                         <span className="text-sm font-bold text-zinc-900 dark:text-zinc-300">
                             {vouchersLoading ? "Searching…" : `${filteredVouchers.length.toLocaleString()} voucher${filteredVouchers.length !== 1 ? "s" : ""}`}
                         </span>
-                        {statusFilter && (
-                            <span className="text-[10px] font-black bg-primary text-white px-3 py-1 rounded-full uppercase tracking-widest shadow-lg shadow-primary/20">
-                                {statusFilter}
-                            </span>
+                        {statusFilter.length > 0 && (
+                            <>
+                                {statusFilter.map(s => (
+                                    <span key={s} className="text-[10px] font-black bg-primary text-white px-3 py-1 rounded-full uppercase tracking-widest shadow-lg shadow-primary/20">
+                                        {STATUS_OPTIONS.find(o => o.value === s)?.label ?? s}
+                                    </span>
+                                ))}
+                                <button
+                                    onClick={() => { setStatusFilter([]); setPage(1); }}
+                                    className="text-[10px] font-black uppercase tracking-widest text-zinc-400 hover:text-primary"
+                                >
+                                    Clear
+                                </button>
+                            </>
                         )}
                     </div>
 
