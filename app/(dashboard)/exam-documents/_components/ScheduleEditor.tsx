@@ -11,6 +11,7 @@ import {
     DOC_TYPE_LABELS,
     examDocumentsService,
     inferScheduleLayout,
+    scheduleHeadingFor,
     SCHEDULE_LAYOUT_LABELS,
     SCHEDULE_LAYOUTS,
     standardFrontNotes,
@@ -73,6 +74,32 @@ const input =
     "w-full h-10 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-primary/20";
 const label = "text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1";
 
+/** TAFSD-591: the documents a field prints on, shown as small tags beside its label. */
+type PrintedDoc = "schedule" | "entry" | "admit";
+const PRINTED_DOC_LABELS: Record<PrintedDoc, string> = { schedule: "Schedule sheet", entry: "Statement of entry", admit: "Admit card" };
+const ALL_DOCS: PrintedDoc[] = ["schedule", "entry", "admit"];
+const tag = "text-[10px] font-semibold px-1.5 py-0.5 rounded-md";
+
+function FieldLabel({ children, printsOn }: { children: React.ReactNode; printsOn: PrintedDoc[] | "nowhere" }) {
+    return (
+        <div className="flex flex-wrap items-center gap-1.5">
+            <span className={label}>{children}</span>
+            {printsOn === "nowhere" ? (
+                <span className={`${tag} bg-zinc-50 dark:bg-zinc-900 text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800`}>Not printed</span>
+            ) : (
+                <>
+                    <span className="text-[10px] text-zinc-400">Prints on</span>
+                    {printsOn.map((d) => (
+                        <span key={d} className={`${tag} bg-primary/10 text-primary`}>
+                            {PRINTED_DOC_LABELS[d]}
+                        </span>
+                    ))}
+                </>
+            )}
+        </div>
+    );
+}
+
 /** One note per line, without a typed "1." or bullet (the documents number or bullet them). */
 const noteLines = (text: string) => text.split(/\r?\n/).map((n) => n.replace(/^\s*(\d+[.)]|[•·-])\s*/, "").trim()).filter(Boolean);
 /** TAFSD-555: the backend takes at most this many front-note lines (one page), each at most MAX_FRONT_CHARS long. */
@@ -94,6 +121,8 @@ export function ScheduleEditor({
     const [campusId, setCampusId] = useState<number | null>(schedule?.campus_id ?? null);
     const [academicYear, setAcademicYear] = useState(schedule?.academic_year ?? CURRENT_SESSION);
     const [title, setTitle] = useState(schedule?.title ?? "");
+    // TAFSD-591: the schedule sheet's own heading; empty builds it from the assessment name.
+    const [heading, setHeading] = useState(schedule?.schedule_heading ?? "");
     const [segmentLine, setSegmentLine] = useState(schedule?.segment_line ?? "");
     const [referenceNo, setReferenceNo] = useState(schedule?.reference_no ?? "");
     const [feeDate, setFeeDate] = useState(schedule?.fee_date ?? "");
@@ -170,9 +199,10 @@ export function ScheduleEditor({
         const p = presets.find((x) => x.id === id);
         if (!p) return;
         const hasWork = rows.some((r) => Object.values(r.cells).some((v) => v.trim())) || title.trim();
-        if (hasWork && !window.confirm(`Replace the title, classes, papers and both notes with "${p.name}"?`)) return;
+        if (hasWork && !window.confirm(`Replace the assessment name, heading, classes, papers and both notes with "${p.name}"?`)) return;
         setPresetId(p.id);
         setTitle(p.title);
+        setHeading(p.schedule_heading ?? "");
         setSegmentLine(p.segment_line ?? "");
         setClassIds(p.classes.map((c) => c.id));
         setLayoutChoice(p.layout);
@@ -198,7 +228,7 @@ export function ScheduleEditor({
     const savePreset = async () => {
         const name = (presetName ?? "").trim();
         if (!name) return toast.error("Name the preset");
-        if (!title.trim()) return toast.error("Give the assessment a title first");
+        if (!title.trim()) return toast.error("Enter the assessment name first");
         if (!sortedClassIds.length) return toast.error("Tick at least one class first");
         const presetRows: ExamPresetRow[] = rows.map((r) => {
             const cells: Record<string, string> = {};
@@ -217,6 +247,7 @@ export function ScheduleEditor({
                 name,
                 layout,
                 title: title.trim(),
+                schedule_heading: heading.trim() || undefined,
                 segment_line: segmentLine.trim() || undefined,
                 class_ids: sortedClassIds,
                 rows: presetRows,
@@ -238,7 +269,7 @@ export function ScheduleEditor({
         if (!campusId) return toast.error("Choose the campus");
         if (!academicYear) return toast.error("Choose the academic session");
         if (notOffered.length) return toast.error(`${notOffered.map(className).join(", ")} ${notOffered.length === 1 ? "is" : "are"} not offered at this campus. Untick ${notOffered.length === 1 ? "it" : "them"} first.`);
-        if (!title.trim()) return toast.error("Give the assessment a title");
+        if (!title.trim()) return toast.error("Enter the assessment name");
         if (!feeDate) return toast.error("Choose the fee date dues must be cleared through");
         if (!sortedClassIds.length) return toast.error("Tick at least one class");
         const bad = rows.find((r) => !r.date || !r.time.trim());
@@ -250,6 +281,7 @@ export function ScheduleEditor({
             campus_id: campusId,
             academic_year: academicYear,
             title: title.trim(),
+            schedule_heading: heading.trim() || undefined,
             segment_line: segmentLine.trim() || undefined,
             reference_no: referenceNo.trim() || undefined,
             layout: layoutChoice || undefined,
@@ -323,7 +355,7 @@ export function ScheduleEditor({
                         </option>
                     ))}
                 </select>
-                <span className="text-xs text-zinc-500 ml-1">Fills the title, classes, layout, every paper&rsquo;s subject and both notes. You enter the dates.</span>
+                <span className="text-xs text-zinc-500 ml-1">Fills the assessment name, schedule heading, classes, layout, every paper&rsquo;s subject and both notes. You enter the dates.</span>
             </div>
             {presetId && (
                 <button type="button" onClick={removePreset} className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-xs font-semibold border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-red-600 whitespace-nowrap">
@@ -338,7 +370,7 @@ export function ScheduleEditor({
             {presetBar}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="flex flex-col gap-1.5">
-                    <span className={label}>Campus</span>
+                    <FieldLabel printsOn={ALL_DOCS}>Campus</FieldLabel>
                     <select disabled={ro} value={campusId ?? ""} onChange={(e) => setCampusId(Number(e.target.value) || null)} className={input}>
                         <option value="">Choose…</option>
                         {campuses.map((c) => (
@@ -349,7 +381,7 @@ export function ScheduleEditor({
                     </select>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                    <span className={label}>Academic session</span>
+                    <FieldLabel printsOn={ALL_DOCS}>Academic session</FieldLabel>
                     <select disabled={ro} value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className={input}>
                         {sessions.map((y) => (
                             <option key={y} value={y}>
@@ -359,19 +391,39 @@ export function ScheduleEditor({
                     </select>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                    <span className={label}>Reference #</span>
+                    <FieldLabel printsOn={["schedule"]}>Reference #</FieldLabel>
                     <input disabled={ro} value={referenceNo} onChange={(e) => setReferenceNo(e.target.value)} placeholder="TAFSAL-0001/…" className={input} />
                 </div>
                 <div className="flex flex-col gap-1.5 md:col-span-2">
-                    <span className={label}>Assessment (printed as the title)</span>
+                    <FieldLabel printsOn={["entry", "admit"]}>Assessment name</FieldLabel>
                     <input disabled={ro} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="FIRST SEMESTER ASSESSMENTS" className={input} />
+                    <span className="text-xs text-zinc-500 ml-1">
+                        The assessment only, as the statement of entry and admit card print it. Don&rsquo;t add &ldquo;Schedule of&rdquo;: the schedule heading below does that.
+                    </span>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                    <span className={label}>Line under the title</span>
+                    <FieldLabel printsOn={["schedule", "entry"]}>Line under the title</FieldLabel>
                     <input disabled={ro} value={segmentLine} onChange={(e) => setSegmentLine(e.target.value)} placeholder="SENIOR CAMBRIDGE" className={input} />
                 </div>
+                <div className="flex flex-col gap-1.5 md:col-span-2">
+                    <FieldLabel printsOn={["schedule"]}>Schedule heading</FieldLabel>
+                    <input
+                        disabled={ro}
+                        value={heading}
+                        onChange={(e) => setHeading(e.target.value.toUpperCase())}
+                        placeholder={scheduleHeadingFor(title) || "SCHEDULE OF FIRST SEMESTER ASSESSMENTS"}
+                        className={input}
+                    />
+                    <span className="text-xs text-zinc-500 ml-1">
+                        {heading.trim()
+                            ? "The heading of the schedule sheet and its Excel export. Clear it to go back to the one built from the assessment name."
+                            : title.trim()
+                              ? `Empty: the schedule prints “${scheduleHeadingFor(title)}”. Type here only to print something else.`
+                              : "Empty: the schedule prints “SCHEDULE OF” and the assessment name. Type here only to print something else."}
+                    </span>
+                </div>
                 <div className="flex flex-col gap-1.5">
-                    <span className={label}>Excel layout</span>
+                    <FieldLabel printsOn={["schedule"]}>Excel layout</FieldLabel>
                     <select disabled={ro} value={layoutChoice} onChange={(e) => setLayoutChoice(e.target.value as ScheduleLayout | "")} className={input}>
                         <option value="">Match the classes ({SCHEDULE_LAYOUT_LABELS[inferScheduleLayout(sortedClassIds)]})</option>
                         {SCHEDULE_LAYOUTS.map((l) => (
@@ -383,19 +435,19 @@ export function ScheduleEditor({
                     <span className="text-xs text-zinc-500 ml-1">Logos, school name, columns and footer of the exported sheet.</span>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                    <span className={label}>Fee date</span>
+                    <FieldLabel printsOn="nowhere">Fee date</FieldLabel>
                     <input disabled={ro} type="date" value={feeDate} onChange={(e) => setFeeDate(e.target.value)} className={input} />
                     <span className="text-xs text-zinc-500 ml-1">Every fee head dated on or before this must be paid. Heads are dated the 1st, so 1 Dec means through December.</span>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                    <span className={label}>Issue from</span>
+                    <FieldLabel printsOn="nowhere">Issue from</FieldLabel>
                     <input disabled={ro} type="date" value={issueFrom} onChange={(e) => setIssueFrom(e.target.value)} className={input} />
                     <span className="text-xs text-zinc-500 ml-1">No document can be issued before this date.</span>
                 </div>
             </div>
 
             <div className="flex flex-col gap-2">
-                <span className={label}>Classes</span>
+                <FieldLabel printsOn={ALL_DOCS}>Classes</FieldLabel>
                 {!campusId ? (
                     <p className="text-xs text-zinc-500 ml-1">Choose the campus to see the classes it offers.</p>
                 ) : campuses.length > 0 && campusClasses.length === 0 && notOffered.length === 0 ? (
@@ -455,7 +507,15 @@ export function ScheduleEditor({
             <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800">
                     <div>
-                        <p className="font-bold text-sm text-zinc-900 dark:text-zinc-100">Papers</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-bold text-sm text-zinc-900 dark:text-zinc-100 mr-1">Papers</p>
+                            <span className="text-[10px] text-zinc-400">Prints on</span>
+                            {ALL_DOCS.map((d) => (
+                                <span key={d} className={`${tag} bg-primary/10 text-primary`}>
+                                    {PRINTED_DOC_LABELS[d]}
+                                </span>
+                            ))}
+                        </div>
                         <p className="text-xs text-zinc-500">
                             One row per paper day. Leave a cell empty, or put “-”, when that class has no paper.
                             {timingPerClass && " Each level has its own time under its subject; left empty, it takes the row's."}
@@ -543,7 +603,7 @@ export function ScheduleEditor({
             {/* TAFSD-555: two notes, each saying where it prints. The back of a statement of entry is fixed. */}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] items-start">
                 <div className="flex flex-col gap-1.5">
-                    <span className={label}>Front note on the {docNames} (one per line)</span>
+                    <FieldLabel printsOn={["entry", "admit"]}>Front note on the {docNames} (one per line)</FieldLabel>
                     <p className="text-xs text-zinc-500 ml-1 leading-relaxed">
                         Prints in the box under the papers on the front of every {docNames} issued from this schedule
                         {hasAdmit ? " (numbered under NOTE: on an admit card)" : ""}. Leave it empty to print the two standard lines.
@@ -578,7 +638,7 @@ export function ScheduleEditor({
                     </div>
 
                     <div className="flex flex-col gap-1.5 mt-4">
-                        <span className={label}>Schedule notes, on the exported schedule only (one per line)</span>
+                        <FieldLabel printsOn={["schedule"]}>Schedule notes, on the exported schedule only (one per line)</FieldLabel>
                         <p className="text-xs text-zinc-500 ml-1 leading-relaxed">
                             Print under the papers on the schedule sheet and its Excel export, not on admit cards or the front of a statement of
                             entry. One exception: a results / PTM line here is also the last bullet on the back of a statement of entry.
@@ -618,7 +678,7 @@ export function ScheduleEditor({
                             <p className="font-bold text-zinc-900 dark:text-zinc-100">Save as preset</p>
                         </div>
                         <p className="text-sm text-zinc-500">
-                            Keeps the {SCHEDULE_LAYOUT_LABELS[layout]} layout, the title, {sortedClassIds.length} {sortedClassIds.length === 1 ? "class" : "classes"}, {rows.length}{" "}
+                            Keeps the {SCHEDULE_LAYOUT_LABELS[layout]} layout, the assessment name and heading, {sortedClassIds.length} {sortedClassIds.length === 1 ? "class" : "classes"}, {rows.length}{" "}
                             paper {rows.length === 1 ? "day" : "days"} with their subjects, and both notes. Dates and the campus are left out.
                         </p>
                         <div className="flex flex-col gap-1.5">

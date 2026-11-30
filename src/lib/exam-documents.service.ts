@@ -57,6 +57,8 @@ export interface ExamPreset {
     name: string;
     layout: ScheduleLayout;
     title: string;
+    /** TAFSD-591: the schedule sheet's heading; null builds it from the title. */
+    schedule_heading: string | null;
     segment_line: string | null;
     classes: { id: number; description: string }[];
     rows: ExamPresetRow[];
@@ -71,6 +73,7 @@ export interface ExamPresetCreate {
     name: string;
     layout: ScheduleLayout;
     title: string;
+    schedule_heading?: string;
     segment_line?: string;
     class_ids: number[];
     rows: ExamPresetRow[];
@@ -137,7 +140,10 @@ export interface ExamSchedule {
     campus_id: number;
     campus_name: string;
     academic_year: string;
+    /** The assessment name: printed on the statement of entry and admit card. */
     title: string;
+    /** TAFSD-591: the schedule sheet's heading; null builds it from the title (scheduleHeadingFor). */
+    schedule_heading: string | null;
     segment_line: string | null;
     reference_no: string | null;
     /** Every fee head dated on or before this must be settled. */
@@ -168,6 +174,7 @@ export interface ExamScheduleUpsert {
     campus_id: number;
     academic_year: string;
     title: string;
+    schedule_heading?: string;
     segment_line?: string;
     reference_no?: string;
     layout?: ScheduleLayout;
@@ -561,6 +568,18 @@ export function downloadBlob(blob: Blob, filename: string) {
     a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * TAFSD-591: the heading the schedule sheet prints. The schedule's own when set; otherwise
+ * "SCHEDULE OF " + the assessment name, unless that already names the schedule. Same rule as
+ * the backend's `scheduleHeading` (exam-schedule-export.ts).
+ */
+export function scheduleHeadingFor(title: string, heading?: string | null): string {
+    if (heading?.trim()) return heading.trim().toUpperCase();
+    const t = title.trim().toUpperCase();
+    if (!t) return "";
+    return /\bSCHEDULE\b/.test(t) ? t : `SCHEDULE OF ${t}`;
 }
 
 /**
