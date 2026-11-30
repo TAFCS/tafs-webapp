@@ -27,7 +27,7 @@ export function ExamAutoReleaseLine({
     voucherId,
     distributions,
     surchargeAmount,
-    disabled,
+    disabled = false,
     hold,
     onHoldChange,
 }: {
@@ -35,8 +35,8 @@ export function ExamAutoReleaseLine({
     voucherId: number;
     distributions: Record<number, string>;
     surchargeAmount: number;
-    /** Paying from family credit: not a payment, so nothing is issued. */
-    disabled: boolean;
+    /** Hide the line. Paying from family credit still counts: it clears dues like cash. */
+    disabled?: boolean;
     hold: boolean;
     onHoldChange: (v: boolean) => void;
 }) {

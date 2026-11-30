@@ -455,7 +455,7 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
                         reference_number: referenceNumber.trim() || undefined,
                     }),
                 ...(excessAmount > 0 ? { excess_amount: Number(amount) - enteredDistribution } : {}),
-                ...(holdExamDocs && !payFromCredit ? { hold_exam_documents: true } : {}),
+                ...(holdExamDocs ? { hold_exam_documents: true } : {}),
             });
             toast.success(payFromCredit ? "Paid from family credit" : excessAmount > 0 ? "Deposit recorded, excess kept as family credit" : "Deposit recorded successfully");
             void announceAutoRelease(res.data?.exam_documents);
@@ -1039,7 +1039,6 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
                                 voucherId={voucher.id}
                                 distributions={manualDistributions}
                                 surchargeAmount={arrearSurcharges.reduce((sum, x) => sum + (Number(surchargeDistributions[x.id]) || 0), 0)}
-                                disabled={payFromCredit}
                                 hold={holdExamDocs}
                                 onHoldChange={setHoldExamDocs}
                             />
