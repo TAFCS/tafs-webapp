@@ -61,7 +61,7 @@ export function DangerZoneTab({ student }: { student: any }) {
                         
                         <ul className="grid grid-cols-2 gap-x-8 gap-y-2">
                             {[
-                                "Financial History (Vouchers & Fees)",
+                                "Unpaid Vouchers & Fee Heads",
                                 "Academic Records & Admissions",
                                 "Family/Household Linkage",
                                 "Document History & Activity Logs",
@@ -74,6 +74,10 @@ export function DangerZoneTab({ student }: { student: any }) {
                                 </li>
                             ))}
                         </ul>
+
+                        <p className="text-[10px] font-bold text-zinc-600 uppercase leading-relaxed border-t border-rose-100 pt-3">
+                            A student with any payment on record (a fee or extracurricular deposit, a UBL payment, or a cheque held or cashed) can&apos;t be deleted. Mark them LEFT instead.
+                        </p>
                     </div>
                 </div>
 

@@ -28,6 +28,14 @@ function Benefit({ label, until, reason }: { label: string; until: string | null
 }
 
 function SiblingLink({ m, note }: { m: SiblingRef; note?: string }) {
+    if (m.cc == null) {
+        return (
+            <div className="text-zinc-400">
+                Sibling outside your access
+                <span> · {note ?? m.campus ?? "—"}</span>
+            </div>
+        );
+    }
     return (
         <div>
             <Link href={`/identity/students?cc=${m.cc}`} className="hover:text-primary">
@@ -133,11 +141,11 @@ export function CellStudentsPanel({
                                             <>
                                                 <td className="px-2 py-2 text-zinc-600 dark:text-zinc-400 text-[11px]">
                                                     {s.siblings.length === 0 && s.other_siblings.length === 0 && <span className="text-zinc-400">None</span>}
-                                                    {s.siblings.map((m) => (
-                                                        <SiblingLink key={m.cc} m={m} />
+                                                    {s.siblings.map((m, i) => (
+                                                        <SiblingLink key={m.cc ?? `hidden-${i}`} m={m} />
                                                     ))}
-                                                    {s.other_siblings.map((m) => (
-                                                        <SiblingLink key={m.cc} m={m} note={titleCase(m.status)} />
+                                                    {s.other_siblings.map((m, i) => (
+                                                        <SiblingLink key={m.cc ?? `hidden-other-${i}`} m={m} note={titleCase(m.status)} />
                                                     ))}
                                                 </td>
                                                 <td className="px-2 py-2">

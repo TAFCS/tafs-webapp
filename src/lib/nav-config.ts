@@ -7,7 +7,8 @@ import {
     MessageSquare, Database, Briefcase, Clock, CalendarCheck,
     CalendarClock, ClipboardList, ClipboardCheck, Bell,
     Fingerprint, CreditCard, Wallet, Building2, Megaphone, ScrollText, ClipboardPlus,
-    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, UserX,
+    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, FileCode2, UserX,
+    Trophy,
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
@@ -102,6 +103,15 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "finance.receive_deposit": HandCoins,
     "finance.family_credit": Wallet,
     "finance.postdated_cheques": Clock,
+    "extracurricular.fee_heads": Tags,
+    "extracurricular.class_schedule": CalendarDays,
+    "extracurricular.student_charges": UserCog,
+    "extracurricular.single_voucher": Printer,
+    "extracurricular.bulk_voucher": FilePlus2,
+    "extracurricular.vouchers": CreditCard,
+    "extracurricular.receive_deposit": HandCoins,
+    "extracurricular.payment_history": History,
+    "extracurricular.reports": FileText,
     "communication.notice_board": Bell,
     "communication.support_tickets": MessageSquare,
     "communication.notification_templates": Bell,
@@ -147,6 +157,8 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "system.developer_settings": Settings,
     "system.reporting_hierarchy": Network,
     "system.ai_assistant": Bot,
+    "system.mcp_docs": BookMarked,
+    "system.api_docs": FileCode2,
     "system.user_guide": BookOpen,
 };
 
@@ -205,6 +217,32 @@ export const NAV_MODULES: NavModule[] = [
             { id: "finance.receive_deposit", name: "Receive Deposit", description: "Record cash and cheque deposits", href: "/vouchers/deposit", icon: HandCoins, permission: "finance.deposits.record" },
             { id: "finance.family_credit", name: "Family Credit", description: "Credit families hold from overpayments: balances, history, add, deduct, refund and move", href: "/family-credit", icon: Wallet, permission: "finance.family_credit.view" },
             { id: "finance.postdated_cheques", name: "Post-dated Cheques", description: "Cheque tracking and alerts", href: "/postdated-cheques", icon: Clock, permission: "finance.postdated_cheques.view" },
+        ],
+    },
+    {
+        // TAFSD-605: extracurricular billing, kept apart from academic Finance.
+        id: "extracurricular",
+        name: "Extracurricular Fees",
+        description: "Extracurricular heads, class amounts, student charges, vouchers and payments, kept apart from academic fees.",
+        icon: Trophy,
+        color: "text-orange-600 dark:text-orange-400",
+        bg: "bg-orange-50 dark:bg-orange-950/40",
+        border: "border-orange-100 dark:border-orange-900/50",
+        permissions: [
+            "extracurricular.fee_heads.view", "extracurricular.class_schedule.view", "extracurricular.student_charges.view",
+            "extracurricular.single_voucher.view", "extracurricular.bulk_voucher.view", "extracurricular.vouchers.view",
+            "extracurricular.receive_deposit.view", "extracurricular.payment_history.view", "extracurricular.reports.view",
+        ],
+        items: [
+            { id: "extracurricular.fee_heads", name: "Fee Heads", description: "Extracurricular heads: name, monthly or one-time, and the months they fall in", href: "/extracurricular/fee-heads", icon: Tags, permission: "extracurricular.fee_heads.view" },
+            { id: "extracurricular.class_schedule", name: "Class Amounts", description: "Each extracurricular head's amount per class and academic year", href: "/extracurricular/class-schedule", icon: CalendarDays, permission: "extracurricular.class_schedule.view" },
+            { id: "extracurricular.student_charges", name: "Student Charges", description: "What each student is charged for extracurricular heads, one by one or in bulk", href: "/extracurricular/student-charges", icon: UserCog, permission: "extracurricular.student_charges.view" },
+            { id: "extracurricular.single_voucher", name: "Single Voucher", description: "Issue one extracurricular voucher from a student's unissued charges", href: "/extracurricular/single-voucher", icon: Printer, permission: "extracurricular.single_voucher.view" },
+            { id: "extracurricular.bulk_voucher", name: "Bulk Voucher", description: "Issue extracurricular vouchers to many students at once and print them as one PDF", href: "/extracurricular/bulk-voucher", icon: FilePlus2, permission: "extracurricular.bulk_voucher.view" },
+            { id: "extracurricular.vouchers", name: "Vouchers", description: "Every extracurricular voucher: state, challans, reissue, waive, delete and export", href: "/extracurricular/vouchers", icon: CreditCard, permission: "extracurricular.vouchers.view" },
+            { id: "extracurricular.receive_deposit", name: "Receive Deposit", description: "Record full or partial payments against extracurricular vouchers", href: "/extracurricular/receive-deposit", icon: HandCoins, permission: "extracurricular.receive_deposit.view" },
+            { id: "extracurricular.payment_history", name: "Payment History", description: "A student's extracurricular vouchers and payments; reverse the latest payment", href: "/extracurricular/payment-history", icon: History, permission: "extracurricular.payment_history.view" },
+            { id: "extracurricular.reports", name: "Reports", description: "Extracurricular summary by head, outstanding and lapsed balances, and payments, with exports", href: "/extracurricular/reports", icon: FileText, permission: "extracurricular.reports.view" },
         ],
     },
     {
@@ -309,7 +347,7 @@ export const NAV_MODULES: NavModule[] = [
         color: "text-zinc-600 dark:text-zinc-400",
         bg: "bg-zinc-50 dark:bg-zinc-900/60",
         border: "border-zinc-100 dark:border-zinc-800/60",
-        permissions: ["system.users.view", "system.permissions.manage", "system.backups.view", "system.ai_assistant.use", "system.guide.view"],
+        permissions: ["system.users.view", "system.permissions.manage", "system.backups.view", "system.ai_assistant.use", "system.mcp_docs.view", "system.api_docs.view", "system.guide.view"],
         items: [
             { id: "system.people_access", name: "People & Access", description: "Create people, job assignment and tile access", href: "/system/users", icon: UserCog, permission: "system.users.view" },
             { id: "system.access_packs", name: "Access Packs", description: "Reusable tile bundles layered on top of roles", href: "/system/permissions", icon: ShieldCheck, permission: "system.permissions.manage" },
@@ -317,6 +355,8 @@ export const NAV_MODULES: NavModule[] = [
             { id: "system.backups", name: "Database Backups", description: "Data backup management", href: "/admin/backups", icon: Database, permission: "system.backups.view" },
             { id: "system.reporting_hierarchy", name: "Reporting Hierarchy", description: "Set who reports to whom", href: "/system/reporting-hierarchy", icon: Network, permission: "system.permissions.manage", superAdminOnly: true },
             { id: "system.ai_assistant", name: "AI Assistant (MCP)", description: "Connect an AI assistant with your own access, through personal tokens", href: "/system/ai-assistant", icon: Bot, permission: "system.ai_assistant.use" },
+            { id: "system.mcp_docs", name: "MCP Docs", description: "How to connect Claude or ChatGPT to TAFSync and what each assistant tool reads", href: "/system/mcp-docs", icon: BookMarked, permission: "system.mcp_docs.view" },
+            { id: "system.api_docs", name: "API Docs", description: "How the attendance machines and UBL connect to TAFSync", href: "/system/api-docs", icon: FileCode2, permission: "system.api_docs.view" },
             { id: "system.user_guide", name: "Guide", description: "The TAFSync user manual: browse it and download any section as an A4 PDF", href: "/system/guide", icon: BookOpen, permission: "system.guide.view" },
             { id: "system.developer_settings", name: "Developer Settings", description: "Technical configuration", href: "/admin/developer", icon: Settings, permission: "system.permissions.manage" },
         ],
