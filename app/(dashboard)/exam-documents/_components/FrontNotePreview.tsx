@@ -31,7 +31,7 @@ const pt = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}pt`;
 
 function verdict(c: FrontNotePreviewClass): { tone: "ok" | "warn" | "bad"; text: string } {
     if (!c.fits) return { tone: "bad", text: "Too long: the front page spills onto a second sheet even at the smallest size. Shorten the note." };
-    if (c.standard_lines) return { tone: "ok", text: "The two standard lines print." };
+    if (c.no_note_box) return { tone: "ok", text: "No front note: the page prints without a note box." };
     if (c.shrunk)
         return {
             tone: "warn",

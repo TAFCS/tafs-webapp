@@ -7,18 +7,20 @@ import { campusesService, type Campus } from "@/lib/campuses.service";
 import { getAcademicYears } from "@/lib/fee-utils";
 import { newKey, type GridRow } from "./schedule-grid";
 import { FrontNotePreview, type FrontNoteVerdict } from "./FrontNotePreview";
+import { BackNoticePreview, type BackNoticeVerdict } from "./BackNoticePreview";
 import {
     DOC_TYPE_LABELS,
     examDocumentsService,
+    NOTICE_KIND_LABELS,
     inferScheduleLayout,
     scheduleHeadingFor,
     SCHEDULE_LAYOUT_LABELS,
     SCHEDULE_LAYOUTS,
-    standardFrontNotes,
     type ExamPaper,
     type ExamPreset,
     type ExamPresetRow,
     type ExamSchedule,
+    type BackNoticePreview as BackPreview,
     type ExamScheduleUpsert,
     type ScheduleLayout,
 } from "@/lib/exam-documents.service";
@@ -106,6 +108,27 @@ const noteLines = (text: string) => text.split(/\r?\n/).map((n) => n.replace(/^\
 const MAX_FRONT_LINES = 12;
 const MAX_FRONT_CHARS = 250;
 
+/** TAFSD-631: the most rules the back of a statement of entry may have (the backend's BACK_NOTICE_MAX_ITEMS). */
+const MAX_BACK_RULES = 25;
+const SUB_POINT = /^\s*[-•]\s+/;
+
+/** TAFSD-631: the back page's rules as the editor shows them: one rule per line, its sub-points under it as "- " lines. */
+function backTextFrom(items: string[]): string {
+    return items.join("\n");
+}
+
+/** TAFSD-631: the editor's text back into rules. A "- " line belongs to the rule above it; typed numbering is dropped. */
+function backItemsFrom(text: string): string[] {
+    const rules: string[] = [];
+    for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line) continue;
+        if (SUB_POINT.test(line) && rules.length) rules[rules.length - 1] += `\n- ${line.replace(SUB_POINT, "")}`;
+        else rules.push(line.replace(/^\d+[.)]\s*/, ""));
+    }
+    return rules;
+}
+
 export function ScheduleEditor({
     schedule,
     readOnly,
@@ -132,8 +155,14 @@ export function ScheduleEditor({
     const [layoutChoice, setLayoutChoice] = useState<ScheduleLayout | "">(schedule?.layout_chosen ? schedule.layout : "");
     const [rows, setRows] = useState<GridRow[]>(() => (schedule ? rowsFromPapers(schedule.papers, schedule.layout === "O_LEVEL") : []));
     const [notesText, setNotesText] = useState((schedule?.notes ?? []).join("\n"));
-    // TAFSD-555: the front-of-document note; empty prints the standard two lines.
+    // TAFSD-555: the front-of-document note; empty prints no note box (TAFSD-631).
     const [frontText, setFrontText] = useState((schedule?.document_notes ?? []).join("\n"));
+    // TAFSD-631: the back of the statement of entry. Null: the standard notice; text: this schedule's own rules.
+    const [backText, setBackText] = useState<string | null>(schedule?.back_notice_items?.length ? backTextFrom(schedule.back_notice_items) : null);
+    const [backSubtitle, setBackSubtitle] = useState(schedule?.back_notice_subtitle ?? "");
+    const [backPreview, setBackPreview] = useState<BackPreview | null>(null);
+    const [backVerdict, setBackVerdict] = useState<BackNoticeVerdict>({ blocking: null });
+    const backItems = useMemo(() => (backText === null ? [] : backItemsFrom(backText)), [backText]);
     // TAFSD-555: set by the live preview when the front note is too long to print.
     const [frontVerdict, setFrontVerdict] = useState<FrontNoteVerdict>({ blocking: null });
     const [saving, setSaving] = useState(false);
@@ -199,7 +228,7 @@ export function ScheduleEditor({
         const p = presets.find((x) => x.id === id);
         if (!p) return;
         const hasWork = rows.some((r) => Object.values(r.cells).some((v) => v.trim())) || title.trim();
-        if (hasWork && !window.confirm(`Replace the assessment name, heading, classes, papers and both notes with "${p.name}"?`)) return;
+        if (hasWork && !window.confirm(`Replace the assessment name, heading, classes, papers, notes and back page with "${p.name}"? The front note is cleared.`)) return;
         setPresetId(p.id);
         setTitle(p.title);
         setHeading(p.schedule_heading ?? "");
@@ -208,7 +237,10 @@ export function ScheduleEditor({
         setLayoutChoice(p.layout);
         setRows(rowsFromPreset(p.rows));
         setNotesText(p.notes.join("\n"));
-        setFrontText((p.document_notes ?? []).join("\n"));
+        // TAFSD-631: the front note is written per schedule, never carried by a preset.
+        setFrontText("");
+        setBackText(p.back_notice_items?.length ? backTextFrom(p.back_notice_items) : null);
+        setBackSubtitle(p.back_notice_subtitle ?? "");
         toast.success("Preset filled in. Enter the date of each paper day, and check the notes for this term's dates.");
     };
 
@@ -252,7 +284,8 @@ export function ScheduleEditor({
                 class_ids: sortedClassIds,
                 rows: presetRows,
                 notes: noteLines(notesText),
-                document_notes: noteLines(frontText),
+                back_notice_items: backItems,
+                back_notice_subtitle: backItems.length ? backSubtitle.trim() || undefined : undefined,
             });
             setPresets((prev) => [...prev, saved]);
             setPresetId(saved.id);
@@ -277,6 +310,9 @@ export function ScheduleEditor({
         if (noteLines(frontText).length > MAX_FRONT_LINES) return toast.error(`The front note can have at most ${MAX_FRONT_LINES} lines, so it stays on one page`);
         if (longFrontLine >= 0) return toast.error(`Line ${longFrontLine + 1} of the front note is longer than ${MAX_FRONT_CHARS} characters. Split it in two.`);
         if (frontVerdict.blocking) return toast.error(frontVerdict.blocking);
+        if (backText !== null && !backItems.length) return toast.error("The back page has no rules. Add some, or go back to the standard notice.");
+        if (backItems.length > MAX_BACK_RULES) return toast.error(`The back page can have at most ${MAX_BACK_RULES} rules`);
+        if (backVerdict.blocking) return toast.error(backVerdict.blocking);
         const body: ExamScheduleUpsert = {
             campus_id: campusId,
             academic_year: academicYear,
@@ -289,6 +325,8 @@ export function ScheduleEditor({
             issue_from: issueFrom || undefined,
             notes: noteLines(notesText),
             document_notes: noteLines(frontText),
+            back_notice_items: backItems,
+            back_notice_subtitle: backItems.length ? backSubtitle.trim() || undefined : undefined,
             class_ids: sortedClassIds,
             papers: papers(),
         };
@@ -312,7 +350,6 @@ export function ScheduleEditor({
     const hasAdmit = sortedClassIds.some((id) => SECONDARY.has(id));
     const hasEntry = sortedClassIds.some((id) => !SECONDARY.has(id));
     const docNames = [hasEntry && "statement of entry", hasAdmit && "admit card"].filter(Boolean).join(" / ") || "statement of entry / admit card";
-    const standardLines = hasAdmit && !hasEntry ? standardFrontNotes("ADMIT_CARD") : standardFrontNotes("STATEMENT_OF_ENTRY");
     const frontCount = noteLines(frontText).length;
     const longFrontLine = noteLines(frontText).findIndex((l) => l.length > MAX_FRONT_CHARS);
     // TAFSD-555: the draft as the live preview lays it out, papers half filled in included.
@@ -342,6 +379,38 @@ export function ScheduleEditor({
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [campusId, academicYear, title, segmentLine, frontText, sortedClassIds, rows, timingPerClass],
     );
+
+    // TAFSD-631: the back of the statement of entry. Admit-card classes (VI–X) have none.
+    const entryClassIds = useMemo(() => sortedClassIds.filter((id) => !SECONDARY.has(id)), [sortedClassIds]);
+    const backRequest = useMemo(
+        () =>
+            campusId && entryClassIds.length
+                ? {
+                      campus_id: campusId,
+                      title: title.trim(),
+                      notes: noteLines(notesText),
+                      class_ids: entryClassIds,
+                      papers: [] as [],
+                      document_notes: [] as [],
+                      back_notice_items: backItems,
+                      back_notice_subtitle: backItems.length ? backSubtitle.trim() || undefined : undefined,
+                  }
+                : null,
+        [campusId, title, notesText, entryClassIds, backItems, backSubtitle],
+    );
+    const backKinds = backPreview?.kinds ?? [];
+    // Editing starts from the standard notice as it prints today, so nothing has to be retyped.
+    const startBackEdit = () => {
+        const std = backKinds[0]?.standard;
+        if (!std) return toast.error("Wait for the back page preview to load first");
+        setBackText(backTextFrom(std.items));
+        setBackSubtitle("");
+    };
+    const resetBack = () => {
+        if (backText !== null && !window.confirm("Go back to the standard Notice to Candidates? This schedule's own rules are removed.")) return;
+        setBackText(null);
+        setBackSubtitle("");
+    };
 
     const presetBar = !ro && presets.length > 0 && (
         <div className="rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 p-4 flex flex-col md:flex-row md:items-end gap-3">
@@ -600,21 +669,21 @@ export function ScheduleEditor({
                 </div>
             </div>
 
-            {/* TAFSD-555: two notes, each saying where it prints. The back of a statement of entry is fixed. */}
+            {/* TAFSD-555: two notes, each saying where it prints. */}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] items-start">
                 <div className="flex flex-col gap-1.5">
                     <FieldLabel printsOn={["entry", "admit"]}>Front note on the {docNames} (one per line)</FieldLabel>
                     <p className="text-xs text-zinc-500 ml-1 leading-relaxed">
                         Prints in the box under the papers on the front of every {docNames} issued from this schedule
-                        {hasAdmit ? " (numbered under NOTE: on an admit card)" : ""}. Leave it empty to print the two standard lines.
-                        The back of a statement of entry, the Notice to Candidates, is fixed. The preview shows whether it fits the box.
+                        {hasAdmit ? " (numbered under NOTE: on an admit card)" : ""}. Leave it empty to print no note box. The preview shows whether
+                        it fits.
                     </p>
                     <textarea
                         disabled={ro}
                         value={frontText}
                         onChange={(e) => setFrontText(e.target.value)}
                         rows={12}
-                        placeholder={standardLines.join("\n")}
+                        placeholder="Empty: no note box prints."
                         className={`${input} h-auto py-2 leading-relaxed ${frontVerdict.blocking ? "border-red-300 dark:border-red-900 focus:ring-red-200" : ""}`}
                     />
                     <div className="flex items-center gap-3 ml-1 text-xs">
@@ -623,12 +692,7 @@ export function ScheduleEditor({
                                 {frontCount} of {MAX_FRONT_LINES} lines
                             </span>
                         ) : (
-                            <span className="text-zinc-500">Empty: the standard lines shown in grey will print.</span>
-                        )}
-                        {!ro && !frontCount && (
-                            <button type="button" onClick={() => setFrontText(standardLines.join("\n"))} className="font-semibold text-primary hover:underline">
-                                Start from the standard lines
-                            </button>
+                            <span className="text-zinc-500">Empty: no note box prints.</span>
                         )}
                         {longFrontLine >= 0 && (
                             <span className="text-red-600 font-semibold">
@@ -649,13 +713,84 @@ export function ScheduleEditor({
                 <FrontNotePreview request={previewRequest} maxLines={MAX_FRONT_LINES} onVerdict={setFrontVerdict} />
             </div>
 
+            {/* TAFSD-631: the back of the statement of entry: the standard notice unless this schedule sets its own. */}
+            {entryClassIds.length > 0 && (
+                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] items-start">
+                    <div className="flex flex-col gap-1.5">
+                        <FieldLabel printsOn={["entry"]}>Back of the statement of entry: Notice to Candidates</FieldLabel>
+                        {backText === null ? (
+                            <>
+                                <p className="text-xs text-zinc-500 ml-1 leading-relaxed">
+                                    The standard Notice to Candidates prints: the school&rsquo;s{" "}
+                                    {backKinds.length ? backKinds.map((k) => NOTICE_KIND_LABELS[k.kind]).join(" / ") : "Junior, Senior or O / A Level"} sheet, with this
+                                    schedule&rsquo;s assessment name filled in
+                                    {backKinds.some((k) => k.standard.style === "bullets") ? " and a results / PTM line from the schedule notes as the last bullet" : ""}.
+                                    Admit cards have no back page.
+                                </p>
+                                {!ro && (
+                                    <button
+                                        type="button"
+                                        onClick={startBackEdit}
+                                        disabled={!backKinds.length}
+                                        className="self-start mt-1 inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-semibold border border-zinc-200 dark:border-zinc-800 disabled:opacity-50"
+                                    >
+                                        Edit the back page for this schedule
+                                    </button>
+                                )}
+                            </>
+                        ) : (
+                            <>
+                                <p className="text-xs text-zinc-500 ml-1 leading-relaxed">
+                                    This schedule prints its own rules instead of the standard notice, exactly as written here: one rule per line. Start a line
+                                    with <code>- </code> to make it a point under the rule above. Wrap words in <code>**</code> to print them bold on the O / A
+                                    Level sheet (e.g. <code>You **must not**</code>). <code>{"{ASSESSMENT}"}</code> prints the assessment name. The layout still
+                                    follows the class. No results line is added: write it here if you want one.
+                                </p>
+                                {backKinds.length > 1 && (
+                                    <p className="text-xs text-amber-700 dark:text-amber-400 ml-1">
+                                        These rules print on every statement of entry from this schedule: {backKinds.map((k) => NOTICE_KIND_LABELS[k.kind]).join(", ")}.
+                                    </p>
+                                )}
+                                <input
+                                    disabled={ro}
+                                    value={backSubtitle}
+                                    onChange={(e) => setBackSubtitle(e.target.value)}
+                                    maxLength={200}
+                                    placeholder={backKinds[0]?.standard.subtitle ?? "Line under NOTICE TO CANDIDATES (optional)"}
+                                    className={input}
+                                    aria-label="Line under NOTICE TO CANDIDATES"
+                                />
+                                <textarea
+                                    disabled={ro}
+                                    value={backText}
+                                    onChange={(e) => setBackText(e.target.value)}
+                                    rows={16}
+                                    className={`${input} h-auto py-2 leading-relaxed ${backVerdict.blocking ? "border-red-300 dark:border-red-900 focus:ring-red-200" : ""}`}
+                                />
+                                <div className="flex items-center gap-3 ml-1 text-xs">
+                                    <span className={backItems.length > MAX_BACK_RULES || !backItems.length ? "text-red-600 font-semibold" : "text-zinc-500"}>
+                                        {backItems.length} of {MAX_BACK_RULES} rules
+                                    </span>
+                                    {!ro && (
+                                        <button type="button" onClick={resetBack} className="font-semibold text-primary hover:underline">
+                                            Go back to the standard notice
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </div>
+                    <BackNoticePreview request={backRequest} onPreview={setBackPreview} onVerdict={setBackVerdict} />
+                </div>
+            )}
+
             {!ro && (
                 <div className="flex flex-wrap justify-end gap-2">
                     <button
                         type="button"
                         onClick={() => setPresetName(`${title.trim() || "Schedule"} — ${sortedClassIds.map(className).join(", ")}`)}
                         className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold border border-zinc-200 dark:border-zinc-800 mr-auto"
-                        title="Keep the layout, classes, subjects and both notes to start another schedule from. Dates are not kept."
+                        title="Keep the layout, classes, subjects, schedule notes and back page to start another schedule from. Dates and the front note are not kept."
                     >
                         <BookmarkPlus className="h-4 w-4" /> Save as preset
                     </button>

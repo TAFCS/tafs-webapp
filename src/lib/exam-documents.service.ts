@@ -63,8 +63,11 @@ export interface ExamPreset {
     classes: { id: number; description: string }[];
     rows: ExamPresetRow[];
     notes: string[];
-    /** TAFSD-555: the front-of-document note a schedule made from it starts with. */
+    /** TAFSD-555: kept on old presets; a schedule made from a preset starts with no front note (TAFSD-631). */
     document_notes: string[];
+    /** TAFSD-631: the back page a schedule made from it starts with; empty is the standard notice. */
+    back_notice_items: string[];
+    back_notice_subtitle: string | null;
     created_by: string | null;
     updated_at: string;
 }
@@ -78,7 +81,8 @@ export interface ExamPresetCreate {
     class_ids: number[];
     rows: ExamPresetRow[];
     notes: string[];
-    document_notes?: string[];
+    back_notice_items?: string[];
+    back_notice_subtitle?: string;
 }
 
 /** TAFSD-555: an unsaved schedule as the front-note preview takes it; papers may still be half filled in. */
@@ -99,8 +103,8 @@ export interface FrontNotePreviewClass {
     class_name: string;
     doc_type: ExamDocType;
     papers: number;
-    /** The front note is empty, so the two standard lines print. */
-    standard_lines: boolean;
+    /** TAFSD-631: the front note is empty, so no note box prints. */
+    no_note_box: boolean;
     /** False: the front page spills onto a second sheet even at the smallest sizes. */
     fits: boolean;
     note_size: number;
@@ -153,8 +157,12 @@ export interface ExamSchedule {
     issue_from: string | null;
     /** Printed on the schedule sheet and its Excel export. A results / PTM line also ends the back of a statement of entry. */
     notes: string[];
-    /** TAFSD-555: the box under the papers on the front of every statement of entry and admit card. Empty: the two standard lines. */
+    /** TAFSD-555: the box under the papers on the front of every statement of entry and admit card. Empty: no box (TAFSD-631). */
     document_notes: string[];
+    /** TAFSD-631: the schedule's own back page for its statements of entry, one rule each. Empty: the standard notice. */
+    back_notice_items: string[];
+    /** TAFSD-631: the line under NOTICE TO CANDIDATES; null keeps the standard one. */
+    back_notice_subtitle: string | null;
     layout: ScheduleLayout;
     /** False when the layout was taken from the classes rather than chosen. */
     layout_chosen: boolean;
@@ -182,8 +190,46 @@ export interface ExamScheduleUpsert {
     issue_from?: string;
     notes: string[];
     document_notes?: string[];
+    back_notice_items?: string[];
+    back_notice_subtitle?: string;
     class_ids: number[];
     papers: ExamPaper[];
+}
+
+/** TAFSD-631: an unsaved schedule's back page as the editor's preview takes it. */
+export interface BackNoticePreviewRequest {
+    campus_id: number;
+    title?: string;
+    /** The schedule notes: a results / PTM line among them ends the standard Junior and Senior pages. */
+    notes: string[];
+    class_ids: number[];
+    papers: [];
+    document_notes: [];
+    back_notice_items: string[];
+    back_notice_subtitle?: string;
+}
+
+export type NoticeKind = "junior" | "senior" | "cambridge";
+
+export const NOTICE_KIND_LABELS: Record<NoticeKind, string> = {
+    junior: "Junior",
+    senior: "Senior",
+    cambridge: "O / A Level",
+};
+
+export interface BackNoticePreviewKind {
+    kind: NoticeKind;
+    class_names: string[];
+    fits: boolean;
+    /** The standard notice for this sheet, one rule each, as the editor's text. */
+    standard: { style: "bullets" | "cambridge"; subtitle: string; items: string[] };
+    pdf_base64: string;
+}
+
+export interface BackNoticePreview {
+    custom: boolean;
+    /** One per notice sheet the draft's classes print; admit-card classes have no back page. */
+    kinds: BackNoticePreviewKind[];
 }
 
 export interface ExamDocumentInfo {
@@ -469,6 +515,11 @@ export const examDocumentsService = {
         const { data } = await api.post("/v1/exam-documents/schedules/front-note-preview", body, { signal });
         return data.data;
     },
+    /** TAFSD-631: the back of the draft's statements of entry, per notice sheet, as it prints. */
+    async previewBackNotice(body: BackNoticePreviewRequest, signal?: AbortSignal): Promise<BackNoticePreview> {
+        const { data } = await api.post("/v1/exam-documents/schedules/back-notice-preview", body, { signal });
+        return data.data;
+    },
     async previewFeeDate(id: number, studentIds: number[], feeDate: string): Promise<FeeDatePreview> {
         const { data } = await api.post(`/v1/exam-documents/schedules/${id}/student-fee-dates/preview`, { student_ids: studentIds, fee_date: feeDate });
         return data.data;
@@ -582,14 +633,3 @@ export function scheduleHeadingFor(title: string, heading?: string | null): stri
     return /\bSCHEDULE\b/.test(t) ? t : `SCHEDULE OF ${t}`;
 }
 
-/**
- * TAFSD-555: the two lines the front of a document prints when its schedule has no front
- * note of its own. Same text as the backend's `standardFrontNotes` (ExamDocumentPDF.tsx).
- */
-export function standardFrontNotes(docType: ExamDocType): string[] {
-    const doc = docType === "ADMIT_CARD" ? "admit card" : "statement of entry";
-    return [
-        "All entry details, including the spelling of your name and date of birth, must be checked for accuracy.",
-        `Bring this ${doc} every day until the last day of the assessments.`,
-    ].map((n) => n.toUpperCase());
-}
