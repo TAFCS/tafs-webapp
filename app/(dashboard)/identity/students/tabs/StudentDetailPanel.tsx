@@ -306,8 +306,8 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
                                     onClick={() => setTab("certificates")}
                                     className={`flex items-center gap-1.5 px-3 h-8 rounded-xl font-bold text-xs transition-all ${
                                         tab === "certificates"
-                                            ? "bg-violet-600 text-white shadow-lg shadow-violet-200 dark:shadow-none"
-                                            : "text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/50 hover:bg-violet-100 dark:hover:bg-violet-900/50 border border-violet-200/60 dark:border-violet-800/60"
+                                            ? "bg-primary text-white"
+                                            : "text-primary dark:text-blue-300 bg-primary/5 dark:bg-primary/10 hover:bg-primary/10 dark:hover:bg-primary/20 border border-primary/20 dark:border-primary/40"
                                     }`}
                                     title="Certificates & Documents Studio"
                                 >

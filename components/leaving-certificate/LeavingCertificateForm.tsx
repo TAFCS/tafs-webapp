@@ -226,7 +226,7 @@ export default function LeavingCertificateForm({ data: initialData }: LeavingCer
     return (
         <div className="max-w-4xl mx-auto bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
             {/* Header Banner */}
-            <div className="bg-gradient-to-r from-red-600 via-red-700 to-red-800 text-white p-6">
+            <div className="bg-primary text-white p-6">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
                         {/* Student Photo */}
