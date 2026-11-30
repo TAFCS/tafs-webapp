@@ -988,6 +988,7 @@ export default function LeavingCertificateForm({ data: initialData }: LeavingCer
                         <label className="block text-[11px] font-extrabold text-zinc-700 dark:text-zinc-300 uppercase mb-2">
                             Last Date of Attendance at this School
                         </label>
+                        <AttendanceSourceHint info={initialData.last_attendance} />
                         <div className="grid grid-cols-3 gap-3">
                             <div>
                                 <label className="block text-[9px] font-bold text-zinc-400 uppercase mb-0.5">Month</label>
@@ -1391,5 +1392,27 @@ export default function LeavingCertificateForm({ data: initialData }: LeavingCer
                 </div>
             )}
         </div>
+    );
+}
+
+/**
+ * TAFSD-596: tells staff where the last date of attendance came from, so a
+ * wrong date is easy to spot and correct before printing.
+ */
+function AttendanceSourceHint({ info }: { info?: LeavingCertificateData['last_attendance'] }) {
+    if (!info) return null;
+    if (!info.found || !info.date) {
+        return (
+            <p className="mb-2 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                No attendance found for this student, so today&apos;s date is filled in. Check it before printing.
+            </p>
+        );
+    }
+    const day = new Date(`${info.date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const how = info.source?.toUpperCase() === 'BIOMETRIC' ? 'biometric punch' : 'marked by hand';
+    return (
+        <p className="mb-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            From attendance: last present on {day} ({how}).
+        </p>
     );
 }

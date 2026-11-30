@@ -94,6 +94,12 @@ export interface LeavingCertificateData {
         day?: string;
         year?: string;
     };
+    /** TAFSD-596: where the server took last_date_of_attendance from. Shown on the form, never printed. */
+    last_attendance?: {
+        found: boolean;
+        date: string | null;
+        source: string | null;
+    };
     reason_for_leaving?: string;
     result_scholastic_year?: {
         from?: string;
