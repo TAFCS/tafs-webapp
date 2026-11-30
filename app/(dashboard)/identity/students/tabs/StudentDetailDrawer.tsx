@@ -145,8 +145,8 @@ export function StudentDetailDrawer({ cc, onClose, onSwitchStudent, classes = []
                                     onClick={() => setTab("certificates" as any)}
                                     className={`flex items-center gap-1.5 px-3 h-8 rounded-xl font-bold text-xs transition-all ${
                                         tab === "certificates"
-                                            ? "bg-violet-600 text-white shadow-lg shadow-violet-200"
-                                            : "text-violet-600 bg-violet-50 hover:bg-violet-100 border border-violet-200/60"
+                                            ? "bg-primary text-white"
+                                            : "text-primary bg-primary/5 hover:bg-primary/10 border border-primary/20"
                                     }`}
                                     title="Certificates & Documents Studio"
                                 >

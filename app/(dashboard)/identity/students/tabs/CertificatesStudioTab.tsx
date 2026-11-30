@@ -227,7 +227,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
     return (
         <div className="space-y-8">
             {/* Header Banner */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 bg-gradient-to-r from-violet-600 to-indigo-700 rounded-2xl text-white shadow-xl shadow-indigo-100 dark:shadow-none">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 bg-primary rounded-2xl text-white">
                 <div className="flex items-center gap-3.5">
                     <div className="p-3 bg-white/15 backdrop-blur-md rounded-xl">
                         <Award className="h-6 w-6 text-white" />
@@ -241,7 +241,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                     <span className="text-[11px] font-bold font-mono bg-white/20 px-3 py-1 rounded-full uppercase tracking-wider">
                         CC #{student.cc}
                     </span>
-                    <span className="text-[11px] font-bold bg-white text-indigo-900 px-3 py-1 rounded-full uppercase tracking-wider">
+                    <span className="text-[11px] font-bold bg-white text-primary px-3 py-1 rounded-full uppercase tracking-wider">
                         {student.status}
                     </span>
                 </div>
@@ -261,9 +261,9 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                             onClick={() => handleSelectDoc(card.id)}
                             className={`relative text-left p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between min-h-[9.5rem] h-auto ${
                                 isSelected
-                                    ? `ring-2 ring-violet-600 dark:ring-violet-400 ${card.bgColor} ${card.borderColor} shadow-lg`
+                                    ? `ring-2 ring-primary dark:ring-blue-400 ${card.bgColor} ${card.borderColor} shadow-lg`
                                     : card.enabled
-                                    ? `bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-violet-300 dark:hover:border-violet-700 hover:shadow-md`
+                                    ? `bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-primary/40 dark:hover:border-primary/60 hover:shadow-md`
                                     : `bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 opacity-60 cursor-not-allowed`
                             }`}
                         >
@@ -289,7 +289,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                             )}
 
                             {isSelected && (
-                                <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-violet-600 animate-pulse" />
+                                <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary animate-pulse" />
                             )}
                         </button>
                     );
@@ -300,7 +300,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 shadow-sm">
                 <div className="flex items-center justify-between pb-4 mb-6 border-b border-zinc-100 dark:border-zinc-800">
                     <div className="flex items-center gap-2">
-                        <Award className="h-5 w-5 text-violet-600 dark:text-violet-400" />
+                        <Award className="h-5 w-5 text-primary dark:text-blue-300" />
                         <h4 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
                             {docCards.find((c) => c.id === activeDoc)?.title} Generator
                         </h4>
@@ -349,7 +349,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 shadow-sm">
                 <div className="flex items-center justify-between pb-4 mb-4 border-b border-zinc-100 dark:border-zinc-800">
                     <div className="flex items-center gap-2">
-                        <History className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                        <History className="h-5 w-5 text-primary dark:text-blue-300" />
                         <div>
                             <h4 className="text-sm font-black uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
                                 Certificate Issuance & Generation History
@@ -370,7 +370,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
 
                 {loadingHistory ? (
                     <div className="flex items-center justify-center p-12 text-zinc-400">
-                        <Loader2 className="h-6 w-6 animate-spin mr-2 text-violet-600" />
+                        <Loader2 className="h-6 w-6 animate-spin mr-2 text-primary" />
                         <span className="text-xs font-bold uppercase tracking-wider">Loading history logs...</span>
                     </div>
                 ) : history.length === 0 ? (
@@ -397,11 +397,11 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                                     <tr key={item.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40 transition-colors">
                                         <td className="py-3 px-4">
                                             <span className="font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                                                <Award className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
+                                                <Award className="h-3.5 w-3.5 text-primary dark:text-blue-300" />
                                                 {item.document_type}
                                             </span>
                                         </td>
-                                        <td className="py-3 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                        <td className="py-3 px-4 font-mono font-bold text-primary dark:text-blue-300">
                                             {item.ref_number || "—"}
                                         </td>
                                         <td className="py-3 px-4 text-zinc-500 dark:text-zinc-400">
@@ -412,7 +412,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                                                 <User className="h-3 w-3 text-zinc-400" />
                                                 {item.generated_by || "STAFF"}
                                                 {item.generated_by?.includes("Historical") && (
-                                                    <span className="text-[9px] font-black uppercase tracking-wider bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 px-1.5 py-0.5 rounded">
+                                                    <span className="text-[9px] font-black uppercase tracking-wider bg-primary/10 dark:bg-primary/20 text-primary dark:text-blue-300 px-1.5 py-0.5 rounded">
                                                         Historical
                                                     </span>
                                                 )}
@@ -426,7 +426,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                                                 type="button"
                                                 disabled={downloadingId === item.id}
                                                 onClick={() => handleDownloadHistoryDoc(item)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 border border-violet-200/80 dark:border-violet-800/80 rounded-xl transition-all shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-primary dark:text-blue-300 bg-primary/5 dark:bg-primary/10 hover:bg-primary/10 dark:hover:bg-primary/20 border border-primary/20 dark:border-primary/40 rounded-xl transition-all shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                                                 title="Re-download PDF"
                                             >
                                                 {downloadingId === item.id ? (
