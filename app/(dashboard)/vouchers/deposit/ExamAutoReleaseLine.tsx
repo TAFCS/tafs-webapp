@@ -105,12 +105,18 @@ export function ExamAutoReleaseLine({
  * After Save: say what the payment did, and open any document held at the counter
  * so it can be printed.
  */
-export async function announceAutoRelease(results: AutoReleaseResult[] | undefined) {
+export async function announceAutoRelease(results: AutoReleaseResult[] | undefined, held = false) {
     for (const r of results ?? []) {
         const doc = `${titleCase(NOUN[r.doc_type])}${r.serial ? ` #${r.serial}` : ""}`;
         if (r.outcome === "RELEASED") toast.success(`${doc} issued and sent to the parent app`, { duration: 6000 });
         else if (r.outcome === "NO_FAMILY") toast(`${doc} issued. No parent account is linked, so it was not sent.`, { icon: "ℹ️", duration: 6000 });
-        else if (r.outcome === "FAILED") toast.error(`${doc}: ${r.reason ?? "could not be issued"}. It will be tried again within 15 minutes.`, { duration: 8000 });
+        else if (r.outcome === "FAILED")
+            toast.error(
+                held
+                    ? `${doc} could not be issued yet. It will be issued within 15 minutes and not sent to the app. Print it from Exam Documents.`
+                    : `${doc}: ${r.reason ?? "could not be issued"}. It will be tried again within 15 minutes.`,
+                { duration: 10000 },
+            );
         else if (r.outcome === "HELD" && r.document_id) {
             toast.success(`${doc} issued, not sent to the app. Opening it to print.`, { duration: 6000 });
             try {

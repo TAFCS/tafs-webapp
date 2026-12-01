@@ -458,7 +458,7 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
                 ...(holdExamDocs ? { hold_exam_documents: true } : {}),
             });
             toast.success(payFromCredit ? "Paid from family credit" : excessAmount > 0 ? "Deposit recorded, excess kept as family credit" : "Deposit recorded successfully");
-            void announceAutoRelease(res.data?.exam_documents);
+            void announceAutoRelease(res.data?.exam_documents, holdExamDocs);
             onSuccess();
         } catch (err: any) {
             toast.error(err.response?.data?.message || "Failed to record deposit");
