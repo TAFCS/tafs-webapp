@@ -1,4 +1,5 @@
 import api from './api';
+import { serializeIds } from '@/components/filters/filter-params';
 
 function downloadBlob(data: BlobPart, filename: string): void {
   const url = window.URL.createObjectURL(new Blob([data]));
@@ -1021,6 +1022,8 @@ export interface PayrollRun {
   is_test: boolean;
   /** TAFSD-271: REGULAR = campus-wide 26th -> 25th cycle; CUSTOM = picked employees over any dates. */
   kind?: PayrollRunKind;
+  /** TAFSD-641: '' is the campus run; a name (e.g. "Pre Primary") is a separate run for picked employees. */
+  group_name?: string;
   campuses?: { id: number; campus_name: string };
   payroll_run_lines?: PayrollRunLine[];
   payroll_run_exclusions?: PayrollRunExclusion[];
@@ -1074,6 +1077,30 @@ export interface GeneratePayrollRunPayload {
   employee_ids?: number[];
   /** TAFSD-458: a real run that generates / recomputes only these employees. */
   only_employee_ids?: number[];
+  /** TAFSD-641: with only_employee_ids, generate them as their own run with this name. */
+  group_name?: string;
+}
+
+/** TAFSD-641: the Payroll page's filters. Every one is multi-select; empty means all. */
+export type PayrollRunType = "CAMPUS" | "SEPARATE" | "CUSTOM" | "TEST";
+export interface PayrollRunFilters {
+  campus_id?: number[];
+  status?: PayrollRunStatus[];
+  type?: PayrollRunType[];
+  /** Payroll months as YYYY-MM (the month a run ends in). */
+  cycle?: string[];
+}
+
+/** TAFSD-641: a run found by GET /v1/hr/payroll/runs/search-simple. */
+export interface PayrollRunSearchHit {
+  id: number;
+  period_start: string;
+  period_end: string;
+  status: PayrollRunStatus;
+  kind: PayrollRunKind;
+  is_test: boolean;
+  group_name: string;
+  campuses: { id: number; campus_name: string };
 }
 
 /** TAFSD-458: a picked employee a generate left out, and why. */
@@ -1728,9 +1755,21 @@ export const hrService = {
   },
 
   // ── Payroll API ────────────────────────────────────────────────────────────
-  async listPayrollRuns(campusId?: number): Promise<PayrollRun[]> {
+  async listPayrollRuns(filters: PayrollRunFilters = {}): Promise<PayrollRun[]> {
     const { data } = await api.get<ApiEnvelope<PayrollRun[]>>('/v1/hr/payroll/runs', {
-      params: campusId ? { campus_id: campusId } : undefined,
+      params: {
+        campus_id: serializeIds(filters.campus_id ?? []),
+        status: serializeIds(filters.status ?? []),
+        type: serializeIds(filters.type ?? []),
+        cycle: serializeIds(filters.cycle ?? []),
+      },
+    });
+    return data.data;
+  },
+  /** TAFSD-641: runs by number, name, campus, or an employee on the run. An empty q returns []. */
+  async searchPayrollRuns(q: string, campusIds: number[] = []): Promise<PayrollRunSearchHit[]> {
+    const { data } = await api.get<ApiEnvelope<PayrollRunSearchHit[]>>('/v1/hr/payroll/runs/search-simple', {
+      params: { q, campus_id: serializeIds(campusIds) },
     });
     return data.data;
   },

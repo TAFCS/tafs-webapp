@@ -215,6 +215,20 @@ export default function PayrollRunDetailPage() {
           period_end: run.period_end.slice(0, 10),
         });
         updated = await hrService.getPayrollRun(run.id);
+      } else if (run.group_name && !run.is_test) {
+        // TAFSD-641: a separate run's roster is the employees on it, so Regen
+        // All recomputes just them and never touches the campus run.
+        const end = new Date(run.period_end);
+        const ids = lines.map((l) => l.employee_id);
+        if (ids.length === 0) throw new Error("This run has no employees left to regenerate.");
+        await hrService.generatePayrollRun({
+          campus_id: run.campus_id,
+          year: end.getUTCFullYear(),
+          month: end.getUTCMonth() + 1,
+          only_employee_ids: ids,
+          group_name: run.group_name,
+        });
+        updated = await hrService.getPayrollRun(run.id);
       } else {
         const end = new Date(run.period_end);
         updated = await hrService.generatePayrollRun({
@@ -231,7 +245,7 @@ export default function PayrollRunDetailPage() {
       setSuccess("Regenerated every pending employee's line with the latest attendance data.");
     } catch (err: any) {
       console.error(err);
-      setError(err.response?.data?.message || "Failed to regenerate payroll run.");
+      setError(err.response?.data?.message || err.message || "Failed to regenerate payroll run.");
     } finally {
       setRegeneratingAll(false);
     }
@@ -612,6 +626,7 @@ export default function PayrollRunDetailPage() {
               <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2">
                 <Calendar className="h-5 w-5 text-zinc-400" />
                 {formatPeriod(run.period_start, run.period_end)}
+                {run.group_name && <span className="text-primary">· {run.group_name}</span>}
               </h1>
               <div className="flex items-center gap-2 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 <Building2 className="h-3.5 w-3.5" />

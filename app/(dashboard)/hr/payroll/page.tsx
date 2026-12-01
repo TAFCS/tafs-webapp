@@ -1,12 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Wallet, Plus, Loader2, AlertCircle, CheckCircle2, X, ChevronDown,
-  Building2, Users, AlertTriangle, Calendar, FlaskConical, CalendarRange,
+  Building2, Users, AlertTriangle, Calendar, FlaskConical, CalendarRange, Layers, Search, BadgeCheck, Tag,
 } from "lucide-react";
-import { hrService, PayrollRun, GeneratePayrollRunPayload, EmployeeProfile, PayrollSkippedEmployee } from "@/lib/hr.service";
+import {
+  hrService, PayrollRun, GeneratePayrollRunPayload, EmployeeProfile, PayrollSkippedEmployee,
+  PayrollRunStatus, PayrollRunType, PayrollRunSearchHit,
+} from "@/lib/hr.service";
+import { FilterDropdown } from "@/components/filters/FilterDropdown";
+import { serializeIds, toggleId } from "@/components/filters/filter-params";
 import { formatEmployeeCodeDisplay } from "@/lib/employee-code";
 import { EmployeeDirectoryFilterBar, useEmployeeDirectoryFilters } from "../_shared/employee-directory-filters";
 import { campusesService, Campus } from "@/lib/campuses.service";
@@ -15,6 +20,7 @@ import { usePayrollAccess } from "@/hooks/use-payroll-access";
 /** TAFSD-458: what generating for picked employees did on one campus. */
 type GenerateResult = {
   campusName: string;
+  groupName?: string;
   runId?: number;
   touched?: number;
   skipped: PayrollSkippedEmployee[];
@@ -35,6 +41,38 @@ function formatPeriod(start: string, end: string): string {
   const fmt = (d: Date, withYear: boolean) =>
     `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}${withYear ? ` ${d.getUTCFullYear()}` : ""}`;
   return `${fmt(s, s.getUTCFullYear() !== e.getUTCFullYear())} – ${fmt(e, true)}`;
+}
+
+/** TAFSD-641: Payroll page filter options. Every filter is multi-select; empty means all. */
+const STATUS_FILTER_OPTIONS: { id: PayrollRunStatus; label: string }[] = [
+  { id: "DRAFT", label: "Incomplete" },
+  { id: "FINALIZED", label: "Complete" },
+];
+const TYPE_FILTER_OPTIONS: { id: PayrollRunType; label: string; sub: string }[] = [
+  { id: "CAMPUS", label: "Campus run", sub: "The whole campus for the month" },
+  { id: "SEPARATE", label: "Separate run", sub: "Picked employees, generated on their own" },
+  { id: "CUSTOM", label: "Custom", sub: "Any date range" },
+  { id: "TEST", label: "Test", sub: "Practice runs" },
+];
+const STATUS_IDS = STATUS_FILTER_OPTIONS.map((o) => o.id);
+const TYPE_IDS = TYPE_FILTER_OPTIONS.map((o) => o.id);
+
+/** Payroll months to filter by (YYYY-MM): next month back through the last two years. */
+function cycleOptions(): { id: string; label: string }[] {
+  const now = new Date();
+  const out: { id: string; label: string }[] = [];
+  for (let i = -1; i < 24; i++) {
+    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() - i, 1));
+    out.push({
+      id: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`,
+      label: `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
+    });
+  }
+  return out;
+}
+
+function parseList(raw: string | null): string[] {
+  return raw ? raw.split(",").map((v) => v.trim()).filter(Boolean) : [];
 }
 
 function formatPkr(value: number | null | undefined): string {
@@ -79,11 +117,87 @@ function TestBadge() {
 }
 
 export default function PayrollPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 flex justify-center">
+          <Loader2 className="h-8 w-8 text-primary animate-spin" />
+        </div>
+      }
+    >
+      <PayrollPageInner />
+    </Suspense>
+  );
+}
+
+function PayrollPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const access = usePayrollAccess();
   const [runs, setRuns] = useState<PayrollRun[]>([]);
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // TAFSD-641: filters live in the URL, so a filtered view can be shared and reloaded.
+  const filterCampusIds = useMemo(
+    () => parseList(searchParams.get("campus")).map(Number).filter((n) => Number.isInteger(n) && n > 0),
+    [searchParams],
+  );
+  const filterStatuses = useMemo(
+    () => parseList(searchParams.get("status")).filter((v): v is PayrollRunStatus => STATUS_IDS.includes(v as PayrollRunStatus)),
+    [searchParams],
+  );
+  const filterTypes = useMemo(
+    () => parseList(searchParams.get("type")).filter((v): v is PayrollRunType => TYPE_IDS.includes(v as PayrollRunType)),
+    [searchParams],
+  );
+  const filterCycles = useMemo(
+    () => parseList(searchParams.get("cycle")).filter((v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v)),
+    [searchParams],
+  );
+  const filtersActive = filterCampusIds.length + filterStatuses.length + filterTypes.length + filterCycles.length > 0;
+  const setFilter = (key: "campus" | "status" | "type" | "cycle", values: Array<string | number>) => {
+    const next = new URLSearchParams(searchParams.toString());
+    const v = serializeIds(values);
+    if (v) next.set(key, v);
+    else next.delete(key);
+    const qs = next.toString();
+    router.replace(`/hr/payroll${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+  const clearFilters = () => router.replace("/hr/payroll", { scroll: false });
+  const monthOptions = useMemo(() => cycleOptions(), []);
+  const campusFilterOptions = useMemo(() => {
+    const map = new Map<number, string>(campuses.map((c) => [c.id, c.campus_name]));
+    // A caller who can't read the campus list still gets the campuses their runs are on.
+    runs.forEach((r) => { if (r.campuses && !map.has(r.campuses.id)) map.set(r.campuses.id, r.campuses.campus_name); });
+    return [...map.entries()].map(([id, label]) => ({ id, label }));
+  }, [campuses, runs]);
+
+  // TAFSD-641: search goes to the server (run number, name, campus, or an employee on the run).
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [hits, setHits] = useState<PayrollRunSearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+  useEffect(() => {
+    if (!debouncedQuery) {
+      setHits([]);
+      setSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    hrService
+      .searchPayrollRuns(debouncedQuery, filterCampusIds)
+      .then((list) => { if (!cancelled) setHits(list); })
+      .catch((err) => { console.error(err); if (!cancelled) setHits([]); })
+      .finally(() => { if (!cancelled) setSearching(false); });
+    return () => { cancelled = true; };
+  }, [debouncedQuery, filterCampusIds]);
+  const stillTyping = query.trim() !== debouncedQuery || searching;
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -99,35 +213,50 @@ export default function PayrollPage() {
   const [isTest, setIsTest] = useState(false);
   // TAFSD-458: a real run covers the whole campus, or only employees picked
   // with the same filters as the Employee Directory / Custom Payroll.
-  const [onlySelected, setOnlySelected] = useState(false);
+  // TAFSD-641: "separate" generates the picks as their own named run.
+  const [pickMode, setPickMode] = useState<"campus" | "selected" | "separate">("campus");
+  const onlySelected = pickMode !== "campus";
+  const asSeparate = !isTest && pickMode === "separate";
+  const [groupNameInput, setGroupNameInput] = useState<string | null>(null);
   const showPicker = isTest || onlySelected;
   const [employees, setEmployees] = useState<EmployeeProfile[]>([]);
   const [employeesLoading, setEmployeesLoading] = useState(false);
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<number[]>([]);
 
-  const fetchData = async () => {
+  // The campus list only feeds the Generate picker and the campus filter, and
+  // a caller without campus read access must still see their runs.
+  useEffect(() => {
+    campusesService
+      .list()
+      .then((campusList) => {
+        setCampuses(campusList);
+        if (campusList.length > 0) setForm((f) => (f.campus_id ? f : { ...f, campus_id: campusList[0].id }));
+      })
+      .catch((err) => console.error(err));
+  }, []);
+
+  const filterKey = [filterCampusIds.join(","), filterStatuses.join(","), filterTypes.join(","), filterCycles.join(",")].join("|");
+  const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      // Loaded independently: the campus list only feeds the Generate picker,
-      // and a caller without campus read access must still see their runs.
-      const [runResult, campusResult] = await Promise.allSettled([hrService.listPayrollRuns(), campusesService.list()]);
-      if (campusResult.status === "fulfilled") {
-        const campusList = campusResult.value;
-        setCampuses(campusList);
-        if (campusList.length > 0) setForm((f) => (f.campus_id ? f : { ...f, campus_id: campusList[0].id }));
-      } else {
-        console.error(campusResult.reason);
-      }
-      if (runResult.status === "rejected") throw runResult.reason;
-      setRuns(runResult.value);
+      setRuns(
+        await hrService.listPayrollRuns({
+          campus_id: filterCampusIds,
+          status: filterStatuses,
+          type: filterTypes,
+          cycle: filterCycles,
+        }),
+      );
     } catch (err: any) {
       console.error(err);
       setError("Failed to fetch payroll runs.");
     } finally {
       setLoading(false);
     }
-  };
+    // filterKey stands in for the four arrays, which are new on every URL read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey]);
 
   useEffect(() => {
     if (!showPicker || employees.length > 0) return;
@@ -185,6 +314,17 @@ export default function PayrollPage() {
     return groups;
   }, [employees, selectedSet, unpayableReason]);
   const pickedCount = useMemo(() => [...pickedByCampus.values()].reduce((n, g) => n + g.ids.length, 0), [pickedByCampus]);
+  // TAFSD-641: a separate run's name starts as what the filters picked (e.g.
+  // the department "Pre Primary"), until the admin types their own.
+  const suggestedGroupName = useMemo(() => {
+    const names = (ids: number[], opts: { id: number; label: string }[]) =>
+      opts.filter((o) => ids.includes(o.id)).map((o) => o.label);
+    const picked =
+      [names(filters.categoryIds, filters.categoryOptions), names(filters.departmentIds, filters.departmentOptions), names(filters.segmentIds, filters.segmentOptions)]
+        .find((list) => list.length > 0) ?? [];
+    return picked.join(", ").slice(0, 80);
+  }, [filters.categoryIds, filters.categoryOptions, filters.departmentIds, filters.departmentOptions, filters.segmentIds, filters.segmentOptions]);
+  const groupName = (groupNameInput ?? suggestedGroupName).trim();
   const [results, setResults] = useState<GenerateResult[] | null>(null);
 
   const toggleEmployee = (id: number) => {
@@ -197,7 +337,7 @@ export default function PayrollPage() {
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [fetchData]);
 
   useEffect(() => {
     if (!success) return;
@@ -208,7 +348,8 @@ export default function PayrollPage() {
   const closeModal = () => {
     setShowModal(false);
     setIsTest(false);
-    setOnlySelected(false);
+    setPickMode("campus");
+    setGroupNameInput(null);
     setSelectedEmployeeIds([]);
     setResults(null);
     filters.clear();
@@ -246,6 +387,10 @@ export default function PayrollPage() {
       setError(isTest ? "Select at least one employee for the test run." : "Select at least one employee, or generate for the whole campus.");
       return;
     }
+    if (asSeparate && !groupName) {
+      setError("Give the separate run a name, e.g. Pre Primary.");
+      return;
+    }
     setGenerating(true);
     setError(null);
     const out: GenerateResult[] = [];
@@ -257,16 +402,23 @@ export default function PayrollPage() {
           month: form.month,
           notes: form.notes || undefined,
           ...(isTest ? { employee_ids: group.ids } : { only_employee_ids: group.ids }),
+          ...(asSeparate ? { group_name: groupName } : {}),
         });
         out.push({
           campusName: group.name,
+          groupName: asSeparate ? groupName : undefined,
           runId: run.id,
           touched: run.touched_count ?? group.ids.length,
           skipped: run.skipped_employees ?? [],
         });
       } catch (err: unknown) {
         console.error(err);
-        out.push({ campusName: group.name, skipped: [], error: apiMessage(err) || "Failed to generate payroll run." });
+        out.push({
+          campusName: group.name,
+          groupName: asSeparate ? groupName : undefined,
+          skipped: [],
+          error: apiMessage(err) || "Failed to generate payroll run.",
+        });
       }
     }
     setGenerating(false);
@@ -330,11 +482,109 @@ export default function PayrollPage() {
         </div>
       )}
 
+      {/* TAFSD-641: search (server-side) and multi-select filters */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="relative flex-1 min-w-[240px]">
+            <label htmlFor="payroll-run-search" className="sr-only">Search payroll runs</label>
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+            <input
+              id="payroll-run-search"
+              type="text"
+              placeholder="Search by run #, run name, campus, or an employee's name or code…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="w-full h-11 pl-10 pr-9 text-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all"
+            />
+            {query && (
+              <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <div className="w-[180px]">
+            <FilterDropdown label="Campus" icon={Building2} value={filterCampusIds} options={campusFilterOptions} placeholder="All Campuses"
+              onToggle={(id) => setFilter("campus", toggleId(filterCampusIds, id))} onClear={() => setFilter("campus", [])}
+              onSetValue={(ids) => setFilter("campus", ids)} />
+          </div>
+          <div className="w-[180px]">
+            <FilterDropdown<string> label="Month" icon={Calendar} value={filterCycles} options={monthOptions} placeholder="All Months"
+              onToggle={(id) => setFilter("cycle", toggleId(filterCycles, id))} onClear={() => setFilter("cycle", [])}
+              onSetValue={(ids) => setFilter("cycle", ids)} />
+          </div>
+          <div className="w-[180px]">
+            <FilterDropdown<PayrollRunStatus> label="Status" icon={BadgeCheck} value={filterStatuses} options={STATUS_FILTER_OPTIONS} placeholder="All Statuses"
+              onToggle={(id) => setFilter("status", toggleId(filterStatuses, id))} onClear={() => setFilter("status", [])}
+              onSetValue={(ids) => setFilter("status", ids)} />
+          </div>
+          <div className="w-[180px]">
+            <FilterDropdown<PayrollRunType> label="Type" icon={Layers} value={filterTypes} options={TYPE_FILTER_OPTIONS} placeholder="All Types"
+              onToggle={(id) => setFilter("type", toggleId(filterTypes, id))} onClear={() => setFilter("type", [])}
+              onSetValue={(ids) => setFilter("type", ids)} />
+          </div>
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="h-11 w-[180px] px-3 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-colors"
+            >
+              Clear Filters
+            </button>
+          )}
+        </div>
+
+        {query.trim() && (
+          <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-2xl divide-y divide-zinc-100 dark:divide-zinc-800">
+            {stillTyping ? (
+              <p className="p-4 text-xs text-zinc-400 flex items-center gap-2">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching…
+              </p>
+            ) : hits.length === 0 ? (
+              <p className="p-4 text-xs text-zinc-500">No payroll runs match “{query.trim()}”.</p>
+            ) : (
+              hits.map((hit) => (
+                <button
+                  key={hit.id}
+                  type="button"
+                  onClick={() => router.push(`/hr/payroll/${hit.id}`)}
+                  className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                      #{hit.id} · {formatPeriod(hit.period_start, hit.period_end)}
+                      {hit.group_name && <span className="text-primary"> · {hit.group_name}</span>}
+                    </p>
+                    <p className="text-xs text-zinc-400 truncate">{hit.campuses.campus_name}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    {hit.is_test && <TestBadge />}
+                    {hit.kind === "CUSTOM" && <CustomBadge />}
+                    <StatusBadge status={hit.status} />
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Content */}
       {loading ? (
         <div className="bg-white dark:bg-zinc-900/30 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-12 flex flex-col items-center justify-center space-y-4">
           <Loader2 className="h-8 w-8 text-primary animate-spin" />
           <p className="text-zinc-500 dark:text-zinc-400 text-sm">Loading payroll runs…</p>
+        </div>
+      ) : runs.length === 0 && filtersActive ? (
+        <div className="bg-white dark:bg-zinc-900/30 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-12 text-center max-w-xl mx-auto">
+          <Wallet className="h-12 w-12 text-zinc-400 mx-auto mb-4" />
+          <h3 className="text-lg font-bold text-zinc-900 dark:text-white">No payroll runs match these filters</h3>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="mt-4 inline-flex items-center px-4 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+          >
+            Clear Filters
+          </button>
         </div>
       ) : runs.length === 0 ? (
         <div className="bg-white dark:bg-zinc-900/30 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-12 text-center max-w-xl mx-auto">
@@ -371,6 +621,13 @@ export default function PayrollPage() {
                   <StatusBadge status={run.status} />
                 </div>
               </div>
+
+              {run.group_name && (
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-primary mb-1.5 min-w-0">
+                  <Tag className="h-3.5 w-3.5 flex-shrink-0" />
+                  <span className="truncate">{run.group_name}</span>
+                </div>
+              )}
 
               <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 mb-3">
                 <Building2 className="h-3 w-3" />
@@ -483,17 +740,18 @@ export default function PayrollPage() {
                 {!isTest && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Employees</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        { value: false, label: "Whole campus", sub: "Every payable employee" },
-                        { value: true, label: "Only selected", sub: "Pick with filters below" },
-                      ].map((opt) => (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {([
+                        { value: "campus", label: "Whole campus", sub: "Every payable employee" },
+                        { value: "selected", label: "Only selected", sub: "Added to the campus run" },
+                        { value: "separate", label: "Separate run", sub: "Its own run and card" },
+                      ] as const).map((opt) => (
                         <button
-                          key={opt.label}
+                          key={opt.value}
                           type="button"
-                          onClick={() => setOnlySelected(opt.value)}
+                          onClick={() => setPickMode(opt.value)}
                           className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${
-                            onlySelected === opt.value
+                            pickMode === opt.value
                               ? "border-zinc-900 bg-zinc-50 dark:border-zinc-100 dark:bg-zinc-900"
                               : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300"
                           }`}
@@ -503,11 +761,35 @@ export default function PayrollPage() {
                         </button>
                       ))}
                     </div>
-                    {onlySelected && (
+                    {pickMode === "selected" && (
                       <p className="text-[11px] text-zinc-500">
                         Adds or recomputes only the selected employees on this campus&apos;s run. Everyone else on the run is left as it is; generate for the whole campus later to fill them in.
                       </p>
                     )}
+                    {pickMode === "separate" && (
+                      <p className="text-[11px] text-zinc-500">
+                        The selected employees get a run of their own, with its own card, status, release and export. Generating the same name again for this month recomputes that run. Anyone already on another run for this month is left out, with the reason.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {asSeparate && (
+                  <div className="space-y-1.5">
+                    <label htmlFor="payroll-group-name" className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
+                      Run name
+                    </label>
+                    <input
+                      id="payroll-group-name"
+                      type="text"
+                      maxLength={80}
+                      required
+                      placeholder="e.g. Pre Primary"
+                      value={groupNameInput ?? suggestedGroupName}
+                      onChange={(e) => setGroupNameInput(e.target.value)}
+                      className="w-full h-11 px-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:ring-primary/20 text-sm focus:border-primary"
+                    />
+                    <p className="text-[11px] text-zinc-500">Shown on the run&apos;s card. Filled in from the filters below until you type your own.</p>
                   </div>
                 )}
 
@@ -627,7 +909,7 @@ export default function PayrollPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={generating || (showPicker && pickedCount === 0)}
+                  disabled={generating || (showPicker && pickedCount === 0) || (asSeparate && !groupName)}
                   className={`px-6 h-11 text-white font-semibold rounded-xl text-sm flex items-center gap-2 disabled:opacity-50 ${
                     isTest
                       ? "bg-violet-600 hover:bg-violet-700"
@@ -639,7 +921,9 @@ export default function PayrollPage() {
                     ? "Generating…"
                     : isTest
                       ? "Generate Test Run"
-                      : onlySelected
+                      : asSeparate
+                        ? `Generate separate run for ${pickedCount} employee${pickedCount === 1 ? "" : "s"}`
+                        : onlySelected
                         ? `Generate for ${pickedCount} employee${pickedCount === 1 ? "" : "s"}`
                         : "Generate"}
                 </button>
@@ -676,6 +960,7 @@ function GenerateResults({
               <div className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white">
                 {r.error ? <AlertCircle className="h-4 w-4 text-rose-500" /> : <CheckCircle2 className="h-4 w-4 text-emerald-500" />}
                 {r.campusName}
+                {r.groupName && <span className="text-primary">· {r.groupName}</span>}
               </div>
               {r.runId && (
                 <button type="button" onClick={() => onOpen(r.runId!)} className="text-xs font-semibold text-primary hover:underline">
