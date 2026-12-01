@@ -162,7 +162,7 @@ export function ScheduleEditor({
     // TAFSD-631: the back of the statement of entry. Null: the standard notice; text: this schedule's own rules.
     const [backText, setBackText] = useState<string | null>(schedule?.back_notice_items?.length ? backTextFrom(schedule.back_notice_items) : null);
     const [backSubtitle, setBackSubtitle] = useState(schedule?.back_notice_subtitle ?? "");
-    // TAFSD-632: REPORT BY on every statement of entry; empty prints a dash.
+    // TAFSD-632: REPORT BY on every statement of entry (and admit card, TAFSD-636); empty prints a dash.
     const [reportingTime, setReportingTime] = useState(schedule?.reporting_time ?? "");
     const [backPreview, setBackPreview] = useState<BackPreview | null>(null);
     const [backVerdict, setBackVerdict] = useState<BackNoticeVerdict>({ blocking: null });
@@ -522,7 +522,7 @@ export function ScheduleEditor({
                     <span className="text-xs text-zinc-500 ml-1">No document can be issued before this date.</span>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                    <FieldLabel printsOn={["entry"]}>Reporting time</FieldLabel>
+                    <FieldLabel printsOn={["entry", "admit"]}>Reporting time</FieldLabel>
                     <input
                         disabled={ro}
                         value={reportingTime}
@@ -531,7 +531,7 @@ export function ScheduleEditor({
                         placeholder="7:45 AM"
                         className={input}
                     />
-                    <span className="text-xs text-zinc-500 ml-1">Prints as REPORT BY on every statement of entry. Empty: a dash.</span>
+                    <span className="text-xs text-zinc-500 ml-1">Prints as REPORT BY on every statement of entry and admit card. Empty: a dash.</span>
                 </div>
             </div>
 

@@ -172,7 +172,7 @@ export interface ExamSchedule {
     auto_release: boolean;
     /** TAFSD-630: sent with every automatic release from this schedule. */
     auto_release_message: string | null;
-    /** TAFSD-632: when students report ("7:45 AM"), printed as REPORT BY on its statements of entry. Null: a dash. */
+    /** TAFSD-632: when students report ("7:45 AM"), printed as REPORT BY on its statements of entry and admit cards. Null: a dash. */
     reporting_time: string | null;
     layout: ScheduleLayout;
     /** False when the layout was taken from the classes rather than chosen. */
