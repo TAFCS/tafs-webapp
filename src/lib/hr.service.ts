@@ -1089,6 +1089,8 @@ export interface PayrollRunFilters {
   type?: PayrollRunType[];
   /** Payroll months as YYYY-MM (the month a run ends in). */
   cycle?: string[];
+  /** Runs with at least one employee from these segments. */
+  segment_id?: number[];
 }
 
 /** TAFSD-641: a run found by GET /v1/hr/payroll/runs/search-simple. */
@@ -1762,14 +1764,15 @@ export const hrService = {
         status: serializeIds(filters.status ?? []),
         type: serializeIds(filters.type ?? []),
         cycle: serializeIds(filters.cycle ?? []),
+        segment_id: serializeIds(filters.segment_id ?? []),
       },
     });
     return data.data;
   },
   /** TAFSD-641: runs by number, name, campus, or an employee on the run. An empty q returns []. */
-  async searchPayrollRuns(q: string, campusIds: number[] = []): Promise<PayrollRunSearchHit[]> {
+  async searchPayrollRuns(q: string, campusIds: number[] = [], segmentIds: number[] = []): Promise<PayrollRunSearchHit[]> {
     const { data } = await api.get<ApiEnvelope<PayrollRunSearchHit[]>>('/v1/hr/payroll/runs/search-simple', {
-      params: { q, campus_id: serializeIds(campusIds) },
+      params: { q, campus_id: serializeIds(campusIds), segment_id: serializeIds(segmentIds) },
     });
     return data.data;
   },

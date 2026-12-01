@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import {
   hrService, PayrollRun, GeneratePayrollRunPayload, EmployeeProfile, PayrollSkippedEmployee,
-  PayrollRunStatus, PayrollRunType, PayrollRunSearchHit,
+  PayrollRunStatus, PayrollRunType, PayrollRunSearchHit, Segment,
 } from "@/lib/hr.service";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { serializeIds, toggleId } from "@/components/filters/filter-params";
@@ -155,8 +155,13 @@ function PayrollPageInner() {
     () => parseList(searchParams.get("cycle")).filter((v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v)),
     [searchParams],
   );
-  const filtersActive = filterCampusIds.length + filterStatuses.length + filterTypes.length + filterCycles.length > 0;
-  const setFilter = (key: "campus" | "status" | "type" | "cycle", values: Array<string | number>) => {
+  const filterSegmentIds = useMemo(
+    () => parseList(searchParams.get("segment")).map(Number).filter((n) => Number.isInteger(n) && n > 0),
+    [searchParams],
+  );
+  const filtersActive =
+    filterCampusIds.length + filterStatuses.length + filterTypes.length + filterCycles.length + filterSegmentIds.length > 0;
+  const setFilter = (key: "campus" | "status" | "type" | "cycle" | "segment", values: Array<string | number>) => {
     const next = new URLSearchParams(searchParams.toString());
     const v = serializeIds(values);
     if (v) next.set(key, v);
@@ -172,6 +177,20 @@ function PayrollPageInner() {
     runs.forEach((r) => { if (r.campuses && !map.has(r.campuses.id)) map.set(r.campuses.id, r.campuses.campus_name); });
     return [...map.entries()].map(([id, label]) => ({ id, label }));
   }, [campuses, runs]);
+
+  // Segments are school-wide; with campuses picked, offer only the ones those campuses run.
+  const [segments, setSegments] = useState<Segment[]>([]);
+  useEffect(() => {
+    hrService.listSegments().then(setSegments).catch((err) => console.error(err));
+  }, []);
+  const segmentFilterOptions = useMemo(
+    () =>
+      segments
+        .filter((sg) => filterCampusIds.length === 0 || !sg.campus_ids || sg.campus_ids.some((id) => filterCampusIds.includes(id)))
+        .sort((a, b) => a.display_order - b.display_order)
+        .map((sg) => ({ id: sg.id, label: sg.name })),
+    [segments, filterCampusIds],
+  );
 
   // TAFSD-641: search goes to the server (run number, name, campus, or an employee on the run).
   const [query, setQuery] = useState("");
@@ -191,12 +210,12 @@ function PayrollPageInner() {
     let cancelled = false;
     setSearching(true);
     hrService
-      .searchPayrollRuns(debouncedQuery, filterCampusIds)
+      .searchPayrollRuns(debouncedQuery, filterCampusIds, filterSegmentIds)
       .then((list) => { if (!cancelled) setHits(list); })
       .catch((err) => { console.error(err); if (!cancelled) setHits([]); })
       .finally(() => { if (!cancelled) setSearching(false); });
     return () => { cancelled = true; };
-  }, [debouncedQuery, filterCampusIds]);
+  }, [debouncedQuery, filterCampusIds, filterSegmentIds]);
   const stillTyping = query.trim() !== debouncedQuery || searching;
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -235,7 +254,7 @@ function PayrollPageInner() {
       .catch((err) => console.error(err));
   }, []);
 
-  const filterKey = [filterCampusIds.join(","), filterStatuses.join(","), filterTypes.join(","), filterCycles.join(",")].join("|");
+  const filterKey = [filterCampusIds, filterStatuses, filterTypes, filterCycles, filterSegmentIds].map((f) => f.join(",")).join("|");
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -246,6 +265,7 @@ function PayrollPageInner() {
           status: filterStatuses,
           type: filterTypes,
           cycle: filterCycles,
+          segment_id: filterSegmentIds,
         }),
       );
     } catch (err: any) {
@@ -506,6 +526,12 @@ function PayrollPageInner() {
             <FilterDropdown label="Campus" icon={Building2} value={filterCampusIds} options={campusFilterOptions} placeholder="All Campuses"
               onToggle={(id) => setFilter("campus", toggleId(filterCampusIds, id))} onClear={() => setFilter("campus", [])}
               onSetValue={(ids) => setFilter("campus", ids)} />
+          </div>
+          <div className="w-[180px]">
+            <FilterDropdown label="Segment" icon={Users} value={filterSegmentIds} options={segmentFilterOptions} placeholder="All Segments"
+              hint="Runs with staff from these segments"
+              onToggle={(id) => setFilter("segment", toggleId(filterSegmentIds, id))} onClear={() => setFilter("segment", [])}
+              onSetValue={(ids) => setFilter("segment", ids)} />
           </div>
           <div className="w-[180px]">
             <FilterDropdown<string> label="Month" icon={Calendar} value={filterCycles} options={monthOptions} placeholder="All Months"
