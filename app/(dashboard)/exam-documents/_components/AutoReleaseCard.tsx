@@ -9,8 +9,8 @@ import { errMsg } from "./format";
 const MESSAGE_MAX = 300;
 
 /**
- * TAFSD-630: "Auto-release when dues are cleared". When on, a counter deposit or a
- * UBL / Meezan payment that clears a student through their fee date issues their
+ * TAFSD-630: "Auto-release when dues are cleared". When on, a counter payment (cash or
+ * family credit) or a UBL / Meezan payment that clears a student through their fee date issues their
  * document and releases it to the parent app with this message. It starts only
  * once someone has released a document from this schedule by hand. Only holders
  * of the release grant see the switch; everyone else sees whether it is on.
@@ -66,7 +66,7 @@ export function AutoReleaseCard({
                         Auto-release when dues are cleared
                     </div>
                     <p className="text-xs text-zinc-500 mt-1 max-w-2xl">
-                        A counter deposit or a UBL / Meezan payment that clears a student through their fee date issues their{" "}
+                        A payment at the counter (cash or family credit) or at UBL / Meezan that clears a student through their fee date issues their{" "}
                         document and sends it to the parent app. It starts after the first document is released by hand, and that
                         first release also sends everyone already cleared. A class stops the day after its last paper. Waivers and
                         fee-date changes never trigger it.
