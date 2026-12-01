@@ -13,6 +13,7 @@ export const FINANCIAL_REPORTS_TILE = "finance.financial_reports";
 export const FINANCIAL_REPORT_TABS = [
     { slug: "fee-heads", action: "fee_heads.view", label: "Fee Heads" },
     { slug: "deposits", action: "deposits.view", label: "Deposits" },
+    { slug: "collections", action: "collections.view", label: "Collections Summary" },
     { slug: "fee-matrix", action: "fee_matrix.view", label: "Fee Matrix" },
     { slug: "defaulters", action: "defaulters.view", label: "Defaulters" },
     { slug: "ubl", action: "ubl.view", label: "UBL Collections" },

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertTriangle, FileText, Grid3x3, Landmark, Scale, type LucideIcon } from "lucide-react";
+import { AlertTriangle, FileText, Grid3x3, Landmark, PieChart, Scale, type LucideIcon } from "lucide-react";
 import {
   useFinancialReportsAccess,
   type FinancialReportTabSlug,
@@ -11,6 +11,7 @@ import {
 const ICONS: Record<FinancialReportTabSlug, LucideIcon> = {
   "fee-heads": FileText,
   deposits: Landmark,
+  collections: PieChart,
   "fee-matrix": Grid3x3,
   defaulters: AlertTriangle,
   ubl: Scale,
