@@ -2,10 +2,13 @@
  * Bulk voucher job report: result types, filtering and the CSV export.
  *
  * TAFSD-547 added HELD_BACK_ARREARS: a job started with "Hold back students
- * with arrears" issues nothing to a student whose arrears
- * (VouchersService.computeArrears) are above zero, and reports them with the
- * amount, months behind and oldest unpaid fee date, so they can be issued later
- * from "Generate for held-back students".
+ * with arrears" issues nothing to a student who owes arrears, and reports them
+ * with the amount, months behind and oldest unpaid fee date, so they can be
+ * issued later from "Generate for held-back students".
+ *
+ * TAFSD-639: only old arrears count. A voucher for month M carries last month's
+ * unpaid fees; fees dated M-2 or earlier hold the student back, and the amount
+ * in the row is that old part. (Rows from jobs before TAFSD-639 show all arrears.)
  */
 
 export type JobResultType = "SUCCESS" | "HELD_BACK_ARREARS" | "SKIPPED" | "FAILED";
@@ -100,7 +103,7 @@ export function downloadJobReportCsv(
         "Notes",
         "Class / Section",
         "Campus",
-        "Arrears (Rs)",
+        "Old Arrears (Rs)",
         "Months Behind",
         "Oldest Unpaid Fee Date",
     ];

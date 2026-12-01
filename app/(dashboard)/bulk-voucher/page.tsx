@@ -642,7 +642,7 @@ export default function BulkVoucherPage() {
                                                     {(job.hold_back_arrears || job.source_job_id || followUps.length > 0) && (
                                                         <div className="flex flex-wrap gap-1.5 mt-1.5">
                                                             {job.hold_back_arrears && (
-                                                                <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300">Holds back arrears</span>
+                                                                <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300">Holds back old arrears</span>
                                                             )}
                                                             {job.source_job_id && (
                                                                 <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 flex items-center gap-1">
@@ -1036,7 +1036,7 @@ export default function BulkVoucherPage() {
                         </span>
                     </label>
 
-                    {/* TAFSD-547 */}
+                    {/* TAFSD-547, TAFSD-639: on by default */}
                     <label className="mt-3 flex items-start gap-3 p-4 bg-violet-50/60 dark:bg-violet-950/20 border border-violet-100 dark:border-violet-900/40 rounded-2xl cursor-pointer select-none">
                         <input
                             type="checkbox"
@@ -1045,10 +1045,11 @@ export default function BulkVoucherPage() {
                             onChange={(e) => handleFilterChange({ holdBackArrears: e.target.checked })}
                         />
                         <span className="text-[12px] leading-snug text-violet-800 dark:text-violet-300">
-                            <span className="font-black">Hold back students with arrears (issue them later).</span>{" "}
-                            A student who still owes on an earlier fee date gets no voucher from this job. The report
-                            lists them with the amount and months behind, and a button issues them later with the
-                            same or different settings.
+                            <span className="font-black">Hold back students with old arrears (issue them later).</span>{" "}
+                            Last month&apos;s unpaid fees are carried on the voucher. A student who still owes fees from two
+                            or more months before the voucher month gets no voucher from this job, and their parent is asked
+                            in the app to clear it first. The report lists them with the amount, and a button issues them
+                            later once they have paid.
                         </span>
                     </label>
                 </div>
@@ -1658,7 +1659,7 @@ export default function BulkVoucherPage() {
                                                 {showHeldBackCols && (
                                                     <>
                                                         <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Class / Campus</th>
-                                                        <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest text-right">Arrears</th>
+                                                        <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest text-right">Old arrears</th>
                                                     </>
                                                 )}
                                             </tr>

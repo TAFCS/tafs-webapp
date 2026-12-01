@@ -65,7 +65,9 @@ export default function HeldBackJobDialog({ sourceJobId, banks, onClose, onStart
     const [feeDateFrom, setFeeDateFrom] = useState("");
     const [feeDateTo, setFeeDateTo] = useState("");
     const [payImmediateCustomDates, setPayImmediateCustomDates] = useState(false);
-    const [holdBackAgain, setHoldBackAgain] = useState(false);
+    // TAFSD-639: checked again by default, so only students who have since
+    // cleared their old arrears are issued.
+    const [holdBackAgain, setHoldBackAgain] = useState(true);
     const [selected, setSelected] = useState<number[]>([]);
     const [submitting, setSubmitting] = useState(false);
 
@@ -286,8 +288,9 @@ export default function HeldBackJobDialog({ sourceJobId, banks, onClose, onStart
                                         onChange={(e) => setHoldBackAgain(e.target.checked)}
                                     />
                                     <span className="text-[12px] leading-snug text-amber-800 dark:text-amber-300">
-                                        <span className="font-black">Hold back students with arrears (issue them later).</span>{" "}
-                                        Off by default here: these students were held back for their arrears, and this job is to issue them.
+                                        <span className="font-black">Hold back students who still owe old arrears.</span>{" "}
+                                        On by default: only students who have since cleared their older fees are issued; the rest
+                                        stay held back. Untick to issue all of them anyway.
                                     </span>
                                 </label>
                             </VoucherSettingsPanel>

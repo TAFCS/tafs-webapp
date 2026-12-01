@@ -137,8 +137,9 @@ export const startBulkJob = createAsyncThunk(
                     hold_for_release: filters.holdForRelease,
                     pay_immediately_custom_dates: filters.payImmediateCustomDates,
                     is_revised: filters.markRevised,
-                    // Sent only when ticked, so an ordinary job's request is unchanged.
-                    ...(filters.holdBackArrears ? { hold_back_arrears: true } : {}),
+                    // TAFSD-639: always sent. The server holds back by default, so an
+                    // unticked box has to say false.
+                    hold_back_arrears: filters.holdBackArrears,
                     job_type: filters.jobType || 'BULK',
                     student_ccs: studentCCs,
                 }
@@ -275,7 +276,7 @@ const initialState: BulkVoucherState = {
         holdForRelease: false,
         payImmediateCustomDates: false,
         markRevised: false,
-        holdBackArrears: false,
+        holdBackArrears: true,
         jobType: 'BULK',
     },
     previewStudents: [],
