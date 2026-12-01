@@ -79,10 +79,6 @@ const TEMPLATE_GROUPS: TemplateGroup[] = [
       { key: "notif_fee_expiry_1d_title", label: "Expiry Reminder (1 day)", audience: "Parent", field: "title", defaultValue: "Payment Deadline Approaching", variables: [] },
       { key: "notif_fee_expiry_1d_body", label: "Expiry Reminder (1 day)", audience: "Parent", field: "body", defaultValue: "{student_name}'s outstanding school fees must be paid by {expiry_date}. Please settle the balance soon.", variables: ["student_name", "expiry_date"] },
 
-      // TAFSD-639: a voucher month held back because fees from two or more months earlier are unpaid.
-      { key: "notif_fee_hold_title", label: "Voucher On Hold (old arrears)", audience: "Parent", field: "title", defaultValue: "Fee voucher on hold: {month}", variables: ["month"] },
-      { key: "notif_fee_hold_body", label: "Voucher On Hold (old arrears)", audience: "Parent", field: "body", defaultValue: "{student_name}'s {month} fee voucher has not been issued because Rs {amount} is still unpaid from {old_month} and earlier. Please clear it first. The {month} voucher will be issued after that.", variables: ["student_name", "month", "amount", "old_month"] },
-
       // TAFSD-384: sent by "Notify through app" on the Defaulters report. Defaults mirror defaulter-notify.service.ts.
       { key: "notif_fee_defaulter_title", label: "Fee Defaulter Notice", audience: "Parent", field: "title", defaultValue: "Outstanding School Fees", variables: ["student_name", "gr_number", "class_name", "campus_name"] },
       { key: "notif_fee_defaulter_body", label: "Fee Defaulter Notice", audience: "Parent", field: "body", defaultValue: "Dear Parent, {student_name} ({gr_number}, {class_name}) has outstanding school fees of {outstanding_amount}, pending since {oldest_month}. Please clear the balance at the earliest. If you have already paid, please ignore this notice.", variables: ["student_name", "gr_number", "class_name", "campus_name", "outstanding_amount", "arrears_amount", "late_fee_amount", "months_behind", "oldest_month"] },

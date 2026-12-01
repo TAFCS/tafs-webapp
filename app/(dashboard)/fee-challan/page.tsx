@@ -49,11 +49,6 @@ import {
 // through BOTH the create-voucher and split-partially-paid backends. See the
 // banner in VoucherSettingsPanel.tsx.
 import { PayImmediateDatesNote } from "@/features/vouchers/components/PayImmediateDatesNote";
-import {
-  OldArrearsDeclined,
-  oldArrearsFromError,
-  useOldArrearsConfirm,
-} from "@/features/vouchers/components/OldArrearsConfirm";
 import VoucherSettingsPanel, {
   type VoucherSettings,
 } from "@/features/vouchers/components/VoucherSettingsPanel";
@@ -199,20 +194,6 @@ function VoucherGenBadge({ status }: { status: VoucherGenStatus }) {
 
 export default function FeeChallanGenerator() {
   const access = useSingleVoucherAccess();
-  // TAFSD-639: a student with fees unpaid from two or more months back is
-  // refused (409 OLD_ARREARS) unless the issuer confirms.
-  const oldArrears = useOldArrearsConfirm();
-  const postVoucher = async (formData: FormData) => {
-    try {
-      return await api.post("/v1/vouchers", formData);
-    } catch (e) {
-      const info = oldArrearsFromError(e);
-      if (!info) throw e;
-      if (!(await oldArrears.confirm(info))) throw new OldArrearsDeclined();
-      formData.set("allow_old_arrears", "true");
-      return api.post("/v1/vouchers", formData);
-    }
-  };
   // --- Form States ---
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -800,7 +781,7 @@ export default function FeeChallanGenerator() {
         JSON.stringify([...arrearLines, ...currentLines]),
       );
 
-      const { data: createRes } = await postVoucher(formData);
+      const { data: createRes } = await api.post("/v1/vouchers", formData);
       const voucherId: number = createRes.data.id;
 
       // Generate PDF using backend (single source of truth)
@@ -824,10 +805,6 @@ export default function FeeChallanGenerator() {
       toast.success("Voucher generated!");
       setVoucherSaved(true);
     } catch (e: any) {
-      if (e instanceof OldArrearsDeclined) {
-        toast(e.message);
-        return;
-      }
       const errorData = e.response?.data;
       console.error("Voucher Error Status:", e.response?.status);
       console.error(
@@ -936,7 +913,7 @@ export default function FeeChallanGenerator() {
         JSON.stringify([...arrearLines, ...currentLines]),
       );
 
-      const { data: createRes } = await postVoucher(formData);
+      const { data: createRes } = await api.post("/v1/vouchers", formData);
       const voucherId: number = createRes.data.id;
 
       // Generate PDF using backend (single source of truth)
@@ -959,10 +936,6 @@ export default function FeeChallanGenerator() {
       setGeneratedGroupDates((p) => new Set([...p, group.fee_date]));
       toast.success(`Generated for ${group.fee_date}`);
     } catch (e: any) {
-      if (e instanceof OldArrearsDeclined) {
-        toast(e.message);
-        return;
-      }
       const errorData = e.response?.data;
       console.error("Voucher Error Status:", e.response?.status);
       console.error(
@@ -1698,8 +1671,6 @@ export default function FeeChallanGenerator() {
           </div>
         </div>
       )}
-
-      {oldArrears.dialog}
 
       {/* PDF Preview Modal */}
       {previewModalOpen && previewPdfUrl && (
