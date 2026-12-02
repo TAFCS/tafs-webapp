@@ -1089,8 +1089,14 @@ export interface PayrollRunFilters {
   type?: PayrollRunType[];
   /** Payroll months as YYYY-MM (the month a run ends in). */
   cycle?: string[];
-  /** Runs with at least one employee from these segments. */
+  /**
+   * Staff filters: a run matches when at least one employee on it fits every
+   * one picked. UNCLASSIFIED subtype is an ACTIVE employee with none set.
+   */
   segment_id?: number[];
+  department_id?: number[];
+  staff_category_id?: number[];
+  subtype?: Array<EmploymentSubtype | "UNCLASSIFIED">;
 }
 
 /** TAFSD-641: a run found by GET /v1/hr/payroll/runs/search-simple. */
@@ -1765,14 +1771,27 @@ export const hrService = {
         type: serializeIds(filters.type ?? []),
         cycle: serializeIds(filters.cycle ?? []),
         segment_id: serializeIds(filters.segment_id ?? []),
+        department_id: serializeIds(filters.department_id ?? []),
+        staff_category_id: serializeIds(filters.staff_category_id ?? []),
+        subtype: serializeIds(filters.subtype ?? []),
       },
     });
     return data.data;
   },
   /** TAFSD-641: runs by number, name, campus, or an employee on the run. An empty q returns []. */
-  async searchPayrollRuns(q: string, campusIds: number[] = [], segmentIds: number[] = []): Promise<PayrollRunSearchHit[]> {
+  async searchPayrollRuns(
+    q: string,
+    narrow: Pick<PayrollRunFilters, 'campus_id' | 'segment_id' | 'department_id' | 'staff_category_id' | 'subtype'> = {},
+  ): Promise<PayrollRunSearchHit[]> {
     const { data } = await api.get<ApiEnvelope<PayrollRunSearchHit[]>>('/v1/hr/payroll/runs/search-simple', {
-      params: { q, campus_id: serializeIds(campusIds), segment_id: serializeIds(segmentIds) },
+      params: {
+        q,
+        campus_id: serializeIds(narrow.campus_id ?? []),
+        segment_id: serializeIds(narrow.segment_id ?? []),
+        department_id: serializeIds(narrow.department_id ?? []),
+        staff_category_id: serializeIds(narrow.staff_category_id ?? []),
+        subtype: serializeIds(narrow.subtype ?? []),
+      },
     });
     return data.data;
   },

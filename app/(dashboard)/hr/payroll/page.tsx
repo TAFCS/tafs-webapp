@@ -8,12 +8,14 @@ import {
 } from "lucide-react";
 import {
   hrService, PayrollRun, GeneratePayrollRunPayload, EmployeeProfile, PayrollSkippedEmployee,
-  PayrollRunStatus, PayrollRunType, PayrollRunSearchHit, Segment,
+  PayrollRunStatus, PayrollRunType, PayrollRunSearchHit, Segment, Department,
 } from "@/lib/hr.service";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { serializeIds, toggleId } from "@/components/filters/filter-params";
 import { formatEmployeeCodeDisplay } from "@/lib/employee-code";
-import { EmployeeDirectoryFilterBar, useEmployeeDirectoryFilters } from "../_shared/employee-directory-filters";
+import {
+  EmployeeDirectoryFilterBar, useEmployeeDirectoryFilters, SUBTYPE_OPTIONS, SubtypeFilter,
+} from "../_shared/employee-directory-filters";
 import { campusesService, Campus } from "@/lib/campuses.service";
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
 
@@ -155,13 +157,23 @@ function PayrollPageInner() {
     () => parseList(searchParams.get("cycle")).filter((v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v)),
     [searchParams],
   );
-  const filterSegmentIds = useMemo(
-    () => parseList(searchParams.get("segment")).map(Number).filter((n) => Number.isInteger(n) && n > 0),
+  // Staff filters: a run matches when at least one employee on it fits every one picked.
+  const idsParam = useCallback(
+    (key: string) => parseList(searchParams.get(key)).map(Number).filter((n) => Number.isInteger(n) && n > 0),
+    [searchParams],
+  );
+  const filterSegmentIds = useMemo(() => idsParam("segment"), [idsParam]);
+  const filterDepartmentIds = useMemo(() => idsParam("department"), [idsParam]);
+  const filterCategoryIds = useMemo(() => idsParam("category"), [idsParam]);
+  const filterSubtypes = useMemo(
+    () => parseList(searchParams.get("subtype")).filter((v): v is SubtypeFilter => SUBTYPE_OPTIONS.some((o) => o.id === v)),
     [searchParams],
   );
   const filtersActive =
-    filterCampusIds.length + filterStatuses.length + filterTypes.length + filterCycles.length + filterSegmentIds.length > 0;
-  const setFilter = (key: "campus" | "status" | "type" | "cycle" | "segment", values: Array<string | number>) => {
+    [filterCampusIds, filterStatuses, filterTypes, filterCycles, filterSegmentIds, filterDepartmentIds, filterCategoryIds, filterSubtypes]
+      .some((f) => f.length > 0);
+  type FilterKey = "campus" | "status" | "type" | "cycle" | "segment" | "department" | "category" | "subtype";
+  const setFilter = (key: FilterKey, values: Array<string | number>) => {
     const next = new URLSearchParams(searchParams.toString());
     const v = serializeIds(values);
     if (v) next.set(key, v);
@@ -192,6 +204,46 @@ function PayrollPageInner() {
     [segments, filterCampusIds],
   );
 
+  // Departments come with their categories; with departments picked, Category
+  // offers only theirs, as on the Employee Directory.
+  const [departments, setDepartments] = useState<Department[]>([]);
+  useEffect(() => {
+    hrService.listDepartments().then(setDepartments).catch((err) => console.error(err));
+  }, []);
+  const departmentFilterOptions = useMemo(() => departments.map((d) => ({ id: d.id, label: d.name })), [departments]);
+  const categoryFilterOptions = useMemo(
+    () =>
+      departments
+        .filter((d) => filterDepartmentIds.length === 0 || filterDepartmentIds.includes(d.id))
+        .flatMap((d) =>
+          (d.staff_categories ?? []).map((c) => ({
+            id: c.id,
+            label: c.name || c.code,
+            sub: filterDepartmentIds.length === 1 ? undefined : d.name,
+          })),
+        ),
+    [departments, filterDepartmentIds],
+  );
+  // A picked category that isn't in the picked departments is ignored, so
+  // narrowing departments never silently empties the list. Waits for the
+  // list to load so a category in a shared link survives.
+  const activeCategoryIds = useMemo(
+    () =>
+      departments.length === 0
+        ? filterCategoryIds
+        : filterCategoryIds.filter((id) => categoryFilterOptions.some((o) => o.id === id)),
+    [departments.length, filterCategoryIds, categoryFilterOptions],
+  );
+  const staffNarrowing = useMemo(
+    () => ({
+      segment_id: filterSegmentIds,
+      department_id: filterDepartmentIds,
+      staff_category_id: activeCategoryIds,
+      subtype: filterSubtypes,
+    }),
+    [filterSegmentIds, filterDepartmentIds, activeCategoryIds, filterSubtypes],
+  );
+
   // TAFSD-641: search goes to the server (run number, name, campus, or an employee on the run).
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -210,12 +262,12 @@ function PayrollPageInner() {
     let cancelled = false;
     setSearching(true);
     hrService
-      .searchPayrollRuns(debouncedQuery, filterCampusIds, filterSegmentIds)
+      .searchPayrollRuns(debouncedQuery, { campus_id: filterCampusIds, ...staffNarrowing })
       .then((list) => { if (!cancelled) setHits(list); })
       .catch((err) => { console.error(err); if (!cancelled) setHits([]); })
       .finally(() => { if (!cancelled) setSearching(false); });
     return () => { cancelled = true; };
-  }, [debouncedQuery, filterCampusIds, filterSegmentIds]);
+  }, [debouncedQuery, filterCampusIds, staffNarrowing]);
   const stillTyping = query.trim() !== debouncedQuery || searching;
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -254,7 +306,9 @@ function PayrollPageInner() {
       .catch((err) => console.error(err));
   }, []);
 
-  const filterKey = [filterCampusIds, filterStatuses, filterTypes, filterCycles, filterSegmentIds].map((f) => f.join(",")).join("|");
+  const filterKey = [
+    filterCampusIds, filterStatuses, filterTypes, filterCycles, filterSegmentIds, filterDepartmentIds, activeCategoryIds, filterSubtypes,
+  ].map((f) => f.join(",")).join("|");
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -265,7 +319,7 @@ function PayrollPageInner() {
           status: filterStatuses,
           type: filterTypes,
           cycle: filterCycles,
-          segment_id: filterSegmentIds,
+          ...staffNarrowing,
         }),
       );
     } catch (err: any) {
@@ -532,6 +586,24 @@ function PayrollPageInner() {
               hint="Runs with staff from these segments"
               onToggle={(id) => setFilter("segment", toggleId(filterSegmentIds, id))} onClear={() => setFilter("segment", [])}
               onSetValue={(ids) => setFilter("segment", ids)} />
+          </div>
+          <div className="w-[180px]">
+            <FilterDropdown label="Department" icon={Building2} value={filterDepartmentIds} options={departmentFilterOptions} placeholder="All Departments"
+              hint="Runs with staff from these departments"
+              onToggle={(id) => setFilter("department", toggleId(filterDepartmentIds, id))} onClear={() => setFilter("department", [])}
+              onSetValue={(ids) => setFilter("department", ids)} />
+          </div>
+          <div className="w-[180px]">
+            <FilterDropdown label="Category" icon={Layers} value={activeCategoryIds} options={categoryFilterOptions} placeholder="All Categories"
+              hint="Runs with staff in these categories"
+              onToggle={(id) => setFilter("category", toggleId(activeCategoryIds, id))} onClear={() => setFilter("category", [])}
+              onSetValue={(ids) => setFilter("category", ids)} />
+          </div>
+          <div className="w-[180px]">
+            <FilterDropdown<SubtypeFilter> label="Subtype" icon={BadgeCheck} value={filterSubtypes} options={SUBTYPE_OPTIONS} placeholder="All Subtypes"
+              hint="Runs with staff of these subtypes"
+              onToggle={(id) => setFilter("subtype", toggleId(filterSubtypes, id))} onClear={() => setFilter("subtype", [])}
+              onSetValue={(ids) => setFilter("subtype", ids)} />
           </div>
           <div className="w-[180px]">
             <FilterDropdown<string> label="Month" icon={Calendar} value={filterCycles} options={monthOptions} placeholder="All Months"
