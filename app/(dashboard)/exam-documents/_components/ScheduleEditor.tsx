@@ -49,11 +49,17 @@ function rowsFromPapers(papers: ExamPaper[], timingPerClass: boolean): GridRow[]
         const k = timingPerClass ? p.paper_date : `${p.paper_date}|${p.time_text}`;
         let row = byKey.get(k);
         if (!row) {
-            row = { key: newKey(), date: p.paper_date, time: p.time_text, cells: {}, times: {} };
+            row = { key: newKey(), date: p.paper_date, time: p.time_text, cells: {}, times: {}, codes: {} };
             byKey.set(k, row);
         }
         const had = row.cells[p.class_id];
         row.cells[p.class_id] = had ? `${had} / ${p.subject}` : p.subject;
+        // TAFSD-658: two papers in one cell keep both codes, in the same order as their subjects.
+        const code = p.code?.trim();
+        if (code) {
+            const c = row.codes![p.class_id];
+            row.codes![p.class_id] = c ? `${c} / ${code}` : code;
+        }
         if (timingPerClass) {
             const t = row.times![p.class_id];
             row.times![p.class_id] = had && t ? (t === p.time_text ? t : `${t} / ${p.time_text}`) : p.time_text;
@@ -70,6 +76,7 @@ const rowsFromPreset = (rows: ExamPresetRow[]): GridRow[] =>
         time: r.time,
         cells: Object.fromEntries(Object.entries(r.cells).map(([k, v]) => [Number(k), v])),
         times: Object.fromEntries(Object.entries(r.times ?? {}).map(([k, v]) => [Number(k), v])),
+        codes: Object.fromEntries(Object.entries(r.codes ?? {}).map(([k, v]) => [Number(k), v])),
     }));
 
 const input =
@@ -216,6 +223,10 @@ export function ScheduleEditor({
         setRows((prev) => prev.map((r) => (r.key === key ? { ...r, cells: { ...r.cells, [classId]: v } } : r)));
     const setCellTime = (key: string, classId: number, v: string) =>
         setRows((prev) => prev.map((r) => (r.key === key ? { ...r, times: { ...(r.times ?? {}), [classId]: v } } : r)));
+    const setCellCode = (key: string, classId: number, v: string) =>
+        setRows((prev) => prev.map((r) => (r.key === key ? { ...r, codes: { ...(r.codes ?? {}), [classId]: v } } : r)));
+    /** TAFSD-658: a class's syllabus / component code in a row. Admit cards (VI–X) have no code column, so none is sent for them. */
+    const cellCode = (r: GridRow, id: number) => (SECONDARY.has(id) ? "" : (r.codes?.[id] ?? "").trim());
     /** A class's time in a row: its own on the O Level layout, else the row's. */
     const cellTime = (r: GridRow, id: number) => (timingPerClass ? r.times?.[id]?.trim() : "") || r.time.trim();
 
@@ -224,7 +235,7 @@ export function ScheduleEditor({
             sortedClassIds
                 .map((id) => ({ id, subject: (r.cells[id] ?? "").trim() }))
                 .filter((c) => c.subject && c.subject !== "-")
-                .map((c) => ({ class_id: c.id, paper_date: r.date, time_text: cellTime(r, c.id), subject: c.subject })),
+                .map((c) => ({ class_id: c.id, paper_date: r.date, time_text: cellTime(r, c.id), subject: c.subject, code: cellCode(r, c.id) || undefined })),
         );
 
     // ── Presets (TAFSD-525) ──────────────────────────────────────────────
@@ -270,13 +281,21 @@ export function ScheduleEditor({
         const presetRows: ExamPresetRow[] = rows.map((r) => {
             const cells: Record<string, string> = {};
             const times: Record<string, string> = {};
+            const codes: Record<string, string> = {};
             for (const id of sortedClassIds) {
                 const v = (r.cells[id] ?? "").trim();
                 if (v && v !== "-") cells[id] = v;
                 const t = r.times?.[id]?.trim();
                 if (timingPerClass && t && t !== r.time.trim()) times[id] = t;
+                const code = cellCode(r, id);
+                if (cells[id] && code) codes[id] = code;
             }
-            return { time: r.time.trim(), cells, ...(Object.keys(times).length ? { times } : {}) };
+            return {
+                time: r.time.trim(),
+                cells,
+                ...(Object.keys(times).length ? { times } : {}),
+                ...(Object.keys(codes).length ? { codes } : {}),
+            };
         });
         setSavingPreset(true);
         try {
@@ -380,6 +399,7 @@ export function ScheduleEditor({
                                   paper_date: r.date || undefined,
                                   time_text: cellTime(r, c.id) || undefined,
                                   subject: c.subject,
+                                  code: cellCode(r, c.id) || undefined,
                               })),
                       ),
                   }
@@ -608,6 +628,7 @@ export function ScheduleEditor({
                         <p className="text-xs text-zinc-500">
                             One row per paper day. Leave a cell empty, or put “-”, when that class has no paper.
                             {timingPerClass && " Each level has its own time under its subject; left empty, it takes the row's."}
+                            {hasEntry && " The code under a subject prints in the statement of entry’s Syllabus / Component Code column; left empty, it prints “-”."}
                         </p>
                     </div>
                     {!ro && (
@@ -671,6 +692,21 @@ export function ScheduleEditor({
                                                         aria-label={`${className(id)} time`}
                                                         className={`${input} h-8 mt-1 text-xs`}
                                                     />
+                                                )}
+                                                {/* TAFSD-658: the Cambridge code column. Statement of entry classes only: admit cards have no such column. */}
+                                                {!SECONDARY.has(id) && (
+                                                    <label className="mt-1 flex items-center gap-2">
+                                                        <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider whitespace-nowrap">Code</span>
+                                                        <input
+                                                            disabled={ro}
+                                                            value={r.codes?.[id] ?? ""}
+                                                            maxLength={40}
+                                                            onChange={(e) => setCellCode(r.key, id, e.target.value.toUpperCase())}
+                                                            placeholder="Syllabus / component, e.g. 9700 / 22"
+                                                            aria-label={`${className(id)} syllabus / component code`}
+                                                            className={`${input} h-8 text-xs`}
+                                                        />
+                                                    </label>
                                                 )}
                                             </td>
                                         ))}

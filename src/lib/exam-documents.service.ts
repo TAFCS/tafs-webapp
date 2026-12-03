@@ -50,6 +50,8 @@ export interface ExamPresetRow {
     time: string;
     cells: Record<string, string>;
     times?: Record<string, string>;
+    /** TAFSD-658: a class's syllabus / component code ("9700 / 22"). */
+    codes?: Record<string, string>;
 }
 
 export interface ExamPreset {
