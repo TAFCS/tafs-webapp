@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BookmarkPlus, LayoutTemplate, Loader2, Plus, Save, Trash2, X } from "lucide-react";
+import { AlertTriangle, BookmarkPlus, LayoutTemplate, Loader2, Lock, Plus, Save, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { campusesService, type Campus } from "@/lib/campuses.service";
 import { getAcademicYears } from "@/lib/fee-utils";
@@ -150,7 +150,8 @@ export function ScheduleEditor({
     onCancel?: () => void;
 }) {
     const [campuses, setCampuses] = useState<Campus[]>([]);
-    const [campusId, setCampusId] = useState<number | null>(schedule?.campus_id ?? null);
+    // TAFSD-657: one schedule can serve several campuses.
+    const [campusIds, setCampusIds] = useState<number[]>(schedule?.campus_ids ?? []);
     const [academicYear, setAcademicYear] = useState(schedule?.academic_year ?? CURRENT_SESSION);
     const [title, setTitle] = useState(schedule?.title ?? "");
     // TAFSD-591: the schedule sheet's own heading; empty builds it from the assessment name.
@@ -188,17 +189,35 @@ export function ScheduleEditor({
     }, []);
 
     useEffect(() => {
-        if (!campusId && campuses.length === 1) setCampusId(campuses[0].id);
-    }, [campuses, campusId]);
+        if (!campusIds.length && campuses.length === 1) setCampusIds([campuses[0].id]);
+    }, [campuses, campusIds]);
 
-    // TAFSD-523: the classes on offer are the chosen campus's own.
-    const campusClasses = useMemo(
-        () =>
-            (campuses.find((c) => c.id === campusId)?.offered_classes ?? [])
-                .filter((c) => c.is_active !== false)
-                .sort((a, b) => a.id - b.id),
-        [campuses, campusId],
+    const sortedCampusIds = useMemo(() => [...campusIds].sort((a, b) => a - b), [campusIds]);
+    const chosenCampuses = useMemo(() => campuses.filter((c) => campusIds.includes(c.id)), [campuses, campusIds]);
+    // TAFSD-657: campuses whose students hold documents from this schedule stay on it.
+    const lockedCampusIds = schedule?.campus_ids_with_documents ?? [];
+    const campusName = (id: number) => campuses.find((c) => c.id === id)?.campus_name ?? `Campus ${id}`;
+    const toggleCampus = (id: number) => {
+        if (campusIds.includes(id) && lockedCampusIds.includes(id)) {
+            return toast.error(`Documents have been issued to students of ${campusName(id)}, so it stays on this schedule.`);
+        }
+        setCampusIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    };
+
+    // TAFSD-523: the classes on offer are the chosen campus's own. TAFSD-657: with several campuses,
+    // those every one of them offers; a class only some offer shows greyed, naming the ones that don't.
+    const offeredAt = useMemo(
+        () => new Map(chosenCampuses.map((c) => [c.id, new Set((c.offered_classes ?? []).filter((x) => x.is_active !== false).map((x) => x.id))])),
+        [chosenCampuses],
     );
+    const missingAt = (classId: number) => chosenCampuses.filter((c) => !offeredAt.get(c.id)?.has(classId));
+    const { campusClasses, partlyOffered } = useMemo(() => {
+        const any = new Map<number, string>();
+        for (const c of chosenCampuses) for (const oc of c.offered_classes ?? []) if (oc.is_active !== false) any.set(oc.id, oc.description);
+        const all = [...any.entries()].map(([id, description]) => ({ id, description })).sort((a, b) => a.id - b.id);
+        const everywhere = (id: number) => chosenCampuses.every((c) => offeredAt.get(c.id)?.has(id));
+        return { campusClasses: all.filter((c) => everywhere(c.id)), partlyOffered: all.filter((c) => !everywhere(c.id)) };
+    }, [chosenCampuses, offeredAt]);
     const offeredIds = useMemo(() => new Set(campusClasses.map((c) => c.id)), [campusClasses]);
     const sortedClassIds = useMemo(() => [...classIds].sort((a, b) => a - b), [classIds]);
     // Names from every campus, so a class ticked at another campus is still named after a switch.
@@ -209,8 +228,11 @@ export function ScheduleEditor({
         return m;
     }, [campuses, schedule, presets]);
     const className = (id: number) => classNames.get(id) ?? `Class ${id}`;
-    // Ticked classes the campus does not offer (after the campus was changed); they block saving.
-    const notOffered = campuses.length && campusId ? sortedClassIds.filter((id) => !offeredIds.has(id)) : [];
+    // Ticked classes a chosen campus does not offer (after the campuses changed); they block saving.
+    const notOffered = campuses.length && campusIds.length ? sortedClassIds.filter((id) => !offeredIds.has(id)) : [];
+    const notOfferedText = notOffered
+        .map((id) => `${className(id)} is not offered at ${(missingAt(id).map((c) => c.campus_name).join(", ") || "the chosen campus")}`)
+        .join(". ");
     // TAFSD-522: a saved session outside the usual range still shows, selected.
     const sessions = SESSIONS.includes(academicYear) ? SESSIONS : [...SESSIONS, academicYear].sort();
     const defaultTime = rows[rows.length - 1]?.time || "8:00 – 11:30";
@@ -324,9 +346,9 @@ export function ScheduleEditor({
     };
 
     const save = async () => {
-        if (!campusId) return toast.error("Choose the campus");
+        if (!campusIds.length) return toast.error("Choose at least one campus");
         if (!academicYear) return toast.error("Choose the academic session");
-        if (notOffered.length) return toast.error(`${notOffered.map(className).join(", ")} ${notOffered.length === 1 ? "is" : "are"} not offered at this campus. Untick ${notOffered.length === 1 ? "it" : "them"} first.`);
+        if (notOffered.length) return toast.error(`${notOfferedText}. Untick ${notOffered.length === 1 ? "it" : "them"} first.`);
         if (!title.trim()) return toast.error("Enter the assessment name");
         if (!feeDate) return toast.error("Choose the fee date dues must be cleared through");
         if (!sortedClassIds.length) return toast.error("Tick at least one class");
@@ -339,7 +361,7 @@ export function ScheduleEditor({
         if (backItems.length > MAX_BACK_RULES) return toast.error(`The back page can have at most ${MAX_BACK_RULES} rules`);
         if (backVerdict.blocking) return toast.error(backVerdict.blocking);
         const body: ExamScheduleUpsert = {
-            campus_id: campusId,
+            campus_ids: sortedCampusIds,
             academic_year: academicYear,
             title: title.trim(),
             schedule_heading: heading.trim() || undefined,
@@ -381,9 +403,9 @@ export function ScheduleEditor({
     // TAFSD-555: the draft as the live preview lays it out, papers half filled in included.
     const previewRequest = useMemo(
         () =>
-            campusId && sortedClassIds.length
+            sortedCampusIds.length && sortedClassIds.length
                 ? {
-                      campus_id: campusId,
+                      campus_ids: sortedCampusIds,
                       academic_year: academicYear,
                       title: title.trim(),
                       segment_line: segmentLine.trim() || undefined,
@@ -405,16 +427,16 @@ export function ScheduleEditor({
                   }
                 : null,
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [campusId, academicYear, title, segmentLine, frontText, reportingTime, sortedClassIds, rows, timingPerClass],
+        [sortedCampusIds, academicYear, title, segmentLine, frontText, reportingTime, sortedClassIds, rows, timingPerClass],
     );
 
     // TAFSD-631: the back of the statement of entry. Admit-card classes (VI–X) have none.
     const entryClassIds = useMemo(() => sortedClassIds.filter((id) => !SECONDARY.has(id)), [sortedClassIds]);
     const backRequest = useMemo(
         () =>
-            campusId && entryClassIds.length
+            sortedCampusIds.length && entryClassIds.length
                 ? {
-                      campus_id: campusId,
+                      campus_ids: sortedCampusIds,
                       title: title.trim(),
                       notes: noteLines(notesText),
                       class_ids: entryClassIds,
@@ -424,7 +446,7 @@ export function ScheduleEditor({
                       back_notice_subtitle: backItems.length ? backSubtitle.trim() || undefined : undefined,
                   }
                 : null,
-        [campusId, title, notesText, entryClassIds, backItems, backSubtitle],
+        [sortedCampusIds, title, notesText, entryClassIds, backItems, backSubtitle],
     );
     const backKinds = backPreview?.kinds ?? [];
     // Editing starts from the standard notice as it prints today, so nothing has to be retyped.
@@ -465,18 +487,40 @@ export function ScheduleEditor({
     return (
         <div className="space-y-6">
             {presetBar}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="flex flex-col gap-1.5">
-                    <FieldLabel printsOn={ALL_DOCS}>Campus</FieldLabel>
-                    <select disabled={ro} value={campusId ?? ""} onChange={(e) => setCampusId(Number(e.target.value) || null)} className={input}>
-                        <option value="">Choose…</option>
-                        {campuses.map((c) => (
-                            <option key={c.id} value={c.id}>
+            {/* TAFSD-657: one schedule for every campus that sits it. */}
+            <div className="flex flex-col gap-2">
+                <FieldLabel printsOn={ALL_DOCS}>Campuses</FieldLabel>
+                <div className="flex flex-wrap gap-2">
+                    {campuses.map((c) => {
+                        const on = campusIds.includes(c.id);
+                        const locked = on && lockedCampusIds.includes(c.id);
+                        return (
+                            <button
+                                key={c.id}
+                                type="button"
+                                disabled={ro}
+                                onClick={() => toggleCampus(c.id)}
+                                aria-pressed={on}
+                                title={locked ? "Documents have been issued to students of this campus, so it stays on the schedule." : undefined}
+                                className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold border transition ${
+                                    on
+                                        ? "bg-primary text-white border-primary"
+                                        : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
+                                } disabled:opacity-70`}
+                            >
+                                {locked && <Lock className="h-3.5 w-3.5" />}
                                 {c.campus_name}
-                            </option>
-                        ))}
-                    </select>
+                            </button>
+                        );
+                    })}
                 </div>
+                <span className="text-xs text-zinc-500 ml-1">
+                    {campusIds.length > 1
+                        ? `One schedule for ${campusIds.length} campuses. Each student's statement of entry or admit card prints their own campus, and the Excel export has a sheet per campus.`
+                        : "Tick every campus that sits this schedule. Each student's document prints their own campus."}
+                </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="flex flex-col gap-1.5">
                     <FieldLabel printsOn={ALL_DOCS}>Academic session</FieldLabel>
                     <select disabled={ro} value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className={input}>
@@ -557,10 +601,12 @@ export function ScheduleEditor({
 
             <div className="flex flex-col gap-2">
                 <FieldLabel printsOn={ALL_DOCS}>Classes</FieldLabel>
-                {!campusId ? (
-                    <p className="text-xs text-zinc-500 ml-1">Choose the campus to see the classes it offers.</p>
-                ) : campuses.length > 0 && campusClasses.length === 0 && notOffered.length === 0 ? (
-                    <p className="text-xs text-zinc-500 ml-1">This campus has no classes set up. Add them under Campuses first.</p>
+                {!campusIds.length ? (
+                    <p className="text-xs text-zinc-500 ml-1">Choose the campuses to see the classes they offer.</p>
+                ) : campuses.length > 0 && campusClasses.length === 0 && partlyOffered.length === 0 && notOffered.length === 0 ? (
+                    <p className="text-xs text-zinc-500 ml-1">
+                        {campusIds.length === 1 ? "This campus has" : "These campuses have"} no classes set up. Add them under Campuses first.
+                    </p>
                 ) : (
                     <div className="flex flex-wrap gap-2">
                         {campusClasses.map((c) => {
@@ -582,6 +628,17 @@ export function ScheduleEditor({
                                 </button>
                             );
                         })}
+                        {partlyOffered
+                            .filter((c) => !classIds.includes(c.id))
+                            .map((c) => (
+                                <span
+                                    key={`p-${c.id}`}
+                                    className="inline-flex items-center h-8 px-3 rounded-lg text-xs font-semibold border border-dashed border-zinc-200 dark:border-zinc-800 text-zinc-400 cursor-not-allowed"
+                                    title={`Not offered at ${missingAt(c.id).map((m) => m.campus_name).join(", ")}`}
+                                >
+                                    {c.description}
+                                </span>
+                            ))}
                         {notOffered.map((id) => (
                             <button
                                 key={`x-${id}`}
@@ -589,7 +646,7 @@ export function ScheduleEditor({
                                 disabled={ro}
                                 onClick={() => toggleClass(id)}
                                 className="inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 disabled:opacity-70"
-                                title="Not offered at this campus. Click to untick."
+                                title={`Not offered at ${missingAt(id).map((m) => m.campus_name).join(", ") || "this campus"}. Click to untick.`}
                             >
                                 <AlertTriangle className="h-3.5 w-3.5" /> {className(id)}
                                 {!ro && <X className="h-3.5 w-3.5" />}
@@ -599,9 +656,12 @@ export function ScheduleEditor({
                 )}
                 {notOffered.length > 0 && (
                     <p className="text-xs text-amber-700 dark:text-amber-400 ml-1">
-                        {notOffered.map(className).join(", ")} {notOffered.length === 1 ? "is" : "are"} not offered at this campus. Untick{" "}
-                        {notOffered.length === 1 ? "it" : "them"} before saving; {notOffered.length === 1 ? "its" : "their"} papers go with {notOffered.length === 1 ? "it" : "them"}.
+                        {notOfferedText}. Untick {notOffered.length === 1 ? "it" : "them"} before saving; {notOffered.length === 1 ? "its" : "their"} papers go with{" "}
+                        {notOffered.length === 1 ? "it" : "them"}.
                     </p>
+                )}
+                {partlyOffered.length > 0 && campusIds.length > 1 && (
+                    <p className="text-xs text-zinc-500 ml-1">Greyed classes are not offered at every chosen campus. Hover one to see where it is missing.</p>
                 )}
                 {sortedClassIds.length > 0 && (
                     <p className="text-xs text-zinc-500 ml-1">
@@ -870,7 +930,7 @@ export function ScheduleEditor({
                         </div>
                         <p className="text-sm text-zinc-500">
                             Keeps the {SCHEDULE_LAYOUT_LABELS[layout]} layout, the assessment name and heading, {sortedClassIds.length} {sortedClassIds.length === 1 ? "class" : "classes"}, {rows.length}{" "}
-                            paper {rows.length === 1 ? "day" : "days"} with their subjects, and both notes. Dates and the campus are left out.
+                            paper {rows.length === 1 ? "day" : "days"} with their subjects and codes, and both notes. Dates and the campuses are left out.
                         </p>
                         <div className="flex flex-col gap-1.5">
                             <span className={label}>Preset name</span>
