@@ -501,6 +501,19 @@ export const examDocumentsService = {
     async deleteSchedule(id: number): Promise<void> {
         await api.delete(`/v1/exam-documents/schedules/${id}`);
     },
+    /** TAFSD-656: what deleting the schedule with its documents would remove. Needs the delete_issued grant. */
+    async deletePreview(id: number): Promise<{ documents_issued: number; documents_released: number }> {
+        const { data } = await api.get(`/v1/exam-documents/schedules/${id}/delete-preview`);
+        return data.data;
+    },
+    /**
+     * TAFSD-656: delete the schedule and every document issued from it; released ones leave the
+     * parent app. Refused (409) when the count is no longer `expectedDocuments`.
+     */
+    async deleteScheduleWithDocuments(id: number, expectedDocuments: number): Promise<{ id: number; documents_deleted: number; documents_released: number }> {
+        const { data } = await api.delete(`/v1/exam-documents/schedules/${id}/with-documents`, { params: { expected_documents: expectedDocuments } });
+        return data.data;
+    },
     async roster(id: number, query: RosterQuery): Promise<Roster> {
         const { data } = await api.get(`/v1/exam-documents/schedules/${id}/students`, {
             params: {
