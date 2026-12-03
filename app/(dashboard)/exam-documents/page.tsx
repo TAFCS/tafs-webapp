@@ -3,13 +3,14 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Building2, Loader2, Plus, RotateCcw, ScrollText, Search } from "lucide-react";
+import { Building2, Loader2, Plus, RotateCcw, ScrollText, Search, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
 import { campusesService, type Campus } from "@/lib/campuses.service";
 import { examDocumentsService, type ExamScheduleSummary } from "@/lib/exam-documents.service";
 import { useExamDocumentsAccess } from "@/hooks/use-exam-documents-access";
+import { errMsg } from "./_components/format";
 import { StatusBadge } from "./_components/StatusBadge";
 
 const parseIds = (v: string | null) =>
@@ -55,6 +56,7 @@ function ExamDocumentsList() {
     const q = useDebounced(search);
     const [rows, setRows] = useState<ExamScheduleSummary[] | null>(null);
     const [loading, setLoading] = useState(false);
+    const [deletingId, setDeletingId] = useState<number | null>(null);
 
     useEffect(() => {
         campusesService.list().then(setCampuses).catch(() => undefined);
@@ -82,6 +84,28 @@ function ExamDocumentsList() {
         void load();
     }, [load]);
 
+    /**
+     * TAFSD-647: delete a Draft or Published schedule from its row. The backend
+     * refuses one that has issued documents, so the button is disabled there and
+     * its tooltip says why.
+     */
+    const remove = async (r: ExamScheduleSummary) => {
+        const kind = r.status === "DRAFT" ? "draft" : "published";
+        if (!confirm(`Delete the ${kind} schedule "${r.title}" (${r.campus_name}, ${r.academic_year})? This cannot be undone.`)) return;
+        setDeletingId(r.id);
+        try {
+            await examDocumentsService.deleteSchedule(r.id);
+            setRows((prev) => prev?.filter((x) => x.id !== r.id) ?? prev);
+            toast.success("Schedule deleted");
+        } catch (err) {
+            toast.error(errMsg(err, "Could not delete the schedule"));
+        } finally {
+            setDeletingId(null);
+        }
+    };
+
+    const canManage = access.can("manage_schedules");
+    const colCount = canManage ? 8 : 7;
     const campusOptions = useMemo(() => campuses.map((c) => ({ id: c.id, label: c.campus_name })), [campuses]);
     const filtersActive = campusIds.length > 0 || q.trim() !== "";
     const typing = search.trim() !== q.trim();
@@ -156,18 +180,19 @@ function ExamDocumentsList() {
                                 <th className="py-3 px-4 font-medium">Issue from</th>
                                 <th className="py-3 px-4 font-medium text-right">Issued</th>
                                 <th className="py-3 px-4 font-medium">Status</th>
+                                {canManage && <th className="py-3 px-4 font-medium text-right"><span className="sr-only">Actions</span></th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading && !rows ? (
                                 <tr>
-                                    <td colSpan={7} className="py-16 text-center text-zinc-400">
+                                    <td colSpan={colCount} className="py-16 text-center text-zinc-400">
                                         <Loader2 className="h-5 w-5 animate-spin inline" />
                                     </td>
                                 </tr>
                             ) : !rows || rows.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="py-16 text-center text-zinc-400 text-sm">
+                                    <td colSpan={colCount} className="py-16 text-center text-zinc-400 text-sm">
                                         {typing || loading ? "Searching…" : filtersActive ? "No schedule matches these filters." : "No exam schedules yet."}
                                     </td>
                                 </tr>
@@ -192,6 +217,24 @@ function ExamDocumentsList() {
                                         <td className="py-3 px-4">
                                             <StatusBadge status={r.status} />
                                         </td>
+                                        {canManage && (
+                                            <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                                                <button
+                                                    type="button"
+                                                    disabled={deletingId !== null || r.documents_issued > 0}
+                                                    onClick={() => remove(r)}
+                                                    aria-label={`Delete ${r.title}`}
+                                                    title={
+                                                        r.documents_issued > 0
+                                                            ? `Can't delete: ${r.documents_issued} document${r.documents_issued === 1 ? " has" : "s have"} been issued from this schedule`
+                                                            : "Delete this schedule"
+                                                    }
+                                                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-zinc-400 disabled:cursor-not-allowed"
+                                                >
+                                                    {deletingId === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                                </button>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))
                             )}

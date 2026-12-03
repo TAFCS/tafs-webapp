@@ -80,7 +80,9 @@ function ExamScheduleView() {
     };
 
     const remove = async () => {
-        if (!schedule || !confirm(`Delete "${schedule.title}"? This cannot be undone.`)) return;
+        if (!schedule) return;
+        const kind = schedule.status === "DRAFT" ? "draft" : "published";
+        if (!confirm(`Delete the ${kind} schedule "${schedule.title}" (${schedule.campus_name}, ${schedule.academic_year})? This cannot be undone.`)) return;
         setBusy(true);
         try {
             await examDocumentsService.deleteSchedule(id);
@@ -139,11 +141,20 @@ function ExamScheduleView() {
                                 Back to draft
                             </button>
                         )}
-                        {schedule.documents_issued === 0 && (
-                            <button type="button" disabled={busy} onClick={remove} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold border border-red-200 text-red-600 dark:border-red-900 disabled:opacity-60">
-                                <Trash2 className="h-4 w-4" /> Delete
-                            </button>
-                        )}
+                        {/* TAFSD-647: shown either way, so a schedule with issued documents says why it can't go. */}
+                        <button
+                            type="button"
+                            disabled={busy || schedule.documents_issued > 0}
+                            onClick={remove}
+                            title={
+                                schedule.documents_issued > 0
+                                    ? `Can't delete: ${schedule.documents_issued} document${schedule.documents_issued === 1 ? " has" : "s have"} been issued from this schedule`
+                                    : "Delete this schedule"
+                            }
+                            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold border border-red-200 text-red-600 dark:border-red-900 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            <Trash2 className="h-4 w-4" /> Delete
+                        </button>
                     </>
                 )}
                 </div>
