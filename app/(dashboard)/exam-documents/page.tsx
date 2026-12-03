@@ -10,7 +10,6 @@ import { toggleId } from "@/components/filters/filter-params";
 import { campusesService, type Campus } from "@/lib/campuses.service";
 import { examDocumentsService, type ExamScheduleSummary } from "@/lib/exam-documents.service";
 import { useExamDocumentsAccess } from "@/hooks/use-exam-documents-access";
-import { DeleteScheduleDialog, deleteBlockedReason } from "./_components/DeleteScheduleDialog";
 import { errMsg } from "./_components/format";
 import { StatusBadge } from "./_components/StatusBadge";
 
@@ -58,8 +57,6 @@ function ExamDocumentsList() {
     const [rows, setRows] = useState<ExamScheduleSummary[] | null>(null);
     const [loading, setLoading] = useState(false);
     const [deletingId, setDeletingId] = useState<number | null>(null);
-    // TAFSD-656: the schedule whose delete-with-documents dialog is open.
-    const [deleteDialog, setDeleteDialog] = useState<ExamScheduleSummary | null>(null);
 
     useEffect(() => {
         campusesService.list().then(setCampuses).catch(() => undefined);
@@ -88,15 +85,11 @@ function ExamDocumentsList() {
     }, [load]);
 
     /**
-     * TAFSD-647: delete a Draft or Published schedule from its row. One with issued
-     * documents opens the delete-with-documents dialog (TAFSD-656), for those with
-     * that grant; for everyone else the button is disabled and its tooltip says why.
+     * TAFSD-647: delete a Draft or Published schedule from its row. The backend
+     * refuses one that has issued documents, so the button is disabled there and
+     * its tooltip says why.
      */
     const remove = async (r: ExamScheduleSummary) => {
-        if (r.documents_issued > 0) {
-            setDeleteDialog(r);
-            return;
-        }
         const kind = r.status === "DRAFT" ? "draft" : "published";
         if (!confirm(`Delete the ${kind} schedule "${r.title}" (${r.campus_name}, ${r.academic_year})? This cannot be undone.`)) return;
         setDeletingId(r.id);
@@ -112,7 +105,6 @@ function ExamDocumentsList() {
     };
 
     const canManage = access.can("manage_schedules");
-    const canDeleteIssued = access.can("delete_issued");
     const colCount = canManage ? 8 : 7;
     const campusOptions = useMemo(() => campuses.map((c) => ({ id: c.id, label: c.campus_name })), [campuses]);
     const filtersActive = campusIds.length > 0 || q.trim() !== "";
@@ -229,15 +221,13 @@ function ExamDocumentsList() {
                                             <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                                                 <button
                                                     type="button"
-                                                    disabled={deletingId !== null || (r.documents_issued > 0 && !canDeleteIssued)}
+                                                    disabled={deletingId !== null || r.documents_issued > 0}
                                                     onClick={() => remove(r)}
                                                     aria-label={`Delete ${r.title}`}
                                                     title={
-                                                        r.documents_issued > 0 && !canDeleteIssued
-                                                            ? deleteBlockedReason(r.documents_issued)
-                                                            : r.documents_issued > 0
-                                                              ? `Delete this schedule and its ${r.documents_issued} issued document${r.documents_issued === 1 ? "" : "s"}`
-                                                              : "Delete this schedule"
+                                                        r.documents_issued > 0
+                                                            ? `Can't delete: ${r.documents_issued} document${r.documents_issued === 1 ? " has" : "s have"} been issued from this schedule. Un-issue them from its Students tab first.`
+                                                            : "Delete this schedule"
                                                     }
                                                     className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-zinc-400 disabled:cursor-not-allowed"
                                                 >
@@ -252,18 +242,6 @@ function ExamDocumentsList() {
                     </table>
                 </div>
             </div>
-
-            {deleteDialog && (
-                <DeleteScheduleDialog
-                    schedule={deleteDialog}
-                    onClose={() => setDeleteDialog(null)}
-                    onDeleted={() => {
-                        const id = deleteDialog.id;
-                        setDeleteDialog(null);
-                        setRows((prev) => prev?.filter((x) => x.id !== id) ?? prev);
-                    }}
-                />
-            )}
         </div>
     );
 }

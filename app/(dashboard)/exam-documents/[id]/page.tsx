@@ -8,7 +8,6 @@ import toast from "react-hot-toast";
 import { downloadBlob, examDocumentsService, type ExamSchedule } from "@/lib/exam-documents.service";
 import { useExamDocumentsAccess } from "@/hooks/use-exam-documents-access";
 import { AutoReleaseCard } from "../_components/AutoReleaseCard";
-import { DeleteScheduleDialog, deleteBlockedReason } from "../_components/DeleteScheduleDialog";
 import { RosterTab } from "../_components/RosterTab";
 import { errMsg, fmtDate } from "../_components/format";
 import { ScheduleEditor } from "../_components/ScheduleEditor";
@@ -80,15 +79,8 @@ function ExamScheduleView() {
         }
     };
 
-    // TAFSD-656: a schedule with issued documents is deleted through the dialog.
-    const [deleteDialog, setDeleteDialog] = useState(false);
-
     const remove = async () => {
         if (!schedule) return;
-        if (schedule.documents_issued > 0) {
-            setDeleteDialog(true);
-            return;
-        }
         const kind = schedule.status === "DRAFT" ? "draft" : "published";
         if (!confirm(`Delete the ${kind} schedule "${schedule.title}" (${schedule.campus_name}, ${schedule.academic_year})? This cannot be undone.`)) return;
         setBusy(true);
@@ -111,7 +103,6 @@ function ExamScheduleView() {
     }
 
     const canManage = access.can("manage_schedules");
-    const canDeleteIssued = access.can("delete_issued");
 
     return (
         <div className="space-y-6 pb-12">
@@ -150,17 +141,15 @@ function ExamScheduleView() {
                                 Back to draft
                             </button>
                         )}
-                        {/* TAFSD-647/656: shown either way; without the grant, a schedule with issued documents says why it can't go. */}
+                        {/* TAFSD-647: shown either way, so a schedule with issued documents says why it can't go. */}
                         <button
                             type="button"
-                            disabled={busy || (schedule.documents_issued > 0 && !canDeleteIssued)}
+                            disabled={busy || schedule.documents_issued > 0}
                             onClick={remove}
                             title={
-                                schedule.documents_issued > 0 && !canDeleteIssued
-                                    ? deleteBlockedReason(schedule.documents_issued)
-                                    : schedule.documents_issued > 0
-                                      ? `Delete this schedule and its ${schedule.documents_issued} issued document${schedule.documents_issued === 1 ? "" : "s"}`
-                                      : "Delete this schedule"
+                                schedule.documents_issued > 0
+                                    ? `Can't delete: ${schedule.documents_issued} document${schedule.documents_issued === 1 ? " has" : "s have"} been issued from this schedule. Un-issue them from the Students tab first.`
+                                    : "Delete this schedule"
                             }
                             className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold border border-red-200 text-red-600 dark:border-red-900 disabled:opacity-40 disabled:cursor-not-allowed"
                         >
@@ -200,14 +189,6 @@ function ExamScheduleView() {
                         setSchedule(s);
                         if (s.documents_issued > 0) toast("Documents already issued keep their serials; reprints show the new papers.", { icon: "ℹ️" });
                     }}
-                />
-            )}
-
-            {deleteDialog && (
-                <DeleteScheduleDialog
-                    schedule={schedule}
-                    onClose={() => setDeleteDialog(false)}
-                    onDeleted={() => router.push("/exam-documents")}
                 />
             )}
         </div>

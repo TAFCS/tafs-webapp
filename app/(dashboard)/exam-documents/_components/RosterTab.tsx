@@ -21,6 +21,7 @@ import {
     Smartphone,
     ShieldAlert,
     SlidersHorizontal,
+    Undo2,
     UserX,
     X,
     Zap,
@@ -176,6 +177,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
     const canChangeDates = access.can("change_fee_dates");
     const canManage = access.can("manage_schedules");
     const canRelease = access.can("release");
+    const canUnissue = access.can("unissue");
 
     const clearedIds = rows.filter((r) => r.state === "CLEARED").map((r) => r.cc);
     const selectedRows = [...selected].map((cc) => byCc.get(cc)).filter((r): r is RosterRow => Boolean(r));
@@ -187,6 +189,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
     const listedIssued = rows.filter((r) => r.document).length;
     const selUnreleased = selectedRows.filter((r) => r.document && !r.document.released_at);
     const selReleased = selectedRows.filter((r) => r.document?.released_at);
+    const selIssued = selectedRows.filter((r) => r.document);
 
     /** TAFSD-544: take released documents back out of the parent app. No notification is sent. */
     const unrelease = async (list: RosterRow[]) => {
@@ -199,6 +202,40 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
             await load();
         } catch (err) {
             toast.error(errMsg(err, "Could not undo the release"));
+        }
+    };
+
+    /**
+     * TAFSD-656: take issued documents back, so those students show as not issued
+     * again. A schedule emptied this way can be deleted. Released ones leave the
+     * parent app without a notification.
+     */
+    const unissue = async (list: RosterRow[]) => {
+        const issued = list.filter((r) => r.document);
+        if (!issued.length) return;
+        const inApp = issued.filter((r) => r.document!.released_at).length;
+        const who = issued.length === 1 ? `${issued[0].full_name}'s document #${issued[0].document!.serial}` : `${issued.length} documents`;
+        const lines = [
+            `Un-issue ${who}? ${issued.length === 1 ? "The student shows" : "These students show"} as not issued again. This cannot be undone; issue again if needed.`,
+            inApp ? `${inApp} ${inApp === 1 ? "is" : "are"} in the parent app and will be taken out. No notification is sent.` : "",
+            schedule.auto_release
+                ? "Auto-release is on: a cleared student who pays can be issued again automatically. Turn it off first if you are emptying the schedule."
+                : "",
+        ].filter(Boolean);
+        if (!window.confirm(lines.join("\n\n"))) return;
+        try {
+            const out = await examDocumentsService.unissue(schedule.id, issued.map((r) => r.cc));
+            toast.success(`${out.unissued} un-issued${out.removed_from_app ? `, ${out.removed_from_app} taken out of the app` : ""}`);
+            setSelected((prev) => {
+                const next = new Set(prev);
+                for (const r of issued) next.delete(r.cc);
+                return next;
+            });
+            await load();
+            // The schedule's issued count drives its Delete button.
+            onScheduleChanged();
+        } catch (err) {
+            toast.error(errMsg(err, "Could not un-issue"));
         }
     };
     const selDateable = selectedRows.filter((r) => r.state !== "ISSUED").map((r) => r.cc);
@@ -552,6 +589,17 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                                                         <Smartphone className="h-3.5 w-3.5" /> Release
                                                     </button>
                                                 )}
+                                                {canUnissue && r.document && (
+                                                    <button
+                                                        type="button"
+                                                        title="Un-issue this document"
+                                                        aria-label={`Un-issue ${r.full_name}'s document`}
+                                                        onClick={() => unissue([r])}
+                                                        className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                                                    >
+                                                        <Undo2 className="h-4 w-4" />
+                                                    </button>
+                                                )}
                                                 {r.state === "NOT_BILLED" && (
                                                     <Link href="/fee-challan" target="_blank" className="h-8 px-3 inline-flex items-center gap-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300">
                                                         <Receipt className="h-3.5 w-3.5" /> Generate voucher
@@ -620,6 +668,16 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                             className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-semibold border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800"
                         >
                             Undo release ({selReleased.length})
+                        </button>
+                    )}
+                    {canUnissue && selIssued.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => unissue(selIssued)}
+                            title={selIssued.length < selected.size ? `Only the ${selIssued.length} with a document are un-issued` : undefined}
+                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-semibold border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/40"
+                        >
+                            <Undo2 className="h-4 w-4" /> Un-issue ({selIssued.length})
                         </button>
                     )}
                     <button type="button" onClick={() => setSelected(new Set())} className="h-9 w-9 inline-flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700" aria-label="Clear selection">

@@ -92,7 +92,8 @@ export interface ExamPresetCreate {
 
 /** TAFSD-555: an unsaved schedule as the front-note preview takes it; papers may still be half filled in. */
 export interface FrontNotePreviewRequest {
-    campus_id: number;
+    /** TAFSD-657: the draft's campuses; the preview lays out the one with the longest footer. */
+    campus_ids: number[];
     academic_year?: string;
     title?: string;
     segment_line?: string;
@@ -148,8 +149,13 @@ export interface ExamPaper {
 
 export interface ExamSchedule {
     id: number;
-    campus_id: number;
+    /** TAFSD-657: every campus the schedule serves. Each document prints its student's own campus. */
+    campus_ids: number[];
+    campuses: { id: number; campus_name: string }[];
+    /** The campuses' names, comma-separated. */
     campus_name: string;
+    /** TAFSD-657: campuses whose students hold documents from it; they can't be taken off. Only on a single schedule. */
+    campus_ids_with_documents?: number[];
     academic_year: string;
     /** The assessment name: printed on the statement of entry and admit card. */
     title: string;
@@ -192,7 +198,8 @@ export interface ExamSchedule {
 export type ExamScheduleSummary = Omit<ExamSchedule, "papers"> & { paper_count: number };
 
 export interface ExamScheduleUpsert {
-    campus_id: number;
+    /** TAFSD-657: at least one. */
+    campus_ids: number[];
     academic_year: string;
     title: string;
     schedule_heading?: string;
@@ -212,7 +219,7 @@ export interface ExamScheduleUpsert {
 
 /** TAFSD-631: an unsaved schedule's back page as the editor's preview takes it. */
 export interface BackNoticePreviewRequest {
-    campus_id: number;
+    campus_ids: number[];
     title?: string;
     /** The schedule notes: a results / PTM line among them ends the standard Junior and Senior pages. */
     notes: string[];
@@ -501,19 +508,6 @@ export const examDocumentsService = {
     async deleteSchedule(id: number): Promise<void> {
         await api.delete(`/v1/exam-documents/schedules/${id}`);
     },
-    /** TAFSD-656: what deleting the schedule with its documents would remove. Needs the delete_issued grant. */
-    async deletePreview(id: number): Promise<{ documents_issued: number; documents_released: number }> {
-        const { data } = await api.get(`/v1/exam-documents/schedules/${id}/delete-preview`);
-        return data.data;
-    },
-    /**
-     * TAFSD-656: delete the schedule and every document issued from it; released ones leave the
-     * parent app. Refused (409) when the count is no longer `expectedDocuments`.
-     */
-    async deleteScheduleWithDocuments(id: number, expectedDocuments: number): Promise<{ id: number; documents_deleted: number; documents_released: number }> {
-        const { data } = await api.delete(`/v1/exam-documents/schedules/${id}/with-documents`, { params: { expected_documents: expectedDocuments } });
-        return data.data;
-    },
     async roster(id: number, query: RosterQuery): Promise<Roster> {
         const { data } = await api.get(`/v1/exam-documents/schedules/${id}/students`, {
             params: {
@@ -616,6 +610,14 @@ export const examDocumentsService = {
     /** TAFSD-544: undo a release; the card leaves the parent app, with no notification. */
     async unrelease(id: number, studentIds: number[]): Promise<{ unreleased: number; not_released: number; not_found: number }> {
         const { data } = await api.post(`/v1/exam-documents/schedules/${id}/documents/unrelease`, { student_ids: studentIds });
+        return data.data;
+    },
+    /**
+     * TAFSD-656: take issued documents back; those students show as not issued again.
+     * Released ones leave the parent app without a notification. Needs the unissue grant.
+     */
+    async unissue(id: number, studentIds: number[]): Promise<{ unissued: number; removed_from_app: number; not_issued: number; not_found: number }> {
+        const { data } = await api.post(`/v1/exam-documents/schedules/${id}/documents/unissue`, { student_ids: studentIds });
         return data.data;
     },
     async listRuns(id: number): Promise<IssueRunSummary[]> {
