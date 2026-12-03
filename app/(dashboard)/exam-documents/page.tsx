@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Building2, Loader2, Plus, RotateCcw, ScrollText, Search, Trash2 } from "lucide-react";
+import { Building2, FileStack, Loader2, Plus, RotateCcw, ScrollText, Search, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
@@ -122,11 +122,20 @@ function ExamDocumentsList() {
                         it, only to students whose dues are cleared through the schedule&apos;s fee date.
                     </p>
                 </div>
-                {access.can("manage_schedules") && (
-                    <Link href="/exam-documents/new" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold bg-primary text-white">
-                        <Plus className="h-4 w-4" /> New schedule
+                <div className="flex gap-2">
+                    {/* TAFSD-661: every issued document across schedules, to print in bulk or one by one. */}
+                    <Link
+                        href="/exam-documents/issued"
+                        className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                    >
+                        <FileStack className="h-4 w-4" /> Issued documents
                     </Link>
-                )}
+                    {access.can("manage_schedules") && (
+                        <Link href="/exam-documents/new" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold bg-primary text-white">
+                            <Plus className="h-4 w-4" /> New schedule
+                        </Link>
+                    )}
+                </div>
             </div>
 
             <div className="flex flex-col lg:flex-row gap-3 lg:items-end">

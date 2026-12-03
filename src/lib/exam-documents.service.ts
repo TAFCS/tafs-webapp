@@ -711,3 +711,157 @@ export const autoReleaseService = {
         return { blob: res.data as Blob, filename: filenameFrom(res.headers["content-disposition"], `exam-document-${documentId}.pdf`) };
     },
 };
+
+// ─── Issued documents page and print jobs (TAFSD-661) ──────────────────────
+
+export type DocSource = "AUTO" | "STAFF";
+export type ReleaseFilter = "RELEASED" | "NOT_RELEASED";
+export type PrintedFilter = "PRINTED" | "NOT_PRINTED";
+
+/** Every filter is multi-select and empty means all. Date-times are Karachi time, "2026-12-04T09:30". */
+export interface IssuedDocumentFilters {
+    campus_ids?: number[];
+    schedule_ids?: number[];
+    class_ids?: number[];
+    section_ids?: number[];
+    doc_types?: ExamDocType[];
+    sources?: DocSource[];
+    released?: ReleaseFilter[];
+    printed?: PrintedFilter[];
+    issued_from?: string;
+    issued_to?: string;
+    q?: string;
+}
+
+export interface IssuedDocument {
+    id: number;
+    doc_type: ExamDocType;
+    serial: string;
+    schedule_id: number;
+    schedule_title: string;
+    academic_year: string;
+    campus_id: number;
+    campus_name: string;
+    class_id: number;
+    class_name: string;
+    section_id: number | null;
+    section_name: string | null;
+    cc: number;
+    student_name: string;
+    gr_number: string | null;
+    issued_at: string;
+    issued_by: string;
+    auto_issued: boolean;
+    released_at: string | null;
+    print_count: number;
+    last_printed_at: string | null;
+}
+
+export interface IssuedDocumentsPage {
+    rows: IssuedDocument[];
+    total: number;
+    /** Of `total`, how many were printed before: left out of a print with "Skip already printed". */
+    already_printed: number;
+    page: number;
+    page_size: number;
+}
+
+export interface IssuedDocumentFilterOptions {
+    campuses: { id: number; label: string }[];
+    schedules: { id: number; label: string }[];
+    classes: { id: number; label: string }[];
+    sections: { id: number; class_id: number; label: string }[];
+}
+
+export type PrintJobStatus = "RUNNING" | "DONE" | "PARTIAL" | "FAILED" | "INTERRUPTED";
+
+export interface PrintReportRow {
+    document_id: number;
+    cc: number | null;
+    name: string;
+    schedule: string;
+    class: string;
+    section: string;
+    doc_type: string;
+    serial: string;
+    outcome: "PRINTED" | "SKIPPED" | "FAILED";
+    reason: string | null;
+}
+
+export interface PrintJob {
+    id: number;
+    status: PrintJobStatus;
+    label: string;
+    mode: "SELECTED" | "FILTERS";
+    skip_printed: boolean;
+    requested: number;
+    printed: number;
+    skipped: number;
+    failed: number;
+    processed: number;
+    /** How many the job is drawing: everything not skipped up front. */
+    to_print: number;
+    has_pdf: boolean;
+    error: string | null;
+    created_by: string;
+    created_at: string;
+    finished_at: string | null;
+    report?: PrintReportRow[];
+}
+
+/** One job prints at most this many (each page carries a photo). Same as the backend. */
+export const PRINT_JOB_MAX = 1000;
+
+const filterParams = (f: IssuedDocumentFilters) => ({
+    campus_ids: csv(f.campus_ids),
+    schedule_ids: csv(f.schedule_ids),
+    class_ids: csv(f.class_ids),
+    section_ids: csv(f.section_ids),
+    doc_types: csv(f.doc_types),
+    sources: csv(f.sources),
+    released: csv(f.released),
+    printed: csv(f.printed),
+    issued_from: f.issued_from || undefined,
+    issued_to: f.issued_to || undefined,
+    q: f.q?.trim() || undefined,
+});
+
+/** Drop empty filters, so a job's saved filters are only what was set. */
+const compactFilters = (f: IssuedDocumentFilters): IssuedDocumentFilters =>
+    Object.fromEntries(Object.entries(f).filter(([, v]) => (Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim() !== "" : v != null)));
+
+export const examPrintJobsService = {
+    async listDocuments(filters: IssuedDocumentFilters, page: number, pageSize = 50): Promise<IssuedDocumentsPage> {
+        const { data } = await api.get("/v1/exam-documents/documents", { params: { ...filterParams(filters), page, page_size: pageSize } });
+        return data.data;
+    },
+    async filterOptions(): Promise<IssuedDocumentFilterOptions> {
+        const { data } = await api.get("/v1/exam-documents/documents/filter-options");
+        return data.data;
+    },
+    /** Print one document now; it counts as a print. */
+    async printOne(documentId: number): Promise<{ blob: Blob; filename: string }> {
+        const res = await api.post(`/v1/exam-documents/documents/${documentId}/print`, undefined, { responseType: "blob" });
+        return { blob: res.data as Blob, filename: filenameFrom(res.headers["content-disposition"], `exam-document-${documentId}.pdf`) };
+    },
+    async startSelected(documentIds: number[], skipPrinted: boolean): Promise<PrintJob> {
+        const { data } = await api.post("/v1/exam-documents/print-jobs", { mode: "SELECTED", document_ids: documentIds, skip_printed: skipPrinted });
+        return data.data;
+    },
+    async startFiltered(filters: IssuedDocumentFilters, skipPrinted: boolean): Promise<PrintJob> {
+        const { data } = await api.post("/v1/exam-documents/print-jobs", { mode: "FILTERS", filters: compactFilters(filters), skip_printed: skipPrinted });
+        return data.data;
+    },
+    async listJobs(): Promise<PrintJob[]> {
+        const { data } = await api.get("/v1/exam-documents/print-jobs");
+        return data.data ?? [];
+    },
+    async getJob(id: number): Promise<PrintJob> {
+        const { data } = await api.get(`/v1/exam-documents/print-jobs/${id}`);
+        return data.data;
+    },
+    async jobPdf(id: number): Promise<{ blob: Blob; filename: string }> {
+        const res = await api.get(`/v1/exam-documents/print-jobs/${id}/pdf`, { responseType: "blob" });
+        return { blob: res.data as Blob, filename: filenameFrom(res.headers["content-disposition"], `exam-documents-print-job-${id}.pdf`) };
+    },
+};
