@@ -730,8 +730,13 @@ export interface IssuedDocumentFilters {
     printed?: PrintedFilter[];
     issued_from?: string;
     issued_to?: string;
+    /** TAFSD-650: only the documents these past issue runs issued or reprinted. */
+    run_ids?: number[];
     q?: string;
 }
+
+/** TAFSD-650: PDF, everything merged into one; ZIP, one PDF per student, named by G.R. */
+export type PrintJobOutput = "PDF" | "ZIP";
 
 export interface IssuedDocument {
     id: number;
@@ -771,6 +776,8 @@ export interface IssuedDocumentFilterOptions {
     schedules: { id: number; label: string }[];
     classes: { id: number; label: string }[];
     sections: { id: number; class_id: number; label: string }[];
+    /** TAFSD-650: past issue runs that produced documents, newest first. */
+    runs?: { id: number; schedule_id: number; label: string }[];
 }
 
 export type PrintJobStatus = "RUNNING" | "DONE" | "PARTIAL" | "FAILED" | "INTERRUPTED";
@@ -793,6 +800,7 @@ export interface PrintJob {
     status: PrintJobStatus;
     label: string;
     mode: "SELECTED" | "FILTERS";
+    output?: PrintJobOutput;
     skip_printed: boolean;
     requested: number;
     printed: number;
@@ -823,6 +831,7 @@ const filterParams = (f: IssuedDocumentFilters) => ({
     printed: csv(f.printed),
     issued_from: f.issued_from || undefined,
     issued_to: f.issued_to || undefined,
+    run_ids: csv(f.run_ids),
     q: f.q?.trim() || undefined,
 });
 
@@ -844,12 +853,12 @@ export const examPrintJobsService = {
         const res = await api.post(`/v1/exam-documents/documents/${documentId}/print`, undefined, { responseType: "blob" });
         return { blob: res.data as Blob, filename: filenameFrom(res.headers["content-disposition"], `exam-document-${documentId}.pdf`) };
     },
-    async startSelected(documentIds: number[], skipPrinted: boolean): Promise<PrintJob> {
-        const { data } = await api.post("/v1/exam-documents/print-jobs", { mode: "SELECTED", document_ids: documentIds, skip_printed: skipPrinted });
+    async startSelected(documentIds: number[], skipPrinted: boolean, output: PrintJobOutput = "PDF"): Promise<PrintJob> {
+        const { data } = await api.post("/v1/exam-documents/print-jobs", { mode: "SELECTED", document_ids: documentIds, skip_printed: skipPrinted, output });
         return data.data;
     },
-    async startFiltered(filters: IssuedDocumentFilters, skipPrinted: boolean): Promise<PrintJob> {
-        const { data } = await api.post("/v1/exam-documents/print-jobs", { mode: "FILTERS", filters: compactFilters(filters), skip_printed: skipPrinted });
+    async startFiltered(filters: IssuedDocumentFilters, skipPrinted: boolean, output: PrintJobOutput = "PDF"): Promise<PrintJob> {
+        const { data } = await api.post("/v1/exam-documents/print-jobs", { mode: "FILTERS", filters: compactFilters(filters), skip_printed: skipPrinted, output });
         return data.data;
     },
     async listJobs(): Promise<PrintJob[]> {
@@ -860,6 +869,7 @@ export const examPrintJobsService = {
         const { data } = await api.get(`/v1/exam-documents/print-jobs/${id}`);
         return data.data;
     },
+    /** The job's merged PDF, or its zip (TAFSD-650); the filename says which. */
     async jobPdf(id: number): Promise<{ blob: Blob; filename: string }> {
         const res = await api.get(`/v1/exam-documents/print-jobs/${id}/pdf`, { responseType: "blob" });
         return { blob: res.data as Blob, filename: filenameFrom(res.headers["content-disposition"], `exam-documents-print-job-${id}.pdf`) };

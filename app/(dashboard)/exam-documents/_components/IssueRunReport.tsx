@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, History, Loader2, Printer, RotateCcw, X, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -152,6 +153,15 @@ export function IssueRunReportModal({ scheduleId, runId, onClose, onBack }: { sc
                         <button type="button" onClick={onBack} className="mr-auto inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-sm font-semibold text-zinc-600 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-900">
                             <History className="h-4 w-4" /> All runs
                         </button>
+                    )}
+                    {run && run.counts.issued + run.counts.reprinted > 0 && (
+                        <Link
+                            href={`/exam-documents/issued?run_ids=${run.id}&skip_printed=0`}
+                            title="Open this run's documents on Issued documents, to print them again together, or as a zip of one PDF per student"
+                            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                        >
+                            <Printer className="h-4 w-4" /> Print this run
+                        </Link>
                     )}
                     <button
                         type="button"

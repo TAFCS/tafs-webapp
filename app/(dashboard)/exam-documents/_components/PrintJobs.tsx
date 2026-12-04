@@ -30,7 +30,7 @@ export async function downloadJobPdf(job: PrintJob) {
         const { blob, filename } = await examPrintJobsService.jobPdf(job.id);
         downloadBlob(blob, filename);
     } catch (err) {
-        toast.error(errMsg(err, "Could not download the PDF"));
+        toast.error(errMsg(err, "Could not download the file"));
     }
 }
 
@@ -88,7 +88,7 @@ export function PrintJobPanel({ job, onClose, onReport }: { job: PrintJob; onClo
                             onClick={() => downloadJobPdf(job)}
                             className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-semibold bg-primary text-white"
                         >
-                            <Download className="h-4 w-4" /> Download PDF ({job.printed})
+                            <Download className="h-4 w-4" /> Download {job.output === "ZIP" ? "zip" : "PDF"} ({job.printed})
                         </button>
                     )}
                     <button
@@ -192,7 +192,7 @@ export function PrintReportModal({ jobId, onClose }: { jobId: number; onClose: (
                                     onClick={() => downloadJobPdf(job)}
                                     className="ml-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold bg-primary text-white"
                                 >
-                                    <Download className="h-3.5 w-3.5" /> Download PDF ({job.printed})
+                                    <Download className="h-3.5 w-3.5" /> Download {job.output === "ZIP" ? "zip" : "PDF"} ({job.printed})
                                 </button>
                             )}
                         </div>
@@ -322,7 +322,7 @@ export function PrintJobsModal({ onClose, onOpenReport }: { onClose: () => void;
                                             onClick={() => downloadJobPdf(j)}
                                             className="inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold bg-primary text-white"
                                         >
-                                            <Download className="h-3.5 w-3.5" /> PDF
+                                            <Download className="h-3.5 w-3.5" /> {j.output === "ZIP" ? "Zip" : "PDF"}
                                         </button>
                                     )}
                                     <button

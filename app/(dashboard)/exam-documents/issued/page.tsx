@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Building2, FileStack, GraduationCap, History, Layers, Loader2, Printer, RotateCcw, ScrollText, Search, Smartphone, X, Zap } from "lucide-react";
+import { ArrowLeft, Building2, FileArchive, FileStack, GraduationCap, History, Layers, ListChecks, Loader2, Printer, RotateCcw, ScrollText, Search, Smartphone, X, Zap } from "lucide-react";
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
@@ -19,6 +19,7 @@ import {
     type IssuedDocumentFilters,
     type IssuedDocumentsPage,
     type PrintJob,
+    type PrintJobOutput,
     type PrintedFilter,
     type ReleaseFilter,
 } from "@/lib/exam-documents.service";
@@ -67,6 +68,8 @@ function useDebounced<T>(value: T, ms = 300) {
  * issued, across schedules, auto-issued or by staff. Print one, the ticked ones, or all
  * that match, as one merged PDF made by a background job like Bulk Voucher Issuance;
  * documents printed before are skipped unless "Skip already printed" is unticked.
+ * TAFSD-650: filter to one or more past issue runs to print that day's batch again, and
+ * print as a zip of one PDF per student instead of one merged PDF.
  */
 export default function IssuedDocumentsPage() {
     return (
@@ -93,6 +96,7 @@ function IssuedDocuments() {
     const [printed, setPrinted] = useState<PrintedFilter[]>(() => words(params.get("printed"), PRINTED));
     const [issuedFrom, setIssuedFrom] = useState(params.get("issued_from") ?? "");
     const [issuedTo, setIssuedTo] = useState(params.get("issued_to") ?? "");
+    const [runIds, setRunIds] = useState<number[]>(() => ids(params.get("run_ids")));
     const [search, setSearch] = useState(params.get("q") ?? "");
     const q = useDebounced(search);
     const [page, setPage] = useState(() => Math.max(1, Number(params.get("page")) || 1));
@@ -101,7 +105,9 @@ function IssuedDocuments() {
     const [data, setData] = useState<IssuedDocumentsPage | null>(null);
     const [loading, setLoading] = useState(false);
     const [selected, setSelected] = useState<Set<number>>(new Set());
-    const [skipPrinted, setSkipPrinted] = useState(true);
+    // "Print this run" on a run's report opens here with skip_printed=0: those documents were printed when issued.
+    const [skipPrinted, setSkipPrinted] = useState(() => params.get("skip_printed") !== "0");
+    const [output, setOutput] = useState<PrintJobOutput>(() => (params.get("output") === "ZIP" ? "ZIP" : "PDF"));
     const [starting, setStarting] = useState(false);
     const [printingOne, setPrintingOne] = useState<number | null>(null);
     const [job, setJob] = useState<PrintJob | null>(null);
@@ -120,16 +126,17 @@ function IssuedDocuments() {
             printed,
             issued_from: issuedFrom,
             issued_to: issuedTo,
+            run_ids: runIds,
             q,
         }),
-        [campusIds, scheduleIds, classIds, sectionIds, docTypes, sources, released, printed, issuedFrom, issuedTo, q],
+        [campusIds, scheduleIds, classIds, sectionIds, docTypes, sources, released, printed, issuedFrom, issuedTo, runIds, q],
     );
 
     useEffect(() => {
         examPrintJobsService
             .filterOptions()
             .then(setOptions)
-            .catch(() => setOptions({ campuses: [], schedules: [], classes: [], sections: [] }));
+            .catch(() => setOptions({ campuses: [], schedules: [], classes: [], sections: [], runs: [] }));
     }, []);
 
     // Filters round-trip through the URL, so a filtered view can be shared and reloaded.
@@ -148,10 +155,13 @@ function IssuedDocuments() {
         set("printed", printed.join(","));
         set("issued_from", issuedFrom);
         set("issued_to", issuedTo);
+        set("run_ids", runIds.join(","));
         set("q", q.trim());
+        if (!skipPrinted) sp.set("skip_printed", "0");
+        if (output === "ZIP") sp.set("output", "ZIP");
         if (page > 1) sp.set("page", String(page));
         router.replace(`${pathname}${sp.toString() ? `?${sp}` : ""}`, { scroll: false });
-    }, [campusIds, scheduleIds, classIds, sectionIds, docTypes, sources, released, printed, issuedFrom, issuedTo, q, page, pathname, router]);
+    }, [campusIds, scheduleIds, classIds, sectionIds, docTypes, sources, released, printed, issuedFrom, issuedTo, runIds, q, skipPrinted, output, page, pathname, router]);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -209,9 +219,14 @@ function IssuedDocuments() {
         () => (options?.sections ?? []).filter((s) => !classIds.length || classIds.includes(s.class_id)).map((s) => ({ id: s.id, label: s.label })),
         [options, classIds],
     );
+    // Runs on the schedules picked, or every run when no schedule is picked.
+    const runOptions = useMemo(
+        () => (options?.runs ?? []).filter((r) => !scheduleIds.length || scheduleIds.includes(r.schedule_id)).map((r) => ({ id: r.id, label: r.label })),
+        [options, scheduleIds],
+    );
 
     const filtersActive =
-        campusIds.length + scheduleIds.length + classIds.length + sectionIds.length + docTypes.length + sources.length + released.length + printed.length > 0 ||
+        campusIds.length + scheduleIds.length + classIds.length + sectionIds.length + docTypes.length + sources.length + released.length + printed.length + runIds.length > 0 ||
         Boolean(issuedFrom || issuedTo || q.trim());
     const typing = search.trim() !== q.trim();
     const clearFilters = () => {
@@ -225,13 +240,17 @@ function IssuedDocuments() {
         setPrinted([]);
         setIssuedFrom("");
         setIssuedTo("");
+        setRunIds([]);
         setSearch("");
     };
 
     const startJob = async (mode: "SELECTED" | "FILTERS") => {
         setStarting(true);
         try {
-            const j = mode === "SELECTED" ? await examPrintJobsService.startSelected([...selected], skipPrinted) : await examPrintJobsService.startFiltered(filters, skipPrinted);
+            const j =
+                mode === "SELECTED"
+                    ? await examPrintJobsService.startSelected([...selected], skipPrinted, output)
+                    : await examPrintJobsService.startFiltered(filters, skipPrinted, output);
             setJob(j);
             if (mode === "SELECTED") setSelected(new Set());
             if (j.status !== "RUNNING") toast(`Nothing to print: all ${j.skipped} were skipped. See the report.`, { icon: "ℹ️" });
@@ -285,7 +304,8 @@ function IssuedDocuments() {
                     </h1>
                     <p className="text-sm text-zinc-500 mt-1 max-w-2xl">
                         Every admit card and statement of entry issued, by staff or automatically by a payment. Print one, the ones you tick, or all that
-                        match the filters as one PDF. Ones printed before are skipped unless you untick &ldquo;Skip already printed&rdquo;.
+                        match the filters as one PDF, or as a zip of one PDF per student. Ones printed before are skipped unless you untick &ldquo;Skip
+                        already printed&rdquo;. To print one day&rsquo;s batch again, pick its run under &ldquo;Issue run&rdquo;.
                     </p>
                 </div>
                 {canPrint && (
@@ -400,6 +420,17 @@ function IssuedDocuments() {
                         onClear={() => setPrinted([])}
                         onSetValue={setPrinted}
                     />
+                    <FilterDropdown
+                        label="Issue run"
+                        icon={ListChecks}
+                        value={runIds}
+                        options={runOptions}
+                        loading={!options}
+                        placeholder="All runs"
+                        onToggle={(id) => setRunIds((p) => toggleId(p, id))}
+                        onClear={() => setRunIds([])}
+                        onSetValue={setRunIds}
+                    />
                 </div>
                 <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
                     <div className="flex flex-col gap-1.5 sm:w-64">
@@ -439,6 +470,13 @@ function IssuedDocuments() {
                         <label className="inline-flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300 cursor-pointer">
                             <input type="checkbox" checked={skipPrinted} onChange={(e) => setSkipPrinted(e.target.checked)} />
                             Skip already printed
+                        </label>
+                        <label
+                            className="inline-flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                            title="Instead of one merged PDF, a zip with one PDF per student, named by G.R. and name"
+                        >
+                            <input type="checkbox" checked={output === "ZIP"} onChange={(e) => setOutput(e.target.checked ? "ZIP" : "PDF")} />
+                            <FileArchive className="h-4 w-4 text-zinc-400" /> As a zip, one PDF each
                         </label>
                         <button
                             type="button"
