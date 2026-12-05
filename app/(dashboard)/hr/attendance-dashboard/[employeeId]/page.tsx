@@ -1,16 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-    AlertCircle, ArrowLeft, CalendarCheck, CheckCircle2,
-    Clock, Loader2, ShieldAlert, TrendingUp, UserX,
+    AlertCircle, ArrowLeft, CalendarCheck, CalendarPlus, CheckCircle2,
+    Clock, Loader2, ShieldAlert, TrendingUp, UserX, X,
 } from "lucide-react";
 import { attendanceService, StaffAttendanceStatus, StaffTimeline, TimelineSegmentType } from "@/lib/attendance.service";
 import { hrService, EmployeeProfile } from "@/lib/hr.service";
 import { useAuthState } from "@/context/AuthContext";
 import { useEmployeeAttendanceCycleAccess } from "@/hooks/use-employee-attendance-cycle-access";
 import { isDayOverridable, useOverrideCutoff } from "@/lib/attendance-override-cutoff";
+import { useLeaveRequestsAccess } from "@/hooks/use-leave-requests-access";
+import { MarkLeaveModal } from "@/components/attendance/MarkLeaveModal";
 
 function isoDaysAgo(days: number) {
     const d = new Date();
@@ -139,6 +141,10 @@ export default function StaffAttendanceTimelinePage() {
     const access = useEmployeeAttendanceCycleAccess();
     const canView = access.can("view");
     const canMark = access.can("mark");
+    // TAFSD-624: put this employee on leave without a request from them.
+    const canMarkLeave = useLeaveRequestsAccess().canMarkLeave;
+    const [markLeaveOpen, setMarkLeaveOpen] = useState(false);
+    const [leaveNotice, setLeaveNotice] = useState<string | null>(null);
 
     const [dateFrom, setDateFrom] = useState(isoDaysAgo(29));
     const [dateTo, setDateTo] = useState(todayIso());
@@ -187,6 +193,16 @@ export default function StaffAttendanceTimelinePage() {
     }, [canView, employeeId, dateFrom, dateTo]);
 
     useEffect(() => { load(); }, [load]);
+
+    // Stable, so the modal doesn't reset its form on every render.
+    const leaveEmployee = useMemo(
+        () => ({
+            id: employeeId,
+            full_name: employee?.full_name ?? timeline?.employee.full_name ?? null,
+            employee_code: employee?.employee_code ?? null,
+        }),
+        [employeeId, employee?.full_name, employee?.employee_code, timeline?.employee.full_name],
+    );
 
     const overrideCutoff = useOverrideCutoff();
     const stats = timeline ? computeStats(timeline.days) : null;
@@ -253,12 +269,31 @@ export default function StaffAttendanceTimelinePage() {
                             <p className="text-sm text-zinc-500 mt-0.5">{employee.job_title}{employee.departments ? ` · ${employee.departments.name}` : ""}</p>
                         )}
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                         <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={sel} />
                         <span className="text-zinc-400 text-sm">to</span>
                         <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={sel} />
+                        {canMarkLeave && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setLeaveNotice(null);
+                                    setMarkLeaveOpen(true);
+                                }}
+                                className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-medium"
+                            >
+                                <CalendarPlus className="h-4 w-4" /> Mark leave
+                            </button>
+                        )}
                     </div>
                 </div>
+
+                {leaveNotice && (
+                    <div className="flex items-center justify-between gap-2 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 text-sm">
+                        <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0" />{leaveNotice}</span>
+                        <button type="button" onClick={() => setLeaveNotice(null)} aria-label="Dismiss"><X className="w-4 h-4" /></button>
+                    </div>
+                )}
 
                 {error && (
                     <div className="flex items-center gap-2 p-3 rounded-lg bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-400 text-sm">
@@ -498,6 +533,19 @@ export default function StaffAttendanceTimelinePage() {
                     </div>
                 </div>
             )}
+
+            <MarkLeaveModal
+                open={markLeaveOpen}
+                employee={leaveEmployee}
+                onClose={() => setMarkLeaveOpen(false)}
+                onSaved={(r) => {
+                    setMarkLeaveOpen(false);
+                    setLeaveNotice(
+                        `${r.leave_types.name} marked: ${r.attendance_days} working day${r.attendance_days === 1 ? "" : "s"} in attendance.`,
+                    );
+                    load();
+                }}
+            />
         </>
     );
 }

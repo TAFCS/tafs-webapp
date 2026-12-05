@@ -10,6 +10,7 @@ export const LEAVE_REQUESTS_TILE = "attendance.leave_requests";
  *
  * `view` covers loading and viewing leave applications and review history.
  * `approve` covers approving, rejecting, or revoking employee leave requests.
+ * `mark_leave` (TAFSD-624) covers putting an employee on leave without a request.
  *
  * Same contract as other use-*-access hooks: an affordance, not the boundary.
  * Every route is guarded by @RequireAction.
@@ -27,6 +28,11 @@ export function useLeaveRequestsAccess() {
     const can = (actionId: string) => staleSession || tile.can(actionId);
     return {
       can,
+      /**
+       * TAFSD-624: mark leave for an employee. Off by default and never
+       * failed open for a stale session: only an explicit grant confers it.
+       */
+      canMarkLeave: tile.can("mark_leave"),
       canAny: (...actionIds: string[]) => actionIds.some(can),
       canAll: (...actionIds: string[]) => actionIds.every(can),
       hasTile: tile.hasTile,

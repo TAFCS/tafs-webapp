@@ -27,6 +27,9 @@ export interface LeaveRequest {
     campuses?: { id: number; campus_name: string } | null;
   };
   reviewer?: { id: string; full_name: string | null } | null;
+  /** TAFSD-624: set when HR entered the leave for the employee; null when the employee applied. */
+  entered_by?: string | null;
+  enterer?: { id: string; full_name: string | null } | null;
   /**
    * TAFSD-621: for a pending request, the leave-type rules it breaks (casual
    * leave: permanent staff only, one day, once per 26th–25th pay cycle). The backend
@@ -47,7 +50,68 @@ export interface ListLeaveRequestsParams {
   toDate?: string;
 }
 
+/** TAFSD-624: a leave type HR can mark, with the rules the form follows. */
+export interface MarkableLeaveType {
+  id: number;
+  code: string;
+  name: string;
+  is_paid: boolean;
+  /** Sick leave: HR chooses Paid or Unpaid. */
+  paid_choice: boolean;
+  single_day: boolean;
+  max_per_pay_cycle: number | null;
+  permanent_only: boolean;
+}
+
+export interface MarkLeaveBody {
+  employeeId: number;
+  leaveTypeCode: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  isPaid?: boolean;
+  /** Enter it even though it breaks a leave-type rule (after the warning). */
+  overrideRules?: boolean;
+}
+
+/** TAFSD-624: what marking a leave would do. Nothing is saved. */
+export interface MarkLeaveCheck {
+  employee: { id: number; full_name: string | null; employee_code: string | null };
+  leave_type: { code: string; name: string };
+  start_date: string;
+  end_date: string;
+  is_paid: boolean | null;
+  /** Working days that will be marked as leave. */
+  working_days: string[];
+  /** Working days HR already set by hand; the leave leaves them as they are. */
+  manual_days: string[];
+  /** Refused outright. */
+  blocking: string[];
+  /** Leave-type rules it breaks; HR may enter it anyway. */
+  rule_issues: string[];
+}
+
+export type MarkLeaveResult = LeaveRequest & { attendance_days: number; overridden_rules: string[] };
+
 export const leavesService = {
+  /** TAFSD-624 */
+  async markTypes(): Promise<MarkableLeaveType[]> {
+    const { data } = await api.get<ApiEnvelope<MarkableLeaveType[]>>("/v1/hr/leaves/mark/types");
+    return data.data;
+  },
+
+  /** TAFSD-624 */
+  async checkMark(body: MarkLeaveBody): Promise<MarkLeaveCheck> {
+    const { data } = await api.post<ApiEnvelope<MarkLeaveCheck>>("/v1/hr/leaves/mark/check", body);
+    return data.data;
+  },
+
+  /** TAFSD-624: saved already approved; attendance is written as on approval. */
+  async mark(body: MarkLeaveBody): Promise<MarkLeaveResult> {
+    const { data } = await api.post<ApiEnvelope<MarkLeaveResult>>("/v1/hr/leaves/mark", body);
+    return data.data;
+  },
+
   async list(params: ListLeaveRequestsParams = {}): Promise<LeaveRequest[]> {
     const { data } = await api.get<ApiEnvelope<LeaveRequest[]>>("/v1/hr/leaves", {
       params: {
