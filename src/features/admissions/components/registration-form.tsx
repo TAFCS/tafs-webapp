@@ -17,6 +17,7 @@ import { QuickAdmissionsPopup } from "./quick-admissions-popup";
 import { CountryCodeSelect } from "@/components/inputs/CountryCodeSelect";
 import { useRegistrationAccess } from "@/hooks/use-registration-access";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
+import { useGrSeries } from "@/hooks/use-gr-series";
 import toast from "react-hot-toast";
 import { VideoDemoModal } from "@/components/VideoDemoModal";
 import { directCdnUrl } from "@/lib/media-url";
@@ -988,16 +989,21 @@ export function RegistrationForm() {
         setIsLegacyMode(false);
     };
 
-    /** Student G.R. prefix only — not campuses.campus_prefix (employee codes e.g. GEJ). */
-    const currentCampusPrefix = (() => {
-        if (formData.admissionSystem === 'alevel') return 'A-';
-        const selected = campuses.find((c) => String(c.id) === String(formData.campusId));
-        if (!selected) return '';
-        const name = (selected.campus_name || '').toUpperCase();
-        if (name.includes('KANEEZ FATIMA') || selected.id === 2) return 'KF-A';
-        if (name.includes('NORTH NAZIMABAD') || selected.id === 3) return 'A-N';
-        return '';
-    })();
+    /**
+     * Student G.R. prefix only — not campuses.campus_prefix (employee codes e.g. GEJ).
+     * TAFSD-672: asked of the backend for the selected campus, class and system, so a
+     * configured series (K-1-, a sub-campus's K-2-…) applies; '' while it loads.
+     */
+    const grSeriesClassId = resolveClassIdFromGrade(classes, formData.admissionLevel) || null;
+    const grSeriesSystem = formData.admissionSystem === 'cambridge' ? 'Cambridge'
+        : formData.admissionSystem === 'alevel' ? 'A-Level'
+        : formData.admissionSystem === 'secondary' ? 'Secondary'
+        : null;
+    const { prefix: currentCampusPrefix } = useGrSeries(
+        formData.campusId ? Number(formData.campusId) : null,
+        grSeriesClassId,
+        grSeriesSystem,
+    );
 
     // Fetch a pending Quick Admission by CC and prefill the form with it.
     const prefillFromQuickAdmission = useCallback(async (cc: number) => {

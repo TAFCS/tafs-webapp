@@ -18,7 +18,7 @@ import { TransferOrderTab } from "./TransferOrderTab";
 import { LeavingCertificateTab } from "./LeavingCertificateTab";
 import { CertificatesStudioTab } from "./CertificatesStudioTab";
 import { StudentLogsTab } from "./StudentLogsTab";
-import { getStudentGrPrefix } from "@/lib/student-gr-prefix";
+import { useGrSeries } from "@/hooks/use-gr-series";
 import { DangerZoneTab } from "./DangerZoneTab";
 import { AcademicProgressionTab } from "./AcademicProgressionTab";
 import { StudentBiometricTab } from "./StudentBiometricTab";
@@ -145,18 +145,21 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
 
     const isSoft = (student?.status || "").toUpperCase() === "SOFT_ADMISSION";
 
+    // TAFSD-672: the student's G.R. series comes from the backend (campus, class, system).
+    const { prefix: grPrefix } = useGrSeries(
+        student?.campus_id,
+        student?.class_id,
+        student?.academic_system ?? student?.student_admissions?.[0]?.academic_system,
+    );
+
     // GR prefix enforcement for enrollment modal
     useEffect(() => {
         if (!enrollModal || !student) return;
-        const prefix = getStudentGrPrefix(
-            student.campuses?.campus_name,
-            student.campus_id,
-            student.student_admissions?.[0]?.academic_system,
-        );
+        const prefix = grPrefix;
         if (prefix && finalGr && !finalGr.startsWith(prefix)) {
             setFinalGr(prefix + finalGr.replace(prefix, ""));
         }
-    }, [enrollModal, student, finalGr]);
+    }, [enrollModal, student, finalGr, grPrefix]);
 
     const handleStartEnroll = async () => {
         if (!cc) return;
@@ -490,11 +493,7 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
                                                     value={finalGr}
                                                     onChange={(e) => {
                                                         const val = e.target.value.toUpperCase();
-                                                        const prefix = getStudentGrPrefix(
-                                                            student?.campuses?.campus_name,
-                                                            student?.campus_id,
-                                                            student?.student_admissions?.[0]?.academic_system,
-                                                        );
+                                                        const prefix = grPrefix;
                                                         if (prefix && val !== "" && !val.startsWith(prefix)) return;
                                                         setFinalGr(val);
                                                     }}
@@ -683,9 +682,6 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
                     cc={student.cc}
                     student={student}
                     classes={classes}
-                    getGRPrefix={(campusName, academicSystem) =>
-                        getStudentGrPrefix(campusName, student.campus_id, academicSystem)
-                    }
                 />
             )}
             </div>

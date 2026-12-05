@@ -2,14 +2,25 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Building2, Save, Loader2, RefreshCw, AlertCircle, CheckCircle, Plus, Trash2, X, ChevronDown, ChevronRight, GraduationCap, ToggleLeft, ToggleRight, LayoutGrid, MapPin, Phone, ShieldAlert, FileText } from "lucide-react";
-import { campusesService, Campus, CampusClassInfo, SectionInfo, UAN_PATTERN, formatUan } from "@/lib/campuses.service";
+import { Building2, Save, Loader2, RefreshCw, AlertCircle, CheckCircle, Plus, Trash2, X, ChevronDown, ChevronRight, GraduationCap, ToggleLeft, ToggleRight, LayoutGrid, MapPin, Phone, ShieldAlert, FileText, Hash } from "lucide-react";
+import { campusesService, Campus, CampusClassInfo, SectionInfo, UAN_PATTERN, formatUan, GR_PREFIX_PATTERN, GR_PREFIX_MAX, formatGrPrefix, describeGrSeries } from "@/lib/campuses.service";
 import { useDeleteGuard } from "@/hooks/use-delete-guard";
 import { useCampusesAccess } from "@/hooks/use-campuses-access";
 import { DocumentFooterEditor } from "./_components/DocumentFooterEditor";
+import { SubCampusesSection } from "./_components/SubCampusesSection";
 
 function toUpperName(str: string): string {
     return str.toUpperCase();
+}
+
+function grPrefixChanged(original: Campus | undefined, updated: Campus): boolean {
+    return (original?.gr_prefix ?? "") !== (updated.gr_prefix ?? "");
+}
+
+/** TAFSD-672: what a blank Student G.R. prefix means today, for its placeholder. */
+function grPrefixPlaceholder(campus: Campus): string {
+    if (campus.legacy_gr_prefix === undefined) return "e.g. K-1-";
+    return `${describeGrSeries(campus.legacy_gr_prefix)} (current)`;
 }
 
 export default function CampusesPage() {
@@ -94,6 +105,11 @@ export default function CampusesPage() {
             setError(`The UAN for ${badUan.campus_name} must be written as 111-XXX-XXX (nine digits).`);
             return;
         }
+        const badGr = campuses.find((c) => c.gr_prefix && !GR_PREFIX_PATTERN.test(c.gr_prefix));
+        if (badGr) {
+            setError(`The student G.R. prefix for ${badGr.campus_name} must be letters/digits in parts joined by hyphens, ending with a hyphen (e.g. K-1-), or blank.`);
+            return;
+        }
         setIsSaving(true);
 
         // Filter campuses that are completely new (no ID) or have modified basic fields
@@ -104,7 +120,8 @@ export default function CampusesPage() {
                 original.campus_name !== updated.campus_name ||
                 original.address !== updated.address ||
                 (original.uan_number ?? "") !== (updated.uan_number ?? "") ||
-                original.campus_prefix !== updated.campus_prefix;
+                original.campus_prefix !== updated.campus_prefix ||
+                grPrefixChanged(original, updated);
 
             if (isModified) {
                 return {
@@ -113,7 +130,9 @@ export default function CampusesPage() {
                     campus_name: updated.campus_name,
                     address: updated.address,
                     uan_number: updated.uan_number ?? "",
-                    campus_prefix: updated.campus_prefix
+                    campus_prefix: updated.campus_prefix,
+                    // TAFSD-672: sent only when edited; '' puts the campus back on its legacy series.
+                    ...(grPrefixChanged(original, updated) ? { gr_prefix: updated.gr_prefix ?? "" } : {}),
                 };
             }
             return null;
@@ -256,10 +275,12 @@ export default function CampusesPage() {
         }
     };
 
-    const hasChanges = JSON.stringify(campuses.map(c => ({ id: c.id, code: c.campus_code, name: c.campus_name, address: c.address, uan: c.uan_number ?? "", prefix: c.campus_prefix }))) !==
-        JSON.stringify(originalCampuses.map(c => ({ id: c.id, code: c.campus_code, name: c.campus_name, address: c.address, uan: c.uan_number ?? "", prefix: c.campus_prefix })));
+    const hasChanges = JSON.stringify(campuses.map(c => ({ id: c.id, code: c.campus_code, name: c.campus_name, address: c.address, uan: c.uan_number ?? "", prefix: c.campus_prefix, gr: c.gr_prefix ?? "" }))) !==
+        JSON.stringify(originalCampuses.map(c => ({ id: c.id, code: c.campus_code, name: c.campus_name, address: c.address, uan: c.uan_number ?? "", prefix: c.campus_prefix, gr: c.gr_prefix ?? "" })));
 
     const activeCampus = campuses.find(c => c.id === configCampusId);
+    // What a sub-campus inherits is the campus as saved, not an unsaved card edit.
+    const savedActiveCampus = originalCampuses.find(c => c.id === configCampusId);
     const footerCampus = campuses.find(c => c.id === footerCampusId);
 
     // The footer saves on its own, so it never counts as an unsaved card edit.
@@ -445,6 +466,21 @@ export default function CampusesPage() {
                                             title="UAN number as 111-XXX-XXX, printed on this campus's statements of entry and admit cards"
                                         />
                                     </div>
+                                    {/* TAFSD-672: the campus's student G.R. series. Blank: the legacy series still applies. */}
+                                    <div className="flex items-center gap-2">
+                                        <Hash className="h-3.5 w-3.5 text-zinc-400 flex-shrink-0" />
+                                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest whitespace-nowrap">Student G.R. prefix</span>
+                                        <input
+                                            type="text"
+                                            value={item.gr_prefix ?? ""}
+                                            maxLength={GR_PREFIX_MAX}
+                                            onChange={(e) => handleChange(item.id, 'gr_prefix', formatGrPrefix(e.target.value))}
+                                            className={`w-full text-xs bg-transparent border-none p-0 focus:ring-0 font-mono uppercase placeholder:normal-case placeholder:text-zinc-400 ${item.gr_prefix && !GR_PREFIX_PATTERN.test(item.gr_prefix) ? "text-red-600" : "text-zinc-500 dark:text-zinc-400"}`}
+                                            placeholder={grPrefixPlaceholder(item)}
+                                            aria-label="Student G.R. prefix"
+                                            title="Student G.R. series for new students, e.g. K-1-: letters/digits in parts joined by hyphens, ending with a hyphen. Blank keeps the current series. Not the employee code prefix."
+                                        />
+                                    </div>
                                 </div>
 
                                 <div className="mt-6 flex items-center gap-4 text-xs font-medium text-zinc-500 dark:text-zinc-400">
@@ -610,6 +646,15 @@ export default function CampusesPage() {
 
                             <div className="h-px bg-zinc-100 dark:bg-zinc-800" />
 
+                            {/* TAFSD-672: sub-campuses and the classes each covers */}
+                            <SubCampusesSection
+                                campus={savedActiveCampus ?? activeCampus}
+                                canEdit={access.can("edit")}
+                                onMessage={(text) => setSuccessMessage(text)}
+                            />
+
+                            <div className="h-px bg-zinc-100 dark:bg-zinc-800" />
+
                             {/* Provisioning Section */}
                             <section>
                                 <div className="flex items-center gap-2 mb-4">
@@ -708,7 +753,7 @@ export default function CampusesPage() {
                                             className="w-full h-12 px-4 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl outline-none focus:ring-2 focus:ring-primary/20 transition-all focus:border-primary font-mono uppercase"
                                             placeholder="e.g. GEJ"
                                         />
-                                        <p className="text-[10px] text-zinc-400 ml-1">Student G.R. uses campus name rules (KF-A, A-N, numeric Johar) — not this field.</p>
+                                        <p className="text-[10px] text-zinc-400 ml-1">Not the student G.R. series — set that as the Student G.R. prefix on the campus card.</p>
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1">Campus Name</label>
