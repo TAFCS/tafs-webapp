@@ -38,6 +38,10 @@ export interface CampusItem {
     campus_name: string;
     address?: string;
     campus_prefix?: string | null;
+    /** TAFSD-672: configured student G.R. series (e.g. K-1-); null while the legacy series applies. */
+    gr_prefix?: string | null;
+    /** TAFSD-672: the legacy series used while gr_prefix is null ('' = digits only). */
+    legacy_gr_prefix?: string;
     offered_classes?: CampusClass[];
 }
 
