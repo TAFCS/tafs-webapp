@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
+import { useGrSeries } from "@/hooks/use-gr-series";
 import {
     extractApiErrorMessage,
     formatSectionOptionLabel,
@@ -43,7 +44,6 @@ interface Props {
     cc: number;
     student: any;
     classes?: Array<{ id: number; description: string; class_code?: string }>;
-    getGRPrefix: (campusName: string | undefined, academicSystem?: string) => string;
 }
 
 const MODE_COPY: Record<ReturnMode, {
@@ -92,7 +92,7 @@ function formatAway(fromIso: string | null | undefined): string | null {
 }
 
 export function ReturnStudentModal({
-    isOpen, onClose, onDone, cc, student, classes = [], getGRPrefix,
+    isOpen, onClose, onDone, cc, student, classes = [],
 }: Props) {
     const [step, setStep] = useState<"choice" | "placement">("choice");
     const [mode, setMode] = useState<ReturnMode | null>(null);
@@ -126,13 +126,18 @@ export function ReturnStudentModal({
         student?.class_id ?? student?.graduated_from_class_id ?? null;
     const awayText = formatAway(awayFrom);
     // The detail endpoint flattens these; keep the nested reads as a fallback.
-    const campusName: string | undefined =
-        student?.campus_name ?? student?.campuses?.campus_name ?? undefined;
     const academicSystem: string | undefined =
         student?.academic_system ??
         student?.admissions?.[0]?.academic_system ??
         student?.student_admissions?.[0]?.academic_system ??
         undefined;
+    // TAFSD-672: the G.R. series for the class being returned into (a sub-campus covers
+    // classes), from the backend; '' while it loads.
+    const { prefix: grSeriesPrefix } = useGrSeries(
+        student?.campus_id,
+        classId || priorClassId,
+        academicSystem,
+    );
 
     // The student's currently-open progression period was opened by the
     // departure, so its start is the moment they left.
@@ -212,7 +217,7 @@ export function ReturnStudentModal({
 
     const handleGrChange = (raw: string) => {
         const val = raw.toUpperCase();
-        const prefix = getGRPrefix(campusName, academicSystem);
+        const prefix = grSeriesPrefix;
         if (prefix && val !== "" && !val.startsWith(prefix)) return;
         setGr(val);
     };

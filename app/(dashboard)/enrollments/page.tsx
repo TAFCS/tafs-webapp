@@ -40,7 +40,7 @@ import {
 } from "@/lib/section-allocation";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
-import { getStudentGrPrefix } from "@/lib/student-gr-prefix";
+import { useGrSeries } from "@/hooks/use-gr-series";
 import { useEnrollmentsAccess } from "@/hooks/use-enrollments-access";
 
 type PursuitStatus = "active" | "not_pursuing";
@@ -117,19 +117,22 @@ export default function EnrollmentsPage() {
         fetchCandidates();
     }, []);
 
+    // TAFSD-672: the student's G.R. series comes from the backend (campus, class, system).
+    const { prefix: grPrefix } = useGrSeries(
+        selectedStudent?.campus_id,
+        selectedStudent?.class_id,
+        selectedStudent?.student_admissions?.[0]?.academic_system,
+    );
+
     // Prefix enforcement logic for GR Number
     useEffect(() => {
         if (!selectedStudent) return;
-        const prefix = getStudentGrPrefix(
-            selectedStudent.campuses?.campus_name,
-            selectedStudent.campus_id,
-            selectedStudent.student_admissions?.[0]?.academic_system,
-        );
+        const prefix = grPrefix;
         if (prefix && finalGr && !finalGr.startsWith(prefix)) {
             // If user cleared the prefix or changed it, put it back
             setFinalGr(prefix + finalGr.replace(prefix, ""));
         }
-    }, [selectedStudent, finalGr]);
+    }, [selectedStudent, finalGr, grPrefix]);
 
     const fetchCandidates = async () => {
         setIsLoading(true);
@@ -508,11 +511,7 @@ export default function EnrollmentsPage() {
                                                     value={finalGr}
                                                     onChange={(e) => {
                                                         const val = e.target.value.toUpperCase();
-                                                        const prefix = getStudentGrPrefix(
-                                                            selectedStudent?.campuses?.campus_name,
-                                                            selectedStudent?.campus_id,
-                                                            selectedStudent?.student_admissions?.[0]?.academic_system,
-                                                        );
+                                                        const prefix = grPrefix;
                                                         if (prefix && val !== "" && !val.startsWith(prefix)) return;
                                                         setFinalGr(val);
                                                     }}

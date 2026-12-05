@@ -5,7 +5,9 @@ export interface EmployeeCodeParts {
 }
 
 const PREFIXED_CODE_RE = /^([A-Z]{2,4})-(\d{2})-(.+)$/;
-const STUDENT_PREFIX_MISTAKE_RE = /^(KF-A|A-N)-(\d{2})-(.+)$/i;
+/** TAFSD-672: K-<digits>- is the per-campus student G.R. series (K-1-, K-2-, …). */
+const STUDENT_PREFIX_MISTAKE_RE = /^(KF-A|A-N|K-\d+)-(\d{2})-(.+)$/i;
+const STUDENT_SERIES_PREFIX_RE = /^K-\d+-?$/;
 const SPLIT_CODE_RE = /^(\d{2})-(.+)$/;
 
 export const CAMPUS_CODE_PREFIX_BY_ID: Record<number, string> = {
@@ -21,6 +23,7 @@ export function isStudentGrCampusPrefix(prefix: string | null | undefined): bool
   const compact = prefix.trim().toUpperCase().replace(/\s/g, "");
   if (STUDENT_GR_CAMPUS_PREFIXES.has(compact)) return true;
   if (compact.startsWith("KF-A")) return true;
+  if (STUDENT_SERIES_PREFIX_RE.test(compact)) return true;
   return false;
 }
 

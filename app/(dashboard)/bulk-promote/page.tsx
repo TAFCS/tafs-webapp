@@ -109,9 +109,18 @@ function isALevelAcademicSystem(system?: string): boolean {
   return system?.toLowerCase().replace(/[^a-z]/g, "") === "alevel";
 }
 
-/** Match backend gr-number.util: KF-A / A-N / '' (Johar). */
-function campusGrPrefix(campus: { id: number; campus_name: string } | undefined): string {
+/**
+ * Match backend gr-number.util: the campus's non-A-Level student G.R. series.
+ * TAFSD-672: its configured gr_prefix (e.g. K-1-), else the legacy series the backend
+ * reports ('' = Johar's digits). The name rules below only cover a backend that does
+ * not send either field yet.
+ */
+function campusGrPrefix(
+  campus: { id: number; campus_name: string; gr_prefix?: string | null; legacy_gr_prefix?: string } | undefined,
+): string {
   if (!campus) return "";
+  if (campus.gr_prefix) return campus.gr_prefix;
+  if (campus.legacy_gr_prefix !== undefined) return campus.legacy_gr_prefix;
   const uname = campus.campus_name.toUpperCase();
   if (uname.includes("KANEEZ FATIMA") || campus.id === 2) return "KF-A";
   if (uname.includes("NORTH NAZIMABAD") || campus.id === 3) return "A-N";
@@ -335,10 +344,29 @@ export default function BulkPromotePage() {
     [campuses, campusId],
   );
 
-  // GKF/NN → Johar: destination empty-prefix, source has prefix (or filter is prefixed campus)
-  const needsJoharSeriesGr = useMemo(() => {
+  // TAFSD-672: the destination class, sent with GR suggestions so the backend picks
+  // the sub-campus series that covers it (AS/A2 → TAFSAL).
+  const targetClassIdNum = useMemo(() => {
+    const n = Number(toClassId);
+    return toClassId && Number.isInteger(n) && n > 0 ? n : undefined;
+  }, [toClassId]);
+
+  // TAFSD-672: a destination with a configured series (gr_prefix): any cross-campus move
+  // needs a G.R. in it; the backend only suggests for students not already in it.
+  const destHasConfiguredSeries = !!selectedToCampus?.gr_prefix;
+
+  // Cross-campus move that needs the destination's series.
+  // Configured destination: any move from another campus (or "all campuses" as source).
+  // Legacy (gr_prefix null): GKF/NN → Johar only — destination empty-prefix, source has
+  // prefix (or filter is prefixed campus).
+  const needsDestSeriesGr = useMemo(() => {
     if (isPromotingToALevel || isGraduating || isExpelling || isLeaving) return false;
     if (!toCampusId || !selectedToCampus) return false;
+    if (selectedToCampus.gr_prefix) {
+      if (selectedSourceCampus) return selectedSourceCampus.id !== selectedToCampus.id;
+      // Source filter is "all": the backend skips students already on the destination.
+      return !campusId;
+    }
     if (campusGrPrefix(selectedToCampus) !== "") return false;
     // Source filter is a prefixed campus, or we'll check students on suggest
     if (selectedSourceCampus && campusGrPrefix(selectedSourceCampus) !== "") return true;
@@ -355,9 +383,9 @@ export default function BulkPromotePage() {
     campusId,
   ]);
 
-  const needsAutoGr = isPromotingToALevel || needsJoharSeriesGr;
+  const needsAutoGr = isPromotingToALevel || needsDestSeriesGr;
 
-  // Auto-enable GR column for A-Level or cross-campus→Johar
+  // Auto-enable GR column for A-Level or a cross-campus move into another series
   useEffect(() => {
     if (!needsAutoGr) {
       setGrOverrides({});
@@ -367,7 +395,7 @@ export default function BulkPromotePage() {
   }, [needsAutoGr, toClassId, toCampusId]);
 
   const fetchGrSuggestions = useCallback(
-    async (students: PreviewStudent[], opts: { aLevel: boolean; targetCampusId?: number }) => {
+    async (students: PreviewStudent[], opts: { aLevel: boolean; targetCampusId?: number; targetClassId?: number }) => {
       if (!students.length) return;
       setGrSuggestionsLoading(true);
       try {
@@ -376,6 +404,7 @@ export default function BulkPromotePage() {
           a_level: opts.aLevel,
         };
         if (opts.targetCampusId) body.target_campus_id = opts.targetCampusId;
+        if (opts.targetClassId) body.target_class_id = opts.targetClassId;
         const { data } = await api.post("/v1/students/gr-numbers/suggest-for-promotion", body);
         const assignments = (data?.data?.assignments ?? {}) as Record<string, string>;
         const next: Record<number, string> = {};
@@ -388,7 +417,7 @@ export default function BulkPromotePage() {
         toast.error(
           opts.aLevel
             ? "Could not load suggested A-Level GR numbers."
-            : "Could not load suggested Johar GR numbers.",
+            : "Could not load suggested GR numbers for the destination campus.",
         );
       } finally {
         setGrSuggestionsLoading(false);
@@ -403,20 +432,23 @@ export default function BulkPromotePage() {
       fetchGrSuggestions(previewStudents, {
         aLevel: true,
         targetCampusId: toCampusId ? Number(toCampusId) : undefined,
+        targetClassId: targetClassIdNum,
       });
       return;
     }
-    if (needsJoharSeriesGr && toCampusId) {
+    if (needsDestSeriesGr && toCampusId) {
       fetchGrSuggestions(previewStudents, {
         aLevel: false,
         targetCampusId: Number(toCampusId),
+        targetClassId: targetClassIdNum,
       });
     }
   }, [
     previewStudents,
     isPromotingToALevel,
-    needsJoharSeriesGr,
+    needsDestSeriesGr,
     toCampusId,
+    targetClassIdNum,
     fetchGrSuggestions,
   ]);
 
@@ -970,12 +1002,16 @@ export default function BulkPromotePage() {
                       <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center gap-3 bg-amber-50/50 dark:bg-amber-900/10">
                         {isPromotingToALevel && (
                           <p className="w-full text-xs text-amber-800 dark:text-amber-200">
-                            Promoting to A-Level — each student gets the next available GR in the campus A- series (not a prefix of their old O-Level GR). Review or edit below before submitting.
+                            {destHasConfiguredSeries || selectedSourceCampus?.gr_prefix
+                              ? "Promoting to A-Level — each student not already in the A-Level class's G.R. series gets the next available GR in it (a sub-campus such as TAFSAL may have its own series). Review or edit below before submitting."
+                              : "Promoting to A-Level — each student gets the next available GR in the campus A- series (not a prefix of their old O-Level GR). Review or edit below before submitting."}
                           </p>
                         )}
-                        {needsJoharSeriesGr && !isPromotingToALevel && (
+                        {needsDestSeriesGr && !isPromotingToALevel && (
                           <p className="w-full text-xs text-amber-800 dark:text-amber-200">
-                            Moving to Johar — each student from GKF/NN gets the next available GR in Johar&apos;s no-prefix series. Campus will change to the target campus. Review or edit below before submitting.
+                            {destHasConfiguredSeries
+                              ? `Moving to ${selectedToCampus?.campus_name ?? "another campus"} — each student from another campus whose GR is not in its ${selectedToCampus?.gr_prefix ?? ""}… series gets the next available GR in it. Campus will change to the target campus. Review or edit below before submitting.`
+                              : "Moving to Johar — each student from GKF/NN gets the next available GR in Johar's no-prefix series. Campus will change to the target campus. Review or edit below before submitting."}
                           </p>
                         )}
                         {needsAutoGr ? (
@@ -988,11 +1024,13 @@ export default function BulkPromotePage() {
                                 fetchGrSuggestions(previewStudents, {
                                   aLevel: true,
                                   targetCampusId: toCampusId ? Number(toCampusId) : undefined,
+                                  targetClassId: targetClassIdNum,
                                 });
                               } else if (toCampusId) {
                                 fetchGrSuggestions(previewStudents, {
                                   aLevel: false,
                                   targetCampusId: Number(toCampusId),
+                                  targetClassId: targetClassIdNum,
                                 });
                               }
                             }}

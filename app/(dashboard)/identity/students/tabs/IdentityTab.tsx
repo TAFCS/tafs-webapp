@@ -17,7 +17,7 @@ import { PhotoUpload } from "./PhotoUpload";
 import { PhotoProgression } from "./PhotoProgression";
 import { UniformPhotoNotice } from "./UniformPhotoNotice";
 import { getAcademicYears } from "@/lib/fee-utils";
-import { getStudentGrPrefix } from "@/lib/student-gr-prefix";
+import { useGrSeries } from "@/hooks/use-gr-series";
 
 const ACADEMIC_YEARS = getAcademicYears(1, 4);
 
@@ -209,9 +209,12 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
         student.academic_system
     );
 
+    // TAFSD-672: the student's G.R. series comes from the backend (campus, class, system); '' while loading.
+    const { prefix: grPrefix } = useGrSeries(student.campus_id, student.class_id, student.academic_system);
+
     const [personal, setPersonal] = useState({
         full_name: student.full_name || "",
-        gr_number: student.gr_number || getStudentGrPrefix(student.campus_name, student.campus_id, student.academic_system) || "",
+        gr_number: student.gr_number || grPrefix || "",
         cnic: student.cnic || "",
         dob: student.dob ? new Date(student.dob).toISOString().split("T")[0] : "",
         gender: student.gender || "",
@@ -258,7 +261,7 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
     useEffect(() => {
         setPersonal({
             full_name: student.full_name || "",
-            gr_number: student.gr_number || getStudentGrPrefix(student.campus_name, student.campus_id, student.academic_system) || "",
+            gr_number: student.gr_number || "",
             cnic: student.cnic || "",
             dob: student.dob ? new Date(student.dob).toISOString().split("T")[0] : "",
             gender: student.gender || "",
@@ -286,6 +289,13 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
         setBenefits(benefitsFromStudent(student));
     }, [student]);
 
+    // The series arrives after the first render, and the sync above leaves an empty
+    // G.R. empty: start an empty G.R. with the series prefix, as before.
+    useEffect(() => {
+        if (!grPrefix || student.gr_number) return;
+        setPersonal(prev => (prev.gr_number ? prev : { ...prev, gr_number: grPrefix }));
+    }, [grPrefix, student]);
+
     const p = (k: keyof typeof personal) => (v: any) => setPersonal(prev => ({ ...prev, [k]: v }));
     const c = (k: keyof typeof contact) => (v: any) => setContact(prev => ({ ...prev, [k]: v }));
     const f = (k: keyof typeof feeConfig) => (v: any) => setFeeConfig(prev => ({ ...prev, [k]: v }));
@@ -302,7 +312,7 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
             admission_age_years: personal.admission_age_years ? Number(personal.admission_age_years) : undefined,
             gr_number: (() => {
                 const trimmed = personal.gr_number.trim();
-                const prefix = getStudentGrPrefix(student.campus_name, student.campus_id, student.academic_system);
+                const prefix = grPrefix;
                 return !trimmed || trimmed === prefix ? null : trimmed;
             })(),
             primary_phone: contact.primary_phone,
@@ -406,10 +416,10 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
                             <Field label="GR Number">
                                 <Input
                                     value={personal.gr_number}
-                                    placeholder={getStudentGrPrefix(student.campus_name, student.campus_id, student.academic_system) || "e.g. 6564"}
+                                    placeholder={grPrefix || "e.g. 6564"}
                                     onChange={(v) => {
                                         const val = v.toUpperCase();
-                                        const prefix = getStudentGrPrefix(student.campus_name, student.campus_id, student.academic_system);
+                                        const prefix = grPrefix;
                                         const current = String(student.gr_number || "").toUpperCase();
                                         const enforcePrefix = !!prefix && (!current || current.startsWith(prefix));
                                         if (enforcePrefix && val !== "" && !val.startsWith(prefix)) return;
