@@ -29,7 +29,7 @@ const OUTCOMES: { id: RunOutcome; label: string }[] = [
     { id: "REPRINTED", label: "Reprinted" },
 ];
 
-const SKIP_ORDER: SkipCode[] = ["DUES_NOT_CLEARED", "NOT_BILLED", "ALREADY_ISSUED", "NOT_ENROLLED", "OTHER_CAMPUS", "CLASS_NOT_ON_SCHEDULE", "NOT_FOUND"];
+const SKIP_ORDER: SkipCode[] = ["DUES_NOT_CLEARED", "NOT_BILLED", "NO_SUBJECTS", "NO_SUBJECT_PAPERS", "ALREADY_ISSUED", "NOT_ENROLLED", "OTHER_CAMPUS", "CLASS_NOT_ON_SCHEDULE", "NOT_FOUND"];
 
 const SKIP_TONE: Record<SkipCode, string> = {
     DUES_NOT_CLEARED: "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400",
@@ -39,6 +39,8 @@ const SKIP_TONE: Record<SkipCode, string> = {
     OTHER_CAMPUS: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
     CLASS_NOT_ON_SCHEDULE: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
     NOT_FOUND: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
+    NO_SUBJECTS: "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-400",
+    NO_SUBJECT_PAPERS: "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-400",
 };
 
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
