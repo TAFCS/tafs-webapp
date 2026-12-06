@@ -126,6 +126,12 @@ export interface VoucherItem {
     total_payable_before_due?: string;
     total_payable_after_due?: string;
     late_fee_deposited?: string;
+    /**
+     * The billed months consolidated into ranges in academic order, the same
+     * string the challan prints under "FOR MONTH(S) OF" (backend
+     * buildVoucherMonthsLabel). Render this rather than deriving months here.
+     */
+    months_label?: string | null;
     sf_net_total?: string;
     sf_gross_total?: string;
     sf_discount_total?: string;

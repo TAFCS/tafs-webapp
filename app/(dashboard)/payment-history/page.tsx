@@ -75,12 +75,17 @@ interface DepositItem {
     // True only for this student's single most recent deposit — deposits can
     // only be reversed most-recent-first (see assertDepositIsLatest on the backend).
     is_latest?: boolean;
+    /** TAFSD-668: the part of this deposit that paid the selected academic year's fees. */
+    amount_in_year?: number;
 }
 
 interface PaymentStats {
+    /** Net of discount rows, as on the Fee Heads report (TAFSD-668). */
     total_due: number;
+    /** Cash only: heads' paid minus discount consumed. */
     total_paid: number;
     collection_rate: number;
+    /** Signed: below zero when more was collected than owed. */
     still_outstanding: number;
     total_surcharges_charged: number;
     total_surcharges_waived: number;
@@ -90,6 +95,8 @@ interface PaymentHistoryResponse {
     student: StudentProfile;
     stats: PaymentStats;
     deposits: DepositItem[];
+    /** TAFSD-668: what reached the selected year's fees, by allocation. */
+    total_deposited_current_year?: number;
 }
 
 // --- Shared Micro-components ---
@@ -441,7 +448,14 @@ export default function PaymentHistoryPage() {
     const formatCurrency = (amount: number) =>
         new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR", maximumFractionDigits: 0 }).format(amount);
 
-    const totalDeposited = data?.deposits.reduce((s, d) => s + d.total_amount - (d.excess_amount ?? 0), 0) ?? 0;
+    // TAFSD-668: TOTAL DEPOSITED follows the selected academic year. The ledger
+    // still lists every deposit (reversal is most-recent-first across years).
+    const yearDeposits = data?.deposits.filter((d) => d.amount_in_year == null || d.amount_in_year > 0) ?? [];
+    const totalDeposited = data?.total_deposited_current_year
+        ?? yearDeposits.reduce((s, d) => s + d.total_amount - (d.excess_amount ?? 0), 0);
+    const outstanding = data?.stats.still_outstanding ?? 0;
+    const balanceTone = outstanding < 0 ? "text-rose-600" : outstanding === 0 ? "text-emerald-600" : "text-amber-600";
+    const balanceStatus = outstanding < 0 ? "Over-collected" : outstanding === 0 ? "Fully Cleared" : "Partially Recovered";
 
     return (
         <div className="max-w-[1400px] mx-auto p-6 space-y-8 pb-32">
@@ -558,8 +572,8 @@ export default function PaymentHistoryPage() {
                             color="text-blue-600"
                             icon={Wallet}
                             subValues={[
-                                { label: "Receipts", value: `${data.deposits.length}` },
-                                { label: "Avg", value: data.deposits.length > 0 ? formatCurrency(totalDeposited / data.deposits.length) : "—" },
+                                { label: "Receipts", value: `${yearDeposits.length}` },
+                                { label: "Avg", value: yearDeposits.length > 0 ? formatCurrency(totalDeposited / yearDeposits.length) : "—" },
                             ]}
                         />
                         <StatCard
@@ -575,10 +589,10 @@ export default function PaymentHistoryPage() {
                         <StatCard
                             title="Balance Remaining"
                             value={formatCurrency(data.stats.still_outstanding)}
-                            color={data.stats.still_outstanding === 0 ? "text-emerald-600" : "text-amber-600"}
+                            color={balanceTone}
                             icon={CreditCard}
                             subValues={[
-                                { label: "Status", value: data.stats.still_outstanding === 0 ? "Fully Cleared" : "Partially Recovered", color: data.stats.still_outstanding === 0 ? "text-emerald-600" : "text-amber-600" },
+                                { label: "Status", value: balanceStatus, color: balanceTone },
                             ]}
                         />
                     </div>

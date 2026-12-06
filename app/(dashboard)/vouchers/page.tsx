@@ -99,6 +99,10 @@ function formatDate(dateStr: string | null | undefined) {
 }
 
 function getVoucherMonths(voucher: VoucherItem): string {
+    // TAFSD-668: the backend's label is in academic order (Aug 2026 – Jul 2027)
+    // and matches the challan. Sorting month numbers here read a whole-year
+    // voucher as "January … December".
+    if (voucher.months_label) return voucher.months_label;
     const months = new Set<number>();
     (voucher.voucher_heads || []).forEach(h => {
         const m = h.student_fees?.target_month ?? h.student_fees?.month;
@@ -110,6 +114,21 @@ function getVoucherMonths(voucher: VoucherItem): string {
         .sort((a, b) => a - b)
         .map(m => MONTH_NAMES[m] || m)
         .join(", ");
+}
+
+/**
+ * The ORIGINAL (before discount) column. The backend sends sf_gross_total for
+ * live vouchers only; for PAID / VOID / WAIVED ones it is rebuilt from the
+ * heads. A discount is its own head with a negative net_amount, so it must be
+ * left out here, or the "original" comes out net of the discount (TAFSD-668:
+ * #14176 read 232,943 instead of 272,599).
+ */
+function getVoucherGrossTotal(voucher: VoucherItem): number {
+    if (voucher.sf_gross_total != null) return Number(voucher.sf_gross_total);
+    return (voucher.voucher_heads || []).reduce((sum, h) => {
+        const isDiscount = h.student_fees ? h.student_fees.is_discount === true : Number(h.net_amount) < 0;
+        return isDiscount ? sum : sum + Number(h.net_amount) + Number(h.discount_amount || 0);
+    }, 0);
 }
 
 function getStatusConfig(status: string | null) {
@@ -696,7 +715,7 @@ function VoucherRow({
             </td>
             <td className="px-5 py-3.5">
                 <span className="text-sm text-zinc-400 dark:text-zinc-600 font-mono line-through decoration-rose-300">
-                    {Math.round(Number(voucher.sf_gross_total ?? voucher.voucher_heads?.reduce((sum, h) => sum + Number(h.net_amount) + Number(h.discount_amount || 0), 0))).toLocaleString()}
+                    {Math.round(getVoucherGrossTotal(voucher)).toLocaleString()}
                 </span>
             </td>
             <td className="px-5 py-3.5">
