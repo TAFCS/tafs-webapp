@@ -31,6 +31,8 @@ import {
   type PdfPaper,
 } from "./_components/export-columns-dialog";
 import { NotifyDefaulterDialog, type LastNotified } from "./_components/notify-defaulter-dialog";
+import { DefaulterAsOfPanel, DefaulterComparePanel, formatDay } from "./_components/defaulter-history-panel";
+import { defaulterHistoryService, type SnapshotDates } from "@/lib/defaulter-history.service";
 import { BulkNotifyDefaultersDialog } from "./_components/bulk-notify-dialog";
 import {
   DEFAULTERS_QUICK_REPORTS,
@@ -170,6 +172,15 @@ function DefaultersReport() {
   const severities = f.severity;
   const ccSearch = f.cc;
   const studentStatuses = f.student_status;
+  // TAFSD-675: a past day reads the list saved that night; a second day compares.
+  const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const shownDay = isDay(f.day) && f.day < today ? f.day : today;
+  const compareDay = isDay(f.compare) && f.compare <= today && f.compare !== shownDay ? f.compare : "";
+  const mode: "live" | "history" | "compare" = compareDay ? "compare" : shownDay < today ? "history" : "live";
+  const [snapshotDates, setSnapshotDates] = useState<SnapshotDates | null>(null);
+  useEffect(() => {
+    defaulterHistoryService.snapshotDates().then(setSnapshotDates).catch(() => setSnapshotDates(null));
+  }, []);
   // One-click former-student lists (TAFSD-292). Picking one narrows the status
   // filter to exactly the picked leaver statuses; they combine with each other.
   // Unpicking the last one goes back to the page default (enrolled).
@@ -257,7 +268,7 @@ function DefaultersReport() {
   }, [selectedCcs, currentStudentRows]);
 
   useEffect(() => {
-    if (!canViewAnalytics) {
+    if (!canViewAnalytics || mode !== "live") {
       setIsLoading(false);
       return;
     }
@@ -291,7 +302,7 @@ function DefaultersReport() {
     return () => {
       cancelled = true;
     };
-  }, [buildParams, canViewAnalytics, page, pageSize]);
+  }, [buildParams, canViewAnalytics, page, pageSize, mode]);
 
   const handleExport = async (
     format: DefaulterExportFormat,
@@ -326,6 +337,50 @@ function DefaultersReport() {
     }
   };
 
+  // TAFSD-675: filters a saved list can answer, as API params.
+  const historyParams = {
+    ...studentFilterParams(f),
+    severity: severities.length ? severities.join(",") : undefined,
+    min_months_behind: minMonthsBehind > 1 ? minMonthsBehind : undefined,
+    max_months_behind: maxMonthsBehind.trim() ? Number(maxMonthsBehind.trim()) : undefined,
+  };
+  const [compareFrom, compareTo] = compareDay < shownDay ? [compareDay, shownDay] : [shownDay, compareDay];
+  const historySort = ["months_behind", "arrears_outstanding", "student_name"].includes(sortBy) ? sortBy : "months_behind";
+
+  const handleHistoryExport = async (format: "xlsx" | "csv") => {
+    if (!access.can("export")) {
+      toast.error("You do not have permission to export this report.");
+      return;
+    }
+    setIsExporting(format);
+    try {
+      if (mode === "compare") {
+        await downloadReportFile(
+          "/v1/financial-reports/defaulters/compare/export",
+          { ...historyParams, from: compareFrom, to: compareTo, format },
+          `defaulters-${compareFrom}-to-${compareTo}.${format}`,
+        );
+      } else {
+        await downloadReportFile(
+          "/v1/financial-reports/defaulters/as-of/export",
+          {
+            ...historyParams,
+            date: shownDay,
+            sort_by: historySort,
+            sort_dir: historySort === "student_name" ? "asc" : "desc",
+            format,
+          },
+          `defaulters-as-of-${shownDay}.${format}`,
+        );
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error(await reportExportErrorMessage(err, "Failed to export the defaulters list"));
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
@@ -338,7 +393,7 @@ function DefaultersReport() {
     );
   }
 
-  const mode = totals?.months_behind_distribution?.mode ?? [];
+  const modeMonths = totals?.months_behind_distribution?.mode ?? [];
   const encodeReport = (values: Partial<DefaultersValues>) =>
     encodeParams(DEFAULTERS_SCHEMA, { ...defaultsOf(DEFAULTERS_SCHEMA), ...values });
   const pickedColumns: DefaulterExportColumn[] = f.cols.length ? (f.cols as DefaulterExportColumn[]) : ALL_EXPORT_KEYS;
@@ -421,14 +476,47 @@ function DefaultersReport() {
         set={set}
         period={
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-200 ml-1">As of</span>
             <div className="flex flex-wrap items-end gap-2">
               <DateField
-                label="Fees dated before"
-                value={asOfDate}
-                onChange={(v) => set({ as_of: v === today ? "" : v })}
+                label="As of"
+                value={shownDay}
+                max={today}
+                min={snapshotDates?.first ?? undefined}
+                onChange={(v) => set({ day: !v || v >= today ? "" : v })}
               />
+              <DateField
+                label="Compare with"
+                value={compareDay}
+                max={today}
+                min={snapshotDates?.first ?? undefined}
+                onChange={(v) => set({ compare: v })}
+              />
+              {compareDay && (
+                <button
+                  type="button"
+                  onClick={() => set({ compare: "" })}
+                  className="h-11 px-3 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
+                >
+                  Stop comparing
+                </button>
+              )}
+              {shownDay !== today && (
+                <button
+                  type="button"
+                  onClick={() => set({ day: "" })}
+                  className="h-11 px-3 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
+                >
+                  Back to today
+                </button>
+              )}
             </div>
+            <span className="text-xs font-medium text-zinc-400 ml-1">
+              {snapshotDates?.set_up === false
+                ? "Past days appear once the nightly list has been saved for the first time."
+                : snapshotDates?.first
+                  ? `Today is worked out live. Past days show the list saved at the end of that day (saved from ${formatDay(snapshotDates.first)}).`
+                  : "Today is worked out live. Past days show the list saved at the end of that day."}
+            </span>
           </div>
         }
         who={
@@ -496,6 +584,13 @@ function DefaultersReport() {
         }
         more={
           <>
+            {mode === "live" && (
+              <DateField
+                label="Fees dated before"
+                value={asOfDate}
+                onChange={(v) => set({ as_of: v === today ? "" : v })}
+              />
+            )}
             <label className="flex flex-col gap-1.5">
               <span className={smallLabel}>Owes the fee of month</span>
               <span className="flex items-center gap-1">
@@ -523,10 +618,18 @@ function DefaultersReport() {
             </label>
           </>
         }
-        moreActive={arrearMonth !== "" || ccSearch !== ""}
+        moreActive={arrearMonth !== "" || ccSearch !== "" || f.as_of !== ""}
         whoActive={minMonthsBehind !== 1 || maxMonthsBehind !== "" || severities.length > 0}
         onClear={() => set({ min: "1", max: "", severity: [], arrear_month: "", cc: "" })}
         show={
+          mode === "compare" ? undefined : mode === "history" ? (
+            <Segmented
+              label="Sort by"
+              value={(["months_behind", "arrears_outstanding", "student_name"].includes(sortBy) ? sortBy : "months_behind") as "months_behind" | "arrears_outstanding" | "student_name"}
+              options={SORTS.filter((s) => ["months_behind", "arrears_outstanding", "student_name"].includes(s.id)) as { id: "months_behind" | "arrears_outstanding" | "student_name"; label: string }[]}
+              onChange={(v) => set({ sort: v })}
+            />
+          ) : (
           <>
             <Segmented label="View" value={view} options={VIEWS} onChange={(v) => set({ view: v })} />
             {view === "students" && (
@@ -546,9 +649,25 @@ function DefaultersReport() {
               </>
             )}
           </>
+          )
         }
         exportSlot={
-          access.can("export") ? (
+          access.can("export") && mode !== "live" ? (
+            <>
+              <ExportButton
+                label="Excel"
+                onClick={() => void handleHistoryExport("xlsx")}
+                disabled={isExporting !== null}
+                busy={isExporting === "xlsx"}
+              />
+              <ExportButton
+                label="CSV"
+                onClick={() => void handleHistoryExport("csv")}
+                disabled={isExporting !== null}
+                busy={isExporting === "csv"}
+              />
+            </>
+          ) : access.can("export") ? (
             <>
               {view === "students" && (
                 <>
@@ -597,6 +716,10 @@ function DefaultersReport() {
         }
       />
 
+      {mode === "history" && <DefaulterAsOfPanel day={shownDay} params={historyParams} sortBy={historySort} />}
+      {mode === "compare" && <DefaulterComparePanel from={compareFrom} to={compareTo} params={historyParams} />}
+      {mode === "live" && (
+        <>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-8 gap-4">
         <TotalTile
           label="Defaulters"
@@ -631,8 +754,8 @@ function DefaultersReport() {
           <span>Avg <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{totals?.months_behind_avg ?? 0}</b> months behind</span>
           <span>Worst <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{totals?.months_behind_max ?? 0}</b> months</span>
           <span>Median <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{totals?.months_behind_distribution?.median ?? 0}</b></span>
-          {mode.length > 0 && (
-            <span>Most common <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{mode.join(", ")}</b> months</span>
+          {modeMonths.length > 0 && (
+            <span>Most common <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{modeMonths.join(", ")}</b> months</span>
           )}
           <span>LPS already charged <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{formatRs(totals?.lps_charged)}</b>, of which <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{formatRs(totals?.lps_outstanding)}</b> unpaid</span>
           <span>Waived <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{formatRs(totals?.lps_waived)}</b></span>
@@ -768,6 +891,8 @@ function DefaultersReport() {
           />
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }
