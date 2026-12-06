@@ -284,6 +284,22 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
         }
     };
 
+    /** TAFSD-677: the documents as they were issued: original time and issuer, nothing re-stamped. */
+    const printAsIssued = async (ccs: number[]) => {
+        if (!ccs.length) return;
+        setPrinting(true);
+        try {
+            const out = await examDocumentsService.printAsIssued(schedule.id, ccs);
+            downloadBlob(out.blob, out.filename);
+            toast.success(`${out.printed} printed as issued`);
+            await load();
+        } catch (err) {
+            toast.error((await readBlobError(err)).message);
+        } finally {
+            setPrinting(false);
+        }
+    };
+
     const toggleRow = (cc: number, on: boolean) =>
         setSelected((prev) => {
             const next = new Set(prev);
@@ -582,6 +598,17 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                                                         {r.state === "ISSUED" ? "Reprint" : "Issue"}
                                                     </button>
                                                 )}
+                                                {r.state === "ISSUED" && canIssue && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={printing}
+                                                        onClick={() => printAsIssued([r.cc])}
+                                                        title="Print it as it was issued, with the original time and issuer"
+                                                        className="h-8 px-3 rounded-lg text-xs font-semibold border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 disabled:opacity-50"
+                                                    >
+                                                        Print
+                                                    </button>
+                                                )}
                                                 {canRelease && r.document && !r.document.released_at && (
                                                     <button
                                                         type="button"
@@ -650,6 +677,17 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                             className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-semibold bg-primary text-white disabled:opacity-50"
                         >
                             <Printer className="h-4 w-4" /> Issue / reprint ({selected.size})
+                        </button>
+                    )}
+                    {canIssue && selIssued.length > 0 && (
+                        <button
+                            type="button"
+                            disabled={printing}
+                            onClick={() => printAsIssued(selIssued.map((r) => r.cc))}
+                            title="Print the issued ones as they were issued, with the original time and issuer"
+                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-sm font-semibold border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
+                        >
+                            <Printer className="h-4 w-4" /> Print as issued ({selIssued.length})
                         </button>
                     )}
                     {canRelease && (
