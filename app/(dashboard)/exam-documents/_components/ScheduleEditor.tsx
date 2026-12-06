@@ -43,30 +43,40 @@ const errMsg = (err: unknown, fallback: string) => {
 /**
  * Saved papers back into grid rows: one per date and time, or, when every class
  * has its own timing column (O Levels), one per date with each class's time.
+ * TAFSD-686: a class's second paper in the same slot opens another row under the
+ * first, never " / " in one cell. Saving writes one paper per cell, so a joined
+ * cell would come back as one paper with two syllabus codes, which A Levels refuse.
+ * Mirrors the backend's scheduleRows (exam-schedule-export.ts).
  */
 function rowsFromPapers(papers: ExamPaper[], timingPerClass: boolean): GridRow[] {
-    const byKey = new Map<string, GridRow>();
+    const slots = new Map<string, GridRow[]>();
+    const out: GridRow[] = [];
     for (const p of papers) {
         const k = timingPerClass ? p.paper_date : `${p.paper_date}|${p.time_text}`;
-        let row = byKey.get(k);
+        const slot = slots.get(k) ?? slots.set(k, []).get(k)!;
+        let row = slot.find((r) => !r.cells[p.class_id]);
         if (!row) {
             row = { key: newKey(), date: p.paper_date, time: p.time_text, cells: {}, times: {}, codes: {} };
-            byKey.set(k, row);
+            slot.push(row);
+            out.push(row);
         }
-        const had = row.cells[p.class_id];
-        row.cells[p.class_id] = had ? `${had} / ${p.subject}` : p.subject;
-        // TAFSD-658: two papers in one cell keep both codes, in the same order as their subjects.
+        row.cells[p.class_id] = p.subject;
         const code = p.code?.trim();
-        if (code) {
-            const c = row.codes![p.class_id];
-            row.codes![p.class_id] = c ? `${c} / ${code}` : code;
-        }
-        if (timingPerClass) {
-            const t = row.times![p.class_id];
-            row.times![p.class_id] = had && t ? (t === p.time_text ? t : `${t} / ${p.time_text}`) : p.time_text;
-        }
+        if (code) row.codes![p.class_id] = code;
+        if (timingPerClass) row.times![p.class_id] = p.time_text;
     }
-    return [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+    return out.sort((a, b) => a.date.localeCompare(b.date) || startMinutes(a.time) - startMinutes(b.time));
+}
+
+/**
+ * When a time like "11:15 - 12:30" starts, in minutes. School times carry no AM / PM,
+ * so 1:00 to 6:59 is the afternoon. Mirrors the backend's startMinutes.
+ */
+function startMinutes(time: string): number {
+    const m = /(\d{1,2})[:.](\d{2})/.exec(time);
+    if (!m) return 24 * 60;
+    const h = Number(m[1]);
+    return (h >= 1 && h < 7 ? h + 12 : h) * 60 + Number(m[2]);
 }
 
 /** TAFSD-525: a preset's rows into the grid, dates left for the admin. */
