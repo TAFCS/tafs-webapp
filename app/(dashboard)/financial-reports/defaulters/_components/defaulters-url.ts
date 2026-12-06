@@ -31,7 +31,10 @@ export const DEFAULTERS_SCHEMA = {
   // TAFSD-675: the day the list is shown for (empty = today, live) and an
   // optional second day to compare it with.
   day: { kind: "text" },
+  // Which saved list of that day (an id); empty = the latest, or live for today.
+  snap: { kind: "text" },
   compare: { kind: "text" },
+  compare_snap: { kind: "text" },
   // Fees dated before this day count (the live list's cutoff). Empty = today.
   as_of: { kind: "text" },
   min: { kind: "text", default: "1" },

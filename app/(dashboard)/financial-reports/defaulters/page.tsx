@@ -32,7 +32,8 @@ import {
 } from "./_components/export-columns-dialog";
 import { NotifyDefaulterDialog, type LastNotified } from "./_components/notify-defaulter-dialog";
 import { DefaulterAsOfPanel, DefaulterComparePanel, formatDay } from "./_components/defaulter-history-panel";
-import { defaulterHistoryService, type SnapshotDates } from "@/lib/defaulter-history.service";
+import { SnapshotPicker, resolveSnapshotId, snapshotsOn } from "./_components/snapshot-picker";
+import { defaulterHistoryService, type SnapshotCatalog } from "@/lib/defaulter-history.service";
 import { BulkNotifyDefaultersDialog } from "./_components/bulk-notify-dialog";
 import {
   DEFAULTERS_QUICK_REPORTS,
@@ -172,15 +173,22 @@ function DefaultersReport() {
   const severities = f.severity;
   const ccSearch = f.cc;
   const studentStatuses = f.student_status;
-  // TAFSD-675: a past day reads the list saved that night; a second day compares.
+  // TAFSD-675: a day plus which of its saved lists (12:00 AM / 4:00 PM backup,
+  // nightly); today with no pick is the live list. A second day compares.
   const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
-  const shownDay = isDay(f.day) && f.day < today ? f.day : today;
-  const compareDay = isDay(f.compare) && f.compare <= today && f.compare !== shownDay ? f.compare : "";
-  const mode: "live" | "history" | "compare" = compareDay ? "compare" : shownDay < today ? "history" : "live";
-  const [snapshotDates, setSnapshotDates] = useState<SnapshotDates | null>(null);
+  const [catalog, setCatalog] = useState<SnapshotCatalog | null>(null);
   useEffect(() => {
-    defaulterHistoryService.snapshotDates().then(setSnapshotDates).catch(() => setSnapshotDates(null));
+    defaulterHistoryService.snapshots().then(setCatalog).catch(() => setCatalog(null));
   }, []);
+  const shownDay = isDay(f.day) && f.day < today ? f.day : today;
+  const shownSnap = resolveSnapshotId(catalog, shownDay, f.snap);
+  const compareDay = isDay(f.compare) && f.compare <= today ? f.compare : "";
+  const compareSnap = compareDay ? resolveSnapshotId(catalog, compareDay, f.compare_snap) : null;
+  const mode: "live" | "history" | "compare" = compareDay
+    ? "compare"
+    : shownDay < today || shownSnap != null
+      ? "history"
+      : "live";
   // One-click former-student lists (TAFSD-292). Picking one narrows the status
   // filter to exactly the picked leaver statuses; they combine with each other.
   // Unpicking the last one goes back to the page default (enrolled).
@@ -344,7 +352,13 @@ function DefaultersReport() {
     min_months_behind: minMonthsBehind > 1 ? minMonthsBehind : undefined,
     max_months_behind: maxMonthsBehind.trim() ? Number(maxMonthsBehind.trim()) : undefined,
   };
-  const [compareFrom, compareTo] = compareDay < shownDay ? [compareDay, shownDay] : [shownDay, compareDay];
+  // Earlier list first: by day, then by the time of the picked list (latest / live counts as the end of the day).
+  const sideKey = (day: string, snap: number | null) =>
+    `${day} ${snap != null ? (snapshotsOn(catalog, day).find((x) => x.id === snap)?.taken_at ?? "") : "~"}`;
+  const compareFirst = sideKey(compareDay, compareSnap) < sideKey(shownDay, shownSnap);
+  const [compareFrom, compareFromId, compareTo, compareToId] = compareFirst
+    ? [compareDay, compareSnap, shownDay, shownSnap]
+    : [shownDay, shownSnap, compareDay, compareSnap];
   const historySort = ["months_behind", "arrears_outstanding", "student_name"].includes(sortBy) ? sortBy : "months_behind";
 
   const handleHistoryExport = async (format: "xlsx" | "csv") => {
@@ -357,7 +371,14 @@ function DefaultersReport() {
       if (mode === "compare") {
         await downloadReportFile(
           "/v1/financial-reports/defaulters/compare/export",
-          { ...historyParams, from: compareFrom, to: compareTo, format },
+          {
+            ...historyParams,
+            from: compareFrom,
+            to: compareTo,
+            from_id: compareFromId ?? undefined,
+            to_id: compareToId ?? undefined,
+            format,
+          },
           `defaulters-${compareFrom}-to-${compareTo}.${format}`,
         );
       } else {
@@ -366,6 +387,7 @@ function DefaultersReport() {
           {
             ...historyParams,
             date: shownDay,
+            snapshot_id: shownSnap ?? undefined,
             sort_by: historySort,
             sort_dir: historySort === "student_name" ? "asc" : "desc",
             format,
@@ -476,46 +498,49 @@ function DefaultersReport() {
         set={set}
         period={
           <div className="flex flex-col gap-1.5">
-            <div className="flex flex-wrap items-end gap-2">
-              <DateField
+            <div className="flex flex-wrap items-start gap-4">
+              <SnapshotPicker
                 label="As of"
-                value={shownDay}
-                max={today}
-                min={snapshotDates?.first ?? undefined}
-                onChange={(v) => set({ day: !v || v >= today ? "" : v })}
+                day={shownDay}
+                snapshotId={shownSnap}
+                today={today}
+                catalog={catalog}
+                onChange={({ day, snap }) => set({ day: !day || day >= today ? "" : day, snap })}
               />
-              <DateField
+              <SnapshotPicker
                 label="Compare with"
-                value={compareDay}
-                max={today}
-                min={snapshotDates?.first ?? undefined}
-                onChange={(v) => set({ compare: v })}
+                day={compareDay}
+                snapshotId={compareSnap}
+                today={today}
+                catalog={catalog}
+                placeholder="Pick a day to see who joined or left the list."
+                onChange={({ day, snap }) => set({ compare: day, compare_snap: snap })}
               />
               {compareDay && (
                 <button
                   type="button"
-                  onClick={() => set({ compare: "" })}
-                  className="h-11 px-3 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
+                  onClick={() => set({ compare: "", compare_snap: "" })}
+                  className="mt-[22px] h-11 px-3 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
                 >
                   Stop comparing
                 </button>
               )}
-              {shownDay !== today && (
+              {mode !== "live" && !compareDay && (
                 <button
                   type="button"
-                  onClick={() => set({ day: "" })}
-                  className="h-11 px-3 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
+                  onClick={() => set({ day: "", snap: "" })}
+                  className="mt-[22px] h-11 px-3 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
                 >
-                  Back to today
+                  Back to the live list
                 </button>
               )}
             </div>
             <span className="text-xs font-medium text-zinc-400 ml-1">
-              {snapshotDates?.set_up === false
-                ? "Past days appear once the nightly list has been saved for the first time."
-                : snapshotDates?.first
-                  ? `Today is worked out live. Past days show the list saved at the end of that day (saved from ${formatDay(snapshotDates.first)}).`
-                  : "Today is worked out live. Past days show the list saved at the end of that day."}
+              {catalog?.set_up === false
+                ? "Past days appear once the first list has been saved."
+                : catalog?.days.length
+                  ? `Now is worked out live. Saved lists go back to ${formatDay(catalog.days[0].date)}, each with the time it was taken.`
+                  : "Now is worked out live. Saved lists show the time they were taken."}
             </span>
           </div>
         }
@@ -716,8 +741,18 @@ function DefaultersReport() {
         }
       />
 
-      {mode === "history" && <DefaulterAsOfPanel day={shownDay} params={historyParams} sortBy={historySort} />}
-      {mode === "compare" && <DefaulterComparePanel from={compareFrom} to={compareTo} params={historyParams} />}
+      {mode === "history" && (
+        <DefaulterAsOfPanel day={shownDay} snapshotId={shownSnap} params={historyParams} sortBy={historySort} />
+      )}
+      {mode === "compare" && (
+        <DefaulterComparePanel
+          from={compareFrom}
+          fromId={compareFromId}
+          to={compareTo}
+          toId={compareToId}
+          params={historyParams}
+        />
+      )}
       {mode === "live" && (
         <>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-8 gap-4">

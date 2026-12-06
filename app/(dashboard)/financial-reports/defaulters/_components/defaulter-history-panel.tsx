@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { History, Loader2 } from "lucide-react";
 import {
   defaulterHistoryService,
+  describeList,
   historyErrorMessage,
   type DefaulterAsOf,
   type DefaulterChange,
   type DefaulterComparison,
   type DefaulterHistoryRow,
-  type HistorySource,
 } from "@/lib/defaulter-history.service";
 import { TotalTile } from "../../_components/total-tile";
 import { ReportPager } from "../../_components/report-pager";
@@ -34,10 +34,6 @@ export function formatDay(day: string): string {
 function monthLabel(ym: string): string {
   const [y, m] = ym.split("-").map(Number);
   return y && m ? `${MONTHS[m - 1]} ${String(y).slice(2)}` : ym;
-}
-
-function sourceLabel(day: string, source: HistorySource): string {
-  return source === "live" ? `today (${formatDay(day)}), worked out now` : `the end of ${formatDay(day)}`;
 }
 
 const th = "px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-left";
@@ -76,10 +72,13 @@ function Problem({ message }: { message: string }) {
 
 export function DefaulterAsOfPanel({
   day,
+  snapshotId,
   params,
   sortBy,
 }: {
   day: string;
+  /** The saved list picked for that day; null = the latest (or live for today). */
+  snapshotId: number | null;
   /** The page's filters, as API params. */
   params: Record<string, string | number | undefined>;
   sortBy: string;
@@ -89,7 +88,7 @@ export function DefaulterAsOfPanel({
   const [data, setData] = useState<DefaulterAsOf | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const key = JSON.stringify({ day, params, sortBy });
+  const key = JSON.stringify({ day, snapshotId, params, sortBy });
 
   const [lastKey, setLastKey] = useState(key);
   if (key !== lastKey) {
@@ -105,6 +104,7 @@ export function DefaulterAsOfPanel({
       .asOf({
         ...params,
         date: day,
+        snapshot_id: snapshotId ?? undefined,
         sort_by: historySort,
         sort_dir: historySort === "student_name" ? "asc" : "desc",
         page,
@@ -136,8 +136,8 @@ export function DefaulterAsOfPanel({
     <div className="space-y-6">
       {data && (
         <p className="text-sm font-medium text-zinc-500">
-          Defaulters as they stood at {sourceLabel(data.date, data.source)}. The month strip, notifications and the
-          class / campus / aging views are for today only.
+          <span className="font-bold text-zinc-800 dark:text-zinc-100">As of {describeList(data)}.</span>{" "}
+          The month strip, notifications and the class / campus / aging views are for the live list only.
         </p>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -148,7 +148,7 @@ export function DefaulterAsOfPanel({
       <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
           <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
-            {loading ? "Loading…" : `${(data?.pagination.total ?? 0).toLocaleString()} students on ${formatDay(day)}`}
+            {loading ? "Loading…" : `${(data?.pagination.total ?? 0).toLocaleString()} students${data ? ` as of ${describeList(data)}` : ""}`}
           </span>
         </div>
         {loading ? (
@@ -266,24 +266,28 @@ function ChangeTable({
 export function DefaulterComparePanel({
   from,
   to,
+  fromId,
+  toId,
   params,
 }: {
-  /** The earlier day. */
+  /** The earlier day, and the saved list picked for it (null = latest / live). */
   from: string;
+  fromId: number | null;
   /** The later day. */
   to: string;
+  toId: number | null;
   params: Record<string, string | number | undefined>;
 }) {
   const [data, setData] = useState<DefaulterComparison | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const key = JSON.stringify({ from, to, params });
+  const key = JSON.stringify({ from, to, fromId, toId, params });
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     defaulterHistoryService
-      .compare({ ...params, from, to })
+      .compare({ ...params, from, to, from_id: fromId ?? undefined, to_id: toId ?? undefined })
       .then((res) => {
         if (cancelled) return;
         setData(res);
@@ -310,7 +314,9 @@ export function DefaulterComparePanel({
   return (
     <div className="space-y-6">
       <p className="text-sm font-medium text-zinc-500">
-        From {sourceLabel(data.from, data.from_source)} to {sourceLabel(data.to, data.to_source)}.
+        <span className="font-bold text-zinc-800 dark:text-zinc-100">
+          From {describeList(data.from)} to {describeList(data.to)}.
+        </span>
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <TotalTile label="Became defaulters" value={data.totals.became.toLocaleString()} sub="On the list at the end, not at the start" />
@@ -320,13 +326,13 @@ export function DefaulterComparePanel({
       </div>
       <ChangeTable
         title="Became defaulters"
-        hint={`Not on the list on ${formatDay(data.from)}, on it on ${formatDay(data.to)}.`}
+        hint={`Not on the list at ${describeList(data.from)}, on it at ${describeList(data.to)}.`}
         rows={data.became}
         empty="Nobody new joined the list."
       />
       <ChangeTable
         title="Cleared"
-        hint={`On the list on ${formatDay(data.from)}, off it by ${formatDay(data.to)}.`}
+        hint={`On the list at ${describeList(data.from)}, off it by ${describeList(data.to)}.`}
         rows={data.cleared}
         empty="Nobody left the list."
       />

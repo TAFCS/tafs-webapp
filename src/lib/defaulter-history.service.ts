@@ -41,30 +41,33 @@ export type DefaulterChange = {
   months_change: number;
 };
 
-export type HistorySource = "snapshot" | "live";
+/** live: worked out now; the rest are saved lists. */
+export type HistorySource = "live" | "nightly" | "backup" | "manual";
 
-export type SnapshotDates = {
-  dates: { date: string; row_count: number; source: string }[];
-  first: string | null;
-  last: string | null;
-  today: string;
+/** One saved list: the defaulters exactly as they stood at `taken_at`. */
+export type DefaulterSnapshot = { id: number; taken_at: string; source: Exclude<HistorySource, "live">; row_count: number };
+
+export type SnapshotCatalog = {
   /** false until the history tables exist on this server. */
   set_up?: boolean;
+  today: string;
+  now: string;
+  /** Oldest day first; each day's lists oldest first. */
+  days: { date: string; snapshots: DefaulterSnapshot[] }[];
 };
 
-export type DefaulterAsOf = {
-  date: string;
-  source: HistorySource;
+/** Which list a comparison side or an "as of" view used. */
+export type ResolvedList = { snapshot_id: number | null; date: string; taken_at: string; source: HistorySource };
+
+export type DefaulterAsOf = ResolvedList & {
   items: DefaulterHistoryRow[];
   pagination: { page: number; limit: number; total: number; pages: number; hasNext: boolean; hasPrev: boolean };
   totals: { students: number; arrears_outstanding: number; lps: number };
 };
 
 export type DefaulterComparison = {
-  from: string;
-  to: string;
-  from_source: HistorySource;
-  to_source: HistorySource;
+  from: ResolvedList;
+  to: ResolvedList;
   became: DefaulterChange[];
   cleared: DefaulterChange[];
   changed: DefaulterChange[];
@@ -74,8 +77,8 @@ export type DefaulterComparison = {
 type Params = Record<string, string | number | undefined>;
 
 export const defaulterHistoryService = {
-  async snapshotDates(): Promise<SnapshotDates> {
-    const { data } = await api.get("/v1/financial-reports/defaulters/snapshot-dates");
+  async snapshots(): Promise<SnapshotCatalog> {
+    const { data } = await api.get("/v1/financial-reports/defaulters/snapshots");
     return data?.data ?? data;
   },
   async asOf(params: Params): Promise<DefaulterAsOf> {
@@ -94,4 +97,32 @@ export function historyErrorMessage(err: unknown, fallback: string): string {
   if (typeof message === "string" && message) return message;
   if (Array.isArray(message) && typeof message[0] === "string") return message[0];
   return fallback;
+}
+
+/** "15 Nov 2026, 4:00 PM" in Pakistan time. */
+export function formatTakenAt(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric" }).format(d);
+  const time = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit", hour12: true }).format(d);
+  return `${day}, ${time}`;
+}
+
+/** "4:00 PM" in Pakistan time. */
+export function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit", hour12: true }).format(d);
+}
+
+export const SOURCE_LABEL: Record<HistorySource, string> = {
+  live: "live",
+  nightly: "saved nightly",
+  backup: "backup",
+  manual: "saved by hand",
+};
+
+/** "As of 15 Nov 2026, 4:00 PM (backup)" / "… (live)". */
+export function describeList(list: Pick<ResolvedList, "taken_at" | "source">): string {
+  return `${formatTakenAt(list.taken_at)} (${SOURCE_LABEL[list.source] ?? list.source})`;
 }
