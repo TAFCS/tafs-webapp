@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, ArrowLeftRight, Download, FileSpreadsheet, Filter, LayoutDashboard, Loader2, Lock, Scale, Search,
+  AlertTriangle, ArrowLeftRight, FileSpreadsheet, Filter, LayoutDashboard, Loader2, Lock, Scale, Search,
   Trash2, Upload, X,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -26,6 +26,7 @@ import { TotalTile } from "../_components/total-tile";
 import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
 import { currentMonthRange, formatRs, type PaginationMeta } from "../_components/report-utils";
 import { SettlementUploadDialog } from "./_components/settlement-upload-dialog";
+import { DateRange, ExportButton, FilterCard, FilterRow } from "../_components/report-filter-bar";
 
 const TONE: Record<string, string> = {
   emerald: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-900/40",
@@ -230,40 +231,22 @@ function UblCollectionsContent() {
               Upload settlement
             </button>
           )}
-          {access.can("export") && (
-            <button
-              type="button"
-              onClick={handleExport}
-              disabled={isExporting}
-              className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-xl hover:bg-emerald-100 transition-colors disabled:opacity-50"
-            >
-              {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              Excel
-            </button>
-          )}
         </div>
       </div>
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-5">
-        <div className="flex flex-wrap items-end gap-4">
-          <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">From</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">To</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-            />
-          </label>
+      <FilterCard>
+        <FilterRow label="Period">
+          <DateRange
+            label="Paid at UBL between"
+            from={fromDate}
+            to={toDate}
+            onChange={({ from, to }) => {
+              setFromDate(from);
+              setToDate(to);
+            }}
+          />
+        </FilterRow>
+        <FilterRow label="Who">
           <div className="min-w-[220px]">
             <FilterDropdown<string>
               label="Status"
@@ -271,7 +254,6 @@ function UblCollectionsContent() {
               value={statuses}
               options={statusOptions}
               placeholder="All statuses"
-              hint="multi"
               onToggle={(id) => setStatuses((prev) => toggleId(prev, id))}
               onSetValue={setStatuses}
               onClear={() => setStatuses([])}
@@ -284,21 +266,20 @@ function UblCollectionsContent() {
               value={channels}
               options={UBL_CHANNELS.map((c) => ({ id: c.value as string, label: c.label }))}
               placeholder="All channels"
-              hint="multi"
               onToggle={(id) => setChannels((prev) => toggleId(prev, id))}
               onSetValue={setChannels}
               onClear={() => setChannels([])}
             />
           </div>
-          <label className="flex flex-col gap-1 flex-1 min-w-[240px]">
-            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Search</span>
+          <label className="flex flex-col gap-1.5 flex-1 min-w-[240px]">
+            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400 ml-1">Search</span>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
               <input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Transaction id, CC, student, voucher or receipt"
-                className="h-11 w-full pl-9 pr-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
+                className="h-11 w-full pl-9 pr-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
               />
             </div>
           </label>
@@ -306,14 +287,19 @@ function UblCollectionsContent() {
             <button
               type="button"
               onClick={clearFilters}
-              className="flex items-center gap-1 h-11 px-3 rounded-xl text-[11px] font-bold text-zinc-600 bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300 hover:bg-zinc-200"
+              className="flex items-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
               Clear filters
             </button>
           )}
-        </div>
-      </div>
+        </FilterRow>
+        {access.can("export") && (
+          <FilterRow label="Export">
+            <ExportButton label="Excel" onClick={handleExport} disabled={isExporting} busy={isExporting} />
+          </FilterRow>
+        )}
+      </FilterCard>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-4">
         <TotalTile
