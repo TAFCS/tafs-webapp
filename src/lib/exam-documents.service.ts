@@ -615,6 +615,18 @@ export const examDocumentsService = {
         }
         return { blob, filename: filenameFrom(res.headers["content-disposition"], "exam-documents.pdf"), ...counts, runId, error: null };
     },
+    /**
+     * TAFSD-677: print issued documents exactly as they were issued, with the original
+     * ISSUED BY name and time (a reprint stamps now and whoever reprints).
+     */
+    async printAsIssued(id: number, studentIds: number[]): Promise<{ blob: Blob; filename: string; printed: number }> {
+        const res = await api.post(`/v1/exam-documents/schedules/${id}/documents/print`, { student_ids: studentIds }, { responseType: "blob" });
+        return {
+            blob: res.data as Blob,
+            filename: filenameFrom(res.headers["content-disposition"], "exam-documents.pdf"),
+            printed: Number(res.headers["x-printed-count"] ?? 0),
+        };
+    },
     /** TAFSD-544: release issued documents to the parent app, with the school's optional message. */
     async release(id: number, studentIds: number[], message?: string): Promise<ReleaseResult> {
         const { data } = await api.post(`/v1/exam-documents/schedules/${id}/documents/release`, {
