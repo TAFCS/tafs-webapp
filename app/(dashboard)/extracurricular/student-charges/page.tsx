@@ -48,11 +48,13 @@ import { EcBulkAssignDialog, EcBulkRemoveDialog } from "@/features/extracurricul
  * EC schedule the same way they work the academic one: pick a student and a
  * year, edit the rows in a spreadsheet grid, then Save Schedule.
  *
- * An EC charge is one head in one month for one student, so a row is keyed by
- * (head, month). Rows not yet on a voucher are edited here; once issued, paid
- * or waived a row is locked and changes through its voucher. What Student
- * Overrides has and EC billing does not (fee date, discounts, scholarships,
- * bundles, installments) is left out rather than faked.
+ * An EC charge is one head in one month for one student, due on a fee date
+ * (TAFSD-687); a head may be charged more than once in a month on different
+ * fee dates, and vouchers are issued by fee date, as on the academic side.
+ * Rows not yet on a voucher are edited here; once issued, paid or waived a row
+ * is locked and changes through its voucher. What Student Overrides has and EC
+ * billing does not (discounts, scholarships, bundles, installments) is left
+ * out rather than faked.
  */
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -65,6 +67,10 @@ interface ChargeRow {
     headName: string;
     frequency: EcFeeFrequency;
     month: number;
+    /** YYYY-MM-DD. */
+    feeDate: string;
+    /** Typed by hand: a head or month change no longer moves it to the default. */
+    feeDateTouched?: boolean;
     amount: string;
     status: EcChargeStatus;
     lockedReason: EcChargeLockReason | null;
@@ -89,19 +95,42 @@ const COL_ACTIONS = 0;
 const COL_HEAD = 1;
 const COL_FREQ = 2;
 const COL_MONTH = 3;
-const COL_AMOUNT = 4;
-const TOTAL_COLS = 5;
+const COL_FEE_DATE = 4;
+const COL_AMOUNT = 5;
+const TOTAL_COLS = 6;
 
 /** Position in the school year, Aug first: the order EC months are shown in. */
 const monthSeq = (m: number) => (m >= 8 ? m - 8 : m + 4);
 const monthLong = (m: number) => EC_MONTHS.find((x) => x.num === m)?.long ?? String(m);
-const rowKey = (headId: number, month: number) => `${headId}|${month}`;
+const rowKey = (r: { headId: number; month: number; feeDate: string }) => `${r.headId}|${r.month}|${r.feeDate}`;
+const fmtFeeDate = (d: string) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "no date");
 const newId = () => Math.random().toString(36).substring(2, 9);
 
+/** Fee date first, as on Student Overrides; then school-year month, then head. */
 function sortRows(rows: ChargeRow[]): ChargeRow[] {
     return [...rows]
-        .sort((a, b) => monthSeq(a.month) - monthSeq(b.month) || a.headName.localeCompare(b.headName))
+        .sort(
+            (a, b) =>
+                (a.feeDate && b.feeDate ? a.feeDate.localeCompare(b.feeDate) : a.feeDate ? -1 : b.feeDate ? 1 : 0) ||
+                monthSeq(a.month) - monthSeq(b.month) ||
+                a.headName.localeCompare(b.headName),
+        )
         .map((r, i, arr) => ({ ...r, isGroupStart: i === 0 || r.month !== arr[i - 1].month }));
+}
+
+/**
+ * The fee date a new charge gets: the server's default for this student (head
+ * collection day in the student's own term), else the head's collection day in
+ * an Aug-Jul year, else the 1st. Mirrors ecDefaultFeeDate on the backend.
+ */
+function defaultFeeDate(head: EcFeeHeadOption | undefined, classAmount: EcStudentClassAmount | undefined, month: number, academicYear: string): string {
+    const fromServer = classAmount?.default_fee_dates?.[String(month)];
+    if (fromServer) return fromServer;
+    const start = Number(academicYear.split("-")[0]);
+    const year = month >= 8 ? start : start + 1;
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const day = Math.min(Math.max(Number(head?.collection_days?.[String(month)]) || 1, 1), lastDay);
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function rowFromCharge(c: EcCharge): ChargeRow {
@@ -112,6 +141,7 @@ function rowFromCharge(c: EcCharge): ChargeRow {
         headName: c.fee_head_name,
         frequency: c.frequency,
         month: c.target_month,
+        feeDate: c.fee_date,
         amount: String(c.amount),
         status: c.status,
         lockedReason: c.locked_reason,
@@ -127,14 +157,14 @@ const isRowLocked = (row?: ChargeRow) => !!row && (!!row.lockedReason || row.sta
 /** What the grid holds, independent of order, to tell whether anything is unsaved. */
 const signature = (rows: ChargeRow[]) =>
     rows
-        .map((r) => `${r.dbId ?? "new"}:${rowKey(r.headId, r.month)}=${r.amount.trim()}`)
+        .map((r) => `${r.dbId ?? "new"}:${rowKey(r)}=${r.amount.trim()}`)
         .sort()
         .join(",");
 
 /**
- * The cells one save sends: every unlocked row that is new or changed, and a
- * null for every saved charge whose row is gone. Moving a row to another head
- * or month is a remove of the old (head, month) plus an add of the new one.
+ * The cells one save sends (TAFSD-687: saved charges by id): every unlocked
+ * row that is new or changed, and a null for every saved charge whose row is
+ * gone. A head may repeat in a month, but not on the same fee date.
  */
 function buildCells(
     rows: ChargeRow[],
@@ -142,36 +172,45 @@ function buildCells(
     classAmountByHead: Map<number, number | null>,
     headById: Map<number, EcFeeHeadOption>,
 ): { cells: EcChargeCell[]; error: string | null } {
-    const byKey = new Map<string, ChargeRow>();
+    const seen = new Set<string>();
     for (const r of rows) {
-        const key = rowKey(r.headId, r.month);
-        if (byKey.has(key)) {
-            return { cells: [], error: `${r.headName} for ${monthLong(r.month)} appears twice. A head is charged once a month.` };
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(r.feeDate)) {
+            return { cells: [], error: `Give ${r.headName} (${monthLong(r.month)}) a fee date.` };
         }
-        byKey.set(key, r);
+        const key = rowKey(r);
+        if (seen.has(key)) {
+            return { cells: [], error: `${r.headName} for ${monthLong(r.month)} appears twice on ${fmtFeeDate(r.feeDate)}. Give one of them another fee date.` };
+        }
+        seen.add(key);
     }
-    const savedByKey = new Map(saved.map((c) => [rowKey(c.fee_head_id, c.target_month), c]));
+    const savedById = new Map(saved.map((c) => [c.id, c]));
+    const keptIds = new Set(rows.map((r) => r.dbId).filter((id): id is number => id != null));
     const cells: EcChargeCell[] = [];
-    for (const [key, r] of byKey) {
+    for (const r of rows) {
         if (isRowLocked(r)) continue;
         const value = r.amount.trim();
         if (!/^\d+$/.test(value) || Number(value) < 1) {
             return { cells: [], error: `Amount for ${r.headName} (${monthLong(r.month)}) must be whole rupees, 1 or more.` };
         }
         const amount = Number(value);
-        const was = savedByKey.get(key);
-        if (was) {
-            if (was.amount !== amount) cells.push({ fee_head_id: r.headId, target_month: r.month, amount });
-        } else {
+        const was = r.dbId != null ? savedById.get(r.dbId) : undefined;
+        const moved = !was || was.fee_head_id !== r.headId || was.target_month !== r.month;
+        if (moved) {
             const head = headById.get(r.headId);
             if (!head) return { cells: [], error: `${r.headName} is inactive and can't be charged.` };
             if (!head.months.includes(r.month)) return { cells: [], error: `${r.headName} isn't charged in ${monthLong(r.month)}.` };
+        }
+        if (was) {
+            if (moved || was.amount !== amount || was.fee_date !== r.feeDate) {
+                cells.push({ id: was.id, fee_head_id: r.headId, target_month: r.month, fee_date: r.feeDate, amount });
+            }
+        } else {
             const classAmount = classAmountByHead.get(r.headId);
-            cells.push({ fee_head_id: r.headId, target_month: r.month, amount, source: classAmount === amount ? "SCHEDULE" : "CUSTOM" });
+            cells.push({ fee_head_id: r.headId, target_month: r.month, fee_date: r.feeDate, amount, source: classAmount === amount ? "SCHEDULE" : "CUSTOM" });
         }
     }
-    for (const [key, c] of savedByKey) {
-        if (!byKey.has(key) && !c.locked_reason) cells.push({ fee_head_id: c.fee_head_id, target_month: c.target_month, amount: null });
+    for (const c of saved) {
+        if (!keptIds.has(c.id) && !c.locked_reason) cells.push({ id: c.id, fee_head_id: c.fee_head_id, target_month: c.target_month, amount: null });
     }
     return { cells, error: null };
 }
@@ -226,6 +265,9 @@ function EcStudentChargesEditor() {
     const headById = useMemo(() => new Map(heads.map((h) => [h.id, h])), [heads]);
     const sortedHeads = useMemo(() => [...heads].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)), [heads]);
     const classAmountByHead = useMemo(() => new Map(classAmounts.map((a) => [a.fee_head_id, a.amount])), [classAmounts]);
+    const classRowByHead = useMemo(() => new Map(classAmounts.map((a) => [a.fee_head_id, a])), [classAmounts]);
+    const feeDateFor = (headId: number, month: number) => defaultFeeDate(headById.get(headId), classRowByHead.get(headId), month, selectedYear);
+    const feeDateSortTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const savedCharges = useMemo(() => (data?.charges ?? []).filter((c) => c.academic_year === selectedYear), [data, selectedYear]);
     const dirty = signature(rows) !== baseline;
     const student = data?.student ?? null;
@@ -390,10 +432,11 @@ function EcStudentChargesEditor() {
     }, [activeCell]);
 
     // ─── Row mutators ───────────────────────────────────────────────────────
-    /** Months a head can still take in this grid, in school-year order. */
-    const freeMonths = (headId: number, current: ChargeRow[], exceptId?: string) => {
-        const used = new Set(current.filter((r) => r.headId === headId && r.__id !== exceptId).map((r) => r.month));
-        return (headById.get(headId)?.months ?? []).filter((m) => !used.has(m)).sort((a, b) => monthSeq(a) - monthSeq(b));
+    /** A head's months in school-year order, the ones without a row on their default fee date first. */
+    const openSlots = (headId: number, current: ChargeRow[]) => {
+        const taken = new Set(current.filter((r) => r.headId === headId).map(rowKey));
+        const months = [...(headById.get(headId)?.months ?? [])].sort((a, b) => monthSeq(a) - monthSeq(b));
+        return months.filter((m) => !taken.has(rowKey({ headId, month: m, feeDate: feeDateFor(headId, m) })));
     };
 
     const addRow = () => {
@@ -409,18 +452,18 @@ function EcStudentChargesEditor() {
             toast.error("There are no active extracurricular heads. Add one on Fee Heads first.");
             return;
         }
-        const head = sortedHeads.find((h) => freeMonths(h.id, rows).length > 0);
-        if (!head) {
-            toast.error("Every month of every head is already charged. Delete a row first.");
-            return;
-        }
+        // The first head and month not already charged on its default date; failing
+        // that, the first head's first month (a second charge that month: change its fee date).
+        const head = sortedHeads.find((h) => openSlots(h.id, rows).length > 0) ?? sortedHeads[0];
+        const month = openSlots(head.id, rows)[0] ?? [...head.months].sort((a, b) => monthSeq(a) - monthSeq(b))[0];
         const amount = classAmountByHead.get(head.id);
         const row: ChargeRow = {
             __id: newId(),
             headId: head.id,
             headName: head.name,
             frequency: head.frequency,
-            month: freeMonths(head.id, rows)[0],
+            month,
+            feeDate: feeDateFor(head.id, month),
             amount: amount != null ? String(amount) : "",
             status: "NOT_ISSUED",
             lockedReason: null,
@@ -439,13 +482,15 @@ function EcStudentChargesEditor() {
         const next: ChargeRow[] = [];
         for (const a of templateRows) {
             for (const m of a.months) {
-                if (rows.some((r) => r.headId === a.fee_head_id && r.month === m)) continue;
+                const feeDate = feeDateFor(a.fee_head_id, m);
+                if (rows.some((r) => rowKey(r) === rowKey({ headId: a.fee_head_id, month: m, feeDate }))) continue;
                 next.push({
                     __id: newId(),
                     headId: a.fee_head_id,
                     headName: a.name,
                     frequency: a.frequency,
                     month: m,
+                    feeDate,
                     amount: String(a.amount),
                     status: "NOT_ISSUED",
                     lockedReason: null,
@@ -473,7 +518,7 @@ function EcStudentChargesEditor() {
         setRows((prev) => sortRows(prev.filter((_, i) => i !== idx)));
     };
 
-    const updateRow = (idx: number, field: "headId" | "month" | "amount", val: string | number) => {
+    const updateRow = (idx: number, field: "headId" | "month" | "feeDate" | "amount", val: string | number) => {
         if (!canEdit) {
             toast.error("You do not have permission to edit extracurricular charges.");
             return;
@@ -487,22 +532,46 @@ function EcStudentChargesEditor() {
             const next = prev.map((r, i) => {
                 if (i !== idx) return r;
                 if (field === "amount") return { ...r, amount: String(val).replace(/[^\d]/g, "") };
-                if (field === "month") return { ...r, month: Number(val) };
+                if (field === "feeDate") return { ...r, feeDate: String(val), feeDateTouched: true };
+                if (field === "month") {
+                    const month = Number(val);
+                    // Changing the month moves the fee date with it, unless the date was typed by hand.
+                    return { ...r, month, feeDate: r.feeDateTouched ? r.feeDate : feeDateFor(r.headId, month) };
+                }
                 const head = headById.get(Number(val));
                 if (!head) return r;
                 const amount = classAmountByHead.get(head.id);
-                const months = freeMonths(head.id, prev, r.__id);
+                const month = head.months.includes(r.month) ? r.month : [...head.months].sort((a, b) => monthSeq(a) - monthSeq(b))[0] ?? r.month;
                 return {
                     ...r,
                     headId: head.id,
                     headName: head.name,
                     frequency: head.frequency,
-                    month: months.includes(r.month) ? r.month : months[0] ?? r.month,
+                    month,
+                    feeDate: r.feeDateTouched ? r.feeDate : feeDateFor(head.id, month),
                     amount: amount != null ? String(amount) : r.amount,
                 };
             });
-            return field === "amount" ? next : sortRows(next);
+            if (field === "amount") return next;
+            if (field === "feeDate") {
+                // Don't re-sort while the date is being typed; the row would jump away.
+                if (feeDateSortTimerRef.current) clearTimeout(feeDateSortTimerRef.current);
+                feeDateSortTimerRef.current = setTimeout(() => {
+                    setRows((p) => sortRows(p));
+                    feeDateSortTimerRef.current = null;
+                }, 1500);
+                return next;
+            }
+            return sortRows(next);
         });
+    };
+
+    const flushFeeDateSort = () => {
+        if (feeDateSortTimerRef.current) {
+            clearTimeout(feeDateSortTimerRef.current);
+            feeDateSortTimerRef.current = null;
+            setRows((p) => sortRows(p));
+        }
     };
 
     // ─── Waiver (on the covering EC voucher) ────────────────────────────────
@@ -915,6 +984,7 @@ function EcStudentChargesEditor() {
                                     <th className="min-w-[180px] border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Fee Description</th>
                                     <th className="w-24 md:w-36 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Frequency</th>
                                     <th className="w-24 md:w-32 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Month</th>
+                                    <th className="w-36 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-primary/70 uppercase tracking-widest">Fee Date</th>
                                     <th className="w-44 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Voucher</th>
                                     <th className="w-36 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Status</th>
                                     <th className="min-w-[120px] border-b border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-right text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Amount (Rs.)</th>
@@ -1032,6 +1102,20 @@ function EcStudentChargesEditor() {
                                                     {monthChoices.map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}
                                                 </select>
                                                 {!isReadOnly && <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-300 pointer-events-none" />}
+                                            </td>
+
+                                            {/* Fee Date: the date the charge falls due; voucher issue selects by it */}
+                                            <td data-row={rIdx} data-col={COL_FEE_DATE} className={`p-0 border-r border-b border-zinc-100 dark:border-zinc-800 relative ${aCell(COL_FEE_DATE) ? activeRing : ""}`}>
+                                                <input
+                                                    aria-label={`Fee date, ${row.headName} ${monthLong(row.month)}`}
+                                                    type="date"
+                                                    value={row.feeDate}
+                                                    disabled={isReadOnly}
+                                                    onChange={(e) => updateRow(rIdx, "feeDate", e.target.value)}
+                                                    onBlur={flushFeeDateSort}
+                                                    onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_DATE })}
+                                                    className={`w-full h-10 px-3 outline-none bg-transparent text-[12px] font-mono transition-colors ${row.feeDate ? "text-primary font-semibold" : "text-zinc-300"} ${isReadOnly ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                                                />
                                             </td>
 
                                             {/* Voucher */}

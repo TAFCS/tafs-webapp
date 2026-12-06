@@ -45,6 +45,8 @@ function EcSingleVoucherInner() {
     const [issuing, setIssuing] = useState(false);
     const [issued, setIssued] = useState<EcVoucherDetail | null>(null);
     const [downloading, setDownloading] = useState(false);
+    // TAFSD-687: pick every charge due by a fee date, as academic vouchers are issued.
+    const [dueBy, setDueBy] = useState("");
 
     useEffect(() => {
         bankAccountsService
@@ -218,6 +220,23 @@ function EcSingleVoucherInner() {
                                         ))}
                                     </div>
                                 )}
+                                <div className="flex flex-wrap items-end gap-2">
+                                    <EcField label="Fee date due by" htmlFor="ec-single-due-by" hint="Picks every charge with a fee date on or before this day.">
+                                        <input id="ec-single-due-by" type="date" value={dueBy} onChange={(e) => setDueBy(e.target.value)} className={`${ecInputClass} w-48`} />
+                                    </EcField>
+                                    <button
+                                        type="button"
+                                        className={ecSecondaryButton}
+                                        disabled={!dueBy}
+                                        onClick={() => {
+                                            const due = yearCharges.filter((c) => c.fee_date <= dueBy).map((c) => c.id);
+                                            setSelected(due);
+                                            if (!due.length) toast("No charge is due by that date.");
+                                        }}
+                                    >
+                                        Pick due charges
+                                    </button>
+                                </div>
                                 <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                                     <table className="w-full text-sm">
                                         <thead>
@@ -232,6 +251,7 @@ function EcSingleVoucherInner() {
                                                 </th>
                                                 <th className="py-2.5 px-2 font-medium">Head</th>
                                                 <th className="py-2.5 px-2 font-medium">Month</th>
+                                                <th className="py-2.5 px-2 font-medium">Fee date</th>
                                                 <th className="py-2.5 px-4 font-medium text-right">Amount (Rs)</th>
                                             </tr>
                                         </thead>
@@ -241,13 +261,14 @@ function EcSingleVoucherInner() {
                                                     <td className="py-2 px-4">
                                                         <input
                                                             type="checkbox"
-                                                            aria-label={`${c.fee_head_name} ${c.period_label}`}
+                                                            aria-label={`${c.fee_head_name} ${c.period_label}, due ${c.fee_date}`}
                                                             checked={selected.includes(c.id)}
                                                             onChange={() => setSelected((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]))}
                                                         />
                                                     </td>
                                                     <td className="py-2 px-2 font-medium">{c.fee_head_name}</td>
                                                     <td className="py-2 px-2 text-zinc-600 dark:text-zinc-300">{c.period_label}</td>
+                                                    <td className="py-2 px-2 text-zinc-600 dark:text-zinc-300 tabular-nums">{ecDate(c.fee_date)}</td>
                                                     <td className="py-2 px-4 text-right tabular-nums">{c.amount.toLocaleString("en-PK")}</td>
                                                 </tr>
                                             ))}

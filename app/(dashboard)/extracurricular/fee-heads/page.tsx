@@ -12,6 +12,7 @@ import {
     EC_MONTHS,
     ecErrMsg,
     ecMonthShort,
+    type EcCollectionDays,
     type EcFeeFrequency,
     type EcFeeHead,
     type EcFeeHeadState,
@@ -228,6 +229,7 @@ function EcFeeHeadsInner() {
                                                     ))
                                                 )}
                                             </div>
+                                            <CollectionDaysSummary head={h} />
                                         </td>
                                         <td className="py-3 px-4 text-xs text-zinc-500">
                                             <div>{h.charges_count.toLocaleString()} student month(s)</div>
@@ -314,6 +316,15 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
     const [sortOrder, setSortOrder] = useState(String(head?.sort_order ?? 0));
     const [active, setActive] = useState(head?.is_active ?? true);
     const [saving, setSaving] = useState(false);
+    // TAFSD-687: day of the month each month's charge falls due (blank = the 1st).
+    const [days, setDays] = useState<Record<string, string>>(() =>
+        Object.fromEntries(Object.entries(head?.collection_days ?? {}).map(([m, d]) => [m, String(d)])),
+    );
+    const [sameDay, setSameDay] = useState("");
+    const chosen = EC_MONTHS.filter((m) => months.includes(m.num));
+    const collectionDays: EcCollectionDays = Object.fromEntries(
+        chosen.filter((m) => /^\d+$/.test(days[String(m.num)] ?? "")).map((m) => [String(m.num), Number(days[String(m.num)])]),
+    );
 
     const pickMonth = (m: number) => {
         if (frequency === "ONE_TIME") setMonths([m]);
@@ -330,6 +341,7 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
         name.trim().length < 2 && "Give the head a name.",
         months.length === 0 && (frequency === "ONE_TIME" ? "Pick the month it is charged in." : "Pick at least one month."),
         (!Number.isInteger(order) || order < 0) && "Display order must be a whole number, 0 or more.",
+        Object.values(collectionDays).some((d) => d < 1 || d > 31) && "A collection day is a day of the month, 1 to 31.",
     ].filter(Boolean) as string[];
 
     const save = async () => {
@@ -340,10 +352,10 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
         setSaving(true);
         try {
             if (head) {
-                await ecFeesService.updateFeeHead(head.id, { name, frequency, months, sort_order: order, is_active: active });
+                await ecFeesService.updateFeeHead(head.id, { name, frequency, months, collection_days: collectionDays, sort_order: order, is_active: active });
                 toast.success("Head saved");
             } else {
-                await ecFeesService.createFeeHead({ name, frequency, months, sort_order: order });
+                await ecFeesService.createFeeHead({ name, frequency, months, collection_days: collectionDays, sort_order: order });
                 toast.success("Head added");
             }
             onSaved();
@@ -431,6 +443,51 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
                 )}
             </EcField>
 
+            {chosen.length > 0 && (
+                <EcField
+                    label="Collection day"
+                    hint="The day of the month a new charge falls due: its fee date, which vouchers are issued by. Blank means the 1st; a day past the month's end uses its last day. Charges already made keep their own fee dates."
+                >
+                    <div className="space-y-3">
+                        {chosen.length > 1 && (
+                            <div className="flex items-end gap-2">
+                                <EcField label="Same day every month" unit="day of month" htmlFor="ec-head-same-day">
+                                    <input
+                                        id="ec-head-same-day"
+                                        inputMode="numeric"
+                                        value={sameDay}
+                                        onChange={(e) => setSameDay(e.target.value.replace(/[^\d]/g, "").slice(0, 2))}
+                                        placeholder="e.g. 10"
+                                        className={`${ecInputClass} w-28`}
+                                    />
+                                </EcField>
+                                <button
+                                    type="button"
+                                    className={ecSecondaryButton}
+                                    onClick={() => setDays(Object.fromEntries(chosen.map((m) => [String(m.num), sameDay])))}
+                                >
+                                    Apply to all
+                                </button>
+                            </div>
+                        )}
+                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                            {chosen.map((m) => (
+                                <EcField key={m.num} label={m.long} unit="day" htmlFor={`ec-head-day-${m.num}`}>
+                                    <input
+                                        id={`ec-head-day-${m.num}`}
+                                        inputMode="numeric"
+                                        value={days[String(m.num)] ?? ""}
+                                        onChange={(e) => setDays((p) => ({ ...p, [String(m.num)]: e.target.value.replace(/[^\d]/g, "").slice(0, 2) }))}
+                                        placeholder="1"
+                                        className={ecInputClass}
+                                    />
+                                </EcField>
+                            ))}
+                        </div>
+                    </div>
+                </EcField>
+            )}
+
             <EcField label="Display order" htmlFor="ec-head-order" hint="Lower numbers are listed first.">
                 <input id="ec-head-order" type="number" min={0} step={1} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className={`${ecInputClass} w-32`} />
             </EcField>
@@ -442,5 +499,18 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
                 </label>
             )}
         </EcModal>
+    );
+}
+
+/** "Due on the 10th" when every month shares a day, else each month's day. */
+function CollectionDaysSummary({ head }: { head: EcFeeHead }) {
+    const set = head.months.filter((m) => head.collection_days?.[String(m)]);
+    if (set.length === 0) return <div className="text-[11px] text-zinc-400 mt-1">Due on the 1st</div>;
+    const uniq = [...new Set(head.months.map((m) => head.collection_days?.[String(m)] ?? 1))];
+    if (uniq.length === 1) return <div className="text-[11px] text-zinc-500 mt-1">Due on day {uniq[0]}</div>;
+    return (
+        <div className="text-[11px] text-zinc-500 mt-1">
+            Due: {head.months.map((m) => `${ecMonthShort(m)} ${head.collection_days?.[String(m)] ?? 1}`).join(", ")}
+        </div>
     );
 }

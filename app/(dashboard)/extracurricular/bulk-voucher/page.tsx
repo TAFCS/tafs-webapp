@@ -33,7 +33,8 @@ const MERGE_MAX = 500;
 /**
  * TAFSD-605: Extracurricular Fees → Bulk Voucher, the EC twin of /bulk-voucher.
  * One voucher per student per academic year for the chosen heads and months
- * (pick one month for monthly vouchers). Older vouchers are never touched.
+ * (pick one month for monthly vouchers). TAFSD-687: like the academic bulk
+ * voucher, charges are picked by fee date: everything due by a date. Older vouchers are never touched.
  * Issued in chunks of 50 students, one call after another, so a long run
  * shows progress and a retry only issues what is still unissued.
  */
@@ -62,7 +63,10 @@ function EcBulkVoucherInner() {
         const fromUrl = (params.get("years") ?? "").split(",").filter((y) => /^\d{4}-\d{4}$/.test(y));
         return fromUrl.length ? fromUrl : [getCurrentAcademicYear()];
     });
-    useUrlSync({ campus: target.campusIds, class: target.classIds, section: target.sectionIds, heads: headIds, months, years });
+    const isDate = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+    const [feeDateFrom, setFeeDateFrom] = useState(isDate(params.get("feeFrom")));
+    const [feeDateTo, setFeeDateTo] = useState(isDate(params.get("feeTo")));
+    useUrlSync({ campus: target.campusIds, class: target.classIds, section: target.sectionIds, heads: headIds, months, years, feeFrom: feeDateFrom, feeTo: feeDateTo });
 
     const [heads, setHeads] = useState<EcFeeHeadOption[]>([]);
     const [banks, setBanks] = useState<BankAccount[]>([]);
@@ -89,8 +93,10 @@ function EcBulkVoucherInner() {
 
     const filters: EcBulkIssueFilters | null = useMemo(() => {
         const t = targetToApi(target);
-        return t ? { ...t, fee_head_ids: headIds, months, academic_years: years } : null;
-    }, [target, headIds, months, years]);
+        return t
+            ? { ...t, fee_head_ids: headIds, months, academic_years: years, fee_date_from: feeDateFrom || undefined, fee_date_to: feeDateTo || undefined }
+            : null;
+    }, [target, headIds, months, years, feeDateFrom, feeDateTo]);
     // Any change to the selection makes the preview stale (React's "previous value in state" pattern).
     const filtersKey = JSON.stringify(filters);
     const [previewedKey, setPreviewedKey] = useState(filtersKey);
@@ -102,6 +108,10 @@ function EcBulkVoucherInner() {
     const runPreview = async () => {
         if (!filters) {
             toast.error("Pick the students: by campus, class, section or C.C.");
+            return;
+        }
+        if (feeDateFrom && feeDateTo && feeDateFrom > feeDateTo) {
+            toast.error('The fee date "from" is after the "due by" date.');
             return;
         }
         setPreviewing(true);
@@ -182,7 +192,7 @@ function EcBulkVoucherInner() {
             <EcPageHeader
                 icon={FilePlus2}
                 title="Bulk Voucher"
-                description="Issue extracurricular vouchers to many students at once: one voucher per student per academic year, holding their unissued charges for the heads and months you pick. Older vouchers stay as they are."
+                description="Issue extracurricular vouchers to many students at once: one voucher per student per academic year, holding their unissued charges for the heads, fee dates and months you pick. Older vouchers stay as they are."
             />
 
             <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 space-y-5">
@@ -194,7 +204,15 @@ function EcBulkVoucherInner() {
                     <FilterDropdown label="Heads" icon={Tags} value={headIds} options={heads.map((h) => ({ id: h.id, label: h.name }))} placeholder="All heads" onToggle={(id) => setHeadIds((p) => toggleId(p, id))} onClear={() => setHeadIds([])} onSetValue={setHeadIds} />
                     <FilterDropdown<string> label="Academic years" icon={CalendarRange} value={years} options={yearOptions.map((y) => ({ id: y, label: y }))} placeholder="All years" onToggle={(id) => setYears((p) => toggleId(p, id))} onClear={() => setYears([])} onSetValue={setYears} />
                 </div>
-                <EcField label="Months" hint="None picked means every month. Pick one month for monthly vouchers.">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+                    <EcField label="Fee date from" htmlFor="ec-bulk-fee-from" hint="Blank: no lower limit.">
+                        <input id="ec-bulk-fee-from" type="date" value={feeDateFrom} onChange={(e) => setFeeDateFrom(e.target.value)} className={ecInputClass} />
+                    </EcField>
+                    <EcField label="Fee date due by" htmlFor="ec-bulk-fee-to" hint="Charges with a fee date on or before this day. Blank: any date.">
+                        <input id="ec-bulk-fee-to" type="date" value={feeDateTo} onChange={(e) => setFeeDateTo(e.target.value)} className={ecInputClass} />
+                    </EcField>
+                </div>
+                <EcField label="Months" hint="None picked means every month. Narrows the fee dates above further.">
                     <div className="flex flex-wrap gap-1.5">
                         {EC_MONTHS.map((m) => {
                             const on = months.includes(m.num);
@@ -226,7 +244,7 @@ function EcBulkVoucherInner() {
                         <Fact label="Vouchers to issue" value={preview.vouchers_to_issue.toLocaleString()} />
                         <Fact label="Total" value={ecRs(preview.total_amount)} />
                     </div>
-                    {preview.students_without_charges > 0 && <p className="text-xs text-zinc-500">{preview.students_without_charges} matched student(s) have nothing unissued for these heads and months.</p>}
+                    {preview.students_without_charges > 0 && <p className="text-xs text-zinc-500">{preview.students_without_charges} matched student(s) have nothing unissued for these heads, fee dates and months.</p>}
                     <div className="max-h-80 overflow-auto rounded-xl border border-zinc-100 dark:border-zinc-900">
                         <table className="w-full text-xs">
                             <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-900">
