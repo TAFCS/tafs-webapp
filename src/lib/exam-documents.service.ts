@@ -1,4 +1,5 @@
 import api from "./api";
+import type { AppTexts } from "./exam-app-texts";
 
 /**
  * TAFSD-510: Student → Exam Documents. Schedules, and admit cards (VI–X) /
@@ -147,7 +148,8 @@ export interface ExamPaper {
     code?: string | null;
 }
 
-export interface ExamSchedule {
+/** TAFSD-676: every parent-app text is part of the schedule. */
+export interface ExamSchedule extends AppTexts {
     id: number;
     /** TAFSD-657: every campus the schedule serves. Each document prints its student's own campus. */
     campus_ids: number[];
@@ -178,8 +180,6 @@ export interface ExamSchedule {
     back_notice_subtitle: string | null;
     /** TAFSD-630: a counter or bank payment that clears a student issues and releases their document. */
     auto_release: boolean;
-    /** TAFSD-630: sent with every automatic release from this schedule. */
-    auto_release_message: string | null;
     /** TAFSD-632: when students report ("7:45 AM"), printed as REPORT BY on its statements of entry and admit cards. Null: a dash. */
     reporting_time: string | null;
     layout: ScheduleLayout;
@@ -197,7 +197,7 @@ export interface ExamSchedule {
 
 export type ExamScheduleSummary = Omit<ExamSchedule, "papers"> & { paper_count: number };
 
-export interface ExamScheduleUpsert {
+export interface ExamScheduleUpsert extends AppTexts {
     /** TAFSD-657: at least one. */
     campus_ids: number[];
     academic_year: string;
@@ -516,9 +516,9 @@ export const examDocumentsService = {
         const { data } = await api.patch(`/v1/exam-documents/schedules/${id}/status`, { status });
         return data.data;
     },
-    /** TAFSD-630: switch automatic release on or off, with its message. Needs the release grant. */
-    async setAutoRelease(id: number, enabled: boolean, message: string | null): Promise<ExamSchedule> {
-        const { data } = await api.patch(`/v1/exam-documents/schedules/${id}/auto-release`, { enabled, message });
+    /** TAFSD-630: switch automatic release on or off. Needs the release grant. It sends the schedule's own push and card message (TAFSD-676). */
+    async setAutoRelease(id: number, enabled: boolean): Promise<ExamSchedule> {
+        const { data } = await api.patch(`/v1/exam-documents/schedules/${id}/auto-release`, { enabled });
         return data.data;
     },
     async deleteSchedule(id: number): Promise<void> {

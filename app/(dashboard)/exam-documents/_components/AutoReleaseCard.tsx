@@ -1,17 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
 import toast from "react-hot-toast";
 import { examDocumentsService, type ExamSchedule } from "@/lib/exam-documents.service";
 import { errMsg } from "./format";
 
-const MESSAGE_MAX = 300;
-
 /**
  * TAFSD-630: "Auto-release when dues are cleared". When on, a counter payment (cash or
  * family credit) or a UBL / Meezan payment that clears a student through their fee date issues their
- * document and releases it to the parent app with this message. It starts only
+ * document and releases it to the parent app with the schedule's own push and card
+ * message (TAFSD-676). It starts only
  * once someone has released a document from this schedule by hand. Only holders
  * of the release grant see the switch; everyone else sees whether it is on.
  */
@@ -24,23 +23,14 @@ export function AutoReleaseCard({
     canRelease: boolean;
     onChanged: (s: ExamSchedule) => void;
 }) {
-    const [message, setMessage] = useState(schedule.auto_release_message ?? "");
     const [busy, setBusy] = useState(false);
-    const dirty = (schedule.auto_release_message ?? "") !== message.trim();
 
     const save = async (enabled: boolean) => {
         setBusy(true);
         try {
-            const s = await examDocumentsService.setAutoRelease(schedule.id, enabled, message.trim() || null);
+            const s = await examDocumentsService.setAutoRelease(schedule.id, enabled);
             onChanged(s);
-            setMessage(s.auto_release_message ?? "");
-            toast.success(
-                enabled === schedule.auto_release
-                    ? "Message saved"
-                    : enabled
-                      ? "Auto-release is on. It starts once a document has been released by hand."
-                      : "Auto-release is off",
-            );
+            toast.success(enabled ? "Auto-release is on. It starts once a document has been released by hand." : "Auto-release is off");
         } catch (err) {
             toast.error(errMsg(err, "Could not change auto-release"));
         } finally {
@@ -86,35 +76,9 @@ export function AutoReleaseCard({
                     <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${schedule.auto_release ? "translate-x-6" : "translate-x-1"}`} />
                 </button>
             </div>
-            <div>
-                <label htmlFor="auto-release-message" className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-                    Auto-release message <span className="font-normal text-zinc-400">(optional, sent with every automatic release)</span>
-                </label>
-                <textarea
-                    id="auto-release-message"
-                    value={message}
-                    maxLength={MESSAGE_MAX}
-                    rows={2}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder="e.g. Bring this on the first day of the assessments."
-                    className="mt-1 w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent px-3 py-2 text-sm"
-                />
-                <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>
-                        {message.length}/{MESSAGE_MAX}
-                    </span>
-                    {dirty && (
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => save(schedule.auto_release)}
-                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-60"
-                        >
-                            {busy && <Loader2 className="h-3 w-3 animate-spin" />} Save message
-                        </button>
-                    )}
-                </div>
-            </div>
+            <p className="text-xs text-zinc-500">
+                Each automatic release sends this schedule&apos;s own push and card message. Edit them under <b>Parent app messages</b> on the Schedule tab.
+            </p>
         </div>
     );
 }

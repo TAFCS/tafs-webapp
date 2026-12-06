@@ -8,6 +8,7 @@ import { getAcademicYears } from "@/lib/fee-utils";
 import { newKey, type GridRow } from "./schedule-grid";
 import { FrontNotePreview, type FrontNoteVerdict } from "./FrontNotePreview";
 import { BackNoticePreview, type BackNoticeVerdict } from "./BackNoticePreview";
+import { AppTextsSection, appTextsBlocking, appTextsFrom } from "./AppTextsSection";
 import {
     DOC_TYPE_LABELS,
     examDocumentsService,
@@ -172,6 +173,8 @@ export function ScheduleEditor({
     const [backSubtitle, setBackSubtitle] = useState(schedule?.back_notice_subtitle ?? "");
     // TAFSD-632: REPORT BY on every statement of entry (and admit card, TAFSD-636); empty prints a dash.
     const [reportingTime, setReportingTime] = useState(schedule?.reporting_time ?? "");
+    // TAFSD-676: every parent-app text, required; a new schedule starts from the standard wording.
+    const [appTexts, setAppTexts] = useState(() => appTextsFrom(schedule));
     const [backPreview, setBackPreview] = useState<BackPreview | null>(null);
     const [backVerdict, setBackVerdict] = useState<BackNoticeVerdict>({ blocking: null });
     const backItems = useMemo(() => (backText === null ? [] : backItemsFrom(backText)), [backText]);
@@ -360,7 +363,10 @@ export function ScheduleEditor({
         if (backText !== null && !backItems.length) return toast.error("The back page has no rules. Add some, or go back to the standard notice.");
         if (backItems.length > MAX_BACK_RULES) return toast.error(`The back page can have at most ${MAX_BACK_RULES} rules`);
         if (backVerdict.blocking) return toast.error(backVerdict.blocking);
+        const textsBlocking = appTextsBlocking(appTexts);
+        if (textsBlocking) return toast.error(`Parent app messages: ${textsBlocking}`);
         const body: ExamScheduleUpsert = {
+            ...appTexts,
             campus_ids: sortedCampusIds,
             academic_year: academicYear,
             title: title.trim(),
@@ -393,6 +399,18 @@ export function ScheduleEditor({
     };
 
     const ro = Boolean(readOnly);
+
+    // TAFSD-676: the preview's sample student sits the first class on the schedule.
+    const appSample = useMemo(() => {
+        const id = sortedClassIds[0];
+        const dates = rows.filter((r) => r.date && id != null && (r.cells[id] ?? "").trim() && r.cells[id].trim() !== "-").map((r) => r.date).sort();
+        return {
+            className: id != null ? className(id) : "",
+            docType: (id != null && SECONDARY.has(id) ? "ADMIT_CARD" : "STATEMENT_OF_ENTRY") as "ADMIT_CARD" | "STATEMENT_OF_ENTRY",
+            firstPaper: dates[0] ?? null,
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sortedClassIds, rows]);
 
     // TAFSD-555: which documents this schedule issues, to name them in the front-note box.
     const hasAdmit = sortedClassIds.some((id) => SECONDARY.has(id));
@@ -899,6 +917,8 @@ export function ScheduleEditor({
                     <BackNoticePreview request={backRequest} onPreview={setBackPreview} onVerdict={setBackVerdict} />
                 </div>
             )}
+
+            <AppTextsSection value={appTexts} onChange={setAppTexts} readOnly={ro} assessment={title.trim()} sample={appSample} />
 
             {!ro && (
                 <div className="flex flex-wrap justify-end gap-2">

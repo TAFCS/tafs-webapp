@@ -5,21 +5,16 @@ import { GraduationCap, Loader2, Megaphone, Send, Smartphone, X } from "lucide-r
 import toast from "react-hot-toast";
 import { examDocumentsService, type ExamSchedule, type RosterRow } from "@/lib/exam-documents.service";
 import { errMsg, fmtDate } from "./format";
+import { appTextError, renderAppText } from "@/lib/exam-app-texts";
 
 /**
  * TAFSD-544: release issued documents to the parent app. Each family gets a
- * push and a document card on its Notice Board, with the optional message.
- * The preview shows the first student exactly as the parent will see them.
+ * push and a document card on its Notice Board. TAFSD-676: the push and the card
+ * message are the schedule's own words; the message starts as the schedule's and
+ * can be changed for this release. The preview fills them in for the first student.
  */
 
 const MAX = 300;
-
-const titleCase = (t: string) =>
-    t
-        .trim()
-        .split(/\s+/)
-        .map((w) => (/^(?:[IVX]+|AS|A2|\d[\w-]*)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
-        .join(" ");
 
 export function ReleaseDialog({
     schedule,
@@ -33,7 +28,7 @@ export function ReleaseDialog({
     onClose: () => void;
     onDone: () => void;
 }) {
-    const [message, setMessage] = useState("");
+    const [message, setMessage] = useState(schedule.app_card_message);
     const [saving, setSaving] = useState(false);
 
     const eligible = useMemo(() => rows.filter((r) => r.document && !r.document.released_at), [rows]);
@@ -56,16 +51,22 @@ export function ReleaseDialog({
 
     const sample = toRelease[0];
     const sampleType = sample?.document?.doc_type ?? "STATEMENT_OF_ENTRY";
-    const assessment = titleCase(schedule.title);
-    const firstLine = message.trim().split("\n")[0]?.trim();
-    const pushTitle = sampleType === "ADMIT_CARD" ? "Admit Card ready" : "Statement of Entry ready";
-    const pushBody = sample
-        ? `${sample.full_name}'s ${assessment} ${sampleType === "ADMIT_CARD" ? "admit card" : "statement of entry"} is in the app.${firstLine ? ` ${firstLine}` : ""}`
-        : "";
     const firstPaper = schedule.papers
         ?.filter((p) => !sample || p.class_id === sample.class_id)
         .map((p) => p.paper_date)
         .sort()[0];
+    const facts = {
+        studentName: sample?.full_name ?? "",
+        className: sample?.class_name ?? null,
+        docType: sampleType,
+        assessment: schedule.title,
+        firstPaper: firstPaper ?? null,
+    };
+    const pushTitle = renderAppText(schedule.app_push_title, facts);
+    const pushBody = renderAppText(schedule.app_push_body, facts);
+    const shownMessage = renderAppText(message, facts);
+    const messageError = appTextError("app_card_message", message)?.replace("Message on the document card", "The message") ?? null;
+    const assessment = renderAppText("{ASSESSMENT}", facts);
 
     const release = async () => {
         setSaving(true);
@@ -170,7 +171,7 @@ export function ReleaseDialog({
 
                 <div>
                     <label htmlFor="release-msg" className="block text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400 mb-1.5 ml-1">
-                        Message to parents (optional)
+                        Message to parents
                     </label>
                     <textarea
                         id="release-msg"
@@ -178,11 +179,13 @@ export function ReleaseDialog({
                         maxLength={MAX}
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
-                        placeholder="e.g. Please bring this to the exam hall every day"
+                        aria-invalid={Boolean(messageError)}
                         className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-2 text-sm resize-y"
                     />
                     <div className="flex justify-between gap-3 text-xs text-zinc-500 mt-1">
-                        <span>Shown above the document and in the notification. Same text for all {toRelease.length}.</span>
+                        <span className={messageError ? "text-red-600" : ""}>
+                            {messageError ?? `The schedule's card message, filled in for each of the ${toRelease.length}. Change it for this release if needed.`}
+                        </span>
                         <span className="tabular-nums">
                             {message.length} / {MAX}
                         </span>
@@ -234,10 +237,10 @@ export function ReleaseDialog({
                                         </div>
                                         <time className="text-[11px] text-[#021A54]/45">now</time>
                                     </div>
-                                    {message.trim() && (
+                                    {shownMessage && (
                                         <div className="flex gap-2 rounded-lg bg-[#BCD0EA]/30 px-2.5 py-2 text-[12.5px] leading-snug">
                                             <Megaphone className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                                            <span className="line-clamp-2">{message.trim()}</span>
+                                            <span className="line-clamp-2">{shownMessage}</span>
                                         </div>
                                     )}
                                     <div className="flex justify-between items-center">
@@ -258,7 +261,7 @@ export function ReleaseDialog({
                         </button>
                         <button
                             type="button"
-                            disabled={saving || toRelease.length === 0}
+                            disabled={saving || toRelease.length === 0 || Boolean(messageError)}
                             onClick={release}
                             className="h-10 px-4 inline-flex items-center gap-1.5 rounded-xl text-sm font-semibold bg-primary text-white disabled:opacity-50"
                         >
