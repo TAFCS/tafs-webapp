@@ -50,6 +50,7 @@ import { IssueRunReportModal, IssueRunsModal } from "./IssueRunReport";
 import { ReleaseDialog } from "./ReleaseDialog";
 import { InfoTip } from "./InfoTip";
 import { errMsg, fmtDate, monthOf, rs, when } from "./format";
+import { RosterSubjects } from "./RosterSubjects";
 
 const parseList = (v: string | null) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const parseIds = (v: string | null) => parseList(v).map(Number).filter((x) => Number.isInteger(x) && x > 0);
@@ -524,6 +525,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                                                 {r.student_status !== "ENROLLED" ? ` · ${r.student_status.toLowerCase()}` : ""}
                                             </div>
                                             <DataGaps row={r} />
+                                            <RosterSubjects row={r} />
                                         </td>
                                         <td className="py-2.5 px-3 align-top text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
                                             {r.class_name}

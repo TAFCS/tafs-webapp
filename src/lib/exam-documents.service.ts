@@ -314,6 +314,10 @@ export interface RosterRow {
     has_photo: boolean;
     has_father: boolean;
     has_dob: boolean;
+    /** TAFSD-673: an A Level student's subjects that year; null for every other class. */
+    subjects?: { code: string; name: string }[] | null;
+    /** TAFSD-673: why an A Level student would get no document from this schedule. */
+    subject_issue?: { code: "NO_SUBJECTS" | "NO_SUBJECT_PAPERS"; reason: string } | null;
     /** The date this student is checked against: their own, else the schedule's. */
     fee_date: string;
     own_fee_date: OwnFeeDate | null;
@@ -392,7 +396,17 @@ export interface IssueResult {
 
 /** TAFSD-543: the report of one Issue run. */
 export type RunOutcome = "ISSUED" | "REPRINTED" | "SKIPPED";
-export type SkipCode = "NOT_FOUND" | "NOT_ENROLLED" | "OTHER_CAMPUS" | "CLASS_NOT_ON_SCHEDULE" | "DUES_NOT_CLEARED" | "NOT_BILLED" | "ALREADY_ISSUED";
+export type SkipCode =
+    | "NOT_FOUND"
+    | "NOT_ENROLLED"
+    | "OTHER_CAMPUS"
+    | "CLASS_NOT_ON_SCHEDULE"
+    | "DUES_NOT_CLEARED"
+    | "NOT_BILLED"
+    | "ALREADY_ISSUED"
+    // TAFSD-673: an A Level student with no subjects recorded, or none with a paper on the schedule.
+    | "NO_SUBJECTS"
+    | "NO_SUBJECT_PAPERS";
 export type GapCode = "NO_PHOTO" | "PHOTO_UNREADABLE" | "NO_FATHER" | "NO_DOB";
 
 export const SKIP_LABELS: Record<SkipCode, string> = {
@@ -403,6 +417,8 @@ export const SKIP_LABELS: Record<SkipCode, string> = {
     OTHER_CAMPUS: "Other campus",
     CLASS_NOT_ON_SCHEDULE: "Class not on schedule",
     NOT_FOUND: "Not found",
+    NO_SUBJECTS: "No subjects",
+    NO_SUBJECT_PAPERS: "No papers for subjects",
 };
 export const GAP_LABELS: Record<GapCode, string> = {
     NO_PHOTO: "No photo",
