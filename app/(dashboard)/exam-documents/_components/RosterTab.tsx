@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
     AlertTriangle,
     Atom,
+    Building2,
     CalendarClock,
     Camera,
     CheckCircle2,
@@ -98,6 +99,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
     const access = useExamDocumentsAccess();
 
     const [sections, setSections] = useState<SectionInfo[]>([]);
+    const [campusIds, setCampusIds] = useState<number[]>(() => parseIds(params.get("campus_ids")));
     const [classIds, setClassIds] = useState<number[]>(() => parseIds(params.get("class_ids")));
     const [sectionIds, setSectionIds] = useState<number[]>(() => parseIds(params.get("section_ids")));
     const [disciplines, setDisciplines] = useState<string[]>(() => parseList(params.get("disciplines")));
@@ -129,6 +131,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
     useEffect(() => {
         const sp = new URLSearchParams(params.toString());
         const set = (k: string, v: string) => (v ? sp.set(k, v) : sp.delete(k));
+        set("campus_ids", campusIds.join(","));
         set("class_ids", classIds.join(","));
         set("section_ids", sectionIds.join(","));
         set("disciplines", disciplines.join(","));
@@ -139,12 +142,13 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
         set("q", q.trim());
         router.replace(`${pathname}${sp.toString() ? `?${sp}` : ""}`, { scroll: false });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [classIds, sectionIds, disciplines, states, feeDateKinds, photo, missing, q]);
+    }, [campusIds, classIds, sectionIds, disciplines, states, feeDateKinds, photo, missing, q]);
 
     const load = useCallback(async () => {
         setLoading(true);
         try {
             const next = await examDocumentsService.roster(schedule.id, {
+                campus_ids: campusIds,
                 class_ids: classIds,
                 section_ids: sectionIds,
                 disciplines,
@@ -164,7 +168,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
         } finally {
             setLoading(false);
         }
-    }, [schedule.id, classIds, sectionIds, disciplines, states, feeDateKinds, photo, missing, q]);
+    }, [schedule.id, campusIds, classIds, sectionIds, disciplines, states, feeDateKinds, photo, missing, q]);
 
     useEffect(() => {
         void load();
@@ -308,6 +312,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
             return next;
         });
 
+    const campusOptions = schedule.campuses.map((c) => ({ id: c.id, label: c.campus_name }));
     const classOptions = schedule.classes.map((c) => ({ id: c.id, label: c.description, sub: DOC_TYPE_LABELS[c.doc_type] }));
     const sectionOptions = sections.map((s) => ({ id: s.id, label: s.description }));
     const stateOptions = ROSTER_STATES.map((s) => ({ id: s, label: ROSTER_STATE_LABELS[s] }));
@@ -411,6 +416,9 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
 
                 <div className="flex items-end gap-2 flex-wrap">
                     <SlidersHorizontal className="h-4 w-4 text-zinc-400 shrink-0 mb-3.5" />
+                    <div className="w-[170px]">
+                        <FilterDropdown label="Campus" icon={Building2} value={campusIds} options={campusOptions} placeholder="All campuses" onToggle={(v) => setCampusIds((p) => toggleId(p, v))} onClear={() => setCampusIds([])} onSetValue={setCampusIds} />
+                    </div>
                     <div className="w-[170px]">
                         <FilterDropdown label="Class" icon={GraduationCap} value={classIds} options={classOptions} placeholder="All classes" onToggle={(v) => setClassIds((p) => toggleId(p, v))} onClear={() => setClassIds([])} onSetValue={setClassIds} />
                     </div>

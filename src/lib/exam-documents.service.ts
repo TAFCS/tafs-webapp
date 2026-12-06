@@ -345,6 +345,7 @@ export interface Roster {
 }
 
 export interface RosterQuery {
+    campus_ids?: number[];
     class_ids?: number[];
     section_ids?: number[];
     states?: RosterState[];
@@ -527,6 +528,7 @@ export const examDocumentsService = {
     async roster(id: number, query: RosterQuery): Promise<Roster> {
         const { data } = await api.get(`/v1/exam-documents/schedules/${id}/students`, {
             params: {
+                campus_ids: csv(query.campus_ids),
                 class_ids: csv(query.class_ids),
                 section_ids: csv(query.section_ids),
                 states: csv(query.states),
