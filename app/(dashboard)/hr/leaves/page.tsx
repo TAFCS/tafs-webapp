@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, Building2, CalendarClock, CheckCircle2, ExternalLink, Filter, Layers, Loader2, ShieldAlert, X, XCircle,
+  AlertTriangle, Building2, CalendarClock, CalendarPlus, CheckCircle2, ExternalLink, Filter, Layers, Loader2, ShieldAlert, UserCog, X, XCircle,
 } from "lucide-react";
 import { useAuthState } from "@/context/AuthContext";
 import { campusesService, Campus } from "@/lib/campuses.service";
@@ -16,6 +16,7 @@ import { toggleId, serializeIds } from "@/components/filters/filter-params";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
 import { useLeaveRequestsAccess } from "@/hooks/use-leave-requests-access";
 import { useLockedCampusId } from "@/hooks/use-tile-access";
+import { MarkLeaveModal } from "@/components/attendance/MarkLeaveModal";
 
 const STATUS_OPTIONS: { id: LeaveRequestStatus; label: string }[] = [
   { id: "PENDING", label: "Pending" },
@@ -71,6 +72,10 @@ export default function LeavesReviewPage() {
   const access = useLeaveRequestsAccess();
   const canView = access.can("view");
   const canApprove = access.can("approve");
+  // TAFSD-624: put an employee on leave without a request from them.
+  const canMarkLeave = access.canMarkLeave;
+  const [markOpen, setMarkOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<LeaveRequestStatus[]>(["PENDING"]);
   const [typeFilter, setTypeFilter] = useState<string[]>([]);
@@ -215,11 +220,30 @@ export default function LeavesReviewPage() {
         <div className="p-2.5 bg-primary/10 rounded-xl">
           <CalendarClock className="h-6 w-6 text-primary" />
         </div>
-        <div>
+        <div className="flex-1">
           <h1 className="text-2xl font-bold tracking-tight">Leave Requests</h1>
           <p className="text-sm text-zinc-500">Review and approve employee leave applications</p>
         </div>
+        {canMarkLeave && (
+          <button
+            type="button"
+            onClick={() => {
+              setNotice(null);
+              setMarkOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 h-10 text-sm font-medium"
+          >
+            <CalendarPlus className="h-4 w-4" /> Mark leave
+          </button>
+        )}
       </div>
+
+      {notice && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300 flex items-start justify-between gap-3">
+          <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 shrink-0" /> {notice}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-end gap-3">
         {!campusLocked && (
@@ -310,6 +334,11 @@ export default function LeavesReviewPage() {
                     {item.leave_types.name} · {formatDate(item.start_date)}
                     {item.end_date.slice(0, 10) !== item.start_date.slice(0, 10) && <> – {formatDate(item.end_date)}</>}
                   </p>
+                  {item.entered_by && (
+                    <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-sky-700 dark:text-sky-400">
+                      <UserCog className="h-3.5 w-3.5" /> Entered by HR{item.enterer?.full_name ? ` (${item.enterer.full_name})` : ""}
+                    </p>
+                  )}
                   {(item.rule_issues?.length ?? 0) > 0 && (
                     <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
                       <AlertTriangle className="h-3.5 w-3.5" /> Breaks the {item.leave_types.name.toLowerCase()} leave rules
@@ -370,11 +399,18 @@ export default function LeavesReviewPage() {
               {selected.review_reason && (
                 <p><span className="text-zinc-500">Review note:</span> {selected.review_reason}</p>
               )}
-              <p><span className="text-zinc-500">Submitted:</span> {formatDateTime(selected.created_at)}</p>
-              {selected.reviewer?.full_name && (
+              {selected.entered_by ? (
+                <p>
+                  <span className="text-zinc-500">Entered by HR:</span>{" "}
+                  {selected.enterer?.full_name ?? "HR"}, {formatDateTime(selected.created_at)} (no request from the employee)
+                </p>
+              ) : (
+                <p><span className="text-zinc-500">Submitted:</span> {formatDateTime(selected.created_at)}</p>
+              )}
+              {selected.reviewer?.full_name && (!selected.entered_by || selected.status !== "APPROVED") && (
                 <p><span className="text-zinc-500">Reviewed by:</span> {selected.reviewer.full_name}</p>
               )}
-              {selected.reviewed_at && (
+              {selected.reviewed_at && (!selected.entered_by || selected.status !== "APPROVED") && (
                 <p><span className="text-zinc-500">Reviewed at:</span> {formatDateTime(selected.reviewed_at)}</p>
               )}
             </div>
@@ -504,6 +540,23 @@ export default function LeavesReviewPage() {
           </div>
         </div>
       )}
+
+      <MarkLeaveModal
+        open={markOpen}
+        onClose={() => setMarkOpen(false)}
+        onSaved={(r) => {
+          setMarkOpen(false);
+          setNotice(
+            `${r.leave_types.name} marked for ${r.employee_profiles.full_name ?? "the employee"}: ${r.attendance_days} working day${r.attendance_days === 1 ? "" : "s"} in attendance.`,
+          );
+          // It is saved approved: make sure the list shows it (reloads via the filter change).
+          if (statusFilter.length > 0 && !statusFilter.includes("APPROVED")) {
+            setStatusFilter((prev) => [...prev, "APPROVED"]);
+          } else {
+            load();
+          }
+        }}
+      />
     </div>
   );
 }
