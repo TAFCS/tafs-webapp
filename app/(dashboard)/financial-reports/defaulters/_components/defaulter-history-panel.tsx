@@ -39,7 +39,7 @@ function monthLabel(ym: string): string {
 const th = "px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-left";
 const thRight = "px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-right";
 const td = "px-4 py-2.5 text-zinc-500";
-const tdRight = "px-4 py-2.5 text-right tabular-nums";
+const tdRight = "px-4 py-2.5 text-right tabular-nums whitespace-nowrap";
 
 function standing(row: DefaulterHistoryRow | null): string {
   if (!row) return "—";
