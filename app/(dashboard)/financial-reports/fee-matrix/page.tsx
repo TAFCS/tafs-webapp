@@ -1,27 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Building2, Calendar, CalendarRange, CheckCircle2, ChevronDown, ChevronUp, Download, FileText,
-  Gift, GraduationCap, HeartHandshake, Info, LayoutDashboard, LayoutGrid, Layers,
-  Loader2, School, Search, Sigma, X,
-} from "lucide-react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, FileText, Info, LayoutDashboard, Loader2, Search, Sigma, X } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { studentsService, type SimpleStudentSearchResult } from "@/lib/students.service";
 import { StudentMatchReason, STUDENT_SEARCH_PLACEHOLDER } from "@/components/students/StudentMatchReason";
 import { useAuthState } from "@/context/AuthContext";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { serializeIds, toggleId } from "@/components/filters/filter-params";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchCampuses } from "@/store/slices/campusesSlice";
-import { STUDENT_STATUS_OPTIONS, type YesNoFilter } from "../_components/report-filters";
+import { toggleId } from "@/components/filters/filter-params";
+import { STUDENT_FILTER_SCHEMA, studentFilterParams, todayPk, type Schema } from "@/lib/report-url-params";
+import { ReportFilterBar, ExportButton } from "../_components/report-filter-bar";
+import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
 import { downloadReportFile } from "../_components/download-report";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
-import { formatRs, generateGraduationYears, type PaginationMeta } from "../_components/report-utils";
-import { useLockedCampusId, useUserScope } from "@/hooks/use-tile-access";
+import { formatRs, type PaginationMeta } from "../_components/report-utils";
 
 const FEE_STATUSES = [
   { id: "NOT_ISSUED", label: "Not issued" },
@@ -46,13 +41,6 @@ const ALL_STATUS_DOTS = [
   ...STATUS_LEGEND,
   ...STATUS_LEGEND_SECONDARY.map((s) => ({ ...s, hint: s.label.toLowerCase() })),
 ] as const;
-
-type SegmentOption = {
-  id: number;
-  code: string;
-  name: string;
-  display_order: number;
-};
 
 type MatrixColumn = {
   year: number;
@@ -123,26 +111,6 @@ function formatMode(mode: number[]): string {
   return shown.join(", ") + extra;
 }
 
-function toggleYesNo(current: YesNoFilter, id: string): YesNoFilter {
-  const next: YesNoFilter = id === "true" || id === "false" ? id : "";
-  return current === next ? "" : next;
-}
-
-const YES_NO_OPTIONS: { id: "true" | "false"; label: string }[] = [
-  { id: "true", label: "Yes" },
-  { id: "false", label: "No" },
-];
-
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-function currentYearMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
-
 function addMonths(yearMonth: string, delta: number): string {
   const [y, m] = yearMonth.split("-").map(Number);
   const total = y * 12 + (m - 1) + delta;
@@ -151,54 +119,44 @@ function addMonths(yearMonth: string, delta: number): string {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
-function yearMonthParts(yearMonth: string): { year: number; month: number } {
-  const [year, month] = yearMonth.split("-").map(Number);
-  return { year, month };
-}
+const YEAR_MONTH = /^\d{4}-\d{2}$/;
 
-function joinYearMonth(year: number, month: number): string {
-  return `${year}-${String(month).padStart(2, "0")}`;
-}
+/** TAFSD-674: the Fee Matrix's filters, in the URL like every other tab. */
+const FEE_MATRIX_SCHEMA = {
+  ...STUDENT_FILTER_SCHEMA,
+  // Fee months, YYYY-MM. Empty = the twelve months ending this month.
+  from: { kind: "text" },
+  to: { kind: "text" },
+  fee_status: { kind: "list", allowed: FEE_STATUSES.map((s) => s.id) },
+  cc: { kind: "text" },
+} as const satisfies Schema;
 
 export default function FeeMatrixReportPage() {
+  return (
+    <Suspense fallback={null}>
+      <FeeMatrixReport />
+    </Suspense>
+  );
+}
+
+function FeeMatrixReport() {
   const { user } = useAuthState();
-  const lockedCampusId = useLockedCampusId();
-  // TAFSD-482: pickers offer only what the user's scope allows.
-  const { filterOptions } = useUserScope();
   const access = useFinancialReportsAccess();
   const canViewAnalytics =
     user?.role === "SUPER_ADMIN" ||
     user?.permissions?.includes("system.analytics.view");
-  const campusLocked = lockedCampusId != null;
-  const dispatch = useAppDispatch();
-  const campuses = useAppSelector((s) => s.campuses.items);
-  const campusesLoading = useAppSelector((s) => s.campuses.isLoading);
 
-  const [toMonth, setToMonth] = useState(currentYearMonth());
-  const [fromMonth, setFromMonth] = useState(() => addMonths(currentYearMonth(), -11));
-  const yearOptions = useMemo(() => {
-    const current = new Date().getFullYear();
-    return Array.from({ length: 7 }, (_, i) => current - 4 + i);
-  }, []);
-  const [campusIds, setCampusIds] = useState<number[]>(
-    campusLocked && lockedCampusId != null ? [lockedCampusId] : [],
-  );
-  const [classIds, setClassIds] = useState<number[]>([]);
-  const [sectionIds, setSectionIds] = useState<number[]>([]);
-  const [segmentIds, setSegmentIds] = useState<number[]>([]);
-  const [segments, setSegments] = useState<SegmentOption[]>([]);
-  const [studentStatuses, setStudentStatuses] = useState<string[]>([]);
-  const [feeEndowment, setFeeEndowment] = useState<YesNoFilter>("");
-  const [isComplementary, setIsComplementary] = useState<YesNoFilter>("");
-  const [graduatedFromClassIds, setGraduatedFromClassIds] = useState<number[]>([]);
-  const [graduatedYearRange, setGraduatedYearRange] = useState("");
-  const [statuses, setStatuses] = useState<string[]>([]);
+  const { values: f, set } = useReportUrlState(FEE_MATRIX_SCHEMA);
+  const thisMonth = todayPk().slice(0, 7);
+  const toMonth = YEAR_MONTH.test(f.to) ? f.to : thisMonth;
+  const fromMonth = YEAR_MONTH.test(f.from) ? f.from : addMonths(toMonth, -11);
+  const selectedCc = /^\d+$/.test(f.cc) ? Number(f.cc) : null;
+  const setSelectedCc = (cc: number | null) => set({ cc: cc == null ? "" : String(cc) });
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => (selectedCc != null ? `CC: ${selectedCc}` : ""));
   const [searchResults, setSearchResults] = useState<StudentSearchResult[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
-  const [selectedCc, setSelectedCc] = useState<number | null>(null);
   const searchDropdownRef = useRef<HTMLDivElement>(null);
 
   const [page, setPage] = useState(1);
@@ -211,23 +169,6 @@ export default function FeeMatrixReportPage() {
   const [showStats, setShowStats] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState<"xlsx" | "csv" | null>(null);
-
-  useEffect(() => {
-    if (campuses.length === 0) dispatch(fetchCampuses());
-  }, [campuses.length, dispatch]);
-
-  useEffect(() => {
-    api.get("/v1/financial-reports/filter-options")
-      .then(({ data }) => {
-        const list = (data?.data?.segments ?? []) as SegmentOption[];
-        setSegments([...list].sort((a, b) => a.display_order - b.display_order));
-      })
-      .catch(() => setSegments([]));
-  }, []);
-
-  useEffect(() => {
-    if (campusLocked && lockedCampusId != null) setCampusIds([lockedCampusId]);
-  }, [campusLocked, lockedCampusId]);
 
   useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -275,84 +216,17 @@ export default function FeeMatrixReportPage() {
     setShowSearchDropdown(false);
   };
 
-  const allowedCampuses = useMemo(
-    () => filterOptions("campuses", campuses, (c) => c.id),
-    [filterOptions, campuses],
-  );
-
-  const scopedCampuses = useMemo(() => {
-    if (campusIds.length === 0) return allowedCampuses;
-    return allowedCampuses.filter((c) => campusIds.includes(c.id));
-  }, [allowedCampuses, campusIds]);
-
-  const classOptions = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const campus of scopedCampuses) {
-      for (const cls of campus.offered_classes ?? []) {
-        map.set(cls.id, cls.description);
-      }
-    }
-    return filterOptions("classes", Array.from(map, ([id, label]) => ({ id, label })), (o) => o.id);
-  }, [scopedCampuses, filterOptions]);
-
-  const sectionOptions = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const campus of scopedCampuses) {
-      for (const cls of campus.offered_classes ?? []) {
-        if (classIds.length > 0 && !classIds.includes(cls.id)) continue;
-        for (const section of cls.sections ?? []) {
-          map.set(section.id, section.description);
-        }
-      }
-    }
-    return filterOptions("sections", Array.from(map, ([id, label]) => ({ id, label })), (o) => o.id);
-  }, [scopedCampuses, classIds, filterOptions]);
-
-  const graduationYears = useMemo(() => generateGraduationYears(), []);
-
-  useEffect(() => {
-    if (classOptions.length === 0) return;
-    const valid = new Set(classOptions.map((c) => c.id));
-    setClassIds((prev) => {
-      const next = prev.filter((id) => valid.has(id));
-      return next.length !== prev.length ? next : prev;
-    });
-  }, [classOptions]);
-
-  useEffect(() => {
-    if (sectionOptions.length === 0) return;
-    const valid = new Set(sectionOptions.map((s) => s.id));
-    setSectionIds((prev) => {
-      const next = prev.filter((id) => valid.has(id));
-      return next.length !== prev.length ? next : prev;
-    });
-  }, [sectionOptions]);
-
   const buildParams = useCallback(() => ({
+    ...studentFilterParams(f),
     from_month: fromMonth,
     to_month: toMonth,
-    campus_id: serializeIds(campusIds),
-    class_id: serializeIds(classIds),
-    section_id: serializeIds(sectionIds),
-    segment_id: serializeIds(segmentIds),
     cc: selectedCc ?? undefined,
-    student_status: serializeIds(studentStatuses),
-    is_fee_endowment: feeEndowment || undefined,
-    is_complementary: isComplementary || undefined,
-    graduated_from_class_id: serializeIds(graduatedFromClassIds),
-    graduated_year_range: graduatedYearRange || undefined,
-    status: serializeIds(statuses),
-  }), [
-    fromMonth, toMonth, campusIds, classIds, sectionIds, segmentIds, selectedCc,
-    studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange, statuses,
-  ]);
+    status: f.fee_status.length ? f.fee_status.join(",") : undefined,
+  }), [f, fromMonth, toMonth, selectedCc]);
 
   useEffect(() => {
     setPage(1);
-  }, [
-    fromMonth, toMonth, campusIds, classIds, sectionIds, segmentIds, selectedCc,
-    studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange, statuses, pageSize,
-  ]);
+  }, [buildParams, pageSize]);
 
   const rangeValid = fromMonth <= toMonth;
 
@@ -427,8 +301,6 @@ export default function FeeMatrixReportPage() {
     );
   }
 
-  const lockedCampusName =
-    campuses.find((c) => c.id === lockedCampusId)?.campus_name || "Your Campus";
   const rangeLabel = columns.length
     ? `${columns[0].label} – ${columns[columns.length - 1].label}`
     : "";
@@ -443,30 +315,6 @@ export default function FeeMatrixReportPage() {
           <p className="text-sm font-medium text-zinc-400 mt-1">
             One row per student, one column per month — heads placed by target month. Discounts are netted in as negative cells; late payment surcharges are excluded.
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {access.can("export") && (
-            <>
-              <button
-                type="button"
-                onClick={() => handleExport("xlsx")}
-                disabled={isExporting !== null}
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-xl hover:bg-emerald-100 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "xlsx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                Excel
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExport("csv")}
-                disabled={isExporting !== null}
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "csv" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                CSV
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -485,254 +333,106 @@ export default function FeeMatrixReportPage() {
         )}
       </div>
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-5">
-        <div className="flex flex-wrap items-end gap-3">
+      <ReportFilterBar
+        values={f}
+        set={set}
+        period={
           <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
-              <Calendar className="h-3 w-3" /> From month
-            </label>
-            <div className="flex gap-1.5">
-              <select
-                value={yearMonthParts(fromMonth).month}
-                onChange={(e) => setFromMonth(joinYearMonth(yearMonthParts(fromMonth).year, Number(e.target.value)))}
-                className="h-11 px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-              >
-                {MONTH_NAMES.map((name, i) => (
-                  <option key={name} value={i + 1}>{name}</option>
-                ))}
-              </select>
-              <select
-                value={yearMonthParts(fromMonth).year}
-                onChange={(e) => setFromMonth(joinYearMonth(Number(e.target.value), yearMonthParts(fromMonth).month))}
-                className="h-11 px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-              >
-                {yearOptions.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
-              <Calendar className="h-3 w-3" /> To month
-            </label>
-            <div className="flex gap-1.5">
-              <select
-                value={yearMonthParts(toMonth).month}
-                onChange={(e) => setToMonth(joinYearMonth(yearMonthParts(toMonth).year, Number(e.target.value)))}
-                className="h-11 px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-              >
-                {MONTH_NAMES.map((name, i) => (
-                  <option key={name} value={i + 1}>{name}</option>
-                ))}
-              </select>
-              <select
-                value={yearMonthParts(toMonth).year}
-                onChange={(e) => setToMonth(joinYearMonth(Number(e.target.value), yearMonthParts(toMonth).month))}
-                className="h-11 px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-              >
-                {yearOptions.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {campusLocked ? (
-            <div className="flex items-center gap-2 h-11 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-sm font-bold text-zinc-600 dark:text-zinc-300 min-w-[200px]">
-              <Building2 className="h-4 w-4 text-zinc-400" />
-              {lockedCampusName}
-            </div>
-          ) : (
-            <div className="min-w-[220px]">
-              <FilterDropdown
-                label="Campus"
-                icon={Building2}
-                value={campusIds}
-                options={allowedCampuses.map((c) => ({ id: c.id, label: c.campus_name }))}
-                loading={campusesLoading}
-                placeholder="All campuses"
-                hint="multi"
-                onToggle={(id) => setCampusIds(toggleId(campusIds, id))}
-                onSetValue={setCampusIds}
-                onClear={() => setCampusIds([])}
-              />
-            </div>
-          )}
-
-          <div className="min-w-[200px]">
-            <FilterDropdown
-              label="Class"
-              icon={GraduationCap}
-              value={classIds}
-              options={classOptions}
-              placeholder="All classes"
-              hint="multi"
-              onToggle={(id) => setClassIds(toggleId(classIds, id))}
-              onSetValue={setClassIds}
-              onClear={() => setClassIds([])}
-            />
-          </div>
-
-          <div className="min-w-[180px]">
-            <FilterDropdown
-              label="Section"
-              icon={LayoutGrid}
-              value={sectionIds}
-              options={sectionOptions}
-              placeholder="All sections"
-              hint="multi"
-              onToggle={(id) => setSectionIds(toggleId(sectionIds, id))}
-              onSetValue={setSectionIds}
-              onClear={() => setSectionIds([])}
-            />
-          </div>
-
-          <div className="min-w-[200px]">
-            <FilterDropdown
-              label="Segment"
-              icon={Layers}
-              value={segmentIds}
-              options={filterOptions("segments", segments, (s) => s.id).map((s) => ({ id: s.id, label: s.name, sub: s.code }))}
-              placeholder="All segments"
-              hint="multi"
-              onToggle={(id) => setSegmentIds(toggleId(segmentIds, id))}
-              onSetValue={setSegmentIds}
-              onClear={() => setSegmentIds([])}
-            />
-          </div>
-
-          <div className="min-w-[200px]">
-            <FilterDropdown
-              label="Student status"
-              icon={CheckCircle2}
-              value={studentStatuses}
-              options={[...STUDENT_STATUS_OPTIONS]}
-              placeholder="All statuses"
-              hint="multi"
-              onToggle={(id) => setStudentStatuses(toggleId(studentStatuses, id))}
-              onSetValue={setStudentStatuses}
-              onClear={() => setStudentStatuses([])}
-            />
-          </div>
-
-          <div className="min-w-[180px]">
-            <FilterDropdown
-              label="Fee Endowment"
-              icon={Gift}
-              value={feeEndowment ? [feeEndowment] : []}
-              options={YES_NO_OPTIONS}
-              placeholder="All"
-              onToggle={(id) => setFeeEndowment(toggleYesNo(feeEndowment, id))}
-              onClear={() => setFeeEndowment("")}
-            />
-          </div>
-
-          <div className="min-w-[180px]">
-            <FilterDropdown
-              label="Complementary"
-              icon={HeartHandshake}
-              value={isComplementary ? [isComplementary] : []}
-              options={YES_NO_OPTIONS}
-              placeholder="All"
-              onToggle={(id) => setIsComplementary(toggleYesNo(isComplementary, id))}
-              onClear={() => setIsComplementary("")}
-            />
-          </div>
-
-          <div className="min-w-[200px]">
-            <FilterDropdown
-              label="Graduated From"
-              icon={School}
-              value={graduatedFromClassIds}
-              options={classOptions}
-              placeholder="Any class"
-              hint="multi"
-              onToggle={(id) => setGraduatedFromClassIds(toggleId(graduatedFromClassIds, id))}
-              onSetValue={setGraduatedFromClassIds}
-              onClear={() => setGraduatedFromClassIds([])}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
-              <CalendarRange className="h-3 w-3" /> Graduation Year
-            </label>
-            <select
-              value={graduatedYearRange}
-              onChange={(e) => setGraduatedYearRange(e.target.value)}
-              className="h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-            >
-              <option value="">Any Year</option>
-              {graduationYears.map((yr) => (
-                <option key={yr} value={yr}>{yr}</option>
+            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-200 ml-1">Fee months</span>
+            <div className="flex flex-wrap items-end gap-2">
+              {([
+                ["From", fromMonth, "from"],
+                ["To", toMonth, "to"],
+              ] as const).map(([label, value, key]) => (
+                <label key={key} className="flex flex-col gap-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400 ml-1">{label}</span>
+                  <input
+                    type="month"
+                    value={value}
+                    onChange={(e) => set({ [key]: e.target.value })}
+                    className="h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
+                  />
+                </label>
               ))}
-            </select>
+            </div>
           </div>
-
-          <div className="min-w-[200px]">
-            <FilterDropdown
-              label="Status"
-              icon={FileText}
-              value={statuses}
-              options={FEE_STATUSES.map((s) => ({ id: s.id, label: s.label }))}
-              placeholder="All statuses"
-              hint="multi"
-              onToggle={(id) => setStatuses(toggleId(statuses, id))}
-              onSetValue={setStatuses}
-              onClear={() => setStatuses([])}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5 relative" ref={searchDropdownRef}>
-            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
-              <Search className="h-3 w-3" /> Student
-            </label>
-            <div className="relative w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
-              <input
-                type="text"
-                placeholder={STUDENT_SEARCH_PLACEHOLDER}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-11 pl-9 pr-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/10 focus:border-primary/40 transition-all placeholder:text-zinc-400"
+        }
+        who={
+          <>
+            <div className="min-w-[180px]">
+              <FilterDropdown
+                label="Fee status"
+                icon={FileText}
+                value={f.fee_status}
+                options={FEE_STATUSES.map((s) => ({ id: s.id, label: s.label }))}
+                placeholder="All statuses"
+                onToggle={(id) => set({ fee_status: toggleId(f.fee_status, id) })}
+                onSetValue={(ids) => set({ fee_status: ids })}
+                onClear={() => set({ fee_status: [] })}
               />
-              {searchQuery && (
-                <button type="button" onClick={clearStudent} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-zinc-500 transition-colors">
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-              {isSearching && (
-                <div className="absolute right-9 top-1/2 -translate-y-1/2 pointer-events-none">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+            </div>
+            <div className="flex flex-col gap-1.5 relative" ref={searchDropdownRef}>
+              <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
+                <Search className="h-3 w-3" /> Student
+              </label>
+              <div className="relative w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
+                <input
+                  type="text"
+                  placeholder={STUDENT_SEARCH_PLACEHOLDER}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full h-11 pl-9 pr-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/10 focus:border-primary/40 transition-all placeholder:text-zinc-400"
+                />
+                {searchQuery && (
+                  <button type="button" onClick={clearStudent} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-zinc-500 transition-colors">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+                {isSearching && (
+                  <div className="absolute right-9 top-1/2 -translate-y-1/2 pointer-events-none">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  </div>
+                )}
+              </div>
+              {showSearchDropdown && searchResults.length > 0 && (
+                <div className="absolute z-50 top-full mt-1 w-64 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden">
+                  <div className="max-h-64 overflow-y-auto p-2">
+                    {searchResults.map((s) => (
+                      <button
+                        key={s.cc}
+                        type="button"
+                        onClick={() => handleSelectStudent(s)}
+                        className="w-full flex items-center justify-between px-3 min-h-12 py-1.5 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all group"
+                      >
+                        <div className="flex flex-col items-start text-left min-w-0">
+                          <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{s.full_name}</span>
+                          <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">GR: {s.gr_number || "N/A"}</span>
+                          <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
+                        </div>
+                        <span className="text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-2.5 py-1 rounded-full group-hover:bg-primary group-hover:text-white transition-all">{s.cc}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
-            {showSearchDropdown && searchResults.length > 0 && (
-              <div className="absolute z-50 top-full mt-1 w-64 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden">
-                <div className="max-h-64 overflow-y-auto p-2">
-                  {searchResults.map((s) => (
-                    <button
-                      key={s.cc}
-                      type="button"
-                      onClick={() => handleSelectStudent(s)}
-                      className="w-full flex items-center justify-between px-3 min-h-12 py-1.5 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all group"
-                    >
-                      <div className="flex flex-col items-start text-left min-w-0">
-                        <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{s.full_name}</span>
-                        <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">GR: {s.gr_number || "N/A"}</span>
-                        <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
-                      </div>
-                      <span className="text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-2.5 py-1 rounded-full group-hover:bg-primary group-hover:text-white transition-all">{s.cc}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+        whoActive={f.fee_status.length > 0 || selectedCc != null}
+        onClear={() => {
+          set({ fee_status: [] });
+          clearStudent();
+        }}
+        exportSlot={
+          access.can("export") ? (
+            <>
+              <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
+              <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
+            </>
+          ) : undefined
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <TotalTile label="Students" value={(totals?.student_count ?? 0).toLocaleString()} />

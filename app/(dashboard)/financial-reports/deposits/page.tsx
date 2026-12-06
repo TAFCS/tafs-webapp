@@ -1,35 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle, Banknote, Download, Landmark, LayoutDashboard, Loader2, Receipt,
-} from "lucide-react";
+import { AlertTriangle, Banknote, Landmark, LayoutDashboard, Loader2, Receipt } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { serializeIds, toggleId } from "@/components/filters/filter-params";
+import { toggleId } from "@/components/filters/filter-params";
 import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
-import { ReportFilters, type YesNoFilter } from "../_components/report-filters";
+import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
+import { ReportFilterBar, DateRange, ExportButton } from "../_components/report-filter-bar";
+import { QuickReports } from "../_components/quick-reports";
+import { useReportUrlState } from "../_components/use-report-url-state";
+import { groupParam } from "../_components/export-dialog";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
 import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
 import { PdfPaperDialog, type PdfPaper } from "../_components/pdf-paper";
-import {
-  ConsolidatedRecoveriesDialog,
-  type RecoveriesFormat,
-  type RecoveriesOptions,
-} from "./_components/consolidated-recoveries-dialog";
-import {
-  currentMonthRange,
-  formatRs,
-  type PaginationMeta,
-} from "../_components/report-utils";
+import { ConsolidatedRecoveriesDialog, type RecoveriesOptions } from "./_components/consolidated-recoveries-dialog";
+import { DEPOSITS_QUICK_REPORTS, DEPOSITS_SCHEMA, type DepositsValues } from "./_components/deposits-url";
+import { formatRs, type PaginationMeta } from "../_components/report-utils";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
-import { useLockedCampusId } from "@/hooks/use-tile-access";
 
 type DepositRow = {
   id: number;
@@ -69,32 +63,28 @@ type DepositTotals = {
 };
 
 export default function DepositsReportPage() {
+  return (
+    <Suspense fallback={null}>
+      <DepositsReport />
+    </Suspense>
+  );
+}
+
+function DepositsReport() {
   const { user } = useAuthState();
-  const lockedCampusId = useLockedCampusId();
   const access = useFinancialReportsAccess();
   const canViewAnalytics =
     user?.role === "SUPER_ADMIN" ||
     user?.permissions?.includes("system.analytics.view");
-  const month = currentMonthRange();
-  const campusLocked = lockedCampusId != null;
   const dispatch = useAppDispatch();
   const banks = useAppSelector((s) => s.banks.items);
 
-  const [fromDate, setFromDate] = useState(month.from);
-  const [toDate, setToDate] = useState(month.to);
-  const [campusIds, setCampusIds] = useState<number[]>(
-    campusLocked && lockedCampusId != null ? [lockedCampusId] : [],
-  );
-  const [classIds, setClassIds] = useState<number[]>([]);
-  const [sectionIds, setSectionIds] = useState<number[]>([]);
-  const [segmentIds, setSegmentIds] = useState<number[]>([]);
-  const [studentStatuses, setStudentStatuses] = useState<string[]>([]);
-  const [feeEndowment, setFeeEndowment] = useState<YesNoFilter>("");
-  const [isComplementary, setIsComplementary] = useState<YesNoFilter>("");
-  const [graduatedFromClassIds, setGraduatedFromClassIds] = useState<number[]>([]);
-  const [graduatedYearRange, setGraduatedYearRange] = useState("");
-  const [paymentMethods, setPaymentMethods] = useState<string[]>([]);
-  const [bankNames, setBankNames] = useState<string[]>([]);
+  // TAFSD-674: every filter and export option lives in the URL.
+  const { values: f, set, replaceAll, qs } = useReportUrlState(DEPOSITS_SCHEMA);
+  const thisMonth = monthRange(todayPk());
+  const fromDate = f.from || thisMonth.from;
+  const toDate = f.to || thisMonth.to;
+
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [items, setItems] = useState<DepositRow[]>([]);
@@ -106,31 +96,24 @@ export default function DepositsReportPage() {
   const [pickingPaper, setPickingPaper] = useState(false);
   // TAFSD-604: Consolidated Recoveries asks for its options first.
   const [recoveriesOpen, setRecoveriesOpen] = useState(false);
-  const [recoveriesExporting, setRecoveriesExporting] = useState<RecoveriesFormat | null>(null);
+  const [recoveriesExporting, setRecoveriesExporting] = useState(false);
 
   useEffect(() => {
     if (banks.length === 0) dispatch(fetchBanks());
   }, [banks.length, dispatch]);
 
-  const buildParams = useCallback(() => ({
+  const filterParams = useMemo(() => ({
+    ...studentFilterParams(f),
     from_date: fromDate,
     to_date: toDate,
-    campus_id: serializeIds(campusIds),
-    class_id: serializeIds(classIds),
-    section_id: serializeIds(sectionIds),
-    segment_id: serializeIds(segmentIds),
-    student_status: serializeIds(studentStatuses),
-    is_fee_endowment: feeEndowment || undefined,
-    is_complementary: isComplementary || undefined,
-    graduated_from_class_id: serializeIds(graduatedFromClassIds),
-    graduated_year_range: graduatedYearRange || undefined,
-    payment_method: serializeIds(paymentMethods),
-    bank_name: serializeIds(bankNames),
-  }), [fromDate, toDate, campusIds, classIds, sectionIds, segmentIds, studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange, paymentMethods, bankNames]);
+    payment_method: f.method.length ? f.method.join(",") : undefined,
+    bank_name: f.bank.length ? f.bank.join(",") : undefined,
+  }), [f, fromDate, toDate]);
+  const buildParams = useCallback(() => filterParams, [filterParams]);
 
   useEffect(() => {
     setPage(1);
-  }, [fromDate, toDate, campusIds, classIds, sectionIds, segmentIds, studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange, paymentMethods, bankNames, pageSize]);
+  }, [filterParams, pageSize]);
 
   useEffect(() => {
     if (!canViewAnalytics) {
@@ -181,12 +164,28 @@ export default function DepositsReportPage() {
     }
   };
 
-  const handleRecoveriesExport = async ({ format, paper, breakdownByHead, groupBy, monthBy }: RecoveriesOptions) => {
+  const recoveriesOptions: RecoveriesOptions = {
+    monthBy: f.rc_month as RecoveriesOptions["monthBy"],
+    breakdownByHead: f.rc_breakdown,
+    groupBy: f.rc_group as RecoveriesOptions["groupBy"],
+    format: f.rc_format as RecoveriesOptions["format"],
+    paper: f.paper as PdfPaper,
+  };
+  const setRecoveriesOptions = (patch: Partial<RecoveriesOptions>) =>
+    set({
+      ...(patch.monthBy !== undefined && { rc_month: patch.monthBy }),
+      ...(patch.breakdownByHead !== undefined && { rc_breakdown: patch.breakdownByHead }),
+      ...(patch.groupBy !== undefined && { rc_group: patch.groupBy }),
+      ...(patch.format !== undefined && { rc_format: patch.format }),
+      ...(patch.paper !== undefined && { paper: patch.paper }),
+    });
+  const handleRecoveriesExport = async () => {
     if (!access.can("export")) {
       toast.error("You do not have permission to export this report.");
       return;
     }
-    setRecoveriesExporting(format);
+    const { format, paper, breakdownByHead, groupBy, monthBy } = recoveriesOptions;
+    setRecoveriesExporting(true);
     try {
       await downloadReportFile(
         "/v1/financial-reports/deposits/export",
@@ -196,7 +195,7 @@ export default function DepositsReportPage() {
           format,
           paper: format === "pdf" ? paper : undefined,
           breakdown_by_head: breakdownByHead ? "true" : undefined,
-          group_by: groupBy || undefined,
+          group_by: groupParam(groupBy),
           month_by: monthBy,
         },
         `consolidated-recoveries.${format}`,
@@ -206,9 +205,14 @@ export default function DepositsReportPage() {
       console.error(err);
       toast.error(await reportExportErrorMessage(err, "Failed to export Consolidated Recoveries"));
     } finally {
-      setRecoveriesExporting(null);
+      setRecoveriesExporting(false);
     }
   };
+
+  const encodeReport = useCallback(
+    (values: Partial<DepositsValues>) => encodeParams(DEPOSITS_SCHEMA, { ...defaultsOf(DEPOSITS_SCHEMA), ...values }),
+    [],
+  );
 
   if (!canViewAnalytics) {
     return (
@@ -228,66 +232,90 @@ export default function DepositsReportPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-            Deposits Report
-          </h1>
-          <p className="text-sm font-medium text-zinc-400 mt-1">
-            Cash — what was actually banked, including late fees and arrear surcharges.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {access.can("export") && (
+      <div>
+        <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
+          Deposits Report
+        </h1>
+        <p className="text-sm font-medium text-zinc-400 mt-1">
+          Cash — what was actually banked, including late fees and arrear surcharges.
+        </p>
+      </div>
+
+      <QuickReports
+        reports={DEPOSITS_QUICK_REPORTS}
+        currentQs={qs}
+        encode={encodeReport}
+        onApply={(report, values) => {
+          replaceAll(values);
+          if (report.opens === "recoveries" && access.can("export")) setRecoveriesOpen(true);
+        }}
+      />
+
+      <ReportFilterBar
+        values={f}
+        set={set}
+        period={
+          <DateRange
+            label="Money received between"
+            from={fromDate}
+            to={toDate}
+            onChange={({ from, to }) => set({ from, to })}
+          />
+        }
+        who={
+          <div className="min-w-[190px]">
+            <FilterDropdown
+              label="Payment method"
+              icon={Banknote}
+              value={f.method}
+              options={PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label }))}
+              placeholder="All methods"
+              onToggle={(id) => set({ method: toggleId(f.method, id) })}
+              onSetValue={(ids) => set({ method: ids })}
+              onClear={() => set({ method: [] })}
+            />
+          </div>
+        }
+        more={
+          <div className="min-w-[190px]">
+            <FilterDropdown
+              label="Bank"
+              icon={Landmark}
+              value={f.bank}
+              options={bankOptions}
+              placeholder="All banks"
+              onToggle={(id) => set({ bank: toggleId(f.bank, id) })}
+              onSetValue={(ids) => set({ bank: ids })}
+              onClear={() => set({ bank: [] })}
+            />
+          </div>
+        }
+        moreActive={f.bank.length > 0}
+        whoActive={f.method.length > 0}
+        onClear={() => set({ method: [], bank: [] })}
+        exportSlot={
+          access.can("export") ? (
             <>
-              <button
-                type="button"
-                onClick={() => setRecoveriesOpen(true)}
-                disabled={recoveriesExporting !== null}
-                title="What each student paid in this date range, against which fee head and month, in the defaulters sheet format"
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-violet-700 bg-violet-50 rounded-xl hover:bg-violet-100 transition-colors disabled:opacity-50"
-              >
-                {recoveriesExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Receipt className="h-3.5 w-3.5" />}
-                Consolidated Recoveries
-              </button>
-              {recoveriesOpen && (
-                <ConsolidatedRecoveriesDialog
-                  exporting={recoveriesExporting}
-                  onCancel={() => setRecoveriesOpen(false)}
-                  onExport={(options) => void handleRecoveriesExport(options)}
-                />
-              )}
-              <button
-                type="button"
-                onClick={() => handleExport("xlsx")}
-                disabled={isExporting !== null}
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-xl hover:bg-emerald-100 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "xlsx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                Excel
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExport("csv")}
-                disabled={isExporting !== null}
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "csv" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                CSV
-              </button>
-              <button
-                type="button"
+              <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
+              <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
+              <ExportButton
+                label="PDF"
+                title="School-format PDF (up to 2,000 rows)"
                 onClick={() => setPickingPaper(true)}
                 disabled={isExporting !== null}
-                title="School-format PDF (up to 2,000 rows)"
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-rose-700 bg-rose-50 rounded-xl hover:bg-rose-100 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                PDF
-              </button>
+                busy={isExporting === "pdf"}
+              />
+              <ExportButton
+                label="Consolidated Recoveries…"
+                icon={Receipt}
+                title="What each student paid in this date range, against which fee head and month, in the defaulters sheet format"
+                onClick={() => setRecoveriesOpen(true)}
+                disabled={recoveriesExporting}
+                busy={recoveriesExporting}
+              />
               {pickingPaper && (
                 <PdfPaperDialog
-                  reportName={"Deposits"}
+                  reportName="Deposits"
                   onCancel={() => setPickingPaper(false)}
                   onExport={(paper) => {
                     setPickingPaper(false);
@@ -295,67 +323,19 @@ export default function DepositsReportPage() {
                   }}
                 />
               )}
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-5">
-        <ReportFilters
-          campusIds={campusIds}
-          setCampusIds={setCampusIds}
-          classIds={classIds}
-          setClassIds={setClassIds}
-          sectionIds={sectionIds}
-          setSectionIds={setSectionIds}
-          segmentIds={segmentIds}
-          setSegmentIds={setSegmentIds}
-          fromDate={fromDate}
-          setFromDate={setFromDate}
-          toDate={toDate}
-          setToDate={setToDate}
-          studentStatuses={studentStatuses}
-          setStudentStatuses={setStudentStatuses}
-          feeEndowment={feeEndowment}
-          setFeeEndowment={setFeeEndowment}
-          isComplementary={isComplementary}
-          setIsComplementary={setIsComplementary}
-          graduatedFromClassIds={graduatedFromClassIds}
-          setGraduatedFromClassIds={setGraduatedFromClassIds}
-          graduatedYearRange={graduatedYearRange}
-          setGraduatedYearRange={setGraduatedYearRange}
-          extra={
-            <>
-              <div className="min-w-[200px]">
-                <FilterDropdown
-                  label="Payment method"
-                  icon={Banknote}
-                  value={paymentMethods}
-                  options={PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label }))}
-                  placeholder="All methods"
-                  hint="multi"
-                  onToggle={(id) => setPaymentMethods((prev) => toggleId(prev, id))}
-                  onSetValue={setPaymentMethods}
-                  onClear={() => setPaymentMethods([])}
+              {recoveriesOpen && (
+                <ConsolidatedRecoveriesDialog
+                  options={recoveriesOptions}
+                  onChange={setRecoveriesOptions}
+                  exporting={recoveriesExporting}
+                  onCancel={() => setRecoveriesOpen(false)}
+                  onExport={() => void handleRecoveriesExport()}
                 />
-              </div>
-              <div className="min-w-[200px]">
-                <FilterDropdown
-                  label="Bank"
-                  icon={Landmark}
-                  value={bankNames}
-                  options={bankOptions}
-                  placeholder="All banks"
-                  hint="multi"
-                  onToggle={(id) => setBankNames((prev) => toggleId(prev, id))}
-                  onSetValue={setBankNames}
-                  onClear={() => setBankNames([])}
-                />
-              </div>
+              )}
             </>
-          }
-        />
-      </div>
+          ) : undefined
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-7 gap-4">
         <TotalTile label="Cash banked" value={formatRs(totals?.total_amount)} sub={`${(totals?.count ?? 0).toLocaleString()} deposits`} />

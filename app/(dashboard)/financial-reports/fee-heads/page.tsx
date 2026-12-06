@@ -1,53 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle, Download, FileText, Info, LayoutDashboard, Loader2, Scale,
-} from "lucide-react";
+import { AlertTriangle, FileText, Info, LayoutDashboard, Loader2, Scale } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { serializeIds, toggleId } from "@/components/filters/filter-params";
-import { ReportFilters, type YesNoFilter } from "../_components/report-filters";
+import { toggleId } from "@/components/filters/filter-params";
+import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
+import { ReportFilterBar, DateRange, ExportButton, Segmented, Toggle } from "../_components/report-filter-bar";
+import { QuickReports } from "../_components/quick-reports";
+import { useReportUrlState } from "../_components/use-report-url-state";
+import { groupParam } from "../_components/export-dialog";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
 import { ReportSnapshotsPanel } from "../_components/report-snapshots-panel";
 import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
 import { PdfPaperDialog, type PdfPaper } from "../_components/pdf-paper";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
+import { formatRs, type PaginationMeta } from "../_components/report-utils";
+import { FeePositionDialog, type FeePositionOptions } from "./_components/fee-position-dialog";
 import {
-  currentMonthRange,
-  formatRs,
-  type PaginationMeta,
-} from "../_components/report-utils";
-import { useLockedCampusId } from "@/hooks/use-tile-access";
-import {
-  FeePositionDialog,
-  type FeePositionFormat,
-  type FeePositionOptions,
-} from "./_components/fee-position-dialog";
-
-const FEE_STATUSES = [
-  { id: "NOT_ISSUED", label: "Not issued" },
-  { id: "ISSUED", label: "Issued" },
-  { id: "PARTIALLY_PAID", label: "Partially paid" },
-  { id: "PAID", label: "Paid" },
-  { id: "DISCOUNT", label: "Discount" },
-  { id: "WAIVED", label: "Waived" },
-] as const;
-
-const VIEW_OPTIONS = [
-  { id: "heads", label: "Fee heads" },
-  { id: "student", label: "By student" },
-  { id: "fee_type", label: "By fee type" },
-  { id: "period", label: "By period" },
-  { id: "class", label: "By class" },
-  { id: "fee_date", label: "By fee date" },
-] as const;
-
-type ReportView = (typeof VIEW_OPTIONS)[number]["id"];
+  FEE_HEADS_QUICK_REPORTS,
+  FEE_HEADS_SCHEMA,
+  FEE_STATUSES,
+  VIEW_OPTIONS,
+  type FeeHeadsValues,
+  type ReportView,
+} from "./_components/fee-heads-url";
 
 type FeeHeadRow = {
   id: number;
@@ -162,30 +143,27 @@ function statusClass(status: string): string {
 }
 
 export default function FeeHeadsReportPage() {
+  return (
+    <Suspense fallback={null}>
+      <FeeHeadsReport />
+    </Suspense>
+  );
+}
+
+function FeeHeadsReport() {
   const { user } = useAuthState();
-  const lockedCampusId = useLockedCampusId();
   const access = useFinancialReportsAccess();
   const canViewAnalytics =
     user?.role === "SUPER_ADMIN" ||
     user?.permissions?.includes("system.analytics.view");
-  const month = currentMonthRange();
-  const campusLocked = lockedCampusId != null;
 
-  const [fromDate, setFromDate] = useState(month.from);
-  const [toDate, setToDate] = useState(month.to);
-  const [campusIds, setCampusIds] = useState<number[]>(
-    campusLocked && lockedCampusId != null ? [lockedCampusId] : [],
-  );
-  const [classIds, setClassIds] = useState<number[]>([]);
-  const [sectionIds, setSectionIds] = useState<number[]>([]);
-  const [segmentIds, setSegmentIds] = useState<number[]>([]);
-  const [studentStatuses, setStudentStatuses] = useState<string[]>([]);
-  const [feeEndowment, setFeeEndowment] = useState<YesNoFilter>("");
-  const [isComplementary, setIsComplementary] = useState<YesNoFilter>("");
-  const [graduatedFromClassIds, setGraduatedFromClassIds] = useState<number[]>([]);
-  const [graduatedYearRange, setGraduatedYearRange] = useState("");
-  const [statuses, setStatuses] = useState<string[]>([]);
-  const [view, setView] = useState<ReportView>("heads");
+  // TAFSD-674: every filter and export option lives in the URL.
+  const { values: f, set, replaceAll, qs } = useReportUrlState(FEE_HEADS_SCHEMA);
+  const thisMonth = monthRange(todayPk());
+  const fromDate = f.from || thisMonth.from;
+  const toDate = f.to || thisMonth.to;
+  const view = f.view as ReportView;
+
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [items, setItems] = useState<FeeHeadRow[]>([]);
@@ -200,31 +178,19 @@ export default function FeeHeadsReportPage() {
   const [isExporting, setIsExporting] = useState<"xlsx" | "csv" | "pdf" | null>(null);
   // TAFSD-425: the PDF asks for its paper first.
   const [pickingPaper, setPickingPaper] = useState(false);
-  // TAFSD-341: the By student Excel / CSV is the defaulters student sheet, with its options.
-  const [breakdownByHead, setBreakdownByHead] = useState(false);
-  // TAFSD-431: split a month billed on several fee dates into a column per date.
-  const [splitByFeeDate, setSplitByFeeDate] = useState(true);
-  const [groupBy, setGroupBy] = useState<"" | "class" | "section" | "family">("");
 
-  const buildParams = useCallback(() => ({
+  // One params builder: the student filters come from the shared codec.
+  const filterParams = useMemo(() => ({
+    ...studentFilterParams(f),
     from_date: fromDate,
     to_date: toDate,
-    campus_id: serializeIds(campusIds),
-    class_id: serializeIds(classIds),
-    section_id: serializeIds(sectionIds),
-    segment_id: serializeIds(segmentIds),
-    student_status: serializeIds(studentStatuses),
-    is_fee_endowment: feeEndowment || undefined,
-    is_complementary: isComplementary || undefined,
-    graduated_from_class_id: serializeIds(graduatedFromClassIds),
-    graduated_year_range: graduatedYearRange || undefined,
-    status: serializeIds(statuses),
-    view,
-  }), [fromDate, toDate, campusIds, classIds, sectionIds, segmentIds, studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange, statuses, view]);
+    status: f.fee_status.length ? f.fee_status.join(",") : undefined,
+  }), [f, fromDate, toDate]);
+  const buildParams = useCallback(() => ({ ...filterParams, view }), [filterParams, view]);
 
   useEffect(() => {
     setPage(1);
-  }, [fromDate, toDate, campusIds, classIds, sectionIds, segmentIds, studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange, statuses, pageSize, view]);
+  }, [filterParams, pageSize, view]);
 
   useEffect(() => {
     if (!canViewAnalytics) {
@@ -274,9 +240,9 @@ export default function FeeHeadsReportPage() {
           ...buildParams(),
           format,
           // TAFSD-425: the PDF prints the same sheet, so it takes the same options.
-          breakdown_by_head: view === "student" && breakdownByHead ? "true" : undefined,
-          group_by: view === "student" && groupBy ? groupBy : undefined,
-          split_by_fee_date: view === "student" && splitByFeeDate ? "true" : undefined,
+          breakdown_by_head: view === "student" && f.breakdown ? "true" : undefined,
+          group_by: view === "student" ? groupParam(f.group) : undefined,
+          split_by_fee_date: view === "student" && f.split ? "true" : undefined,
           paper: format === "pdf" ? paper : undefined,
         },
         `fee-heads-report.${format}`,
@@ -291,25 +257,39 @@ export default function FeeHeadsReportPage() {
 
   // TAFSD-620: Consolidated Fee Position asks for its layout first.
   const [feePositionOpen, setFeePositionOpen] = useState(false);
-  const [feePositionExporting, setFeePositionExporting] = useState<FeePositionFormat | null>(null);
-  const handleFeePositionExport = async ({ format, paper, layout, groupBy, includeUnbilledAfterLeaving }: FeePositionOptions) => {
+  const [feePositionExporting, setFeePositionExporting] = useState(false);
+  const feePositionOptions: FeePositionOptions = {
+    layout: f.fp_layout as FeePositionOptions["layout"],
+    groupBy: f.fp_group as FeePositionOptions["groupBy"],
+    includeUnbilledAfterLeaving: f.fp_unbilled,
+    format: f.fp_format as FeePositionOptions["format"],
+    paper: f.paper as PdfPaper,
+  };
+  const setFeePositionOptions = (patch: Partial<FeePositionOptions>) =>
+    set({
+      ...(patch.layout !== undefined && { fp_layout: patch.layout }),
+      ...(patch.groupBy !== undefined && { fp_group: patch.groupBy }),
+      ...(patch.includeUnbilledAfterLeaving !== undefined && { fp_unbilled: patch.includeUnbilledAfterLeaving }),
+      ...(patch.format !== undefined && { fp_format: patch.format }),
+      ...(patch.paper !== undefined && { paper: patch.paper }),
+    });
+  const handleFeePositionExport = async () => {
     if (!access.can("export")) {
       toast.error("You do not have permission to export this report.");
       return;
     }
-    setFeePositionExporting(format);
+    const { layout, groupBy, includeUnbilledAfterLeaving, format, paper } = feePositionOptions;
+    setFeePositionExporting(true);
     try {
       // The page's view is how the table is rolled up, not a filter.
-      const { view: _view, ...filters } = buildParams();
-      void _view;
       await downloadReportFile(
         "/v1/financial-reports/fee-position/export",
         {
-          ...filters,
+          ...filterParams,
           format,
           layout,
           paper: format === "pdf" ? paper : undefined,
-          group_by: layout !== "summary" && groupBy ? groupBy : undefined,
+          group_by: layout !== "summary" ? groupParam(groupBy) : undefined,
           include_unbilled_after_leaving: includeUnbilledAfterLeaving ? "true" : undefined,
         },
         `consolidated-fee-position.${format}`,
@@ -319,9 +299,14 @@ export default function FeeHeadsReportPage() {
       console.error(err);
       toast.error(await reportExportErrorMessage(err, "Failed to export Consolidated Fee Position"));
     } finally {
-      setFeePositionExporting(null);
+      setFeePositionExporting(false);
     }
   };
+
+  const encodeReport = useCallback(
+    (values: Partial<FeeHeadsValues>) => encodeParams(FEE_HEADS_SCHEMA, { ...defaultsOf(FEE_HEADS_SCHEMA), ...values }),
+    [],
+  );
 
   const viewLabel = VIEW_OPTIONS.find((option) => option.id === view)?.label.toLowerCase() ?? "rows";
   const isEmpty =
@@ -346,125 +331,104 @@ export default function FeeHeadsReportPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-            Fee Heads Report
-          </h1>
-          <p className="text-sm font-medium text-zinc-400 mt-1">
-            Accrual — issued on a voucher vs scheduled but not yet billed. Discounts are netted in as negative amounts; late payment surcharges are excluded.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 max-w-full">
-            {VIEW_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => setView(option.id)}
-                className={`h-9 px-3 rounded-lg text-[11px] font-black uppercase tracking-widest transition-colors ${
-                  view === option.id
-                    ? "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 shadow-sm"
-                    : "text-zinc-500"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
+      <div>
+        <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
+          Fee Heads Report
+        </h1>
+        <p className="text-sm font-medium text-zinc-400 mt-1">
+          Accrual — issued on a voucher vs scheduled but not yet billed. Discounts are netted in as negative amounts; late payment surcharges are excluded.
+        </p>
+      </div>
+
+      <QuickReports
+        reports={FEE_HEADS_QUICK_REPORTS}
+        currentQs={qs}
+        encode={encodeReport}
+        onApply={(report, values) => {
+          replaceAll(values);
+          if (report.opens === "fee-position" && access.can("export")) setFeePositionOpen(true);
+        }}
+      />
+
+      <ReportFilterBar
+        values={f}
+        set={set}
+        period={
+          <DateRange
+            label="Fee months"
+            from={fromDate}
+            to={toDate}
+            onChange={({ from, to }) => set({ from, to })}
+          />
+        }
+        who={
+          <div className="min-w-[180px]">
+            <FilterDropdown
+              label="Fee status"
+              icon={FileText}
+              value={f.fee_status}
+              options={FEE_STATUSES.map((s) => ({ id: s.id, label: s.label }))}
+              placeholder="All statuses"
+              onToggle={(id) => set({ fee_status: toggleId(f.fee_status, id) })}
+              onSetValue={(ids) => set({ fee_status: ids })}
+              onClear={() => set({ fee_status: [] })}
+            />
           </div>
-          {access.can("export") && (
-            <>
-              {view === "student" && (
-                <label
-                  className="flex items-center gap-2 h-9 px-3 rounded-xl text-[11px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 cursor-pointer select-none"
-                  title="In the exported Excel / CSV, list every fee head billed in each month with its own amount"
-                >
-                  <input
-                    type="checkbox"
-                    checked={breakdownByHead}
-                    onChange={(e) => setBreakdownByHead(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-emerald-600"
-                  />
-                  Break down by fee head
-                </label>
-              )}
-              {view === "student" && (
-                <label
-                  className="flex items-center gap-2 h-9 px-3 rounded-xl text-[11px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 cursor-pointer select-none"
-                  title="In the export, show each month's fee dates: a column per date when a month was billed on more than one (with the fee head breakdown, listed in REMARKS instead)"
-                >
-                  <input
-                    type="checkbox"
-                    checked={splitByFeeDate}
-                    onChange={(e) => setSplitByFeeDate(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-emerald-600"
-                  />
-                  Split months by fee date
-                </label>
-              )}
-              {view === "student" && (
-                <label
-                  className="flex items-center gap-2 h-9 pl-3 pr-1 rounded-xl text-[11px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 select-none"
-                  title="In the exported Excel / CSV, list students in groups, each with a subtotal and a blank row before the next"
-                >
-                  Group by
-                  <select
-                    value={groupBy}
-                    onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
-                    className="h-7 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-2 text-[11px] font-bold text-zinc-700 dark:text-zinc-200"
-                  >
-                    <option value="">None</option>
-                    <option value="class">Class</option>
-                    <option value="section">Section</option>
-                    <option value="family">Family</option>
-                  </select>
-                </label>
-              )}
-              <button
-                type="button"
-                onClick={() => setFeePositionOpen(true)}
-                disabled={feePositionExporting !== null}
-                title="Receivables, recoveries and balance side by side for these fee dates and filters, ending in the net balance"
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-indigo-700 bg-indigo-50 rounded-xl hover:bg-indigo-100 transition-colors disabled:opacity-50"
-              >
-                {feePositionExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Scale className="h-3.5 w-3.5" />}
-                Consolidated Fee Position
-              </button>
-              {feePositionOpen && (
-                <FeePositionDialog
-                  exporting={feePositionExporting}
-                  onCancel={() => setFeePositionOpen(false)}
-                  onExport={(options) => void handleFeePositionExport(options)}
+        }
+        whoActive={f.fee_status.length > 0}
+        onClear={() => set({ fee_status: [] })}
+        show={
+          <>
+            <Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={(v) => set({ view: v })} />
+            {view === "student" && (
+              <>
+                <Segmented
+                  label="Group by (export)"
+                  value={f.group as "none" | "class" | "section" | "family"}
+                  options={[
+                    { id: "none", label: "None" },
+                    { id: "class", label: "Class" },
+                    { id: "section", label: "Section" },
+                    { id: "family", label: "Family" },
+                  ]}
+                  onChange={(v) => set({ group: v })}
                 />
-              )}
-              <button
-                type="button"
-                onClick={() => handleExport("xlsx")}
-                disabled={isExporting !== null}
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-xl hover:bg-emerald-100 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "xlsx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                Excel
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExport("csv")}
-                disabled={isExporting !== null}
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "csv" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                CSV
-              </button>
-              <button
-                type="button"
+                <Toggle
+                  label="Break down by fee head"
+                  title="In the export, list every fee head billed in each month with its own amount"
+                  checked={f.breakdown}
+                  onChange={(v) => set({ breakdown: v })}
+                />
+                <Toggle
+                  label="Split months by fee date"
+                  title="In the export, a column per date when a month was billed on more than one (with the fee head breakdown, listed in REMARKS instead)"
+                  checked={f.split}
+                  onChange={(v) => set({ split: v })}
+                />
+              </>
+            )}
+          </>
+        }
+        exportSlot={
+          access.can("export") ? (
+            <>
+              <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
+              <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
+              <ExportButton
+                label="PDF"
+                title="School-format PDF (up to 2,000 rows)"
                 onClick={() => setPickingPaper(true)}
                 disabled={isExporting !== null}
-                title="School-format PDF (up to 2,000 rows)"
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-rose-700 bg-rose-50 rounded-xl hover:bg-rose-100 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                PDF
-              </button>
+                busy={isExporting === "pdf"}
+              />
+              <ExportButton
+                label="Consolidated Fee Position…"
+                icon={Scale}
+                title="Receivables, recoveries and balance side by side for these fee months and filters, ending in the net balance"
+                onClick={() => setFeePositionOpen(true)}
+                disabled={feePositionExporting}
+                busy={feePositionExporting}
+              />
               {pickingPaper && (
                 <PdfPaperDialog
                   reportName={view === "heads" ? "Fee Heads" : `Fee Heads ${viewLabel}`}
@@ -475,22 +439,30 @@ export default function FeeHeadsReportPage() {
                   }}
                 />
               )}
+              {feePositionOpen && (
+                <FeePositionDialog
+                  options={feePositionOptions}
+                  onChange={setFeePositionOptions}
+                  exporting={feePositionExporting}
+                  onCancel={() => setFeePositionOpen(false)}
+                  onExport={() => void handleFeePositionExport()}
+                />
+              )}
             </>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
-      <div className="flex items-start gap-3 bg-blue-50 border border-blue-100 text-blue-900 rounded-2xl p-4 text-sm dark:bg-blue-950/20 dark:border-blue-900/30 dark:text-blue-200">
-        <Info className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" />
+      <div className="flex items-start gap-3 bg-zinc-50 border border-zinc-200 text-zinc-600 rounded-2xl p-4 text-sm dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300">
+        <Info className="h-5 w-5 text-zinc-400 flex-shrink-0 mt-0.5" />
         <p>
-          Late payment surcharges are excluded from this report. For LPS figures, see{" "}
+          Fee months filter on each head&apos;s fee date. Not issued heads are scheduled but not yet billed.
+          Late payment surcharges are excluded; for LPS see{" "}
           <Link href="/financial-reports/deposits" className="font-bold underline underline-offset-2">
-            Deposits Report
+            Deposits
           </Link>
-          . Date range filters on fee date; use <strong>By period</strong> for month-wise totals by academic period.
-          Discounts are included as negative amounts (status <strong>Discount</strong>) and net out of billed/outstanding totals.
-          Paid is cash received — a discount that settled a head is not counted as paid. Use <strong>By fee date</strong> to see
-          each fee date&apos;s discount next to what was billed on it.
+          . Discounts are negative amounts that net out of billed and outstanding; paid is cash only. Graduated students
+          show their graduation class: include <strong>Graduated</strong> in student status to filter them by class.
         </p>
       </div>
 
@@ -502,51 +474,6 @@ export default function FeeHeadsReportPage() {
           </p>
         </div>
       )}
-
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-5 space-y-2">
-        <ReportFilters
-          campusIds={campusIds}
-          setCampusIds={setCampusIds}
-          classIds={classIds}
-          setClassIds={setClassIds}
-          sectionIds={sectionIds}
-          setSectionIds={setSectionIds}
-          segmentIds={segmentIds}
-          setSegmentIds={setSegmentIds}
-          fromDate={fromDate}
-          setFromDate={setFromDate}
-          toDate={toDate}
-          setToDate={setToDate}
-          studentStatuses={studentStatuses}
-          setStudentStatuses={setStudentStatuses}
-          feeEndowment={feeEndowment}
-          setFeeEndowment={setFeeEndowment}
-          isComplementary={isComplementary}
-          setIsComplementary={setIsComplementary}
-          graduatedFromClassIds={graduatedFromClassIds}
-          setGraduatedFromClassIds={setGraduatedFromClassIds}
-          graduatedYearRange={graduatedYearRange}
-          setGraduatedYearRange={setGraduatedYearRange}
-          extra={
-            <div className="min-w-[200px]">
-              <FilterDropdown
-                label="Status"
-                icon={FileText}
-                value={statuses}
-                options={FEE_STATUSES.map((s) => ({ id: s.id, label: s.label }))}
-                placeholder="All statuses"
-                hint="multi"
-                onToggle={(id) => setStatuses((prev) => toggleId(prev, id))}
-                onSetValue={setStatuses}
-                onClear={() => setStatuses([])}
-              />
-            </div>
-          }
-        />
-        <p className="text-[11px] text-zinc-400 font-medium ml-1">
-          Not issued heads are scheduled but not yet billed. Graduated students show their graduation class; include <strong>Graduated</strong> in student status to filter them by class.
-        </p>
-      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-4">
         <TotalTile label="Heads" value={(totals?.count ?? 0).toLocaleString()} />
