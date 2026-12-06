@@ -1,16 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle, BellRing, CheckSquare, Download, Info, LayoutDashboard, Loader2, Printer, Search,
-} from "lucide-react";
+import { AlertTriangle, BellRing, CheckSquare, Info, LayoutDashboard, Loader2, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
-import { serializeIds, toggleId } from "@/components/filters/filter-params";
+import { toggleId } from "@/components/filters/filter-params";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { ReportFilters, STUDENT_STATUS_OPTIONS, type YesNoFilter } from "../_components/report-filters";
+import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
+import { ReportFilterBar, DateField, ExportButton, Segmented, STUDENT_STATUS_OPTIONS, Toggle } from "../_components/report-filter-bar";
+import { QuickReports } from "../_components/quick-reports";
+import { useReportUrlState } from "../_components/use-report-url-state";
+import { groupParam } from "../_components/export-dialog";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
 import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
@@ -22,6 +24,7 @@ import {
 import { MonthStrip, StripLegend, type StripCell } from "./_components/month-strip";
 import { SeverityBar, type SeverityDistributionRow } from "./_components/severity-bar";
 import {
+  ALL_EXPORT_KEYS,
   ExportColumnsDialog,
   type DefaulterExportColumn,
   type DefaulterExportFormat,
@@ -29,9 +32,14 @@ import {
 } from "./_components/export-columns-dialog";
 import { NotifyDefaulterDialog, type LastNotified } from "./_components/notify-defaulter-dialog";
 import { BulkNotifyDefaultersDialog } from "./_components/bulk-notify-dialog";
-import { useLockedCampusId } from "@/hooks/use-tile-access";
-
-type View = "students" | "by_class" | "by_campus" | "aging";
+import {
+  DEFAULTERS_QUICK_REPORTS,
+  DEFAULTERS_SCHEMA,
+  SORTS,
+  VIEWS,
+  type DefaultersValues,
+  type View,
+} from "./_components/defaulters-url";
 
 /**
  * Quick picks for students no longer at the school. Quit is LEFT only —
@@ -43,21 +51,6 @@ const LEAVER_STATUSES = [
   { id: "GRADUATED", label: "Graduated", hint: "Graduated students" },
 ] as const;
 type LeaverStatus = (typeof LEAVER_STATUSES)[number]["id"];
-
-const VIEWS: { id: View; label: string }[] = [
-  { id: "students", label: "Students" },
-  { id: "by_class", label: "By Class" },
-  { id: "by_campus", label: "By Campus" },
-  { id: "aging", label: "Aging" },
-];
-
-const SORTS: { id: string; label: string }[] = [
-  { id: "months_behind", label: "Months behind" },
-  { id: "arrears_outstanding", label: "Arrears outstanding" },
-  { id: "oldest_arrear", label: "Oldest arrear" },
-  { id: "arrear_head_count", label: "Arrear heads" },
-  { id: "student_name", label: "Student name" },
-];
 
 type StudentRow = {
   cc: number;
@@ -144,14 +137,16 @@ type Totals = {
   months_behind_distribution: { mode: number[]; median: number };
 };
 
-function todayDateOnly(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export default function DefaultersReportPage() {
+  return (
+    <Suspense fallback={null}>
+      <DefaultersReport />
+    </Suspense>
+  );
 }
 
-export default function DefaultersReportPage() {
+function DefaultersReport() {
   const { user } = useAuthState();
-  const lockedCampusId = useLockedCampusId();
   const access = useFinancialReportsAccess();
   // TAFSD-384: the row being notified, and sends made since the list loaded.
   const [notifyRow, setNotifyRow] = useState<StudentRow | null>(null);
@@ -161,47 +156,28 @@ export default function DefaultersReportPage() {
   const canViewAnalytics =
     user?.role === "SUPER_ADMIN" ||
     user?.permissions?.includes("system.analytics.view");
-  const campusLocked = lockedCampusId != null;
 
-  const [asOfDate, setAsOfDate] = useState(todayDateOnly());
-  const [stripMonths, setStripMonths] = useState(12);
-  const [minMonthsBehind, setMinMonthsBehind] = useState(1);
-  // Empty string = no cap. Paired with min to express "4 & 5 months only" etc.
-  const [maxMonthsBehind, setMaxMonthsBehind] = useState<string>("");
-  // "YYYY-MM" or "". Narrows to students owing a fee that fell due (fee_date)
-  // in that month — e.g. who defaulted on the August fee.
-  const [arrearMonth, setArrearMonth] = useState("");
-  const [severities, setSeverities] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState("months_behind");
-  const [ccSearch, setCcSearch] = useState("");
-  const [view, setView] = useState<View>("students");
-
-  const [campusIds, setCampusIds] = useState<number[]>(
-    campusLocked && lockedCampusId != null ? [lockedCampusId] : [],
-  );
-  const [classIds, setClassIds] = useState<number[]>([]);
-  const [sectionIds, setSectionIds] = useState<number[]>([]);
-  const [segmentIds, setSegmentIds] = useState<number[]>([]);
-  // Defaults to enrolled students, but is clearable — widen it to LEFT /
-  // EXPELLED / GRADUATED and this doubles as a recovery list. The backend has no
-  // default here on purpose: an empty array and "unset" are indistinguishable
-  // over the wire, so a server-side default would make "all statuses"
-  // inexpressible.
-  const [studentStatuses, setStudentStatuses] = useState<string[]>(["ENROLLED"]);
+  // TAFSD-674: every filter and export option lives in the URL.
+  const { values: f, set, replaceAll, qs } = useReportUrlState(DEFAULTERS_SCHEMA);
+  const today = todayPk();
+  const asOfDate = f.as_of || today;
+  const view = f.view as View;
+  const sortBy = f.sort;
+  const stripMonths = Math.min(24, Math.max(1, Number(f.strip) || 12));
+  const minMonthsBehind = Math.max(1, Number(f.min) || 1);
+  const maxMonthsBehind = f.max;
+  const arrearMonth = f.arrear_month;
+  const severities = f.severity;
+  const ccSearch = f.cc;
+  const studentStatuses = f.student_status;
   // One-click former-student lists (TAFSD-292). Picking one narrows the status
   // filter to exactly the picked leaver statuses; they combine with each other.
   // Unpicking the last one goes back to the page default (enrolled).
   const toggleLeaverStatus = (status: LeaverStatus) => {
-    setStudentStatuses((current) => {
-      const picked = current.filter((s): s is LeaverStatus => LEAVER_STATUSES.some((l) => l.id === s));
-      const next = picked.includes(status) ? picked.filter((s) => s !== status) : [...picked, status];
-      return next.length ? next : ["ENROLLED"];
-    });
+    const picked = studentStatuses.filter((s): s is LeaverStatus => LEAVER_STATUSES.some((l) => l.id === s));
+    const next = picked.includes(status) ? picked.filter((s) => s !== status) : [...picked, status];
+    set({ student_status: next.length ? next : ["ENROLLED"] });
   };
-  const [feeEndowment, setFeeEndowment] = useState<YesNoFilter>("");
-  const [isComplementary, setIsComplementary] = useState<YesNoFilter>("");
-  const [graduatedFromClassIds, setGraduatedFromClassIds] = useState<number[]>([]);
-  const [graduatedYearRange, setGraduatedYearRange] = useState("");
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -217,40 +193,27 @@ export default function DefaultersReportPage() {
   const [distribution, setDistribution] = useState<SeverityDistributionRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState<DefaulterExportFormat | null>(null);
-  // TAFSD-293: list each fee head and its amount in the export's month cells.
-  // Off keeps today's one-total-per-month sheet. Export only — not a filter.
-  const [breakdownByHead, setBreakdownByHead] = useState(false);
-  // TAFSD-337: groups in the exported sheet, each with a subtotal.
-  const [groupBy, setGroupBy] = useState<"" | "class" | "section" | "family">("");
   // TAFSD-301: the Students view's export asks which columns to include first.
   const [pickingColumnsFor, setPickingColumnsFor] = useState<DefaulterExportFormat | null>(null);
 
   const buildParams = useCallback(() => ({
+    ...studentFilterParams(f),
     as_of_date: asOfDate,
     strip_months: stripMonths,
     min_months_behind: minMonthsBehind,
     max_months_behind: maxMonthsBehind.trim() ? Number(maxMonthsBehind.trim()) : undefined,
     arrear_month: arrearMonth || undefined,
-    severity: serializeIds(severities),
+    severity: severities.length ? severities.join(",") : undefined,
     sort_by: sortBy,
     sort_dir: sortBy === "student_name" || sortBy === "oldest_arrear" ? "asc" : "desc",
     view,
     cc: ccSearch.trim() ? Number(ccSearch.trim()) : undefined,
-    campus_id: serializeIds(campusIds),
-    class_id: serializeIds(classIds),
-    section_id: serializeIds(sectionIds),
-    segment_id: serializeIds(segmentIds),
-    student_status: serializeIds(studentStatuses),
-    is_fee_endowment: feeEndowment || undefined,
-    is_complementary: isComplementary || undefined,
-    graduated_from_class_id: serializeIds(graduatedFromClassIds),
-    graduated_year_range: graduatedYearRange || undefined,
-  }), [asOfDate, stripMonths, minMonthsBehind, maxMonthsBehind, arrearMonth, severities, sortBy, view, ccSearch, campusIds, classIds, sectionIds, segmentIds, studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange]);
+  }), [f, asOfDate, stripMonths, minMonthsBehind, maxMonthsBehind, arrearMonth, severities, sortBy, view, ccSearch]);
 
   useEffect(() => {
     setPage(1);
     setSelectedCcs(new Set());
-  }, [asOfDate, stripMonths, minMonthsBehind, maxMonthsBehind, arrearMonth, severities, sortBy, view, ccSearch, campusIds, classIds, sectionIds, segmentIds, studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange, pageSize]);
+  }, [buildParams, pageSize]);
 
   const currentStudentRows = useMemo(() => {
     return view === "students" ? (items as StudentRow[]) : [];
@@ -347,8 +310,8 @@ export default function DefaultersReportPage() {
         {
           ...buildParams(),
           format,
-          breakdown_by_head: view === "students" && breakdownByHead ? "true" : undefined,
-          group_by: view === "students" && groupBy ? groupBy : undefined,
+          breakdown_by_head: view === "students" && f.breakdown ? "true" : undefined,
+          group_by: view === "students" ? groupParam(f.group) : undefined,
           columns: view === "students" && columns ? columns.join(",") : undefined,
           months_back: view === "students" && monthsBack ? monthsBack : undefined,
           paper: format === "pdf" ? paper : undefined,
@@ -376,86 +339,22 @@ export default function DefaultersReportPage() {
   }
 
   const mode = totals?.months_behind_distribution?.mode ?? [];
+  const encodeReport = (values: Partial<DefaultersValues>) =>
+    encodeParams(DEFAULTERS_SCHEMA, { ...defaultsOf(DEFAULTERS_SCHEMA), ...values });
+  const pickedColumns: DefaulterExportColumn[] = f.cols.length ? (f.cols as DefaulterExportColumn[]) : ALL_EXPORT_KEYS;
+  const monthsBack = Math.min(24, Math.max(1, Number(f.months_back) || stripMonths));
+  const numberInput = "h-11 w-24 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400";
+  const smallLabel = "text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1";
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-            Defaulters Report
-          </h1>
-          <p className="text-sm font-medium text-zinc-400 mt-1">
-            Students carrying arrears across multiple months, ranked by how far behind they are.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {access.can("export") && (
-            <>
-              {view === "students" && (
-                <label
-                  className="flex items-center gap-2 h-9 px-3 rounded-xl text-[11px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 cursor-pointer select-none"
-                  title="In the exported file, list every fee head owed in each month with its own amount"
-                >
-                  <input
-                    type="checkbox"
-                    checked={breakdownByHead}
-                    onChange={(e) => setBreakdownByHead(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-emerald-600"
-                  />
-                  Break down by fee head
-                </label>
-              )}
-              {view === "students" && (
-                <label
-                  className="flex items-center gap-2 h-9 pl-3 pr-1 rounded-xl text-[11px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 select-none"
-                  title="In the exported file, list students in groups, each with a subtotal and a blank row before the next"
-                >
-                  Group by
-                  <select
-                    value={groupBy}
-                    onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
-                    className="h-7 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-2 text-[11px] font-bold text-zinc-700 dark:text-zinc-200"
-                  >
-                    <option value="">None</option>
-                    <option value="class">Class</option>
-                    <option value="section">Section</option>
-                    <option value="family">Family</option>
-                  </select>
-                </label>
-              )}
-              <button
-                type="button"
-                onClick={() => (view === "students" ? setPickingColumnsFor("xlsx") : handleExport("xlsx"))}
-                disabled={isExporting !== null}
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-xl hover:bg-emerald-100 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "xlsx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                Excel
-              </button>
-              <button
-                type="button"
-                onClick={() => (view === "students" ? setPickingColumnsFor("csv") : handleExport("csv"))}
-                disabled={isExporting !== null}
-                className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-zinc-600 bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
-              >
-                {isExporting === "csv" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                CSV
-              </button>
-              {/* TAFSD-417: a landscape print of the Excel sheet, students view only. */}
-              {view === "students" && (
-                <button
-                  type="button"
-                  onClick={() => setPickingColumnsFor("pdf")}
-                  disabled={isExporting !== null}
-                  className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-rose-700 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300 rounded-xl hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors disabled:opacity-50"
-                >
-                  {isExporting === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
-                  PDF
-                </button>
-              )}
-            </>
-          )}
-        </div>
+      <div>
+        <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
+          Defaulters Report
+        </h1>
+        <p className="text-sm font-medium text-zinc-400 mt-1">
+          Students carrying arrears across multiple months, ranked by how far behind they are.
+        </p>
       </div>
 
       {notifyRow && (
@@ -486,207 +385,217 @@ export default function DefaultersReportPage() {
       {pickingColumnsFor && (
         <ExportColumnsDialog
           format={pickingColumnsFor}
-          breakdownByHead={breakdownByHead}
-          defaultMonthsBack={stripMonths}
+          breakdownByHead={f.breakdown}
+          picked={pickedColumns}
+          monthsBack={monthsBack}
+          paper={f.paper as PdfPaper}
+          onChange={({ picked, monthsBack: mb, paper }) =>
+            set({
+              ...(picked !== undefined && { cols: picked.length === ALL_EXPORT_KEYS.length ? [] : picked }),
+              ...(mb !== undefined && { months_back: mb === stripMonths ? "" : String(mb) }),
+              ...(paper !== undefined && { paper }),
+            })
+          }
           asOfDate={asOfDate}
           onCancel={() => setPickingColumnsFor(null)}
-          onExport={(columns, monthsBack, paper) => {
+          onExport={(columns, mb, paper) => {
             const format = pickingColumnsFor;
             setPickingColumnsFor(null);
-            void handleExport(format, columns, monthsBack, paper);
+            void handleExport(format, columns, mb, paper);
           }}
         />
       )}
 
-      <div className="flex flex-wrap gap-1 p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-900 w-fit">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            onClick={() => setView(v.id)}
-            className={`h-9 px-4 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors ${
-              view === v.id
-                ? "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 shadow-sm"
-                : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-            }`}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
+      <QuickReports
+        reports={DEFAULTERS_QUICK_REPORTS}
+        currentQs={qs}
+        encode={encodeReport}
+        onApply={(report, values) => {
+          replaceAll(values);
+          if (report.opens === "columns" && access.can("export")) setPickingColumnsFor("xlsx");
+        }}
+      />
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-5 shadow-sm">
-        <ReportFilters
-          campusIds={campusIds}
-          setCampusIds={setCampusIds}
-          classIds={classIds}
-          setClassIds={setClassIds}
-          sectionIds={sectionIds}
-          setSectionIds={setSectionIds}
-          segmentIds={segmentIds}
-          setSegmentIds={setSegmentIds}
-          studentStatuses={studentStatuses}
-          setStudentStatuses={setStudentStatuses}
-          feeEndowment={feeEndowment}
-          setFeeEndowment={setFeeEndowment}
-          isComplementary={isComplementary}
-          setIsComplementary={setIsComplementary}
-          graduatedFromClassIds={graduatedFromClassIds}
-          setGraduatedFromClassIds={setGraduatedFromClassIds}
-          graduatedYearRange={graduatedYearRange}
-          setGraduatedYearRange={setGraduatedYearRange}
-          extra={
-            <>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1">
-                  As of (exclusive)
-                </label>
-                <input
-                  type="date"
-                  value={asOfDate}
-                  onChange={(e) => setAsOfDate(e.target.value)}
-                  className="h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1">
-                  Former students
-                </label>
-                <div className="flex items-center gap-1 h-11">
-                  {LEAVER_STATUSES.map((l) => {
-                    const active = studentStatuses.includes(l.id);
-                    return (
-                      <button
-                        key={l.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => toggleLeaverStatus(l.id)}
-                        title={l.hint}
-                        className={`h-9 px-3 rounded-xl text-[11px] font-bold transition-colors ${
-                          active
-                            ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                            : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                        }`}
-                      >
-                        {l.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1">
-                  Min months behind
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={minMonthsBehind}
-                  onChange={(e) => setMinMonthsBehind(Math.max(1, Number(e.target.value) || 1))}
-                  className="h-11 w-28 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1">
-                  Max months behind
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  placeholder="no cap"
-                  value={maxMonthsBehind}
-                  onChange={(e) => setMaxMonthsBehind(e.target.value)}
-                  className="h-11 w-28 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1">
-                  Arrear month
-                </label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="month"
-                    value={arrearMonth}
-                    onChange={(e) => setArrearMonth(e.target.value)}
-                    title="Only students who still owe a fee that fell due in this month"
-                    className="h-11 w-40 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-                  />
-                  {arrearMonth && (
+      <ReportFilterBar
+        values={f}
+        set={set}
+        period={
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-200 ml-1">As of</span>
+            <div className="flex flex-wrap items-end gap-2">
+              <DateField
+                label="Fees dated before"
+                value={asOfDate}
+                onChange={(v) => set({ as_of: v === today ? "" : v })}
+              />
+            </div>
+          </div>
+        }
+        who={
+          <>
+            <div className="flex flex-col gap-1.5">
+              <span className={smallLabel}>Former students</span>
+              <div className="flex items-center gap-1 h-11">
+                {LEAVER_STATUSES.map((l) => {
+                  const active = studentStatuses.includes(l.id);
+                  return (
                     <button
+                      key={l.id}
                       type="button"
-                      onClick={() => setArrearMonth("")}
-                      className="h-11 px-2 text-[11px] font-bold text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      aria-pressed={active}
+                      onClick={() => toggleLeaverStatus(l.id)}
+                      title={l.hint}
+                      className={`h-9 px-3 rounded-xl text-xs font-bold transition-colors ${
+                        active
+                          ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                          : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                      }`}
                     >
-                      Clear
+                      {l.label}
                     </button>
-                  )}
-                </div>
+                  );
+                })}
               </div>
-              {view === "students" && (
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1">
-                    Strip months
-                  </label>
+            </div>
+            <label className="flex flex-col gap-1.5">
+              <span className={smallLabel}>Months behind, from</span>
+              <input
+                type="number"
+                min={1}
+                max={60}
+                value={minMonthsBehind}
+                onChange={(e) => set({ min: String(Math.max(1, Number(e.target.value) || 1)) })}
+                className={numberInput}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className={smallLabel}>to</span>
+              <input
+                type="number"
+                min={1}
+                max={60}
+                placeholder="no cap"
+                value={maxMonthsBehind}
+                onChange={(e) => set({ max: e.target.value.replace(/\D/g, "") })}
+                className={numberInput}
+              />
+            </label>
+            <div className="min-w-[190px]">
+              <FilterDropdown
+                label="Severity"
+                icon={AlertTriangle}
+                value={severities}
+                options={SEVERITY_BANDS.map((b) => ({ id: b.id as string, label: `${b.label} (${b.monthsLabel})` }))}
+                placeholder="All severities"
+                onToggle={(id) => set({ severity: toggleId(severities, id) })}
+                onSetValue={(ids) => set({ severity: ids })}
+                onClear={() => set({ severity: [] })}
+              />
+            </div>
+          </>
+        }
+        more={
+          <>
+            <label className="flex flex-col gap-1.5">
+              <span className={smallLabel}>Owes the fee of month</span>
+              <span className="flex items-center gap-1">
+                <input
+                  type="month"
+                  value={arrearMonth}
+                  onChange={(e) => set({ arrear_month: e.target.value })}
+                  title="Only students who still owe a fee that fell due in this month"
+                  className="h-11 w-44 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
+                />
+              </span>
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className={`${smallLabel} flex items-center gap-1.5`}>
+                <Search className="h-3 w-3" /> One student (CC)
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={ccSearch}
+                onChange={(e) => set({ cc: e.target.value.replace(/\D/g, "") })}
+                placeholder="Student CC"
+                className="h-11 w-32 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
+              />
+            </label>
+          </>
+        }
+        moreActive={arrearMonth !== "" || ccSearch !== ""}
+        whoActive={minMonthsBehind !== 1 || maxMonthsBehind !== "" || severities.length > 0}
+        onClear={() => set({ min: "1", max: "", severity: [], arrear_month: "", cc: "" })}
+        show={
+          <>
+            <Segmented label="View" value={view} options={VIEWS} onChange={(v) => set({ view: v })} />
+            {view === "students" && (
+              <>
+                <Segmented label="Sort by" value={sortBy as (typeof SORTS)[number]["id"]} options={SORTS} onChange={(v) => set({ sort: v })} />
+                <label className="flex flex-col gap-1.5">
+                  <span className={smallLabel}>Months shown</span>
                   <input
                     type="number"
                     min={1}
                     max={24}
                     value={stripMonths}
-                    onChange={(e) => setStripMonths(Math.min(24, Math.max(1, Number(e.target.value) || 12)))}
-                    className="h-11 w-28 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
+                    onChange={(e) => set({ strip: String(Math.min(24, Math.max(1, Number(e.target.value) || 12))) })}
+                    className={numberInput}
                   />
-                </div>
-              )}
-              <div className="min-w-[200px]">
-                <FilterDropdown
-                  label="Severity"
-                  icon={AlertTriangle}
-                  value={severities}
-                  options={SEVERITY_BANDS.map((b) => ({
-                    id: b.id as string,
-                    label: `${b.label} (${b.monthsLabel})`,
-                  }))}
-                  placeholder="All severities"
-                  hint="multi"
-                  onToggle={(id) => setSeverities(toggleId(severities, id))}
-                  onSetValue={setSeverities}
-                  onClear={() => setSeverities([])}
-                />
-              </div>
+                </label>
+              </>
+            )}
+          </>
+        }
+        exportSlot={
+          access.can("export") ? (
+            <>
               {view === "students" && (
                 <>
-                  <div className="min-w-[200px]">
-                    <FilterDropdown
-                      label="Sort by"
-                      icon={LayoutDashboard}
-                      value={[sortBy]}
-                      options={SORTS}
-                      placeholder="Months behind"
-                      onToggle={(id) => setSortBy(id)}
-                      onClear={() => setSortBy("months_behind")}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
-                      <Search className="h-3 w-3" /> CC
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={ccSearch}
-                      onChange={(e) => setCcSearch(e.target.value.replace(/\D/g, ""))}
-                      placeholder="Student CC"
-                      className="h-11 w-32 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
-                    />
-                  </div>
+                  <Segmented
+                    label="Group by"
+                    value={f.group as "none" | "class" | "section" | "family"}
+                    options={[
+                      { id: "none", label: "None" },
+                      { id: "class", label: "Class" },
+                      { id: "section", label: "Section" },
+                      { id: "family", label: "Family" },
+                    ]}
+                    onChange={(v) => set({ group: v })}
+                  />
+                  <Toggle
+                    label="Break down by fee head"
+                    title="In the exported file, list every fee head owed in each month with its own amount"
+                    checked={f.breakdown}
+                    onChange={(v) => set({ breakdown: v })}
+                  />
                 </>
               )}
+              <ExportButton
+                label="Excel"
+                onClick={() => (view === "students" ? setPickingColumnsFor("xlsx") : handleExport("xlsx"))}
+                disabled={isExporting !== null}
+                busy={isExporting === "xlsx"}
+              />
+              <ExportButton
+                label="CSV"
+                onClick={() => (view === "students" ? setPickingColumnsFor("csv") : handleExport("csv"))}
+                disabled={isExporting !== null}
+                busy={isExporting === "csv"}
+              />
+              {/* TAFSD-417: a landscape print of the Excel sheet, students view only. */}
+              {view === "students" && (
+                <ExportButton
+                  label="PDF"
+                  onClick={() => setPickingColumnsFor("pdf")}
+                  disabled={isExporting !== null}
+                  busy={isExporting === "pdf"}
+                />
+              )}
             </>
-          }
-        />
-      </div>
+          ) : undefined
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-8 gap-4">
         <TotalTile

@@ -1,29 +1,38 @@
 "use client";
 
-import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import {
-  Banknote, Download, FilterX, Landmark, LayoutDashboard, Loader2, Search, Tags, X,
-} from "lucide-react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Banknote, Landmark, LayoutDashboard, Loader2, Search, Tags, X } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { serializeIds, toggleId } from "@/components/filters/filter-params";
+import { toggleId } from "@/components/filters/filter-params";
 import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { studentsService, type SimpleStudentSearchResult } from "@/lib/students.service";
 import { useDebounce } from "@/hooks/use-debounce";
-import { parseIds, parseList, useUrlSync } from "@/features/extracurricular/url-state";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
-import { ReportFilters, STUDENT_STATUS_OPTIONS, type YesNoFilter } from "../_components/report-filters";
+import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
+import { ReportFilterBar, DateRange, ExportButton, Segmented } from "../_components/report-filter-bar";
+import { QuickReports } from "../_components/quick-reports";
+import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
 import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
 import { PdfPaperDialog, type PdfPaper } from "../_components/pdf-paper";
-import { currentMonthRange, formatRs, type PaginationMeta } from "../_components/report-utils";
+import { formatRs, type PaginationMeta } from "../_components/report-utils";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
-import { useLockedCampusId } from "@/hooks/use-tile-access";
+import {
+  BUCKETS,
+  COLLECTIONS_QUICK_REPORTS,
+  COLLECTIONS_SCHEMA,
+  GROUP_BY,
+  SUMMARY_BY,
+  type Bucket,
+  type CollectionsValues,
+  type GroupBy,
+  type SummaryBy,
+} from "./_components/collections-url";
 
 /**
  * TAFSD-640: Collections Summary — the money received in a period, each rupee
@@ -31,42 +40,6 @@ import { useLockedCampusId } from "@/hooks/use-tile-access";
  * advance (months after the month it was received). The rules live in the
  * backend's collections-summary.ts.
  */
-
-const BUCKETS = [
-  { id: "CURRENT", label: "Current month", hint: "Fees for the voucher's own month, no arrears" },
-  { id: "DEFAULTERS", label: "Defaulters (arrears)", hint: "Old dues carried onto the voucher, and arrear surcharges" },
-  { id: "ADVANCE", label: "Advance", hint: "Fees for a month after the month the money came in" },
-] as const;
-type Bucket = (typeof BUCKETS)[number]["id"];
-const BUCKET_IDS = BUCKETS.map((b) => b.id);
-
-/** The Summary table's rows. */
-const SUMMARY_BY = [
-  { id: "day", label: "Day" },
-  { id: "campus", label: "Campus" },
-  { id: "class", label: "Class" },
-  { id: "payment_method", label: "Payment method" },
-] as const;
-type SummaryBy = (typeof SUMMARY_BY)[number]["id"];
-const SUMMARY_BY_IDS = SUMMARY_BY.map((g) => g.id);
-
-/**
- * The payments list's groups, as on the other reports: a heading per group,
- * its payments, a subtotal. "money" lists each payment under what it paid for,
- * one line per part.
- */
-const GROUP_BY = [
-  { id: "money", label: "Money for (current / defaulters / advance)" },
-  { id: "class", label: "Class" },
-  { id: "section", label: "Section" },
-  { id: "family", label: "Family" },
-  { id: "none", label: "None" },
-] as const;
-type GroupBy = (typeof GROUP_BY)[number]["id"];
-const GROUP_BY_IDS = GROUP_BY.map((g) => g.id);
-
-const STATUS_IDS = STUDENT_STATUS_OPTIONS.map((s) => s.id as string);
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 type Split = {
   cash: number;
@@ -107,11 +80,6 @@ type CollectionRow = Split & {
 type CollectionGroup = Split & { key: string; label: string; count: number };
 type ListGroup = CollectionGroup & { amount: number };
 
-/** Today as YYYY-MM-DD in Pakistan time. */
-function todayPkt(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
-}
-
 function formatPktDateTime(iso: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Karachi",
@@ -136,46 +104,24 @@ export default function CollectionsSummaryPage() {
 
 function CollectionsSummary() {
   const { user } = useAuthState();
-  const params = useSearchParams();
-  const lockedCampusId = useLockedCampusId();
   const access = useFinancialReportsAccess();
   const canViewAnalytics =
     user?.role === "SUPER_ADMIN" ||
     user?.permissions?.includes("system.analytics.view");
-  const campusLocked = lockedCampusId != null;
   const dispatch = useAppDispatch();
   const banks = useAppSelector((s) => s.banks.items);
 
-  const today = todayPkt();
-  const urlDate = (key: string) => {
-    const v = params.get(key);
-    return v && DATE_ONLY.test(v) ? v : today;
-  };
-
-  const [fromDate, setFromDate] = useState(() => urlDate("from"));
-  const [toDate, setToDate] = useState(() => urlDate("to"));
-  const [campusIds, setCampusIds] = useState<number[]>(() =>
-    campusLocked && lockedCampusId != null ? [lockedCampusId] : parseIds(params.get("campus")),
-  );
-  const [classIds, setClassIds] = useState<number[]>(() => parseIds(params.get("class")));
-  const [sectionIds, setSectionIds] = useState<number[]>(() => parseIds(params.get("section")));
-  const [segmentIds, setSegmentIds] = useState<number[]>(() => parseIds(params.get("segment")));
-  const [studentStatuses, setStudentStatuses] = useState<string[]>(() => parseList(params.get("status"), STATUS_IDS));
-  const [feeEndowment, setFeeEndowment] = useState<YesNoFilter>("");
-  const [isComplementary, setIsComplementary] = useState<YesNoFilter>("");
-  const [graduatedFromClassIds, setGraduatedFromClassIds] = useState<number[]>([]);
-  const [graduatedYearRange, setGraduatedYearRange] = useState("");
-  const [paymentMethods, setPaymentMethods] = useState<string[]>(() =>
-    parseList(params.get("method"), PAYMENT_METHODS.map((m) => m.value)),
-  );
-  const [bankNames, setBankNames] = useState<string[]>(() =>
-    (params.get("bank") ?? "").split(",").map((b) => b.trim()).filter(Boolean),
-  );
-  const [buckets, setBuckets] = useState<Bucket[]>(() => parseList(params.get("money"), BUCKET_IDS));
-  const [studentIds, setStudentIds] = useState<number[]>(() => parseIds(params.get("student")));
+  // TAFSD-674: every filter lives in the URL (the keys TAFSD-640 already used).
+  const { values: f, set, replaceAll, qs } = useReportUrlState(COLLECTIONS_SCHEMA);
+  const today = todayPk();
+  const fromDate = f.from || today;
+  const toDate = f.to || today;
+  const buckets = f.money as Bucket[];
+  const studentIds = f.student;
+  const summaryBy = f.summary as SummaryBy;
+  const groupBy = f.group as GroupBy;
+  const exportView = f.sheet as "payments" | "summary";
   const [studentNames, setStudentNames] = useState<Record<number, string>>({});
-  const [summaryBy, setSummaryBy] = useState<SummaryBy>(() => parseList(params.get("summary"), SUMMARY_BY_IDS)[0] ?? "day");
-  const [groupBy, setGroupBy] = useState<GroupBy>(() => parseList(params.get("group"), GROUP_BY_IDS)[0] ?? "money");
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -186,49 +132,24 @@ function CollectionsSummary() {
   const [totals, setTotals] = useState<(Split & { count: number }) | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState<"xlsx" | "csv" | "pdf" | null>(null);
-  const [exportView, setExportView] = useState<"payments" | "summary">("payments");
   const [pickingPaper, setPickingPaper] = useState(false);
-
-  // Rule 1: the filtered view lives in the URL, so it can be shared and reloaded.
-  useUrlSync({
-    from: fromDate === today ? undefined : fromDate,
-    to: toDate === today ? undefined : toDate,
-    campus: campusLocked ? undefined : campusIds,
-    class: classIds,
-    section: sectionIds,
-    segment: segmentIds,
-    status: studentStatuses,
-    method: paymentMethods,
-    bank: bankNames,
-    money: buckets,
-    student: studentIds,
-    summary: summaryBy === "day" ? undefined : summaryBy,
-    group: groupBy === "money" ? undefined : groupBy,
-  });
 
   useEffect(() => {
     if (banks.length === 0) dispatch(fetchBanks());
   }, [banks.length, dispatch]);
 
-  const buildParams = useCallback(() => ({
+  const filterParams = useMemo(() => ({
+    ...studentFilterParams(f),
     from_date: fromDate,
     to_date: toDate,
-    campus_id: serializeIds(campusIds),
-    class_id: serializeIds(classIds),
-    section_id: serializeIds(sectionIds),
-    segment_id: serializeIds(segmentIds),
-    student_status: serializeIds(studentStatuses),
-    is_fee_endowment: feeEndowment || undefined,
-    is_complementary: isComplementary || undefined,
-    graduated_from_class_id: serializeIds(graduatedFromClassIds),
-    graduated_year_range: graduatedYearRange || undefined,
-    payment_method: serializeIds(paymentMethods),
-    bank_name: serializeIds(bankNames),
-    bucket: serializeIds(buckets),
-    student_id: serializeIds(studentIds),
+    payment_method: f.method.length ? f.method.join(",") : undefined,
+    bank_name: f.bank.length ? f.bank.join(",") : undefined,
+    bucket: buckets.length ? buckets.join(",") : undefined,
+    student_id: studentIds.length ? studentIds.join(",") : undefined,
     summary_by: summaryBy,
     group_by: groupBy,
-  }), [fromDate, toDate, campusIds, classIds, sectionIds, segmentIds, studentStatuses, feeEndowment, isComplementary, graduatedFromClassIds, graduatedYearRange, paymentMethods, bankNames, buckets, studentIds, summaryBy, groupBy]);
+  }), [f, fromDate, toDate, buckets, studentIds, summaryBy, groupBy]);
+  const buildParams = useCallback(() => filterParams, [filterParams]);
 
   useEffect(() => {
     setPage(1);
@@ -285,35 +206,10 @@ function CollectionsSummary() {
     }
   };
 
-  const filtersActive =
-    (!campusLocked && campusIds.length > 0) || classIds.length > 0 || sectionIds.length > 0 ||
-    segmentIds.length > 0 || studentStatuses.length > 0 || feeEndowment !== "" || isComplementary !== "" ||
-    graduatedFromClassIds.length > 0 || graduatedYearRange !== "" || paymentMethods.length > 0 ||
-    bankNames.length > 0 || buckets.length > 0 || studentIds.length > 0;
-
-  const clearFilters = () => {
-    if (!campusLocked) setCampusIds([]);
-    setClassIds([]);
-    setSectionIds([]);
-    setSegmentIds([]);
-    setStudentStatuses([]);
-    setFeeEndowment("");
-    setIsComplementary("");
-    setGraduatedFromClassIds([]);
-    setGraduatedYearRange("");
-    setPaymentMethods([]);
-    setBankNames([]);
-    setBuckets([]);
-    setStudentIds([]);
-  };
-
-  const setRange = (from: string, to: string) => {
-    setFromDate(from);
-    setToDate(to);
-  };
-  const month = currentMonthRange();
-  const isToday = fromDate === today && toDate === today;
-  const isThisMonth = fromDate === month.from && toDate === month.to;
+  const encodeReport = useCallback(
+    (values: Partial<CollectionsValues>) => encodeParams(COLLECTIONS_SCHEMA, { ...defaultsOf(COLLECTIONS_SCHEMA), ...values }),
+    [],
+  );
 
   if (!canViewAnalytics) {
     return (
@@ -331,195 +227,136 @@ function CollectionsSummary() {
     new Map(banks.map((b) => [b.bank_name, b.bank_name])).values(),
   ).map((name) => ({ id: name, label: name }));
 
-  const exportButton = (format: "xlsx" | "csv", label: string, tone: string) => (
-    <button
-      type="button"
-      onClick={() => handleExport(format)}
-      disabled={isExporting !== null}
-      className={`flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold rounded-xl transition-colors disabled:opacity-50 ${tone}`}
-    >
-      {isExporting === format ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-      {label}
-    </button>
-  );
-
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-            Collections Summary
-          </h1>
-          <p className="text-sm font-medium text-zinc-400 mt-1 max-w-2xl">
-            Money received, split by what it paid for: the current month, arrears carried onto the voucher
-            (defaulters), or months not yet due (advance).
-          </p>
-        </div>
-        {access.can("export") && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Export sheet" className="flex items-center rounded-xl bg-zinc-100 dark:bg-zinc-800 p-0.5">
-              {([
-                ["payments", groupBy === "none" ? "Payments" : `Payments by ${groupBy === "money" ? "money" : groupBy}`],
-                ["summary", `Summary by ${SUMMARY_BY.find((g) => g.id === summaryBy)?.label.toLowerCase()}`],
-              ] as const).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={exportView === value}
-                  onClick={() => setExportView(value)}
-                  className={`px-2.5 h-8 text-[11px] font-bold rounded-[10px] transition-colors ${
-                    exportView === value
-                      ? "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 shadow-sm"
-                      : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {exportButton("xlsx", "Excel", "text-emerald-700 bg-emerald-50 hover:bg-emerald-100")}
-            {exportButton("csv", "CSV", "text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700")}
-            <button
-              type="button"
-              onClick={() => setPickingPaper(true)}
-              disabled={isExporting !== null}
-              title="School-format PDF (up to 2,000 rows)"
-              className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-rose-700 bg-rose-50 rounded-xl hover:bg-rose-100 transition-colors disabled:opacity-50"
-            >
-              {isExporting === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              PDF
-            </button>
-            {pickingPaper && (
-              <PdfPaperDialog
-                reportName="Collections Summary"
-                onCancel={() => setPickingPaper(false)}
-                onExport={(paper) => {
-                  setPickingPaper(false);
-                  void handleExport("pdf", paper);
-                }}
+      <div>
+        <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
+          Collections Summary
+        </h1>
+        <p className="text-sm font-medium text-zinc-400 mt-1 max-w-2xl">
+          Money received, split by what it paid for: the current month, arrears carried onto the voucher
+          (defaulters), or months not yet due (advance).
+        </p>
+      </div>
+
+      <QuickReports
+        reports={COLLECTIONS_QUICK_REPORTS}
+        currentQs={qs}
+        encode={encodeReport}
+        onApply={(_report, values) => replaceAll(values)}
+      />
+
+      <ReportFilterBar
+        values={f}
+        set={set}
+        period={
+          <DateRange
+            label="Money received between"
+            from={fromDate}
+            to={toDate}
+            onChange={({ from, to }) => set({ from: from === today ? "" : from, to: to === today ? "" : to })}
+          />
+        }
+        who={
+          <>
+            <div className="min-w-[190px]">
+              <FilterDropdown
+                label="Money for"
+                icon={Tags}
+                value={buckets}
+                options={BUCKETS.map((b) => ({ id: b.id, label: b.label, sub: b.hint }))}
+                placeholder="All money"
+                onToggle={(id) => set({ money: toggleId(buckets, id as Bucket) })}
+                onSetValue={(ids) => set({ money: ids })}
+                onClear={() => set({ money: [] })}
               />
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-black uppercase tracking-wide text-zinc-500">Period</span>
-            <button
-              type="button"
-              aria-pressed={isToday}
-              onClick={() => setRange(today, today)}
-              className={`px-3 h-8 text-[11px] font-bold rounded-xl transition-colors ${
-                isToday ? "bg-primary text-white" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200"
-              }`}
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              aria-pressed={isThisMonth}
-              onClick={() => setRange(month.from, month.to)}
-              className={`px-3 h-8 text-[11px] font-bold rounded-xl transition-colors ${
-                isThisMonth ? "bg-primary text-white" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200"
-              }`}
-            >
-              This month
-            </button>
-            <span className="text-[11px] font-medium text-zinc-400">or pick any range below</span>
-          </div>
-          {filtersActive && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="flex items-center gap-1.5 px-3 h-8 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
-            >
-              <FilterX className="h-3.5 w-3.5" />
-              Clear filters
-            </button>
-          )}
-        </div>
-
-        <StudentSearch
-          selected={studentIds}
-          names={studentNames}
-          campusId={campusIds.length === 1 ? campusIds[0] : undefined}
-          onAdd={(s) => {
-            setStudentNames((prev) => ({ ...prev, [s.cc]: s.full_name ?? `CC ${s.cc}` }));
-            setStudentIds((prev) => (prev.includes(s.cc) ? prev : [...prev, s.cc]));
-          }}
-          onRemove={(cc) => setStudentIds((prev) => prev.filter((x) => x !== cc))}
-        />
-
-        <ReportFilters
-          campusIds={campusIds}
-          setCampusIds={setCampusIds}
-          classIds={classIds}
-          setClassIds={setClassIds}
-          sectionIds={sectionIds}
-          setSectionIds={setSectionIds}
-          segmentIds={segmentIds}
-          setSegmentIds={setSegmentIds}
-          fromDate={fromDate}
-          setFromDate={setFromDate}
-          toDate={toDate}
-          setToDate={setToDate}
-          studentStatuses={studentStatuses}
-          setStudentStatuses={setStudentStatuses}
-          feeEndowment={feeEndowment}
-          setFeeEndowment={setFeeEndowment}
-          isComplementary={isComplementary}
-          setIsComplementary={setIsComplementary}
-          graduatedFromClassIds={graduatedFromClassIds}
-          setGraduatedFromClassIds={setGraduatedFromClassIds}
-          graduatedYearRange={graduatedYearRange}
-          setGraduatedYearRange={setGraduatedYearRange}
-          extra={
+            </div>
+            <div className="min-w-[190px]">
+              <FilterDropdown
+                label="Payment method"
+                icon={Banknote}
+                value={f.method}
+                options={PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label }))}
+                placeholder="All methods"
+                onToggle={(id) => set({ method: toggleId(f.method, id) })}
+                onSetValue={(ids) => set({ method: ids })}
+                onClear={() => set({ method: [] })}
+              />
+            </div>
+          </>
+        }
+        more={
+          <>
+            <div className="min-w-[190px]">
+              <FilterDropdown
+                label="Bank"
+                icon={Landmark}
+                value={f.bank}
+                options={bankOptions}
+                placeholder="All banks"
+                onToggle={(id) => set({ bank: toggleId(f.bank, id) })}
+                onSetValue={(ids) => set({ bank: ids })}
+                onClear={() => set({ bank: [] })}
+              />
+            </div>
+            <div className="w-full">
+              <StudentSearch
+                selected={studentIds}
+                names={studentNames}
+                campusId={f.campus.length === 1 ? f.campus[0] : undefined}
+                onAdd={(s) => {
+                  setStudentNames((prev) => ({ ...prev, [s.cc]: s.full_name ?? `CC ${s.cc}` }));
+                  if (!studentIds.includes(s.cc)) set({ student: [...studentIds, s.cc] });
+                }}
+                onRemove={(cc) => set({ student: studentIds.filter((x) => x !== cc) })}
+              />
+            </div>
+          </>
+        }
+        moreActive={f.bank.length > 0 || studentIds.length > 0}
+        whoActive={buckets.length > 0 || f.method.length > 0}
+        onClear={() => set({ money: [], method: [], bank: [], student: [] })}
+        show={
+          <>
+            <Segmented label="Summary by" value={summaryBy} options={SUMMARY_BY} onChange={(v) => set({ summary: v })} />
+            <Segmented label="Payments grouped by" value={groupBy} options={GROUP_BY} onChange={(v) => set({ group: v })} />
+          </>
+        }
+        exportSlot={
+          access.can("export") ? (
             <>
-              <div className="min-w-[200px]">
-                <FilterDropdown
-                  label="Money for"
-                  icon={Tags}
-                  value={buckets}
-                  options={BUCKETS.map((b) => ({ id: b.id, label: b.label, sub: b.hint }))}
-                  placeholder="All money"
-                  hint="multi"
-                  onToggle={(id) => setBuckets((prev) => toggleId(prev, id as Bucket))}
-                  onSetValue={(ids) => setBuckets(ids as Bucket[])}
-                  onClear={() => setBuckets([])}
+              <Segmented
+                label="Sheet"
+                value={exportView}
+                options={[
+                  { id: "payments", label: groupBy === "none" ? "Payments" : `Payments by ${groupBy === "money" ? "money" : groupBy}` },
+                  { id: "summary", label: `Summary by ${SUMMARY_BY.find((g) => g.id === summaryBy)?.label.toLowerCase()}` },
+                ]}
+                onChange={(v) => set({ sheet: v })}
+              />
+              <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
+              <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
+              <ExportButton
+                label="PDF"
+                title="School-format PDF (up to 2,000 rows)"
+                onClick={() => setPickingPaper(true)}
+                disabled={isExporting !== null}
+                busy={isExporting === "pdf"}
+              />
+              {pickingPaper && (
+                <PdfPaperDialog
+                  reportName="Collections Summary"
+                  onCancel={() => setPickingPaper(false)}
+                  onExport={(paper) => {
+                    setPickingPaper(false);
+                    void handleExport("pdf", paper);
+                  }}
                 />
-              </div>
-              <div className="min-w-[200px]">
-                <FilterDropdown
-                  label="Payment method"
-                  icon={Banknote}
-                  value={paymentMethods}
-                  options={PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label }))}
-                  placeholder="All methods"
-                  hint="multi"
-                  onToggle={(id) => setPaymentMethods((prev) => toggleId(prev, id))}
-                  onSetValue={setPaymentMethods}
-                  onClear={() => setPaymentMethods([])}
-                />
-              </div>
-              <div className="min-w-[200px]">
-                <FilterDropdown
-                  label="Bank"
-                  icon={Landmark}
-                  value={bankNames}
-                  options={bankOptions}
-                  placeholder="All banks"
-                  hint="multi"
-                  onToggle={(id) => setBankNames((prev) => toggleId(prev, id))}
-                  onSetValue={setBankNames}
-                  onClear={() => setBankNames([])}
-                />
-              </div>
+              )}
             </>
-          }
-        />
-      </div>
+          ) : undefined
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         <TotalTile
@@ -549,22 +386,7 @@ function CollectionsSummary() {
       <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Summary</span>
-          <div role="group" aria-label="Summary by" className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-black uppercase tracking-wide text-zinc-500 mr-1">Summary by</span>
-            {SUMMARY_BY.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                aria-pressed={summaryBy === g.id}
-                onClick={() => setSummaryBy(g.id)}
-                className={`px-2.5 h-7 text-[11px] font-bold rounded-lg transition-colors ${
-                  summaryBy === g.id ? "bg-primary text-white" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200"
-                }`}
-              >
-                {g.label}
-              </button>
-            ))}
-          </div>
+          <span className="text-xs font-medium text-zinc-400">by {SUMMARY_BY.find((g) => g.id === summaryBy)?.label.toLowerCase()}</span>
         </div>
         {isLoading ? (
           <div className="flex justify-center py-12">
@@ -624,21 +446,6 @@ function CollectionsSummary() {
                 ? `${(totals?.count ?? 0).toLocaleString()} payments · ${(pagination?.total ?? 0).toLocaleString()} lines`
                 : `${(pagination?.total ?? 0).toLocaleString()} payments`}
           </span>
-          <label
-            className="flex items-center gap-2 h-9 pl-3 pr-1 rounded-xl text-[11px] font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 select-none"
-            title="List the payments in groups, each with a heading and a subtotal; the export follows"
-          >
-            Group by
-            <select
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value as GroupBy)}
-              className="h-7 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-2 text-[11px] font-bold text-zinc-700 dark:text-zinc-200"
-            >
-              {GROUP_BY.map((g) => (
-                <option key={g.id} value={g.id}>{g.label}</option>
-              ))}
-            </select>
-          </label>
         </div>
         {groupBy === "money" && !isLoading && items.length > 0 && (
           <p className="px-6 py-2.5 text-[11px] font-medium text-zinc-500 bg-zinc-50/60 dark:bg-zinc-900/40 border-b border-zinc-100 dark:border-zinc-800">
