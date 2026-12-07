@@ -12,8 +12,12 @@ import { useAccessCatalog } from "@/hooks/use-access-catalog";
 const FOLDER = NAV_FOLDERS.find((f) => f.group === EC_FOLDER_GROUP)!;
 
 export default function ExtracurricularFeesPage() {
-    const { user } = useAuthState();
-    const { modules } = useAccessCatalog();
+    const { user, isLoading: authLoading } = useAuthState();
+    const { modules, loading: catalogLoading } = useAccessCatalog();
+    // TAFSD-698: until the live catalog arrives, `modules` is the checked-in
+    // fallback, whose tiles differ from the live ones, so drawing it flashed
+    // the wrong tiles on refresh. Wait for both, and show placeholders.
+    const ready = !authLoading && !catalogLoading && !!user;
     const visibleModules = visibleModulesForUser(user, modules);
     const parent = modules.find((m) => m.id === FOLDER.module);
     const items = folderItems(FOLDER, visibleModules);
@@ -39,7 +43,19 @@ export default function ExtracurricularFeesPage() {
                 </div>
             </div>
 
-            {items.length === 0 ? (
+            {!ready ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" aria-busy="true" aria-label="Loading">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                        <div key={i} className="bg-white dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800/80 rounded-2xl p-5 flex flex-col gap-3 animate-pulse">
+                            <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800" />
+                            <div className="space-y-2">
+                                <div className="h-3.5 w-1/3 rounded bg-zinc-100 dark:bg-zinc-800" />
+                                <div className="h-3 w-3/4 rounded bg-zinc-100 dark:bg-zinc-800" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            ) : items.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center text-sm text-zinc-500">
                     You don&apos;t have access to any extracurricular fee page. Ask an admin to grant one in People &amp; Access.
                 </div>
