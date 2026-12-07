@@ -572,3 +572,25 @@ export const ecErrMsg = (err: unknown, fallback: string) => {
     const m = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
     return Array.isArray(m) ? m.join(", ") : typeof m === "string" ? m : fallback;
 };
+
+/** TAFSD-697: one open EC voucher in a student's UBL queue (GET /v1/ec-ubl-order/:cc). */
+export interface EcUblVoucher {
+    id: number;
+    voucher_number: string;
+    student_id: number;
+    issue_date: string;
+    expiry_date: string;
+    status: "UNPAID" | "PARTIALLY_PAID";
+    total: number;
+    remaining: number;
+    /** What the voucher bills, e.g. "SCOUTS (OCT 26), SWIMMING (OCT 26)". */
+    label: string;
+    /** The super admin's rank (1 first); null comes after every ranked voucher, oldest first. */
+    ubl_rank: number | null;
+}
+
+export interface EcUblOrder {
+    student: { cc: number; full_name: string; gr_number: string | null; campus: string | null; class: string | null };
+    /** In the order UBL is shown them: the first is the one UBL collects next. */
+    vouchers: EcUblVoucher[];
+}

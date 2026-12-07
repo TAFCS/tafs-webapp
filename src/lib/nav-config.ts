@@ -7,7 +7,7 @@ import {
     MessageSquare, Database, Briefcase, Clock, CalendarCheck,
     CalendarClock, ClipboardList, ClipboardCheck, Bell,
     Fingerprint, CreditCard, Wallet, Building2, Megaphone, ScrollText, ClipboardPlus,
-    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, FileCode2, UserX, Trophy,
+    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, FileCode2, UserX, Trophy, ListOrdered,
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
@@ -174,6 +174,7 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "extracurricular.receive_deposit": HandCoins,
     "extracurricular.payment_history": History,
     "extracurricular.reports": FileText,
+    "extracurricular.ubl_order": ListOrdered,
     "communication.notice_board": Bell,
     "communication.support_tickets": MessageSquare,
     "communication.notification_templates": Bell,
@@ -268,6 +269,7 @@ export const NAV_MODULES: NavModule[] = [
             "extracurricular.fee_heads.view", "extracurricular.class_schedule.view", "extracurricular.student_charges.view",
             "extracurricular.single_voucher.view", "extracurricular.bulk_voucher.view", "extracurricular.vouchers.view",
             "extracurricular.receive_deposit.view", "extracurricular.payment_history.view", "extracurricular.reports.view",
+            "extracurricular.ubl_order.view",
         ],
         items: [
             { id: "finance.financial_reports", group: "Academic Fees", name: "Financial Reports", description: "Fee heads (accrual), deposits (cash), a student x month fee matrix, and the defaulters list, with filters and exports", href: "/financial-reports", icon: FileText, permission: "system.analytics.view" },
@@ -292,6 +294,8 @@ export const NAV_MODULES: NavModule[] = [
             { id: "extracurricular.receive_deposit", group: EC_FOLDER_GROUP, name: "EC Receive Deposit", description: "Record full or partial payments against extracurricular vouchers", href: "/extracurricular/receive-deposit", icon: HandCoins, permission: "extracurricular.receive_deposit.view" },
             { id: "extracurricular.payment_history", group: EC_FOLDER_GROUP, name: "EC Payment History", description: "A student's extracurricular vouchers and payments; reverse the latest payment", href: "/extracurricular/payment-history", icon: History, permission: "extracurricular.payment_history.view" },
             { id: "extracurricular.reports", group: EC_FOLDER_GROUP, name: "EC Financial Reports", description: "Extracurricular summary by head, outstanding and lapsed balances, and payments, with exports", href: "/extracurricular/reports", icon: FileText, permission: "extracurricular.reports.view" },
+            // TAFSD-697: super admins only (superAdminOnly in the manifest too).
+            { id: "extracurricular.ubl_order", group: EC_FOLDER_GROUP, name: "EC UBL Payment Order", description: "The order UBL collects a student's open extracurricular vouchers in, once school fees are clear", href: "/extracurricular/ubl-order", icon: ListOrdered, permission: "extracurricular.ubl_order.view", superAdminOnly: true },
         ],
     },
     {

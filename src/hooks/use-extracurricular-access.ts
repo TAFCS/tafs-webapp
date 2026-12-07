@@ -17,6 +17,8 @@ export const EC_TILES = {
     paymentHistory: "extracurricular.payment_history",
     bulkVoucher: "extracurricular.bulk_voucher",
     reports: "extracurricular.reports",
+    /** TAFSD-697: super admins only. */
+    ublOrder: "extracurricular.ubl_order",
 } as const;
 
 export type EcTileId = (typeof EC_TILES)[keyof typeof EC_TILES];
