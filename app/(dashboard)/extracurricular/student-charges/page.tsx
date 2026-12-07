@@ -449,7 +449,7 @@ function EcStudentChargesEditor() {
             return;
         }
         if (sortedHeads.length === 0) {
-            toast.error("There are no active extracurricular heads. Add one on Fee Heads first.");
+            toast.error("There are no active extracurricular heads. Add one on Fee Types first.");
             return;
         }
         // The first head and month not already charged on its default date; failing
@@ -671,7 +671,7 @@ function EcStudentChargesEditor() {
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-6">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Student Charges</h1>
+                        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Student Overrides</h1>
                         <p className="text-zinc-500 dark:text-zinc-400 mt-0.5 text-sm italic font-medium">Customize individual extracurricular schedules.</p>
                     </div>
 

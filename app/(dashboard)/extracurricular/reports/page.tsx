@@ -202,7 +202,7 @@ function EcReportsInner() {
         <div className="space-y-6 pb-12">
             <EcPageHeader
                 icon={FileText}
-                title="Reports"
+                title="Financial Reports"
                 description="Extracurricular money only; the academic financial reports never include it. The summary accounts for every rupee charged: received, waived, not yet issued, outstanding on a valid voucher, or lapsed on an expired one."
                 actions={
                     access.can("export") && (

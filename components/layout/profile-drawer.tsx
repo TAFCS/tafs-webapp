@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useAuth, useAuthState } from "@/context/AuthContext";
 import { classBandLabel } from "@/lib/class-bands";
 import { motion, AnimatePresence } from "framer-motion";
-import { visibleModulesForUser } from "@/lib/nav-config";
+import { collapseFolders, visibleModulesForUser } from "@/lib/nav-config";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
 import { useScopedClassIds } from "@/hooks/use-tile-access";
 
@@ -149,7 +149,7 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                             <div className="w-full h-px bg-gradient-to-r from-transparent via-zinc-200 dark:via-zinc-800 to-transparent my-3" />
 
                             {visibleModules.map(module => {
-                                const visibleItems = module.items;
+                                const visibleItems = collapseFolders(module.id, module.items);
                                 if (visibleItems.length === 0) return null;
 
                                 const isOpen = openModule === module.id;

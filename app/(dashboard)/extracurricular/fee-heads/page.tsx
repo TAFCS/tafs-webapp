@@ -122,8 +122,8 @@ function EcFeeHeadsInner() {
         <div className="space-y-6 pb-12">
             <EcPageHeader
                 icon={Tags}
-                title="Fee Heads"
-                description="Extracurricular charges are billed on their own vouchers, never with academic fees. Add a head here, set its amount per class on Class Amounts, then charge students on Student Charges."
+                title="Fee Types"
+                description="Extracurricular charges are billed on their own vouchers, never with academic fees. Add a head here, set its amount per class on Class Fee Schedule, then charge students on Student Overrides."
                 actions={
                     access.can("create") && (
                         <button type="button" className={ecPrimaryButton} onClick={() => setEditor({ mode: "create" })}>
@@ -370,7 +370,7 @@ function HeadEditor({ head, onClose, onSaved }: { head: EcFeeHead | null; onClos
         <EcModal
             open
             title={head ? `Edit ${head.name}` : "Add an extracurricular head"}
-            subtitle="Amounts are set per class on Class Amounts."
+            subtitle="Amounts are set per class on Class Fee Schedule."
             onClose={onClose}
             footer={
                 <>

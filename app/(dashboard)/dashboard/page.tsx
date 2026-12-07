@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { useAuthState } from "@/context/AuthContext";
-import { NAV_MODULES, type NavItem, visibleModulesForUser } from "@/lib/nav-config";
+import { NAV_MODULES, type NavItem, collapseFolders, visibleModulesForUser } from "@/lib/nav-config";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
 import { useNavigation } from "@/context/NavigationContext";
 import api from "@/lib/api";
@@ -125,7 +125,8 @@ export default function DashboardPage() {
 
     const visibleModules = visibleModulesForUser(user, modules);
     const activeModule = visibleModules.find(m => m.id === activeModuleId) ?? visibleModules[0];
-    const visibleItems = activeModule?.items ?? [];
+    // A folder group (EC Fees inside Finance) shows as one tile that opens its own page.
+    const visibleItems = activeModule ? collapseFolders(activeModule.id, activeModule.items) : [];
 
     // Sections in the order their group first appears. A module that sets no
     // groups collapses to a single "Pages" section — i.e. the flat grid.

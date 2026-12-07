@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 
 /**
@@ -23,7 +24,10 @@ export function EcPageHeader({
     return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Extracurricular Fees</p>
+                {/* TAFSD-689: back to the EC Fees page inside Finance. */}
+                <Link href="/extracurricular" className="text-[10px] font-black uppercase tracking-[0.2em] text-primary hover:underline">
+                    Extracurricular Fees
+                </Link>
                 <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center gap-2 mt-1">
                     <Icon className="h-6 w-6 text-primary" /> {title}
                 </h1>

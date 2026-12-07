@@ -188,8 +188,8 @@ function EcClassScheduleInner() {
         <div className="space-y-6 pb-28">
             <EcPageHeader
                 icon={CalendarDays}
-                title="Class Amounts"
-                description="What each extracurricular head costs per class. An “All campuses” amount applies everywhere; a campus tab sets that campus's own amount. Students are charged from these on Student Charges."
+                title="Class Fee Schedule"
+                description="What each extracurricular head costs per class. An “All campuses” amount applies everywhere; a campus tab sets that campus's own amount. Students are charged from these on Student Overrides."
                 actions={
                     access.can("copy_year") && (
                         <button type="button" className={ecSecondaryButton} onClick={() => guardSwitch(() => setCopyOpen(true))}>
@@ -269,7 +269,7 @@ function EcClassScheduleInner() {
 
             <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden">
                 {heads.length === 0 && !loading ? (
-                    <div className="py-16 text-center text-sm text-zinc-400">No active extracurricular heads. Add one on Fee Heads first.</div>
+                    <div className="py-16 text-center text-sm text-zinc-400">No active extracurricular heads. Add one on Fee Types first.</div>
                 ) : shownHeads.length === 0 ? (
                     <div className="py-16 text-center text-sm text-zinc-400">
                         {hq.trim() !== headSearch.trim() ? "Searching…" : "No head matches these filters."}

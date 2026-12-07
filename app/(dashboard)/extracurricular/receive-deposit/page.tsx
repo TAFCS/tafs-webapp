@@ -143,7 +143,7 @@ function EcReceiveDepositInner() {
                         <h2 className="font-black text-zinc-900 dark:text-zinc-100">Can take a payment</h2>
                         {payable.length === 0 ? (
                             <p className="text-sm text-zinc-500 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 px-4 py-6 text-center">
-                                Nothing is open for this student. Issue a voucher on Single Voucher, or reissue an expired one.
+                                Nothing is open for this student. Issue a voucher on Single Voucher Issuance, or reissue an expired one.
                             </p>
                         ) : (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">

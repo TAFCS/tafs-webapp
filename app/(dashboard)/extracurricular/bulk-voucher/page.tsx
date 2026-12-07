@@ -191,7 +191,7 @@ function EcBulkVoucherInner() {
         <div className="space-y-6 pb-12">
             <EcPageHeader
                 icon={FilePlus2}
-                title="Bulk Voucher"
+                title="Bulk Voucher Issuance"
                 description="Issue extracurricular vouchers to many students at once: one voucher per student per academic year, holding their unissued charges for the heads, fee dates and months you pick. Older vouchers stay as they are."
             />
 

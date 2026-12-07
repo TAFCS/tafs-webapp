@@ -11,7 +11,7 @@ import api from "@/lib/api";
 import { toast } from "react-hot-toast";
 import { useAppSelector } from "@/store/hooks";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
-import { grantableCatalogModules, type AccessCatalogTile } from "@/lib/nav-config";
+import { grantableCatalogModules, tileLabelInModule, type AccessCatalogTile } from "@/lib/nav-config";
 import { StaffAppAccessSection } from "./StaffAppAccessSection";
 import { usePeopleAccess } from "@/hooks/use-people-access";
 import { useEmployeeAccess } from "../../hr/employees/_components/use-employee-access";
@@ -687,6 +687,9 @@ export default function PeopleAccessPage() {
   }, [draftScope]);
 
   const catalogModules = grantableCatalogModules(catalog);
+  // Academic and EC tiles share names inside Finance (TAFSD-689); a repeated name carries its group.
+  const tileLabel = (tile: AccessCatalogTile) =>
+    tileLabelInModule(tile, catalogModules.find((m) => m.id === tile.module)?.tiles ?? []);
   // Staff App tabs are tiles too, but they are drawn in their own section so
   // nobody mistakes "Payroll" the app tab (own payslips) for Payroll the web tile
   // tile (everyone's salaries). Older backends send no `surface`: treat as web.
@@ -726,7 +729,7 @@ export default function PeopleAccessPage() {
           )}
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold truncate">
-              {tile.label}
+              {tileLabel(tile)}
               {actions.length > 0 && (
                 <span className="ml-2 text-[10px] font-bold text-zinc-400">
                   {overrideCount > 0 ? `${overrideCount} override${overrideCount > 1 ? "s" : ""}` : `${actions.length} sub-permissions`}

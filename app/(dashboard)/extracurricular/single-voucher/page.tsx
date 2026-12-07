@@ -153,7 +153,7 @@ function EcSingleVoucherInner() {
         <div className="space-y-6 pb-12">
             <EcPageHeader
                 icon={Printer}
-                title="Single Voucher"
+                title="Single Voucher Issuance"
                 description="Put a student's unissued extracurricular charges on one voucher. It has an issue date and a valid-till date, no due date and no late fee. Older unpaid vouchers stay as they are and are only listed beside it."
             />
 
@@ -196,7 +196,7 @@ function EcSingleVoucherInner() {
                     <Step n={2} title="Charges to put on this voucher">
                         {data.charges.length === 0 ? (
                             <p className="text-sm text-zinc-500">
-                                Nothing to issue: every charge of this student is already on a voucher. Add charges on Student Charges first.
+                                Nothing to issue: every charge of this student is already on a voucher. Add charges on Student Overrides first.
                             </p>
                         ) : (
                             <div className="space-y-3">

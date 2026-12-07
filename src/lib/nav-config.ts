@@ -7,7 +7,7 @@ import {
     MessageSquare, Database, Briefcase, Clock, CalendarCheck,
     CalendarClock, ClipboardList, ClipboardCheck, Bell,
     Fingerprint, CreditCard, Wallet, Building2, Megaphone, ScrollText, ClipboardPlus,
-    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, FileCode2, UserX,
+    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, FileCode2, UserX, Trophy,
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
@@ -29,6 +29,69 @@ export interface NavItem {
     group?: string;
     /** Shown to SUPER_ADMIN only, whatever the user's tiles say. */
     superAdminOnly?: boolean;
+}
+
+/**
+ * A folder tile: on a module page, every item in `group` collapses into this one
+ * tile, which opens `href`, a page listing those items. Not a tile in the access
+ * catalog: it shows when the user can see at least one item inside it.
+ */
+export interface NavFolder {
+    group: string;
+    module: string;
+    name: string;
+    description: string;
+    href: string;
+    icon: LucideIcon;
+}
+
+export const EC_FOLDER_GROUP = "Extracurricular Fees";
+
+export const NAV_FOLDERS: NavFolder[] = [
+    {
+        group: EC_FOLDER_GROUP,
+        module: "finance",
+        name: "EC Fees",
+        description: "Extracurricular fee types, class fee schedule, student overrides, vouchers, deposits and reports",
+        href: "/extracurricular",
+        icon: Trophy,
+    },
+];
+
+/**
+ * A module's items as its page and menus show them: each folder group replaced,
+ * where its first item stood, by one tile for the folder. Pass items already
+ * filtered for the user, so a folder with nothing visible inside never shows.
+ */
+export function collapseFolders(moduleId: string, items: NavItem[]): NavItem[] {
+    const out: NavItem[] = [];
+    const placed = new Set<string>();
+    for (const item of items) {
+        const folder = NAV_FOLDERS.find((f) => f.module === moduleId && f.group === item.group);
+        if (!folder) {
+            out.push(item);
+            continue;
+        }
+        if (placed.has(folder.group)) continue;
+        placed.add(folder.group);
+        out.push({ name: folder.name, description: folder.description, href: folder.href, icon: folder.icon, group: folder.group });
+    }
+    return out;
+}
+
+/** The items inside a folder, from modules already filtered for the user. */
+export function folderItems(folder: NavFolder, modules: NavModule[]): NavItem[] {
+    return modules.find((m) => m.id === folder.module)?.items.filter((i) => i.group === folder.group) ?? [];
+}
+
+/**
+ * The name to show for a tile in a list that mixes groups (the grant pickers):
+ * its label, plus its group when another tile in the module has the same label,
+ * so the academic and EC "Vouchers" can be told apart.
+ */
+export function tileLabelInModule(tile: Pick<AccessCatalogTile, "id" | "label" | "group">, moduleTiles: Pick<AccessCatalogTile, "id" | "label">[]): string {
+    const clash = moduleTiles.some((t) => t.id !== tile.id && t.label === tile.label);
+    return clash && tile.group ? `${tile.label} · ${tile.group}` : tile.label;
 }
 
 export interface NavModule {
@@ -218,16 +281,17 @@ export const NAV_MODULES: NavModule[] = [
             { id: "finance.receive_deposit", group: "Academic Fees", name: "Receive Deposit", description: "Record cash and cheque deposits", href: "/vouchers/deposit", icon: HandCoins, permission: "finance.deposits.record" },
             { id: "finance.family_credit", group: "Academic Fees", name: "Family Credit", description: "Credit families hold from overpayments: balances, history, add, deduct, refund and move", href: "/family-credit", icon: Wallet, permission: "finance.family_credit.view" },
             { id: "finance.postdated_cheques", group: "Academic Fees", name: "Post-dated Cheques", description: "Cheque tracking and alerts", href: "/postdated-cheques", icon: Clock, permission: "finance.postdated_cheques.view" },
-            // TAFSD-689: Extracurricular Fees lives inside Finance, not as its own tab.
-            { id: "extracurricular.fee_heads", group: "Extracurricular Fees", name: "EC Fee Heads", description: "Extracurricular heads: name, monthly or one-time, and the months they fall in", href: "/extracurricular/fee-heads", icon: Tags, permission: "extracurricular.fee_heads.view" },
-            { id: "extracurricular.class_schedule", group: "Extracurricular Fees", name: "EC Class Amounts", description: "Each extracurricular head's amount per class and academic year", href: "/extracurricular/class-schedule", icon: CalendarDays, permission: "extracurricular.class_schedule.view" },
-            { id: "extracurricular.student_charges", group: "Extracurricular Fees", name: "EC Student Charges", description: "What each student is charged for extracurricular heads, one by one or in bulk", href: "/extracurricular/student-charges", icon: UserCog, permission: "extracurricular.student_charges.view" },
-            { id: "extracurricular.single_voucher", group: "Extracurricular Fees", name: "EC Single Voucher", description: "Issue one extracurricular voucher from a student's unissued charges", href: "/extracurricular/single-voucher", icon: Printer, permission: "extracurricular.single_voucher.view" },
-            { id: "extracurricular.bulk_voucher", group: "Extracurricular Fees", name: "EC Bulk Voucher", description: "Issue extracurricular vouchers to many students at once and print them as one PDF", href: "/extracurricular/bulk-voucher", icon: FilePlus2, permission: "extracurricular.bulk_voucher.view" },
-            { id: "extracurricular.vouchers", group: "Extracurricular Fees", name: "EC Vouchers", description: "Every extracurricular voucher: state, challans, reissue, waive, delete and export", href: "/extracurricular/vouchers", icon: CreditCard, permission: "extracurricular.vouchers.view" },
-            { id: "extracurricular.receive_deposit", group: "Extracurricular Fees", name: "EC Receive Deposit", description: "Record full or partial payments against extracurricular vouchers", href: "/extracurricular/receive-deposit", icon: HandCoins, permission: "extracurricular.receive_deposit.view" },
-            { id: "extracurricular.payment_history", group: "Extracurricular Fees", name: "EC Payment History", description: "A student's extracurricular vouchers and payments; reverse the latest payment", href: "/extracurricular/payment-history", icon: History, permission: "extracurricular.payment_history.view" },
-            { id: "extracurricular.reports", group: "Extracurricular Fees", name: "EC Reports", description: "Extracurricular summary by head, outstanding and lapsed balances, and payments, with exports", href: "/extracurricular/reports", icon: FileText, permission: "extracurricular.reports.view" },
+            // TAFSD-689: Extracurricular Fees lives inside Finance, not as its own tab,
+            // behind one folder tile (NAV_FOLDERS). Names mirror their academic twins.
+            { id: "extracurricular.fee_heads", group: EC_FOLDER_GROUP, name: "Fee Types", description: "Extracurricular heads: name, monthly or one-time, and the months they fall in", href: "/extracurricular/fee-heads", icon: Tags, permission: "extracurricular.fee_heads.view" },
+            { id: "extracurricular.class_schedule", group: EC_FOLDER_GROUP, name: "Class Fee Schedule", description: "Each extracurricular head's amount per class and academic year", href: "/extracurricular/class-schedule", icon: CalendarDays, permission: "extracurricular.class_schedule.view" },
+            { id: "extracurricular.student_charges", group: EC_FOLDER_GROUP, name: "Student Overrides", description: "What each student is charged for extracurricular heads, one by one or in bulk", href: "/extracurricular/student-charges", icon: UserCog, permission: "extracurricular.student_charges.view" },
+            { id: "extracurricular.single_voucher", group: EC_FOLDER_GROUP, name: "Single Voucher Issuance", description: "Issue one extracurricular voucher from a student's unissued charges", href: "/extracurricular/single-voucher", icon: Printer, permission: "extracurricular.single_voucher.view" },
+            { id: "extracurricular.bulk_voucher", group: EC_FOLDER_GROUP, name: "Bulk Voucher Issuance", description: "Issue extracurricular vouchers to many students at once and print them as one PDF", href: "/extracurricular/bulk-voucher", icon: FilePlus2, permission: "extracurricular.bulk_voucher.view" },
+            { id: "extracurricular.vouchers", group: EC_FOLDER_GROUP, name: "Vouchers", description: "Every extracurricular voucher: state, challans, reissue, waive, delete and export", href: "/extracurricular/vouchers", icon: CreditCard, permission: "extracurricular.vouchers.view" },
+            { id: "extracurricular.receive_deposit", group: EC_FOLDER_GROUP, name: "Receive Deposit", description: "Record full or partial payments against extracurricular vouchers", href: "/extracurricular/receive-deposit", icon: HandCoins, permission: "extracurricular.receive_deposit.view" },
+            { id: "extracurricular.payment_history", group: EC_FOLDER_GROUP, name: "Payment History", description: "A student's extracurricular vouchers and payments; reverse the latest payment", href: "/extracurricular/payment-history", icon: History, permission: "extracurricular.payment_history.view" },
+            { id: "extracurricular.reports", group: EC_FOLDER_GROUP, name: "Financial Reports", description: "Extracurricular summary by head, outstanding and lapsed balances, and payments, with exports", href: "/extracurricular/reports", icon: FileText, permission: "extracurricular.reports.view" },
         ],
     },
     {
@@ -472,5 +536,6 @@ export function canOpenPath(
 export function hrefToModuleId(modules: NavModule[]): Record<string, string> {
     const map: Record<string, string> = {};
     modules.forEach((m) => m.items.forEach((item) => { map[item.href] = m.id; }));
+    NAV_FOLDERS.forEach((f) => { map[f.href] = f.module; });
     return map;
 }
