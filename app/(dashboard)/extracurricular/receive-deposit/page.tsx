@@ -86,7 +86,7 @@ function EcReceiveDepositInner() {
             <EcPageHeader
                 icon={HandCoins}
                 title="EC Receive Deposit"
-                description="Record money received against an extracurricular voucher, in full or in part, dated the day it was paid. These vouchers take no excess and are never paid from family credit or 1Bill."
+                description="Record money received against an extracurricular voucher, in full or in part, dated the day it was paid. These vouchers take no excess and are never paid from family credit. Payments through UBL or 1Bill are recorded on their own."
             />
 
             <div className="flex gap-1.5" role="tablist" aria-label="Find by">

@@ -12,8 +12,8 @@ import { EcPageFallback, EcPageHeader, ecPrimaryButton, ecSecondaryButton } from
 import { EcStudentPicker, type EcPickedStudent } from "@/features/extracurricular/EcStudentPicker";
 
 /**
- * TAFSD-697: EC Fees → EC UBL Payment Order. UBL looks a student up by CC and
- * collects the school-fee voucher first. Only once no school-fee voucher is
+ * TAFSD-697: EC Fees → EC UBL Payment Order. UBL looks a student up by CC or
+ * 1Bill number and collects the school-fee voucher first. Only once no school-fee voucher is
  * pending does it reach the student's open EC vouchers, one at a time, in the
  * order set here: the first row is the one UBL collects next. Unranked
  * vouchers (never ordered here, or issued since) come after, oldest first.
@@ -113,7 +113,7 @@ function EcUblOrderInner() {
             <EcPageHeader
                 icon={ListOrdered}
                 title="EC UBL Payment Order"
-                description="Which open extracurricular voucher UBL collects first when a family pays by the student's CC number."
+                description="Which open extracurricular voucher UBL collects first when a family pays by the student's CC or 1Bill number."
                 actions={
                     data && order.length > 0 ? (
                         <>
@@ -133,7 +133,7 @@ function EcUblOrderInner() {
                 <ul className="space-y-1 list-disc ml-4">
                     <li>UBL always collects the school-fee voucher first. While one is pending (unpaid, expired unpaid, or not yet released), UBL is never shown an EC voucher.</li>
                     <li>After that, UBL collects these EC vouchers one at a time, top first, and moves to the next once one is paid in full.</li>
-                    <li>Only the CC number reaches EC vouchers. A 1Bill number always gets the school-fee voucher.</li>
+                    <li>This works by the CC number at UBL and by the 1Bill consumer number; 1Bill adds its charge on top.</li>
                     <li>A voucher issued after you save goes to the end, oldest first. A reissued voucher keeps its place.</li>
                 </ul>
             </div>
