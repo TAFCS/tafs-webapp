@@ -102,7 +102,9 @@ function ExamScheduleView() {
         );
     }
 
-    const canManage = access.can("manage_schedules");
+    // TAFSD-691: changing the schedule needs the grant and all of it inside your scope.
+    const canManage = access.canChange("manage_schedules", schedule);
+    const partlyOutside = schedule.fully_in_your_scope === false;
 
     return (
         <div className="space-y-6 pb-12">
@@ -119,6 +121,11 @@ function ExamScheduleView() {
                         {[schedule.segment_line, schedule.campus_name, schedule.academic_year].filter(Boolean).join(" · ")} · fee date{" "}
                         <b>{fmtDate(schedule.fee_date)}</b> · issue from <b>{fmtDate(schedule.issue_from)}</b>
                     </p>
+                    {partlyOutside && (
+                        <p className="text-xs text-zinc-500 mt-1">
+                            This schedule also covers campuses or classes outside your access. You see only your own students, and only someone who can reach all of it can change it.
+                        </p>
+                    )}
                 </div>
                 <div className="flex gap-2">
                     <button
@@ -177,7 +184,7 @@ function ExamScheduleView() {
 
             {tab === "students" ? (
                 <>
-                    <AutoReleaseCard key={schedule.id} schedule={schedule} canRelease={access.can("release")} onChanged={setSchedule} />
+                    <AutoReleaseCard key={schedule.id} schedule={schedule} canRelease={access.canChange("release", schedule)} onChanged={setSchedule} />
                     <RosterTab schedule={schedule} onScheduleChanged={loadSchedule} />
                 </>
             ) : (

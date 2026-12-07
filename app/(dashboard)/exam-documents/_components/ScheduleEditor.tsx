@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BookmarkPlus, LayoutTemplate, Loader2, Lock, Plus, Save, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { campusesService, type Campus } from "@/lib/campuses.service";
+import { useUserScope } from "@/hooks/use-tile-access";
+import { useExamDocumentsAccess } from "@/hooks/use-exam-documents-access";
 import { getAcademicYears } from "@/lib/fee-utils";
 import { newKey, type GridRow } from "./schedule-grid";
 import { FrontNotePreview, type FrontNoteVerdict } from "./FrontNotePreview";
@@ -200,6 +202,10 @@ export function ScheduleEditor({
     const [presetId, setPresetId] = useState<number | null>(null);
     const [presetName, setPresetName] = useState<string | null>(null);
     const [savingPreset, setSavingPreset] = useState(false);
+    // TAFSD-691: only classes in your scope are offered, and the fee date is its own grant.
+    const { allows } = useUserScope();
+    const access = useExamDocumentsAccess();
+    const feeDateLocked = Boolean(schedule) && !access.can("change_fee_dates");
 
     useEffect(() => {
         campusesService.list().then(setCampuses).catch(() => toast.error("Could not load campuses"));
@@ -232,10 +238,13 @@ export function ScheduleEditor({
     const { campusClasses, partlyOffered } = useMemo(() => {
         const any = new Map<number, string>();
         for (const c of chosenCampuses) for (const oc of c.offered_classes ?? []) if (oc.is_active !== false) any.set(oc.id, oc.description);
-        const all = [...any.entries()].map(([id, description]) => ({ id, description })).sort((a, b) => a.id - b.id);
+        const all = [...any.entries()]
+            .map(([id, description]) => ({ id, description }))
+            .filter((c) => readOnly || allows("classes", c.id))
+            .sort((a, b) => a.id - b.id);
         const everywhere = (id: number) => chosenCampuses.every((c) => offeredAt.get(c.id)?.has(id));
         return { campusClasses: all.filter((c) => everywhere(c.id)), partlyOffered: all.filter((c) => !everywhere(c.id)) };
-    }, [chosenCampuses, offeredAt]);
+    }, [chosenCampuses, offeredAt, readOnly, allows]);
     const offeredIds = useMemo(() => new Set(campusClasses.map((c) => c.id)), [campusClasses]);
     const sortedClassIds = useMemo(() => [...classIds].sort((a, b) => a - b), [classIds]);
     // Names from every campus, so a class ticked at another campus is still named after a switch.
@@ -287,7 +296,7 @@ export function ScheduleEditor({
         setTitle(p.title);
         setHeading(p.schedule_heading ?? "");
         setSegmentLine(p.segment_line ?? "");
-        setClassIds(p.classes.map((c) => c.id));
+        setClassIds(p.classes.map((c) => c.id).filter((id) => allows("classes", id)));
         setLayoutChoice(p.layout);
         setRows(rowsFromPreset(p.rows));
         setNotesText(p.notes.join("\n"));
@@ -507,7 +516,7 @@ export function ScheduleEditor({
                 </select>
                 <span className="text-xs text-zinc-500 ml-1">Fills the assessment name, schedule heading, classes, layout, every paper&rsquo;s subject and both notes. You enter the dates.</span>
             </div>
-            {presetId && (
+            {presetId && presets.find((p) => p.id === presetId)?.classes.every((c) => allows("classes", c.id)) && (
                 <button type="button" onClick={removePreset} className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-xs font-semibold border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-red-600 whitespace-nowrap">
                     <Trash2 className="h-4 w-4" /> Remove this preset
                 </button>
@@ -608,8 +617,11 @@ export function ScheduleEditor({
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <FieldLabel printsOn="nowhere">Fee date</FieldLabel>
-                    <input disabled={ro} type="date" value={feeDate} onChange={(e) => setFeeDate(e.target.value)} className={input} />
-                    <span className="text-xs text-zinc-500 ml-1">Every fee head dated on or before this must be paid. Heads are dated the 1st, so 1 Dec means through December.</span>
+                    <input disabled={ro || feeDateLocked} type="date" value={feeDate} onChange={(e) => setFeeDate(e.target.value)} className={input} />
+                    <span className="text-xs text-zinc-500 ml-1">
+                        Every fee head dated on or before this must be paid. Heads are dated the 1st, so 1 Dec means through December.
+                        {feeDateLocked && !ro ? " Changing it needs the Change fee dates grant." : ""}
+                    </span>
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <FieldLabel printsOn="nowhere">Issue from</FieldLabel>
@@ -856,7 +868,8 @@ export function ScheduleEditor({
                         <textarea disabled={ro} value={notesText} onChange={(e) => setNotesText(e.target.value)} rows={6} className={`${input} h-auto py-2 leading-relaxed`} />
                     </div>
                 </div>
-                <FrontNotePreview request={previewRequest} maxLines={MAX_FRONT_LINES} onVerdict={setFrontVerdict} />
+                {/* TAFSD-691: the live previews are editor tools (Create and edit schedules); read-only shows none. */}
+                {!ro && <FrontNotePreview request={previewRequest} maxLines={MAX_FRONT_LINES} onVerdict={setFrontVerdict} />}
             </div>
 
             {/* TAFSD-631: the back of the statement of entry: the standard notice unless this schedule sets its own. */}
@@ -926,7 +939,7 @@ export function ScheduleEditor({
                             </>
                         )}
                     </div>
-                    <BackNoticePreview request={backRequest} onPreview={setBackPreview} onVerdict={setBackVerdict} />
+                    {!ro && <BackNoticePreview request={backRequest} onPreview={setBackPreview} onVerdict={setBackVerdict} />}
                 </div>
             )}
 
