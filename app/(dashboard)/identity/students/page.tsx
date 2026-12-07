@@ -597,6 +597,8 @@ function DirectoryContent() {
         { value: "no_house", label: "Missing House" },
         { value: "no_biometric", label: "Not Mapped (no active PIN)" },
         { value: "has_biometric", label: "Mapped (active PIN)" },
+        // TAFSD-692: AS / A2 only. Without a teaching group their statement of entry lists no papers.
+        { value: "no_teaching_group", label: "No Teaching Group (AS / A2)" },
         { value: "abnormal", label: "Abnormal (All)" },
     ];
     const photoOptions = [
