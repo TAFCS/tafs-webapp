@@ -106,6 +106,11 @@ export const ecFeesService = {
         return data.data;
     },
 
+    /** TAFSD-694: remove one class amount row (needs the edit action, as clearing a cell does). */
+    async deleteClassScheduleRow(id: number): Promise<void> {
+        await api.delete(`/v1/ec-class-fee-schedule/${id}`);
+    },
+
     async copyClassScheduleYear(fromYear: string, toYear: string, overwrite: boolean) {
         const { data } = await api.post<Envelope<{ from: string; to: string; created: number; updated: number; kept: number }>>(
             "/v1/ec-class-fee-schedule/copy-year",
