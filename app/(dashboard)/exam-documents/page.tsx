@@ -3,13 +3,14 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Building2, FileStack, Loader2, Plus, RotateCcw, ScrollText, Search, Trash2 } from "lucide-react";
+import { Building2, FileStack, GraduationCap, Loader2, Plus, RotateCcw, ScrollText, Search, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
 import { campusesService, type Campus } from "@/lib/campuses.service";
 import { examDocumentsService, type ExamScheduleSummary } from "@/lib/exam-documents.service";
 import { useExamDocumentsAccess } from "@/hooks/use-exam-documents-access";
+import { useUserScope } from "@/hooks/use-tile-access";
 import { errMsg } from "./_components/format";
 import { StatusBadge } from "./_components/StatusBadge";
 
@@ -49,9 +50,12 @@ function ExamDocumentsList() {
     const pathname = usePathname();
     const params = useSearchParams();
     const access = useExamDocumentsAccess();
+    const { filterOptions } = useUserScope();
 
     const [campuses, setCampuses] = useState<Campus[]>([]);
     const [campusIds, setCampusIds] = useState<number[]>(() => parseIds(params.get("campus_ids")));
+    // TAFSD-691: schedules covering any of these classes.
+    const [classIds, setClassIds] = useState<number[]>(() => parseIds(params.get("class_ids")));
     const [search, setSearch] = useState(params.get("q") ?? "");
     const q = useDebounced(search);
     const [rows, setRows] = useState<ExamScheduleSummary[] | null>(null);
@@ -65,20 +69,21 @@ function ExamDocumentsList() {
     useEffect(() => {
         const sp = new URLSearchParams();
         if (campusIds.length) sp.set("campus_ids", campusIds.join(","));
+        if (classIds.length) sp.set("class_ids", classIds.join(","));
         if (q.trim()) sp.set("q", q.trim());
         router.replace(`${pathname}${sp.toString() ? `?${sp}` : ""}`, { scroll: false });
-    }, [campusIds, q, pathname, router]);
+    }, [campusIds, classIds, q, pathname, router]);
 
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            setRows(await examDocumentsService.listSchedules({ campus_ids: campusIds, q }));
+            setRows(await examDocumentsService.listSchedules({ campus_ids: campusIds, class_ids: classIds, q }));
         } catch {
             toast.error("Could not load schedules");
         } finally {
             setLoading(false);
         }
-    }, [campusIds, q]);
+    }, [campusIds, classIds, q]);
 
     useEffect(() => {
         void load();
@@ -106,8 +111,20 @@ function ExamDocumentsList() {
 
     const canManage = access.can("manage_schedules");
     const colCount = canManage ? 8 : 7;
-    const campusOptions = useMemo(() => campuses.map((c) => ({ id: c.id, label: c.campus_name })), [campuses]);
-    const filtersActive = campusIds.length > 0 || q.trim() !== "";
+    // TAFSD-691: only campuses and classes inside your scope (the list holds no others).
+    const campusOptions = useMemo(
+        () => filterOptions("campuses", campuses, (c) => c.id).map((c) => ({ id: c.id, label: c.campus_name })),
+        [campuses, filterOptions],
+    );
+    const classOptions = useMemo(() => {
+        const byId = new Map<number, string>();
+        for (const c of filterOptions("campuses", campuses, (x) => x.id)) {
+            for (const oc of c.offered_classes ?? []) if (oc.is_active !== false) byId.set(oc.id, oc.description);
+        }
+        const all = [...byId.entries()].map(([id, label]) => ({ id, label })).sort((a, b) => a.id - b.id);
+        return filterOptions("classes", all, (c) => c.id);
+    }, [campuses, filterOptions]);
+    const filtersActive = campusIds.length > 0 || classIds.length > 0 || q.trim() !== "";
     const typing = search.trim() !== q.trim();
 
     return (
@@ -163,11 +180,24 @@ function ExamDocumentsList() {
                         onSetValue={setCampusIds}
                     />
                 </div>
+                <div className="w-full lg:w-64">
+                    <FilterDropdown
+                        label="Class"
+                        icon={GraduationCap}
+                        value={classIds}
+                        options={classOptions}
+                        placeholder="All classes"
+                        onToggle={(id) => setClassIds((prev) => toggleId(prev, id))}
+                        onClear={() => setClassIds([])}
+                        onSetValue={setClassIds}
+                    />
+                </div>
                 {filtersActive && (
                     <button
                         type="button"
                         onClick={() => {
                             setCampusIds([]);
+                            setClassIds([]);
                             setSearch("");
                         }}
                         className="h-11 px-3 text-sm font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 inline-flex items-center gap-1"
@@ -228,6 +258,8 @@ function ExamDocumentsList() {
                                         </td>
                                         {canManage && (
                                             <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                                                {/* TAFSD-691: only a schedule wholly inside your scope can be deleted by you. */}
+                                                {r.fully_in_your_scope !== false && (
                                                 <button
                                                     type="button"
                                                     disabled={deletingId !== null || r.documents_issued > 0}
@@ -242,6 +274,7 @@ function ExamDocumentsList() {
                                                 >
                                                     {deletingId === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                                                 </button>
+                                                )}
                                             </td>
                                         )}
                                     </tr>
