@@ -100,7 +100,7 @@ function EcPaymentHistoryInner() {
         <div className="space-y-6 pb-12">
             <EcPageHeader
                 icon={History}
-                title="Payment History"
+                title="EC Payment History"
                 description="Everything one student has been billed for extracurricular heads, and what came of it. Older unpaid vouchers stay listed here; they are never added to a newer voucher."
             />
 

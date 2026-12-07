@@ -458,7 +458,7 @@ function EcClassScheduleInner() {
                     <Link href="/extracurricular" className="text-[10px] font-black uppercase tracking-[0.2em] text-primary hover:underline">
                         Extracurricular Fees
                     </Link>
-                    <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 mt-1">Class Fee Schedule</h1>
+                    <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 mt-1">EC Class Fee Schedule</h1>
                     <p className="text-zinc-500 dark:text-zinc-400 mt-1">Define and manage extracurricular fee amounts assigned to each class.</p>
                 </div>
 
@@ -652,7 +652,7 @@ function EcClassScheduleInner() {
                             : filtersActive
                               ? `No amount for ${selectedYear} matches these filters.`
                               : heads.length === 0
-                                ? "There are no active extracurricular fee types yet. Add one on Fee Types first."
+                                ? "There are no active extracurricular fee types yet. Add one on EC Fee Types first."
                                 : `There are currently no extracurricular fee schedules defined for ${selectedYear}.`}
                     </p>
                     {canEdit && heads.length > 0 && !filtersActive && (

@@ -179,7 +179,7 @@ export function EcBulkAssignDialog({
                 <div className="space-y-2">
                     <label className="flex items-center gap-2 text-sm cursor-pointer">
                         <input type="radio" name="ec-amount-source" checked={source === "SCHEDULE"} onChange={() => setSource("SCHEDULE")} />
-                        Each student&apos;s class amount (from Class Fee Schedule)
+                        Each student&apos;s class amount (from EC Class Fee Schedule)
                     </label>
                     <label className="flex items-center gap-2 text-sm cursor-pointer">
                         <input type="radio" name="ec-amount-source" checked={source === "CUSTOM"} onChange={() => setSource("CUSTOM")} />

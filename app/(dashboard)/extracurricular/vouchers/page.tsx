@@ -246,7 +246,7 @@ function EcVouchersInner() {
         <div className="space-y-6 pb-12">
             <EcPageHeader
                 icon={CreditCard}
-                title="Vouchers"
+                title="EC Vouchers"
                 description="Every extracurricular voucher. Expired and Reissued are worked out from the dates; a new voucher never changes an older one."
                 actions={
                     <>
