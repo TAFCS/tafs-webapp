@@ -90,8 +90,9 @@ export function folderItems(folder: NavFolder, modules: NavModule[]): NavItem[] 
  * so the academic and EC "Vouchers" can be told apart.
  */
 export function tileLabelInModule(tile: Pick<AccessCatalogTile, "id" | "label" | "group">, moduleTiles: Pick<AccessCatalogTile, "id" | "label">[]): string {
-    const clash = moduleTiles.some((t) => t.id !== tile.id && t.label === tile.label);
-    return clash && tile.group ? `${tile.label} · ${tile.group}` : tile.label;
+    const label = ecTileLabel(tile.label, tile.group);
+    const clash = moduleTiles.some((t) => t.id !== tile.id && t.label === label);
+    return clash && tile.group ? `${label} · ${tile.group}` : label;
 }
 
 export interface NavModule {
@@ -415,10 +416,19 @@ export const NAV_MODULES: NavModule[] = [
     },
 ];
 
+/**
+ * TAFSD-689: an EC tile reads "EC Fee Types", "EC Vouchers", ... wherever it is
+ * shown. The backend's labels carry the prefix; this keeps it even when the
+ * catalog comes from a backend that predates it, and never doubles it.
+ */
+export function ecTileLabel(label: string, group: string | null | undefined): string {
+    return group === EC_FOLDER_GROUP && !/^EC\s/.test(label) ? `EC ${label}` : label;
+}
+
 export function catalogTileToNavItem(tile: AccessCatalogTile): NavItem {
     return {
         id: tile.id,
-        name: tile.label,
+        name: ecTileLabel(tile.label, tile.group),
         description: tile.description,
         href: tile.href,
         icon: TILE_ICONS[tile.id] ?? LayoutGrid,
