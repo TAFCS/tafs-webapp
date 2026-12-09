@@ -9,17 +9,6 @@ export const BUCKETS = [
 export type Bucket = (typeof BUCKETS)[number]["id"];
 
 /**
- * How the payments list is grouped: under what each rupee paid for (a payment
- * that paid for more than one thing is under each, with that part), or under
- * its payment method (every payment once, with its full split).
- */
-export const GROUP_BY = [
-  { id: "money", label: "What it paid for" },
-  { id: "payment_method", label: "Payment method" },
-] as const;
-export type GroupBy = (typeof GROUP_BY)[number]["id"];
-
-/**
  * TAFSD-674: everything the Collections tab can be set to. The keys are the
  * ones TAFSD-640 already put in the URL; `status` is still read for student
  * status so old links keep working.
@@ -34,7 +23,6 @@ export const COLLECTIONS_SCHEMA = {
   method: { kind: "list" },
   bank: { kind: "list" },
   student: { kind: "ids" },
-  group: { kind: "text", default: "money", allowed: GROUP_BY.map((g) => g.id) },
 } as const satisfies Schema;
 
 export type CollectionsValues = ValuesOf<typeof COLLECTIONS_SCHEMA>;
@@ -59,7 +47,6 @@ export const COLLECTIONS_QUICK_REPORTS: QuickReport<CollectionsValues>[] = [
     values: (today) => ({
       from: monthRange(today).from,
       method: ["bank_transfer", "cheque", "pay_order"],
-      group: "payment_method",
     }),
   },
 ];
