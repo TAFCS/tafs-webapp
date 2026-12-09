@@ -893,6 +893,7 @@ export default function PayrollRunDetailPage() {
           campusId={String(run.campus_id)}
           canWrite={saturdayAccess.can("manage")}
           title="Staff missing working Saturdays this cycle"
+          defaultOpen={false}
           onAdded={() => setSuccess("Working Saturdays added. Regenerate those employees' lines (or Regen All) so payroll counts them.")}
         />
       )}
