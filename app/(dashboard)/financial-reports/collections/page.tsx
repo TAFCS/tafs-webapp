@@ -13,7 +13,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateRange, ExportButton, Segmented } from "../_components/report-filter-bar";
+import { ReportFilterBar, DateRange, ExportButton } from "../_components/report-filter-bar";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
@@ -26,12 +26,8 @@ import {
   BUCKETS,
   COLLECTIONS_QUICK_REPORTS,
   COLLECTIONS_SCHEMA,
-  GROUP_BY,
-  SUMMARY_BY,
   type Bucket,
   type CollectionsValues,
-  type GroupBy,
-  type SummaryBy,
 } from "./_components/collections-url";
 
 /**
@@ -39,6 +35,10 @@ import {
  * split into current month, defaulters (arrears carried onto the voucher) and
  * advance (months after the month it was received). The rules live in the
  * backend's collections-summary.ts.
+ *
+ * TAFSD-710: one view only. The payments are always listed under those
+ * groups (plus late fee and family credit), each with a subtotal, and the
+ * export is that same list.
  */
 
 type Split = {
@@ -54,14 +54,13 @@ type Split = {
   discount_applied: number;
 };
 
+/** One part of a payment: "<deposit id>:<part>", under its group. */
 type CollectionRow = Split & {
-  /** The deposit id, or with group_by=money "<deposit id>:<part>". */
   id: string;
   deposit_id: number;
   group_key: string;
-  /** With group_by=money, the part of the payment this line is. */
   part: string | null;
-  /** The line's money: the part's, or the whole payment's. */
+  /** This part's money. */
   amount: number;
   deposit_date: string;
   cc: number;
@@ -77,8 +76,7 @@ type CollectionRow = Split & {
   buckets: Bucket[];
 };
 
-type CollectionGroup = Split & { key: string; label: string; count: number };
-type ListGroup = CollectionGroup & { amount: number };
+type ListGroup = Split & { key: string; label: string; count: number; amount: number };
 
 function formatPktDateTime(iso: string): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -118,15 +116,11 @@ function CollectionsSummary() {
   const toDate = f.to || today;
   const buckets = f.money as Bucket[];
   const studentIds = f.student;
-  const summaryBy = f.summary as SummaryBy;
-  const groupBy = f.group as GroupBy;
-  const exportView = f.sheet as "payments" | "summary";
   const [studentNames, setStudentNames] = useState<Record<number, string>>({});
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [items, setItems] = useState<CollectionRow[]>([]);
-  const [summary, setSummary] = useState<CollectionGroup[]>([]);
   const [listGroups, setListGroups] = useState<ListGroup[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [totals, setTotals] = useState<(Split & { count: number }) | null>(null);
@@ -146,9 +140,8 @@ function CollectionsSummary() {
     bank_name: f.bank.length ? f.bank.join(",") : undefined,
     bucket: buckets.length ? buckets.join(",") : undefined,
     student_id: studentIds.length ? studentIds.join(",") : undefined,
-    summary_by: summaryBy,
-    group_by: groupBy,
-  }), [f, fromDate, toDate, buckets, studentIds, summaryBy, groupBy]);
+    group_by: "money",
+  }), [f, fromDate, toDate, buckets, studentIds]);
   const buildParams = useCallback(() => filterParams, [filterParams]);
 
   useEffect(() => {
@@ -169,7 +162,6 @@ function CollectionsSummary() {
         });
         if (cancelled) return;
         setItems(data?.data?.items ?? []);
-        setSummary(data?.data?.summary ?? []);
         setListGroups(data?.data?.list_groups ?? []);
         setPagination(data?.data?.pagination ?? null);
         setTotals(data?.data?.totals ?? null);
@@ -195,7 +187,7 @@ function CollectionsSummary() {
     try {
       await downloadReportFile(
         "/v1/financial-reports/collections/export",
-        { ...buildParams(), view: exportView, format, paper: format === "pdf" ? paper : undefined },
+        { ...buildParams(), view: "payments", format, paper: format === "pdf" ? paper : undefined },
         `collections-summary.${format}`,
       );
     } catch (err) {
@@ -316,24 +308,9 @@ function CollectionsSummary() {
         moreActive={f.bank.length > 0 || studentIds.length > 0}
         whoActive={buckets.length > 0 || f.method.length > 0}
         onClear={() => set({ money: [], method: [], bank: [], student: [] })}
-        show={
-          <>
-            <Segmented label="Summary by" value={summaryBy} options={SUMMARY_BY} onChange={(v) => set({ summary: v })} />
-            <Segmented label="Payments grouped by" value={groupBy} options={GROUP_BY} onChange={(v) => set({ group: v })} />
-          </>
-        }
         exportSlot={
           access.can("export") ? (
             <>
-              <Segmented
-                label="Sheet"
-                value={exportView}
-                options={[
-                  { id: "payments", label: groupBy === "none" ? "Payments" : `Payments by ${groupBy === "money" ? "money" : groupBy}` },
-                  { id: "summary", label: `Summary by ${SUMMARY_BY.find((g) => g.id === summaryBy)?.label.toLowerCase()}` },
-                ]}
-                onChange={(v) => set({ sheet: v })}
-              />
               <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
               <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
               <ExportButton
@@ -385,73 +362,15 @@ function CollectionsSummary() {
 
       <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Summary</span>
-          <span className="text-xs font-medium text-zinc-400">by {SUMMARY_BY.find((g) => g.id === summaryBy)?.label.toLowerCase()}</span>
-        </div>
-        {isLoading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-primary/30" />
-          </div>
-        ) : summary.length === 0 ? (
-          <div className="py-12 text-center text-sm text-zinc-400">No money received in this range with these filters.</div>
-        ) : (
-          <div className="overflow-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead className="bg-zinc-50 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-zinc-800">
-                <tr>
-                  {[SUMMARY_BY.find((g) => g.id === summaryBy)?.label ?? "", "Payments", "Received", "Current month", "Defaulters", "Advance", "Late fee"].map((h, i) => (
-                    <th key={h} className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${i === 0 ? "text-left" : "text-right"}`}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {summary.map((g) => (
-                  <tr key={g.key} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="px-4 py-2.5 font-semibold text-zinc-800 dark:text-zinc-100 whitespace-nowrap">
-                      {summaryBy === "payment_method" ? formatPaymentMethod(g.label) || g.label : g.label}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-zinc-500">{g.count.toLocaleString()}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(received(g))}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-zinc-600 dark:text-zinc-300">{formatRs(g.current)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-zinc-600 dark:text-zinc-300">{formatRs(g.defaulters)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-zinc-600 dark:text-zinc-300">{formatRs(g.advance)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-zinc-500">{formatRs(g.late_fee)}</td>
-                  </tr>
-                ))}
-                {totals && summary.length > 1 && (
-                  <tr className="border-t-2 border-zinc-200 dark:border-zinc-700 bg-zinc-50/60 dark:bg-zinc-900/60 font-black">
-                    <td className="px-4 py-2.5 text-zinc-900 dark:text-zinc-50">Total</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{totals.count.toLocaleString()}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{formatRs(received(totals))}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{formatRs(totals.current)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{formatRs(totals.defaulters)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{formatRs(totals.advance)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{formatRs(totals.late_fee)}</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
-            {isLoading
-              ? "Loading…"
-              : groupBy === "money"
-                ? `${(totals?.count ?? 0).toLocaleString()} payments · ${(pagination?.total ?? 0).toLocaleString()} lines`
-                : `${(pagination?.total ?? 0).toLocaleString()} payments`}
+            {isLoading ? "Loading…" : `${(totals?.count ?? 0).toLocaleString()} payments`}
           </span>
+          {!isLoading && items.length > 0 && (
+            <span className="text-[11px] font-medium text-zinc-500">
+              A payment that paid for more than one thing is listed under each, with that part&apos;s amount.
+            </span>
+          )}
         </div>
-        {groupBy === "money" && !isLoading && items.length > 0 && (
-          <p className="px-6 py-2.5 text-[11px] font-medium text-zinc-500 bg-zinc-50/60 dark:bg-zinc-900/40 border-b border-zinc-100 dark:border-zinc-800">
-            A payment that paid for more than one thing is listed under each, with that part&apos;s amount. The groups add up to the total received.
-          </p>
-        )}
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
             <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
@@ -461,7 +380,7 @@ function CollectionsSummary() {
           <div className="py-24 text-center text-sm text-zinc-400">No payments in this range with these filters.</div>
         ) : (
           <div className="overflow-auto">
-            <PaymentsTable items={items} groups={listGroups} byMoney={groupBy === "money"} grouped={groupBy !== "none"} />
+            <PaymentsTable items={items} groups={listGroups} />
           </div>
         )}
         <ReportPager
@@ -476,34 +395,22 @@ function CollectionsSummary() {
   );
 }
 
-const LEAD_HEADERS = ["Received on", "CC", "GR", "Name", "Class", "Method", "Fee months paid"];
+const HEADERS = ["Received on", "CC", "GR", "Name", "Class", "Method", "Fee months paid", "Amount", "Whole payment"];
+const LEAD_COLUMNS = 7;
 
 /**
- * The payments, a heading row wherever the group changes (and at the top of
- * the page), carrying the whole group's count and subtotal, not just this
- * page's.
+ * The payments under Current month / Defaulters / Advance / Late fee /
+ * family credit. A heading row wherever the group changes (and at the top of
+ * the page) carries the whole group's count and subtotal, not just this page's.
  */
-function PaymentsTable({
-  items,
-  groups,
-  byMoney,
-  grouped,
-}: {
-  items: CollectionRow[];
-  groups: ListGroup[];
-  byMoney: boolean;
-  grouped: boolean;
-}) {
-  const headers = byMoney
-    ? [...LEAD_HEADERS, "Amount", "Whole payment"]
-    : [...LEAD_HEADERS, "Received", "Current month", "Defaulters", "Advance", "Late fee"];
+function PaymentsTable({ items, groups }: { items: CollectionRow[]; groups: ListGroup[] }) {
   const groupOf = new Map(groups.map((g) => [g.key, g]));
   return (
     <table className="w-full border-collapse text-sm">
       <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
         <tr>
-          {headers.map((h, i) => (
-            <th key={h} className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${i >= LEAD_HEADERS.length ? "text-right" : "text-left"}`}>
+          {HEADERS.map((h, i) => (
+            <th key={h} className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${i >= LEAD_COLUMNS ? "text-right" : "text-left"}`}>
               {h}
             </th>
           ))}
@@ -512,31 +419,19 @@ function PaymentsTable({
       <tbody>
         {items.map((row, i) => {
           const group = groupOf.get(row.group_key);
-          const heading = grouped && group && (i === 0 || items[i - 1].group_key !== row.group_key);
+          const heading = group && (i === 0 || items[i - 1].group_key !== row.group_key);
           return (
             <Fragment key={row.id}>
               {heading && (
                 <tr className="border-t-2 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900">
-                  <td colSpan={LEAD_HEADERS.length} className="px-4 py-2.5 text-[11px] font-black uppercase tracking-wide text-zinc-700 dark:text-zinc-200">
+                  <td colSpan={LEAD_COLUMNS} className="px-4 py-2.5 text-[11px] font-black uppercase tracking-wide text-zinc-700 dark:text-zinc-200">
                     {group.label}
                     <span className="ml-2 font-bold normal-case tracking-normal text-zinc-500">
                       {group.count.toLocaleString()} {group.count === 1 ? "payment" : "payments"}
                     </span>
                   </td>
-                  {byMoney ? (
-                    <>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-black">{formatRs(group.amount)}</td>
-                      <td />
-                    </>
-                  ) : (
-                    <>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-black">{formatRs(received(group))}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.current)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.defaulters)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.advance)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.late_fee)}</td>
-                    </>
-                  )}
+                  <td className="px-4 py-2.5 text-right tabular-nums font-black">{formatRs(group.amount)}</td>
+                  <td />
                 </tr>
               )}
               <tr className="border-t border-zinc-100 dark:border-zinc-800">
@@ -549,47 +444,17 @@ function PaymentsTable({
                 </td>
                 <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "") || "—"}</td>
                 <td className="px-4 py-3 text-zinc-500">{row.fee_months || "—"}</td>
-                {byMoney ? (
-                  <>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap">{formatRs(row.amount)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-zinc-500">
-                      {formatRs(received(row))}
-                      {row.from_credit > 0 && (
-                        <span className="block text-[11px] font-medium">from family credit</span>
-                      )}
-                    </td>
-                  </>
-                ) : (
-                  <>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap">
-                      {formatRs(received(row))}
-                      {row.from_credit > 0 && (
-                        <span className="block text-[11px] font-medium text-zinc-500">from family credit</span>
-                      )}
-                      {row.to_credit > 0 && (
-                        <span className="block text-[11px] font-medium text-zinc-500">{formatRs(row.to_credit)} to family credit</span>
-                      )}
-                    </td>
-                    <MoneyCell value={row.current} />
-                    <MoneyCell value={row.defaulters} />
-                    <MoneyCell value={row.advance} />
-                    <MoneyCell value={row.late_fee} />
-                  </>
-                )}
+                <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap">{formatRs(row.amount)}</td>
+                <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-zinc-500">
+                  {formatRs(received(row))}
+                  {row.from_credit > 0 && <span className="block text-[11px] font-medium">from family credit</span>}
+                </td>
               </tr>
             </Fragment>
           );
         })}
       </tbody>
     </table>
-  );
-}
-
-function MoneyCell({ value }: { value: number }) {
-  return (
-    <td className={`px-4 py-3 text-right tabular-nums ${value ? "text-zinc-700 dark:text-zinc-200" : "text-zinc-300 dark:text-zinc-600"}`}>
-      {value ? formatRs(value) : "—"}
-    </td>
   );
 }
 
