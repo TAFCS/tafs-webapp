@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Wallet, Plus, Loader2, AlertCircle, CheckCircle2, X, ChevronDown,
-  Building2, Users, AlertTriangle, Calendar, FlaskConical, CalendarRange, Layers, Search, BadgeCheck, Tag,
+  Building2, Users, Calendar, FlaskConical, CalendarRange, Layers, Search, BadgeCheck,
 } from "lucide-react";
 import {
   hrService, PayrollRun, GeneratePayrollRunPayload, EmployeeProfile, PayrollSkippedEmployee,
@@ -18,6 +18,7 @@ import {
 } from "../_shared/employee-directory-filters";
 import { campusesService, Campus } from "@/lib/campuses.service";
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
+import { PayrollRunList, StatusBadge } from "./_components/PayrollRunList";
 
 /** TAFSD-458: what generating for picked employees did on one campus. */
 type GenerateResult = {
@@ -77,11 +78,6 @@ function parseList(raw: string | null): string[] {
   return raw ? raw.split(",").map((v) => v.trim()).filter(Boolean) : [];
 }
 
-function formatPkr(value: number | null | undefined): string {
-  if (value == null) return "—";
-  return `₨ ${Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-}
-
 function apiMessage(err: unknown): string | null {
   const m = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
   return Array.isArray(m) ? m.join("; ") : typeof m === "string" ? m : null;
@@ -91,21 +87,6 @@ function CustomBadge() {
   return (
     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400">
       <CalendarRange className="h-3 w-3" /> Custom
-    </span>
-  );
-}
-
-function StatusBadge({ status }: { status: PayrollRun["status"] }) {
-  const isFinal = status === "FINALIZED";
-  return (
-    <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-        isFinal
-          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-          : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
-      }`}
-    >
-      {isFinal ? "Complete" : "Incomplete"}
     </span>
   );
 }
@@ -507,7 +488,7 @@ function PayrollPageInner() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center space-x-3">
@@ -558,77 +539,71 @@ function PayrollPageInner() {
 
       {/* TAFSD-641: search (server-side) and multi-select filters */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="relative flex-1 min-w-[240px]">
-            <label htmlFor="payroll-run-search" className="sr-only">Search payroll runs</label>
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-            <input
-              id="payroll-run-search"
-              type="text"
-              placeholder="Search by run #, run name, campus, or an employee's name or code…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="w-full h-11 pl-10 pr-9 text-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all"
-            />
-            {query && (
-              <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600">
-                <X className="h-4 w-4" />
+        <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[240px]">
+              <label htmlFor="payroll-run-search" className="sr-only">Search payroll runs</label>
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+              <input
+                id="payroll-run-search"
+                type="text"
+                placeholder="Search by run #, run name, campus, or an employee's name or code…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full h-11 pl-10 pr-9 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all"
+              />
+              {query && (
+                <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {filtersActive && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1.5 h-11 px-4 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-colors"
+              >
+                <X className="h-3.5 w-3.5" /> Clear Filters
               </button>
             )}
           </div>
-          <div className="w-[180px]">
-            <FilterDropdown label="Campus" icon={Building2} value={filterCampusIds} options={campusFilterOptions} placeholder="All Campuses"
-              onToggle={(id) => setFilter("campus", toggleId(filterCampusIds, id))} onClear={() => setFilter("campus", [])}
-              onSetValue={(ids) => setFilter("campus", ids)} />
-          </div>
-          <div className="w-[180px]">
-            <FilterDropdown label="Segment" icon={Users} value={filterSegmentIds} options={segmentFilterOptions} placeholder="All Segments"
-              hint="Runs with staff from these segments"
-              onToggle={(id) => setFilter("segment", toggleId(filterSegmentIds, id))} onClear={() => setFilter("segment", [])}
-              onSetValue={(ids) => setFilter("segment", ids)} />
-          </div>
-          <div className="w-[180px]">
-            <FilterDropdown label="Department" icon={Building2} value={filterDepartmentIds} options={departmentFilterOptions} placeholder="All Departments"
-              hint="Runs with staff from these departments"
-              onToggle={(id) => setFilter("department", toggleId(filterDepartmentIds, id))} onClear={() => setFilter("department", [])}
-              onSetValue={(ids) => setFilter("department", ids)} />
-          </div>
-          <div className="w-[180px]">
-            <FilterDropdown label="Category" icon={Layers} value={activeCategoryIds} options={categoryFilterOptions} placeholder="All Categories"
-              hint="Runs with staff in these categories"
-              onToggle={(id) => setFilter("category", toggleId(activeCategoryIds, id))} onClear={() => setFilter("category", [])}
-              onSetValue={(ids) => setFilter("category", ids)} />
-          </div>
-          <div className="w-[180px]">
-            <FilterDropdown<SubtypeFilter> label="Subtype" icon={BadgeCheck} value={filterSubtypes} options={SUBTYPE_OPTIONS} placeholder="All Subtypes"
-              hint="Runs with staff of these subtypes"
-              onToggle={(id) => setFilter("subtype", toggleId(filterSubtypes, id))} onClear={() => setFilter("subtype", [])}
-              onSetValue={(ids) => setFilter("subtype", ids)} />
-          </div>
-          <div className="w-[180px]">
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <FilterDropdown<string> label="Month" icon={Calendar} value={filterCycles} options={monthOptions} placeholder="All Months"
               onToggle={(id) => setFilter("cycle", toggleId(filterCycles, id))} onClear={() => setFilter("cycle", [])}
               onSetValue={(ids) => setFilter("cycle", ids)} />
-          </div>
-          <div className="w-[180px]">
+            <FilterDropdown label="Campus" icon={Building2} value={filterCampusIds} options={campusFilterOptions} placeholder="All Campuses"
+              onToggle={(id) => setFilter("campus", toggleId(filterCampusIds, id))} onClear={() => setFilter("campus", [])}
+              onSetValue={(ids) => setFilter("campus", ids)} />
             <FilterDropdown<PayrollRunStatus> label="Status" icon={BadgeCheck} value={filterStatuses} options={STATUS_FILTER_OPTIONS} placeholder="All Statuses"
               onToggle={(id) => setFilter("status", toggleId(filterStatuses, id))} onClear={() => setFilter("status", [])}
               onSetValue={(ids) => setFilter("status", ids)} />
-          </div>
-          <div className="w-[180px]">
             <FilterDropdown<PayrollRunType> label="Type" icon={Layers} value={filterTypes} options={TYPE_FILTER_OPTIONS} placeholder="All Types"
               onToggle={(id) => setFilter("type", toggleId(filterTypes, id))} onClear={() => setFilter("type", [])}
               onSetValue={(ids) => setFilter("type", ids)} />
           </div>
-          {filtersActive && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="h-11 w-[180px] px-3 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-colors"
-            >
-              Clear Filters
-            </button>
-          )}
+
+          <div className="space-y-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+            <p className="text-[11px] text-zinc-400">
+              <span className="font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Staff on the run</span>
+              {" · "}shows runs with at least one employee who fits every one picked
+            </p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <FilterDropdown label="Segment" icon={Users} value={filterSegmentIds} options={segmentFilterOptions} placeholder="All Segments"
+                onToggle={(id) => setFilter("segment", toggleId(filterSegmentIds, id))} onClear={() => setFilter("segment", [])}
+                onSetValue={(ids) => setFilter("segment", ids)} />
+              <FilterDropdown label="Department" icon={Building2} value={filterDepartmentIds} options={departmentFilterOptions} placeholder="All Departments"
+                onToggle={(id) => setFilter("department", toggleId(filterDepartmentIds, id))} onClear={() => setFilter("department", [])}
+                onSetValue={(ids) => setFilter("department", ids)} />
+              <FilterDropdown label="Category" icon={Layers} value={activeCategoryIds} options={categoryFilterOptions} placeholder="All Categories"
+                onToggle={(id) => setFilter("category", toggleId(activeCategoryIds, id))} onClear={() => setFilter("category", [])}
+                onSetValue={(ids) => setFilter("category", ids)} />
+              <FilterDropdown<SubtypeFilter> label="Subtype" icon={BadgeCheck} value={filterSubtypes} options={SUBTYPE_OPTIONS} placeholder="All Subtypes"
+                onToggle={(id) => setFilter("subtype", toggleId(filterSubtypes, id))} onClear={() => setFilter("subtype", [])}
+                onSetValue={(ids) => setFilter("subtype", ids)} />
+            </div>
+          </div>
         </div>
 
         {query.trim() && (
@@ -701,55 +676,7 @@ function PayrollPageInner() {
           )}
         </div>
       ) : (
-        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-          {runs.map((run) => (
-            <button
-              key={run.id}
-              onClick={() => router.push(`/hr/payroll/${run.id}`)}
-              className="w-full text-left bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-5 hover:shadow-md hover:border-zinc-200 dark:hover:border-zinc-700 transition-all duration-200 active:scale-[0.99]"
-            >
-              <div className="flex items-start justify-between gap-2 mb-3">
-                <div className="flex items-center gap-2 text-zinc-900 dark:text-white font-bold">
-                  <Calendar className="h-4 w-4 text-primary" />
-                  {formatPeriod(run.period_start, run.period_end)}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {run.is_test && <TestBadge />}
-                  {run.kind === "CUSTOM" && <CustomBadge />}
-                  <StatusBadge status={run.status} />
-                </div>
-              </div>
-
-              {run.group_name && (
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-primary mb-1.5 min-w-0">
-                  <Tag className="h-3.5 w-3.5 flex-shrink-0" />
-                  <span className="truncate">{run.group_name}</span>
-                </div>
-              )}
-
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 mb-3">
-                <Building2 className="h-3 w-3" />
-                {run.campuses?.campus_name ?? `Campus #${run.campus_id}`}
-                <span className="mx-1">·</span>
-                <Users className="h-3 w-3" />
-                {run._count?.payroll_run_lines ?? 0} employees
-              </div>
-
-              <div className="flex items-end justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                <div>
-                  <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Total Net Pay</p>
-                  <p className="text-lg font-black text-zinc-900 dark:text-white">{formatPkr(run.totals?.net_pay)}</p>
-                </div>
-                {!!run.totals?.unresolved_days && run.totals.unresolved_days > 0 && (
-                  <span className="flex items-center gap-1 text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/30 px-2 py-1 rounded-full">
-                    <AlertTriangle className="h-3 w-3" />
-                    {run.totals.unresolved_days} unresolved
-                  </span>
-                )}
-              </div>
-            </button>
-          ))}
-        </div>
+        <PayrollRunList runs={runs} onOpen={(id) => router.push(`/hr/payroll/${id}`)} />
       )}
 
       {/* Generate Modal */}

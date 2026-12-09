@@ -42,6 +42,23 @@ function formatPkr(value: number | null | undefined): string {
   return `₨ ${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * TAFSD-716: the checkbox and Employee cells stay pinned while the table
+ * scrolls sideways. A pinned cell needs its own opaque background, or the
+ * columns sliding under it show through.
+ */
+const STICKY_SELECT = "sticky left-0 z-10 w-10 min-w-[2.5rem] pl-4 pr-1 py-3";
+const STICKY_EMPLOYEE = "sticky left-0 z-10 border-r border-zinc-200 dark:border-zinc-800";
+const STICKY_EMPLOYEE_AFTER_SELECT = "sticky left-10 z-10 border-r border-zinc-200 dark:border-zinc-800";
+/** The top-left header cells sit above both the sticky header row and the sticky column. */
+const CORNER_Z: React.CSSProperties = { zIndex: 30 };
+
+function stickyCellBg(line: PayrollRunLine): string {
+  return line.unresolved_days > 0
+    ? "bg-amber-50 dark:bg-zinc-950"
+    : "bg-white dark:bg-zinc-950 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-900";
+}
+
 function initials(name: string) {
   return name.split(" ").filter(Boolean).map((n) => n[0]).slice(0, 2).join("").toUpperCase();
 }
@@ -586,7 +603,7 @@ export default function PayrollRunDetailPage() {
 
   if (initialLoading) {
     return (
-      <div className="max-w-6xl mx-auto flex flex-col items-center justify-center py-32 space-y-4">
+      <div className="max-w-[1800px] mx-auto flex flex-col items-center justify-center py-32 space-y-4">
         <Loader2 className="h-10 w-10 text-primary animate-spin" />
         <p className="text-zinc-500 dark:text-zinc-400 text-sm">Loading payroll run…</p>
       </div>
@@ -595,7 +612,7 @@ export default function PayrollRunDetailPage() {
 
   if (!run) {
     return (
-      <div className="max-w-6xl mx-auto text-center py-32">
+      <div className="max-w-[1800px] mx-auto text-center py-32">
         <p className="text-zinc-500">{error || "Payroll run not found."}</p>
         <button onClick={() => router.push("/hr/payroll")} className="mt-4 text-primary font-semibold text-sm">← Back to Payroll</button>
       </div>
@@ -608,7 +625,7 @@ export default function PayrollRunDetailPage() {
   const cycleComplete = run.status === "FINALIZED";
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-[1800px] mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
@@ -862,12 +879,14 @@ export default function PayrollRunDetailPage() {
             onBulk={handleBulkWaiver}
             onClearSelection={() => setPicked(new Set())}
           />
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          {/* TAFSD-716: the table scrolls on its own, so the header row and the
+              Employee column (with its checkbox) stay put while scrolling. */}
+          <div className="overflow-auto max-h-[calc(100vh-8rem)]">
+            <table className="min-w-full text-left border-separate border-spacing-0 [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:bg-zinc-50 dark:[&_th]:bg-zinc-900 [&_th]:border-b [&_th]:border-zinc-200 dark:[&_th]:border-zinc-800 [&>tbody>tr>td]:border-b [&>tbody>tr>td]:border-zinc-100 dark:[&>tbody>tr>td]:border-zinc-800">
               <thead>
-                <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
+                <tr>
                   {canBulkWaive && (
-                    <th className="pl-5 pr-1 py-3 w-8">
+                    <th className={STICKY_SELECT} style={CORNER_Z}>
                       <input
                         type="checkbox"
                         aria-label="Select every unfinalized employee"
@@ -877,26 +896,26 @@ export default function PayrollRunDetailPage() {
                       />
                     </th>
                   )}
-                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest">Employee</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Present</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Absent / Unpaid</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Unresolved</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Late (min)</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Break (min)</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Daily Rate</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Total Pay</th>
+                  <th className={`${canBulkWaive ? STICKY_EMPLOYEE_AFTER_SELECT : STICKY_EMPLOYEE} px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest`} style={CORNER_Z}>Employee</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Present</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Absent / Unpaid</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Unresolved</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Late (min)</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Break (min)</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Daily Rate</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Total Pay</th>
                   <th
                     className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center whitespace-nowrap"
                     title="EOBI, SESSI and income tax for this cycle. Click one to waive it for that employee in this cycle only."
                   >
                     Statutory · this cycle
                   </th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Deductions</th>
-                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Net Pay</th>
-                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Actions</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Deductions</th>
+                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right whitespace-nowrap">Net Pay</th>
+                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+              <tbody>
                 {lines.map((line) => (
                   <PayrollLineRow
                     key={line.id}
@@ -938,9 +957,10 @@ export default function PayrollRunDetailPage() {
                       />
                     }
                     onClick={() => { setSelectedLine(line); setSelectedDate(undefined); }}
+                    stickyEmployee={canBulkWaive ? STICKY_EMPLOYEE_AFTER_SELECT : STICKY_EMPLOYEE}
                     select={
                       canBulkWaive ? (
-                        <td className="pl-5 pr-1 py-3 w-8" onClick={(e) => e.stopPropagation()}>
+                        <td className={`${STICKY_SELECT} ${stickyCellBg(line)}`} onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
                             aria-label={`Select ${line.employee_profiles?.full_name ?? `employee #${line.employee_id}`}`}
@@ -1026,6 +1046,7 @@ function PayrollLineRow({
   access,
   waivers,
   select,
+  stickyEmployee,
 }: {
   line: PayrollRunLine;
   onClick: () => void;
@@ -1045,6 +1066,8 @@ function PayrollLineRow({
   waivers: React.ReactNode;
   /** TAFSD-436: the bulk-select checkbox cell, or null when bulk changes aren't allowed. */
   select?: React.ReactNode;
+  /** TAFSD-716: classes that pin the Employee cell to the left edge. */
+  stickyEmployee: string;
 }) {
   const emp = line.employee_profiles;
   const name = emp?.full_name ?? `Employee #${line.employee_id}`;
@@ -1054,20 +1077,20 @@ function PayrollLineRow({
   return (
     <tr
       onClick={onClick}
-      className={`cursor-pointer hover:bg-zinc-50/50 dark:hover:bg-zinc-900/20 transition-colors ${hasIssue ? "bg-amber-50/40 dark:bg-amber-950/10" : ""}`}
+      className={`group cursor-pointer transition-colors ${hasIssue ? "bg-amber-50 dark:bg-amber-950/10" : "hover:bg-zinc-50 dark:hover:bg-zinc-900/40"}`}
     >
       {select}
-      <td className="px-5 py-3">
-        <div className="flex items-center gap-3">
+      <td className={`${stickyEmployee} ${stickyCellBg(line)} px-5 py-3 min-w-[240px] max-w-[300px]`}>
+        <div className="flex items-center gap-3 min-w-0">
           {emp?.photo_url ? (
-            <img src={emp.photo_url.replace(/([^:])\/\//g, "$1/")} alt={name} className="h-8 w-8 rounded-lg object-cover bg-zinc-100" />
+            <img src={emp.photo_url.replace(/([^:])\/\//g, "$1/")} alt={name} className="h-8 w-8 rounded-lg object-cover bg-zinc-100 flex-shrink-0" />
           ) : (
-            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">
+            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-xs font-bold flex-shrink-0">
               {initials(name)}
             </div>
           )}
-          <div>
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight">{name}</p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight truncate" title={name}>{name}</p>
             <p className="text-[11px] text-zinc-400 font-mono">{emp?.employee_code ?? "—"}</p>
             <AttendanceTagBadges line={line} className="mt-1" />
             {line.full_pay_override && (
@@ -1092,10 +1115,10 @@ function PayrollLineRow({
           </div>
         </div>
       </td>
-      <td className="px-4 py-3 text-center text-sm text-zinc-600 dark:text-zinc-300">{line.present_days}/{line.scheduled_working_days}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-center text-sm text-zinc-600 dark:text-zinc-300">{line.present_days}/{line.scheduled_working_days}</td>
       <td className="px-4 py-3 text-center text-sm">
         {(line.absent_days + (line.unpaid_leave_days ?? 0)) > 0 ? (
-          <span className="font-semibold text-rose-600">
+          <span className="font-semibold text-rose-600 whitespace-nowrap">
             {line.absent_days + (line.unpaid_leave_days ?? 0)}
             {(line.unpaid_leave_days ?? 0) > 0 && (
               <span className="text-[10px] font-normal text-zinc-400 ml-1">
@@ -1121,17 +1144,17 @@ function PayrollLineRow({
       </td>
       <td className="px-4 py-3 text-center text-sm text-zinc-600 dark:text-zinc-300">{line.total_break_minutes}</td>
       <td
-        className="px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300"
+        className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300"
         title={`Monthly pay ÷ ${line.total_calendar_days} calendar days in the period (weekends/holidays included). A custom range shorter than a pay month uses the days in its starting month instead.`}
       >
         {formatPkr(line.daily_rate)}
       </td>
-      <td className="px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300">{formatPkr(line.monthly_pay)}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300">{formatPkr(line.monthly_pay)}</td>
       <td className="px-4 py-3">{waivers}</td>
-      <td className="px-4 py-3 text-right text-sm font-mono text-rose-600">
+      <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-rose-600">
         {Number(line.total_deductions) > 0 ? `-${formatPkr(line.total_deductions)}` : formatPkr(0)}
       </td>
-      <td className="px-5 py-3 text-right text-sm font-bold text-zinc-900 dark:text-white">{formatPkr(line.net_pay)}</td>
+      <td className="whitespace-nowrap px-5 py-3 text-right text-sm font-bold text-zinc-900 dark:text-white">{formatPkr(line.net_pay)}</td>
       <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
         {line.line_status === "SETTLED" ? (
           <div className="flex items-center justify-end gap-2">
