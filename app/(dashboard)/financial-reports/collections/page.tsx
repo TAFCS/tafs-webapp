@@ -36,9 +36,10 @@ import {
  * advance (months after the month it was received). The rules live in the
  * backend's collections-summary.ts.
  *
- * TAFSD-710: one view only. The payments are always listed under those
- * groups (plus late fee and family credit), each with a subtotal, and the
- * export is that same list.
+ * TAFSD-710: one view only. Every payment is one row, listed under exactly
+ * one group (defaulters if it paid arrears, else advance if it paid ahead,
+ * else current month), each group with a subtotal; the row still shows how
+ * its money splits. The export is that same list.
  */
 
 type Split = {
@@ -54,13 +55,12 @@ type Split = {
   discount_applied: number;
 };
 
-/** One part of a payment: "<deposit id>:<part>", under its group. */
+/** One payment, under its one group. */
 type CollectionRow = Split & {
   id: string;
   deposit_id: number;
   group_key: string;
-  part: string | null;
-  /** This part's money. */
+  /** What it brought in: cash + family credit spent. */
   amount: number;
   deposit_date: string;
   cc: number;
@@ -73,7 +73,6 @@ type CollectionRow = Split & {
   bank_name: string | null;
   reference_number: string | null;
   fee_months: string;
-  buckets: Bucket[];
 };
 
 type ListGroup = Split & { key: string; label: string; count: number; amount: number };
@@ -253,11 +252,11 @@ function CollectionsSummary() {
           <>
             <div className="min-w-[190px]">
               <FilterDropdown
-                label="Money for"
+                label="Group"
                 icon={Tags}
                 value={buckets}
                 options={BUCKETS.map((b) => ({ id: b.id, label: b.label, sub: b.hint }))}
-                placeholder="All money"
+                placeholder="All groups"
                 onToggle={(id) => set({ money: toggleId(buckets, id as Bucket) })}
                 onSetValue={(ids) => set({ money: ids })}
                 onClear={() => set({ money: [] })}
@@ -335,7 +334,7 @@ function CollectionsSummary() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <TotalTile
           label="Total received"
           value={formatRs(received(totals))}
@@ -343,10 +342,18 @@ function CollectionsSummary() {
             (totals?.from_credit ?? 0) > 0 ? ` + family credit ${formatRs(totals?.from_credit)}` : ""
           }`}
         />
-        <TotalTile label="Current month" value={formatRs(totals?.current)} sub="Fees for the voucher's own month" />
-        <TotalTile label="Defaulters (arrears)" value={formatRs(totals?.defaulters)} sub="Old dues carried onto the voucher" accent />
-        <TotalTile label="Advance" value={formatRs(totals?.advance)} sub="Months after the month received" />
-        <TotalTile label="Late fee" value={formatRs(totals?.late_fee)} />
+        {BUCKETS.map((b) => {
+          const g = listGroups.find((x) => x.key === b.id);
+          return (
+            <TotalTile
+              key={b.id}
+              label={b.label}
+              value={formatRs(g?.amount ?? 0)}
+              sub={`${(g?.count ?? 0).toLocaleString()} ${g?.count === 1 ? "student payment" : "student payments"} · ${b.hint}`}
+              accent={b.id === "DEFAULTERS"}
+            />
+          );
+        })}
       </div>
 
       {totals && (totals.to_credit > 0 || totals.unallocated !== 0 || totals.discount_applied > 0) && (
@@ -365,11 +372,6 @@ function CollectionsSummary() {
           <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
             {isLoading ? "Loading…" : `${(totals?.count ?? 0).toLocaleString()} payments`}
           </span>
-          {!isLoading && items.length > 0 && (
-            <span className="text-[11px] font-medium text-zinc-500">
-              A payment that paid for more than one thing is listed under each, with that part&apos;s amount.
-            </span>
-          )}
         </div>
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
@@ -380,7 +382,12 @@ function CollectionsSummary() {
           <div className="py-24 text-center text-sm text-zinc-400">No payments in this range with these filters.</div>
         ) : (
           <div className="overflow-auto">
-            <PaymentsTable items={items} groups={listGroups} />
+            <PaymentsTable
+              items={items}
+              groups={listGroups}
+              firstPage={page === 1}
+              lastPage={!pagination?.hasNext}
+            />
           </div>
         )}
         <ReportPager
@@ -395,22 +402,36 @@ function CollectionsSummary() {
   );
 }
 
-const HEADERS = ["Received on", "CC", "GR", "Name", "Class", "Method", "Fee months paid", "Amount", "Whole payment"];
-const LEAD_COLUMNS = 7;
+const LEAD_HEADERS = ["Received on", "CC", "GR", "Name", "Class", "Method", "Fee months paid"];
+const MONEY_HEADERS = ["Received", "Current month", "Defaulters", "Advance", "Late fee"];
 
 /**
- * The payments under Current month / Defaulters / Advance / Late fee /
- * family credit. A heading row wherever the group changes (and at the top of
- * the page) carries the whole group's count and subtotal, not just this page's.
+ * Every payment once, under its group. A heading row wherever the group
+ * changes (and at the top of the page) carries the whole group's count and
+ * subtotals, not just this page's. A group with no payments still gets its
+ * heading, in its place, so the reader sees every group.
  */
-function PaymentsTable({ items, groups }: { items: CollectionRow[]; groups: ListGroup[] }) {
-  const groupOf = new Map(groups.map((g) => [g.key, g]));
+function PaymentsTable({
+  items,
+  groups,
+  firstPage,
+  lastPage,
+}: {
+  items: CollectionRow[];
+  groups: ListGroup[];
+  firstPage: boolean;
+  lastPage: boolean;
+}) {
+  const order = groups.map((g) => g.key);
+  const indexOf = (key: string) => order.indexOf(key);
+  const emptyBetween = (from: number, to: number) => groups.filter((g, j) => j > from && j < to && g.count === 0);
+  const last = items.length ? indexOf(items[items.length - 1].group_key) : -1;
   return (
     <table className="w-full border-collapse text-sm">
       <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
         <tr>
-          {HEADERS.map((h, i) => (
-            <th key={h} className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${i >= LEAD_COLUMNS ? "text-right" : "text-left"}`}>
+          {[...LEAD_HEADERS, ...MONEY_HEADERS].map((h, i) => (
+            <th key={h} className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${i >= LEAD_HEADERS.length ? "text-right" : "text-left"}`}>
               {h}
             </th>
           ))}
@@ -418,22 +439,14 @@ function PaymentsTable({ items, groups }: { items: CollectionRow[]; groups: List
       </thead>
       <tbody>
         {items.map((row, i) => {
-          const group = groupOf.get(row.group_key);
-          const heading = group && (i === 0 || items[i - 1].group_key !== row.group_key);
+          const at = indexOf(row.group_key);
+          const group = groups[at];
+          const prev = i === 0 ? (firstPage ? -1 : at) : indexOf(items[i - 1].group_key);
+          const heading = group && (i === 0 || prev !== at);
           return (
             <Fragment key={row.id}>
-              {heading && (
-                <tr className="border-t-2 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900">
-                  <td colSpan={LEAD_COLUMNS} className="px-4 py-2.5 text-[11px] font-black uppercase tracking-wide text-zinc-700 dark:text-zinc-200">
-                    {group.label}
-                    <span className="ml-2 font-bold normal-case tracking-normal text-zinc-500">
-                      {group.count.toLocaleString()} {group.count === 1 ? "payment" : "payments"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums font-black">{formatRs(group.amount)}</td>
-                  <td />
-                </tr>
-              )}
+              {heading && emptyBetween(prev, at).map((g) => <EmptyGroup key={g.key} group={g} />)}
+              {heading && <GroupHeading group={group} />}
               <tr className="border-t border-zinc-100 dark:border-zinc-800">
                 <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{formatPktDateTime(row.deposit_date)}</td>
                 <td className="px-4 py-3 font-bold text-zinc-700 dark:text-zinc-200">{row.cc}</td>
@@ -444,17 +457,63 @@ function PaymentsTable({ items, groups }: { items: CollectionRow[]; groups: List
                 </td>
                 <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "") || "—"}</td>
                 <td className="px-4 py-3 text-zinc-500">{row.fee_months || "—"}</td>
-                <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap">{formatRs(row.amount)}</td>
-                <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-zinc-500">
+                <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap">
                   {formatRs(received(row))}
-                  {row.from_credit > 0 && <span className="block text-[11px] font-medium">from family credit</span>}
+                  {row.from_credit > 0 && <span className="block text-[11px] font-medium text-zinc-500">from family credit</span>}
+                  {row.to_credit > 0 && (
+                    <span className="block text-[11px] font-medium text-zinc-500">{formatRs(row.to_credit)} to family credit</span>
+                  )}
                 </td>
+                <MoneyCell value={row.current} />
+                <MoneyCell value={row.defaulters} />
+                <MoneyCell value={row.advance} />
+                <MoneyCell value={row.late_fee} />
               </tr>
             </Fragment>
           );
         })}
+        {lastPage && emptyBetween(last, order.length).map((g) => <EmptyGroup key={g.key} group={g} />)}
       </tbody>
     </table>
+  );
+}
+
+function GroupHeading({ group }: { group: ListGroup }) {
+  return (
+    <tr className="border-t-2 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900">
+      <td colSpan={LEAD_HEADERS.length} className="px-4 py-2.5 text-[11px] font-black uppercase tracking-wide text-zinc-700 dark:text-zinc-200">
+        {group.label}
+        <span className="ml-2 font-bold normal-case tracking-normal text-zinc-500">
+          {group.count.toLocaleString()} {group.count === 1 ? "payment" : "payments"}
+        </span>
+      </td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-black">{formatRs(group.amount)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.current)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.defaulters)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.advance)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.late_fee)}</td>
+    </tr>
+  );
+}
+
+function EmptyGroup({ group }: { group: ListGroup }) {
+  return (
+    <>
+      <GroupHeading group={group} />
+      <tr className="border-t border-zinc-100 dark:border-zinc-800">
+        <td colSpan={LEAD_HEADERS.length + MONEY_HEADERS.length} className="px-4 py-3 text-xs font-medium text-zinc-400">
+          No payments in this group.
+        </td>
+      </tr>
+    </>
+  );
+}
+
+function MoneyCell({ value }: { value: number }) {
+  return (
+    <td className={`px-4 py-3 text-right tabular-nums ${value ? "text-zinc-700 dark:text-zinc-200" : "text-zinc-300 dark:text-zinc-600"}`}>
+      {value ? formatRs(value) : "—"}
+    </td>
   );
 }
 

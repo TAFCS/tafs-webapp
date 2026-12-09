@@ -1,10 +1,14 @@
 import { STUDENT_FILTER_SCHEMA, monthRange, type Schema, type ValuesOf } from "@/lib/report-url-params";
 import type { QuickReport } from "../../_components/quick-reports";
 
+/**
+ * TAFSD-710: the group each payment is listed under, one per payment: arrears
+ * make it a defaulter even if it also paid ahead.
+ */
 export const BUCKETS = [
-  { id: "CURRENT", label: "Current month", hint: "Fees for the voucher's own month, no arrears" },
-  { id: "DEFAULTERS", label: "Defaulters (arrears)", hint: "Old dues carried onto the voucher, and arrear surcharges" },
-  { id: "ADVANCE", label: "Advance", hint: "Fees for a month after the month the money came in" },
+  { id: "CURRENT", label: "Current month", hint: "paid only the voucher's own month" },
+  { id: "DEFAULTERS", label: "Defaulters (arrears)", hint: "paid old dues carried onto the voucher" },
+  { id: "ADVANCE", label: "Advance", hint: "no arrears, paid months ahead" },
 ] as const;
 export type Bucket = (typeof BUCKETS)[number]["id"];
 
