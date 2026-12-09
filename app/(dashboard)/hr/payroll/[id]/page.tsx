@@ -11,6 +11,7 @@ import { hrService, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { StatutoryKey, StatutoryWaiverToggles, STATUTORY_LABELS } from "../_components/StatutoryWaiverToggles";
 import { StatutoryBulkPanel } from "../_components/StatutoryBulkPanel";
 import { ExcludeEmployeeModal } from "../_components/ExcludeEmployeeModal";
+import { RunNameEditor } from "../_components/RunNameEditor";
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
 import { PayrollLineDetailModal } from "../_components/PayrollLineDetailModal";
 import { PayrollMatrixView } from "../_components/PayrollMatrixView";
@@ -643,8 +644,16 @@ export default function PayrollRunDetailPage() {
               <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2">
                 <Calendar className="h-5 w-5 text-zinc-400" />
                 {formatPeriod(run.period_start, run.period_end)}
-                {run.group_name && <span className="text-primary">· {run.group_name}</span>}
               </h1>
+              <RunNameEditor
+                run={run}
+                canRename={access.can("generate")}
+                onRenamed={(updated) => {
+                  setRun(updated);
+                  setSuccess(updated.group_name ? `Run renamed to "${updated.group_name}".` : "This is now the campus's unnamed run.");
+                }}
+                onError={setError}
+              />
               <div className="flex items-center gap-2 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 <Building2 className="h-3.5 w-3.5" />
                 {run.campuses?.campus_name ?? `Campus #${run.campus_id}`}

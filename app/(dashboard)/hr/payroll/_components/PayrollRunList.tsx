@@ -57,11 +57,16 @@ function runType(run: PayrollRun): RunType {
   return "CAMPUS";
 }
 
-function runTitle(run: PayrollRun, type: RunType): string {
+/**
+ * TAFSD-719: null for the campus's unnamed run. It holds whoever was generated
+ * without a name (the whole campus, or employees picked without one), so it
+ * can't be called "Whole campus".
+ */
+function runTitle(run: PayrollRun, type: RunType): string | null {
   if (run.group_name) return run.group_name;
   if (type === "CUSTOM") return "Custom payroll";
   if (type === "TEST") return "Test run";
-  return "Whole campus";
+  return null;
 }
 
 function formatPeriod(start: string, end: string): string {
@@ -270,6 +275,7 @@ function RunRow({
     run.period_end.slice(0, 10) !== standard.end.slice(0, 10);
   const unresolved = run.totals?.unresolved_days ?? 0;
   const employees = run._count?.payroll_run_lines ?? 0;
+  const title = runTitle(run, type);
 
   return (
     <button
@@ -282,7 +288,16 @@ function RunRow({
         {/* Name and type */}
         <span className="min-w-0">
           <span className="flex items-center gap-2 min-w-0">
-            <span className="text-sm font-bold text-zinc-900 dark:text-white truncate">{runTitle(run, type)}</span>
+            {title ? (
+              <span className="text-sm font-bold text-zinc-900 dark:text-white truncate">{title}</span>
+            ) : (
+              <span
+                className="text-sm italic text-zinc-400 truncate"
+                title="No name yet: holds whoever was generated without one. Name it from the run's page."
+              >
+                Unnamed run
+              </span>
+            )}
             <span className="text-[11px] font-mono text-zinc-400 flex-shrink-0">#{run.id}</span>
           </span>
           <span className="flex flex-wrap items-center gap-1.5 mt-1">

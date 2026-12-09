@@ -52,7 +52,7 @@ const STATUS_FILTER_OPTIONS: { id: PayrollRunStatus; label: string }[] = [
   { id: "FINALIZED", label: "Complete" },
 ];
 const TYPE_FILTER_OPTIONS: { id: PayrollRunType; label: string; sub: string }[] = [
-  { id: "CAMPUS", label: "Campus run", sub: "The whole campus for the month" },
+  { id: "CAMPUS", label: "Campus run", sub: "The unnamed run: whole campus, or picks generated without a name" },
   { id: "SEPARATE", label: "Separate run", sub: "Picked employees, generated on their own" },
   { id: "CUSTOM", label: "Custom", sub: "Any date range" },
   { id: "TEST", label: "Test", sub: "Practice runs" },

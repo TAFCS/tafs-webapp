@@ -1839,6 +1839,11 @@ export const hrService = {
     const { data } = await api.post<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${id}/unrelease`);
     return data.data;
   },
+  /** TAFSD-719: name, rename or un-name a run. '' makes it the campus's unnamed run again. */
+  async renamePayrollRun(id: number, groupName: string): Promise<PayrollRun> {
+    const { data } = await api.patch<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${id}`, { group_name: groupName });
+    return data.data;
+  },
   async deletePayrollRun(id: number): Promise<void> {
     await api.delete(`/v1/hr/payroll/runs/${id}`);
   },
