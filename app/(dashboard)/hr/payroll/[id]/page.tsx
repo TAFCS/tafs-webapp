@@ -12,6 +12,7 @@ import { StatutoryKey, StatutoryWaiverToggles, STATUTORY_LABELS } from "../_comp
 import { StatutoryBulkPanel } from "../_components/StatutoryBulkPanel";
 import { ExcludeEmployeeModal } from "../_components/ExcludeEmployeeModal";
 import { RunNameEditor } from "../_components/RunNameEditor";
+import { PaymentBar, PaymentStatusBadge } from "../_components/PaymentProgress";
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
 import { PayrollLineDetailModal } from "../_components/PayrollLineDetailModal";
 import { PayrollMatrixView } from "../_components/PayrollMatrixView";
@@ -68,6 +69,36 @@ function initials(name: string) {
 // implies FINALIZED (settle can only happen on an already-finalized line).
 function isLineFinal(line: PayrollRunLine): boolean {
   return line.line_status !== "PENDING";
+}
+
+function PaymentStat({
+  dot,
+  label,
+  count,
+  of,
+  amount,
+  hint,
+}: {
+  dot: string;
+  label: string;
+  count: number;
+  of: number;
+  amount: number;
+  hint?: string;
+}) {
+  return (
+    <div className={`rounded-xl px-3 py-2.5 ${count > 0 ? "bg-zinc-50 dark:bg-zinc-900/60" : "opacity-50"}`}>
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+        <span className={`h-2 w-2 rounded-full ${dot}`} /> {label}
+      </p>
+      <p className="mt-1 text-lg font-black text-zinc-900 dark:text-white tabular-nums">
+        {count}
+        <span className="text-xs font-semibold text-zinc-400"> / {of} employees</span>
+      </p>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">{formatPkr(amount)} net</p>
+      {hint && count > 0 && <p className="mt-0.5 text-[11px] text-zinc-400">{hint}</p>}
+    </div>
+  );
 }
 
 function SummaryCard({ label, value, accent }: { label: string; value: string; accent?: "amber" | "rose" }) {
@@ -207,6 +238,19 @@ export default function PayrollRunDetailPage() {
   const totalGross = lines.reduce((sum, l) => sum + Number(l.monthly_pay), 0);
   const totalDeductions = lines.reduce((sum, l) => sum + Number(l.total_deductions), 0);
   const totalNet = lines.reduce((sum, l) => sum + Number(l.net_pay), 0);
+  // TAFSD-720: who's paid, who's finalized but waiting, who isn't finalized.
+  const netOf = (pick: (l: PayrollRunLine) => boolean) =>
+    lines.filter(pick).reduce((sum, l) => sum + Number(l.net_pay), 0);
+  const payment = {
+    counts: {
+      lines: lines.length,
+      finalized: lines.filter((l) => l.finalized_at).length,
+      paid: lines.filter((l) => l.disbursed_at).length,
+    },
+    paidNet: netOf((l) => !!l.disbursed_at),
+    toPayNet: netOf((l) => !!l.finalized_at && !l.disbursed_at),
+    pendingNet: netOf((l) => !l.finalized_at),
+  };
   const undisbursedCount = lines.filter((l) => l.finalized_at && !l.disbursed_at).length;
   const pendingFlags = lines.reduce(
     (sum, l) => sum + (l.payroll_flags?.filter((f) => f.status === "PENDING").length ?? 0),
@@ -670,15 +714,21 @@ export default function PayrollRunDetailPage() {
                     <CalendarRange className="h-3 w-3" /> Custom dates
                   </span>
                 )}
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 ${
-                    cycleComplete
-                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-                      : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
-                  }`}
-                >
-                  {cycleComplete ? "Complete" : "Incomplete"}
-                </span>
+                {run.is_test ? (
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 ${
+                      cycleComplete
+                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+                        : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
+                    }`}
+                  >
+                    {cycleComplete ? "Complete" : "Incomplete"}
+                  </span>
+                ) : (
+                  <span className="ml-2">
+                    <PaymentStatusBadge counts={payment.counts} />
+                  </span>
+                )}
                 {!run.is_test && (
                   <span
                     title={
@@ -839,6 +889,42 @@ export default function PayrollRunDetailPage() {
         <SummaryCard label="Total Deductions" value={formatPkr(totalDeductions)} accent={totalDeductions > 0 ? "rose" : undefined} />
         <SummaryCard label="Total Net Pay" value={formatPkr(totalNet)} />
       </div>
+
+      {/* TAFSD-720: who has been paid and who is still waiting */}
+      {!run.is_test && lines.length > 0 && (
+        <div className="bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Payments</p>
+            <PaymentStatusBadge counts={payment.counts} />
+          </div>
+          <PaymentBar counts={payment.counts} showCounts={false} />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <PaymentStat
+              dot="bg-emerald-500"
+              label="Paid"
+              count={payment.counts.paid}
+              of={lines.length}
+              amount={payment.paidNet}
+            />
+            <PaymentStat
+              dot="bg-sky-400"
+              label="Finalized, to pay"
+              count={payment.counts.finalized - payment.counts.paid}
+              of={lines.length}
+              amount={payment.toPayNet}
+              hint="Settle Payment on each line, or Disburse All"
+            />
+            <PaymentStat
+              dot="bg-amber-400"
+              label="Not finalized"
+              count={lines.length - payment.counts.finalized}
+              of={lines.length}
+              amount={payment.pendingNet}
+              hint="Finalize before paying"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Tab switcher */}
       <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-2xl w-fit">
@@ -1164,7 +1250,7 @@ function PayrollLineRow({
         {Number(line.total_deductions) > 0 ? `-${formatPkr(line.total_deductions)}` : formatPkr(0)}
       </td>
       <td className="whitespace-nowrap px-5 py-3 text-right text-sm font-bold text-zinc-900 dark:text-white">{formatPkr(line.net_pay)}</td>
-      <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+      <td className="px-5 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
         {line.line_status === "SETTLED" ? (
           <div className="flex items-center justify-end gap-2">
             {line.payroll_settlements?.payslip_pdf_url && (

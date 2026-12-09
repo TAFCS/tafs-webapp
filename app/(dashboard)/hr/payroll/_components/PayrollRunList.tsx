@@ -5,6 +5,7 @@ import {
   AlertTriangle, Building2, CalendarRange, ChevronDown, ChevronRight, FlaskConical, Tag, Users,
 } from "lucide-react";
 import type { PayrollRun } from "@/lib/hr.service";
+import { PaymentBar, PaymentStatusBadge, splitCounts } from "./PaymentProgress";
 
 /**
  * TAFSD-716: the run list, grouped month → campus, one compact row per run.
@@ -106,6 +107,17 @@ export function StatusBadge({ status }: { status: PayrollRun["status"] }) {
   );
 }
 
+/** TAFSD-720: payment progress when the list sends it; otherwise the finalize rollup as before. */
+function RunStatus({ run }: { run: PayrollRun }) {
+  // Test runs are practice and never paid out, so they keep the finalize rollup.
+  return run.progress && !run.is_test ? <PaymentStatusBadge counts={run.progress} /> : <StatusBadge status={run.status} />;
+}
+
+/** Employees finalized but not paid yet, across runs (test runs are never paid out). */
+function toPayOf(runs: PayrollRun[]): number {
+  return runs.reduce((n, r) => n + (r.is_test || !r.progress ? 0 : splitCounts(r.progress).toPay), 0);
+}
+
 type CampusGroup = { id: number; name: string; runs: PayrollRun[]; net: number; employees: number };
 type MonthGroup = {
   key: string;
@@ -116,6 +128,7 @@ type MonthGroup = {
   employees: number;
   net: number;
   incomplete: number;
+  toPay: number;
 };
 
 function groupRuns(runs: PayrollRun[]): MonthGroup[] {
@@ -165,6 +178,7 @@ function groupRuns(runs: PayrollRun[]): MonthGroup[] {
         employees: campuses.reduce((n, c) => n + c.employees, 0),
         net: campuses.reduce((n, c) => n + c.net, 0),
         incomplete: all.filter((r) => r.status !== "FINALIZED").length,
+        toPay: toPayOf(all),
       };
     });
 }
@@ -221,6 +235,11 @@ export function PayrollRunList({ runs, onOpen }: { runs: PayrollRun[]; onOpen: (
                     {month.incomplete} incomplete
                   </span>
                 )}
+                {month.toPay > 0 && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400">
+                    {month.toPay} employee{month.toPay === 1 ? "" : "s"} to pay
+                  </span>
+                )}
               </span>
             </button>
 
@@ -238,6 +257,9 @@ export function PayrollRunList({ runs, onOpen }: { runs: PayrollRun[]; onOpen: (
                       </span>
                       <span className="text-xs text-zinc-500 dark:text-zinc-400 whitespace-nowrap tabular-nums">
                         {campus.runs.length} run{campus.runs.length === 1 ? "" : "s"} · {formatPkr(campus.net)}
+                        {toPayOf(campus.runs) > 0 && (
+                          <span className="ml-2 font-semibold text-sky-700 dark:text-sky-400">{toPayOf(campus.runs)} to pay</span>
+                        )}
                       </span>
                     </div>
                     <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -284,7 +306,7 @@ function RunRow({
       className="w-full text-left flex items-stretch gap-3 pl-3 pr-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors group"
     >
       <span className={`w-1 rounded-full flex-shrink-0 ${style.bar}`} aria-hidden />
-      <span className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_7rem_8rem_9rem_7rem] items-center gap-x-4 gap-y-1.5">
+      <span className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_12rem_8rem_9rem_8rem] items-center gap-x-4 gap-y-1.5">
         {/* Name and type */}
         <span className="min-w-0">
           <span className="flex items-center gap-2 min-w-0">
@@ -304,19 +326,23 @@ function RunRow({
             <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-tight ${style.chip}`}>
               <TypeIcon className="h-3 w-3" /> {style.label}
             </span>
+            <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <Users className="h-3 w-3" /> {employees} employee{employees === 1 ? "" : "s"}
+            </span>
             {offCycle && (
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{formatPeriod(run.period_start, run.period_end)}</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">· {formatPeriod(run.period_start, run.period_end)}</span>
             )}
           </span>
         </span>
 
         {/* Status, on small screens next to the name */}
         <span className="md:hidden justify-self-end">
-          <StatusBadge status={run.status} />
+          <RunStatus run={run} />
         </span>
 
-        <span className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-          <Users className="h-3.5 w-3.5" /> {employees} employee{employees === 1 ? "" : "s"}
+        {/* Paid / to pay / not finalized */}
+        <span className="min-w-0">
+          {run.progress && !run.is_test ? <PaymentBar counts={run.progress} /> : null}
         </span>
 
         <span className="hidden md:block">
@@ -335,7 +361,7 @@ function RunRow({
         </span>
 
         <span className="hidden md:flex justify-end">
-          <StatusBadge status={run.status} />
+          <RunStatus run={run} />
         </span>
       </span>
       <ChevronRight className="h-4 w-4 self-center text-zinc-300 group-hover:text-zinc-500 flex-shrink-0" />

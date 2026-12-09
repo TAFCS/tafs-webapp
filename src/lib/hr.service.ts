@@ -1029,6 +1029,8 @@ export interface PayrollRun {
   payroll_run_exclusions?: PayrollRunExclusion[];
   _count?: { payroll_run_lines: number };
   totals?: { net_pay: number | null; total_deductions: number | null; unresolved_days: number | null };
+  /** TAFSD-720: list only. Lines on the run, how many are finalized, and how many are paid (disbursed). */
+  progress?: { lines: number; finalized: number; paid: number };
   /** Only present on the response from finalizePayrollRun ("Finalize All"). */
   finalize_summary?: { finalized: number; skipped: { employee_id: number; reason: string }[] };
   /** Only present on the response from unfinalizePayrollRun ("Un-finalize All", TAFSD-394). */
