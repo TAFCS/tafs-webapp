@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   Wallet, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Lock,
   Trash2, AlertTriangle, Building2, Calendar, LayoutGrid, List, Download,
@@ -13,6 +13,21 @@ import { StatutoryBulkPanel } from "../_components/StatutoryBulkPanel";
 import { ExcludeEmployeeModal } from "../_components/ExcludeEmployeeModal";
 import { RunNameEditor } from "../_components/RunNameEditor";
 import { PaymentBar, PaymentStatusBadge } from "../_components/PaymentProgress";
+import { FilterDropdown } from "@/components/filters/FilterDropdown";
+import { serializeIds, toggleId } from "@/components/filters/filter-params";
+
+/** TAFSD-723: where a line stands on being paid; the run page filters by it. */
+type PaymentState = "paid" | "to_pay" | "pending";
+const PAYMENT_STATES: { id: PaymentState; label: string }[] = [
+  { id: "paid", label: "Paid" },
+  { id: "to_pay", label: "To pay (finalized, not paid)" },
+  { id: "pending", label: "Not finalized" },
+];
+function paymentStateOf(line: PayrollRunLine): PaymentState {
+  if (line.disbursed_at) return "paid";
+  if (line.finalized_at) return "to_pay";
+  return "pending";
+}
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
 import { PayrollLineDetailModal } from "../_components/PayrollLineDetailModal";
 import { PayrollMatrixView } from "../_components/PayrollMatrixView";
@@ -186,8 +201,23 @@ function ExcludedEmployeesPanel({
 }
 
 export default function PayrollRunDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 flex justify-center">
+          <Loader2 className="h-8 w-8 text-primary animate-spin" />
+        </div>
+      }
+    >
+      <PayrollRunDetail />
+    </Suspense>
+  );
+}
+
+function PayrollRunDetail() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const id = Number(params.id);
   const access = usePayrollAccess();
 
@@ -290,7 +320,37 @@ export default function PayrollRunDetailPage() {
   const pendingCount = lines.filter((l) => l.line_status === "PENDING").length;
   const lockedCount = lines.filter((l) => l.finalized_at).length;
   const canBulkWaive = access.can("line_manage") && !run?.is_test;
-  const openIds = lines.filter((l) => l.line_status === "PENDING").map((l) => l.employee_id);
+  // TAFSD-723: payment filter, multi-select, empty = every line, kept in the URL.
+  const paymentFilter = useMemo(
+    () =>
+      (searchParams.get("payment") ?? "")
+        .split(",")
+        .filter((v): v is PaymentState => PAYMENT_STATES.some((o) => o.id === v)),
+    [searchParams],
+  );
+  const setPaymentFilter = (values: PaymentState[]) => {
+    const next = new URLSearchParams(searchParams.toString());
+    const v = serializeIds(values);
+    if (v) next.set("payment", v);
+    else next.delete("payment");
+    const qs = next.toString();
+    router.replace(`/hr/payroll/${id}${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+  const filtering = paymentFilter.length > 0;
+  const visibleLines = useMemo(
+    () => (filtering ? lines.filter((l) => paymentFilter.includes(paymentStateOf(l))) : lines),
+    [lines, paymentFilter, filtering],
+  );
+  const paymentOptions = useMemo(
+    () =>
+      PAYMENT_STATES.map((o) => ({
+        ...o,
+        label: `${o.label} (${lines.filter((l) => paymentStateOf(l) === o.id).length})`,
+      })),
+    [lines],
+  );
+  // Bulk changes only ever reach lines that are on screen.
+  const openIds = visibleLines.filter((l) => l.line_status === "PENDING").map((l) => l.employee_id);
   const pickedOpen = openIds.filter((id) => picked.has(id));
   const allOpenPicked = openIds.length > 0 && pickedOpen.length === openIds.length;
 
@@ -536,13 +596,17 @@ export default function PayrollRunDetailPage() {
     if (!run) return;
     const targets = pickedOpen.length > 0 ? pickedOpen : openIds;
     if (targets.length === 0) return;
-    const who = pickedOpen.length > 0 ? `${targets.length} selected employee(s)` : `all ${targets.length} unfinalized employee(s)`;
+    const who =
+      pickedOpen.length > 0
+        ? `${targets.length} selected employee(s)`
+        : `all ${targets.length} unfinalized employee(s)${filtering ? " shown by the filter" : ""}`;
     if (!confirm(`${waive ? "Waive" : "Charge"} ${STATUTORY_LABELS[key]} for ${who} in this cycle only?\n\nProfiles are not changed, and finalized lines are left alone.`)) return;
     setBulkBusy(`${key}:${waive}`);
     setError(null);
     try {
       const updated = await hrService.setPayrollRunStatutoryWaivers(run.id, {
-        employee_ids: pickedOpen.length > 0 ? targets : undefined,
+        // No ids means every open line in the run, so a filtered view sends its own.
+        employee_ids: pickedOpen.length > 0 || filtering ? targets : undefined,
         [key]: waive,
       });
       setRun(updated);
@@ -982,35 +1046,76 @@ export default function PayrollRunDetailPage() {
         </div>
       )}
 
-      {/* Tab switcher */}
-      <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-2xl w-fit">
-        <button
-          onClick={() => setTab("lines")}
-          className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
-            tab === "lines"
-              ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
-              : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
-          }`}
-        >
-          <List className="h-3.5 w-3.5" /> Employee Lines
-        </button>
-        <button
-          onClick={() => setTab("matrix")}
-          className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
-            tab === "matrix"
-              ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
-              : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
-          }`}
-        >
-          <LayoutGrid className="h-3.5 w-3.5" /> Punch Card Matrix
-        </button>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        {/* Tab switcher */}
+        <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-2xl w-fit">
+          <button
+            onClick={() => setTab("lines")}
+            className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
+              tab === "lines"
+                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
+            }`}
+          >
+            <List className="h-3.5 w-3.5" /> Employee Lines
+          </button>
+          <button
+            onClick={() => setTab("matrix")}
+            className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
+              tab === "matrix"
+                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" /> Punch Card Matrix
+          </button>
+        </div>
+
+        {/* TAFSD-723: payment filter */}
+        <div className="flex flex-wrap items-end gap-3">
+          {filtering && (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 pb-3">
+              Showing {visibleLines.length} of {lines.length}
+            </p>
+          )}
+          <div className="w-[260px]">
+            <FilterDropdown<PaymentState>
+              label="Payment"
+              icon={Wallet}
+              value={paymentFilter}
+              options={paymentOptions}
+              placeholder="All employees"
+              onToggle={(v) => setPaymentFilter(toggleId(paymentFilter, v))}
+              onClear={() => setPaymentFilter([])}
+              onSetValue={setPaymentFilter}
+            />
+          </div>
+          {filtering && (
+            <button
+              type="button"
+              onClick={() => setPaymentFilter([])}
+              className="h-11 px-4 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-colors"
+            >
+              Clear filter
+            </button>
+          )}
+        </div>
       </div>
+
+      {filtering && visibleLines.length === 0 && (
+        <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-sm text-zinc-500">
+          No employees on this run match the payment filter.{" "}
+          <button type="button" onClick={() => setPaymentFilter([])} className="font-semibold text-primary hover:underline">
+            Clear filter
+          </button>
+        </div>
+      )}
 
       {tab === "matrix" && run && (
         <PayrollMatrixView
           periodStart={run.period_start}
           periodEnd={run.period_end}
-          lines={lines}
+          lines={visibleLines}
           onOpenLine={(line, date) => {
             setSelectedLine(line as PayrollRunLine);
             setSelectedDate(date);
@@ -1023,7 +1128,7 @@ export default function PayrollRunDetailPage() {
         <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-sm">
           {/* TAFSD-470: same bulk action as before, shown with counts and the current state. */}
           <StatutoryBulkPanel
-            targets={lines.filter((l) => (pickedOpen.length > 0 ? pickedOpen : openIds).includes(l.employee_id))}
+            targets={visibleLines.filter((l) => (pickedOpen.length > 0 ? pickedOpen : openIds).includes(l.employee_id))}
             selectedCount={pickedOpen.length}
             canAct={canBulkWaive && openIds.length > 0}
             busy={bulkBusy}
@@ -1067,7 +1172,7 @@ export default function PayrollRunDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {lines.map((line) => (
+                {visibleLines.map((line) => (
                   <PayrollLineRow
                     key={line.id}
                     line={line}
