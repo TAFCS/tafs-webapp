@@ -78,6 +78,7 @@ function PaymentStat({
   of,
   amount,
   hint,
+  amountLabel = "net",
 }: {
   dot: string;
   label: string;
@@ -85,6 +86,7 @@ function PaymentStat({
   of: number;
   amount: number;
   hint?: string;
+  amountLabel?: string;
 }) {
   return (
     <div className={`rounded-xl px-3 py-2.5 ${count > 0 ? "bg-zinc-50 dark:bg-zinc-900/60" : "opacity-50"}`}>
@@ -95,18 +97,39 @@ function PaymentStat({
         {count}
         <span className="text-xs font-semibold text-zinc-400"> / {of} employees</span>
       </p>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">{formatPkr(amount)} net</p>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">{formatPkr(amount)} {amountLabel}</p>
       {hint && count > 0 && <p className="mt-0.5 text-[11px] text-zinc-400">{hint}</p>}
     </div>
   );
 }
 
-function SummaryCard({ label, value, accent }: { label: string; value: string; accent?: "amber" | "rose" }) {
-  const color = accent === "amber" ? "text-amber-600" : accent === "rose" ? "text-rose-600" : "text-zinc-900 dark:text-white";
+function SummaryCard({
+  label,
+  value,
+  accent,
+  sub,
+  title,
+}: {
+  label: string;
+  value: string;
+  accent?: "amber" | "rose" | "emerald";
+  /** A short line under the value, e.g. what an amount includes. */
+  sub?: string;
+  title?: string;
+}) {
+  const color =
+    accent === "amber"
+      ? "text-amber-600"
+      : accent === "rose"
+        ? "text-rose-600"
+        : accent === "emerald"
+          ? "text-emerald-600"
+          : "text-zinc-900 dark:text-white";
   return (
-    <div className="bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4">
+    <div title={title} className="bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4">
       <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">{label}</p>
-      <p className={`text-xl font-black mt-1 ${color}`}>{value}</p>
+      <p className={`text-xl font-black mt-1 whitespace-nowrap ${color}`}>{value}</p>
+      {sub && <p className="mt-0.5 text-[11px] text-zinc-400">{sub}</p>}
     </div>
   );
 }
@@ -248,6 +271,14 @@ export default function PayrollRunDetailPage() {
       paid: lines.filter((l) => l.disbursed_at).length,
     },
     paidNet: netOf((l) => !!l.disbursed_at),
+    // What actually went out: a settlement can add overtime and a cash bonus
+    // on top of the line's net pay. A line disbursed without a settlement
+    // record (the older Disburse flow) paid its net pay.
+    paidOut: lines
+      .filter((l) => l.disbursed_at)
+      .reduce((sum, l) => sum + Number(l.payroll_settlements?.net_paid ?? l.net_pay), 0),
+    // Still owed: the net pay of everyone not paid yet, finalized or not.
+    balance: netOf((l) => !l.disbursed_at),
     toPayNet: netOf((l) => !!l.finalized_at && !l.disbursed_at),
     pendingNet: netOf((l) => !l.finalized_at),
   };
@@ -883,11 +914,34 @@ export default function PayrollRunDetailPage() {
       )}
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-2 gap-3 ${run.is_test ? "sm:grid-cols-4" : "sm:grid-cols-3 xl:grid-cols-6"}`}>
         <SummaryCard label="Employees" value={String(lines.length)} />
         <SummaryCard label="Total Gross" value={formatPkr(totalGross)} />
         <SummaryCard label="Total Deductions" value={formatPkr(totalDeductions)} accent={totalDeductions > 0 ? "rose" : undefined} />
         <SummaryCard label="Total Net Pay" value={formatPkr(totalNet)} />
+        {/* TAFSD-720: paid out so far, and what's still owed */}
+        {!run.is_test && (
+          <>
+            <SummaryCard
+              label="Paid"
+              value={formatPkr(payment.paidOut)}
+              accent={payment.paidOut > 0 ? "emerald" : undefined}
+              sub={
+                Math.abs(payment.paidOut - payment.paidNet) >= 0.01
+                  ? `incl. ${formatPkr(payment.paidOut - payment.paidNet)} overtime / bonus`
+                  : `${payment.counts.paid} of ${lines.length} employees`
+              }
+              title="What has been paid out on settled lines, including any overtime or bonus added at settlement"
+            />
+            <SummaryCard
+              label="Balance"
+              value={formatPkr(payment.balance)}
+              accent={payment.balance > 0 ? "amber" : "emerald"}
+              sub={`${lines.length - payment.counts.paid} employee${lines.length - payment.counts.paid === 1 ? "" : "s"} not paid yet`}
+              title="Net pay of every employee not paid yet, finalized or not"
+            />
+          </>
+        )}
       </div>
 
       {/* TAFSD-720: who has been paid and who is still waiting */}
@@ -904,7 +958,8 @@ export default function PayrollRunDetailPage() {
               label="Paid"
               count={payment.counts.paid}
               of={lines.length}
-              amount={payment.paidNet}
+              amount={payment.paidOut}
+              amountLabel="paid"
             />
             <PaymentStat
               dot="bg-sky-400"
