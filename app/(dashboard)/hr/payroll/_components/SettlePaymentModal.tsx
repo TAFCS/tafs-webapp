@@ -9,6 +9,8 @@ interface Props {
   line: PayrollRunLine;
   onClose: () => void;
   onSettled: (line: PayrollRunLine) => void;
+  /** TAFSD-722: may settle or edit a settlement (hr.payroll#line_manage). Without it a paid line is view-only. */
+  canEdit: boolean;
 }
 
 const RATE_OPTIONS: { value: OvertimeRateType; label: string }[] = [
@@ -26,14 +28,22 @@ function formatMinutes(minutes: number): string {
   return rm > 0 ? `${h}h ${rm}m` : `${h}h`;
 }
 
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 function formatPkr(value: number): string {
   return `₨ ${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function SettlePaymentModal({ runId, line, onClose, onSettled }: Props) {
+export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit }: Props) {
   const emp = line.employee_profiles;
   const name = emp?.full_name ?? `Employee #${line.employee_id}`;
-  const alreadySettled = !!line.payroll_settlements;
+  // TAFSD-722: paid means disbursed_at is set. A line paid with Disburse All
+  // has no settlement record, so that can't be the test.
+  const paidOn = line.disbursed_at ?? null;
+  // A paid line opens on its payment details; the form is one click away.
+  const [editing, setEditing] = useState(!paidOn);
 
   const [addOvertime, setAddOvertime] = useState(!!line.payroll_settlements?.overtime_rate_type);
   const [rateType, setRateType] = useState<OvertimeRateType>(line.payroll_settlements?.overtime_rate_type ?? "PER_HOUR");
@@ -86,6 +96,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled }: Props) {
   };
 
   const settlement = result?.payroll_settlements ?? line.payroll_settlements;
+  const totalPaid = Number(settlement?.net_paid ?? line.net_pay);
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
@@ -109,7 +120,11 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled }: Props) {
             <div className="space-y-4">
               <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-100 text-emerald-800 rounded-2xl p-4 text-sm dark:bg-emerald-950/20 dark:border-emerald-900/30 dark:text-emerald-400">
                 <CheckCircle2 className="h-5 w-5 text-emerald-500 flex-shrink-0" />
-                <p className="flex-1">Payment settled and payslip generated.</p>
+                <p className="flex-1">
+                  {paidOn
+                    ? `Settlement updated and payslip regenerated. Still paid on ${formatDate(paidOn)}.`
+                    : "Payment settled and payslip generated."}
+                </p>
               </div>
               <div className="rounded-2xl border border-zinc-100 dark:border-zinc-800 p-4 space-y-2">
                 <div className="flex justify-between text-sm">
@@ -147,6 +162,59 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled }: Props) {
                 </p>
               )}
             </div>
+          ) : !editing && paidOn ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-100 text-emerald-800 rounded-2xl p-4 text-sm dark:bg-emerald-950/20 dark:border-emerald-900/30 dark:text-emerald-400">
+                <CheckCircle2 className="h-5 w-5 text-emerald-500 flex-shrink-0" />
+                <p className="flex-1">
+                  Paid on <strong>{formatDate(paidOn)}</strong>
+                  {settlement ? " with Settle Payment." : " with Disburse All."}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-zinc-100 dark:border-zinc-800 p-4 space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-zinc-500 dark:text-zinc-400">Net pay</span>
+                  <span className="font-semibold text-zinc-900 dark:text-white">{formatPkr(Number(line.net_pay))}</span>
+                </div>
+                {settlement && settlement.overtime_reward_amount > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-zinc-500 dark:text-zinc-400">Overtime reward</span>
+                    <span className="font-semibold text-amber-600">+{formatPkr(settlement.overtime_reward_amount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                  <span className="font-bold text-zinc-700 dark:text-zinc-300">Total paid</span>
+                  <span className="font-black text-zinc-900 dark:text-white">{formatPkr(totalPaid)}</span>
+                </div>
+                {settlement && settlement.cash_bonus_amount > 0 && (
+                  <p className="text-[11px] text-violet-600 dark:text-violet-400 pt-1">
+                    Cash bonus of {formatPkr(settlement.cash_bonus_amount)} recorded internally — not shown on the payslip.
+                  </p>
+                )}
+              </div>
+              {line.disbursement_notes && (
+                <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 p-3">
+                  <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Notes</p>
+                  <p className="text-sm text-zinc-700 dark:text-zinc-300 mt-0.5">{line.disbursement_notes}</p>
+                </div>
+              )}
+              {settlement?.payslip_pdf_url ? (
+                <a
+                  href={settlement.payslip_pdf_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 text-sm font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                >
+                  <FileText className="h-4 w-4" /> View Payslip <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              ) : (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center">
+                  {settlement
+                    ? "The payslip PDF failed to generate. Edit the settlement and save to try again."
+                    : "No payslip yet: Disburse All only marks the line paid."}
+                </p>
+              )}
+            </div>
           ) : (
             <>
               {/* Breakdown */}
@@ -163,10 +231,11 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled }: Props) {
                 </div>
               </div>
 
-              {alreadySettled && (
+              {paidOn && (
                 <div className="flex items-center gap-2 px-3 py-2 bg-sky-50 border border-sky-100 text-sky-700 rounded-xl text-xs dark:bg-sky-950/20 dark:border-sky-900/30 dark:text-sky-400">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  Already settled — confirming again will re-settle and regenerate the payslip with these numbers.
+                  Already paid on {formatDate(paidOn)}. Saving updates overtime, bonus and notes and regenerates the
+                  payslip; the paid date stays {formatDate(paidOn)}.
                 </div>
               )}
 
@@ -284,11 +353,31 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled }: Props) {
           )}
         </div>
 
-        {!result && (
+        {!result && !editing && (
           <div className="p-6 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
+              className="px-5 h-11 rounded-xl text-zinc-600 dark:text-zinc-400 font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 text-sm"
+            >
+              Close
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="px-5 h-11 rounded-xl border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 font-semibold hover:bg-white dark:hover:bg-zinc-800 text-sm"
+              >
+                {settlement ? "Edit settlement" : "Add details & payslip"}
+              </button>
+            )}
+          </div>
+        )}
+        {!result && editing && (
+          <div className="p-6 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={paidOn ? () => setEditing(false) : onClose}
               className="px-5 h-11 rounded-xl text-zinc-600 dark:text-zinc-400 font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 text-sm"
             >
               Cancel
@@ -300,7 +389,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled }: Props) {
               className="px-6 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm flex items-center gap-2 disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              {saving ? "Settling…" : "Confirm & Settle"}
+              {saving ? "Saving…" : paidOn ? "Save changes" : "Confirm & Settle"}
             </button>
           </div>
         )}

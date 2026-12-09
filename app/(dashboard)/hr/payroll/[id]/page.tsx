@@ -1171,6 +1171,7 @@ export default function PayrollRunDetailPage() {
         <SettlePaymentModal
           runId={run.id}
           line={settlingLine}
+          canEdit={access.can("line_manage")}
           onClose={() => setSettlingLine(null)}
           onSettled={handleSettled}
         />
