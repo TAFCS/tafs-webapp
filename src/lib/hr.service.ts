@@ -745,7 +745,7 @@ export interface PayrollRunLine extends AttendanceLineBase {
   early_leave_deduction?: number;
   break_deduction: number;
   sandwich_deduction: number;
-  /** Pay for the days of the cycle after the employee's date of leaving. */
+  /** Pay for the cycle's days off staff: before joining, after leaving, or between leaving and rejoining. */
   after_leaving_deduction?: number;
   /** "Pay full salary": attendance-based deductions are waived for this line. */
   full_pay_override?: boolean;

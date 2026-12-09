@@ -5,7 +5,7 @@ import {
   X, Loader2, AlertTriangle, RefreshCw, Coffee,
   CheckCircle2, Clock, AlertCircle, Timer, History, MapPin, UserCog, Plus, Trash2,
 } from "lucide-react";
-import { hrService, PayrollRun, PayrollRunLine, AttendanceLineBase, DayBreakdownEntry, DayClassification, DeductionKind } from "@/lib/hr.service";
+import { hrService, PayrollRun, PayrollRunLine, AttendanceLineBase, DayBreakdownEntry, DayClassification, DeductionKind, CycleTenure } from "@/lib/hr.service";
 import { CycleDeductionSwitches, DayDeductionLetOff, emptyWaivers } from "./DeductionWaivers";
 import { attendanceService, StaffAttendanceStatus, StaffDayHistory } from "@/lib/attendance.service";
 import { AttendanceTagBadges } from "./AttendanceTagBadges";
@@ -194,6 +194,7 @@ type PayFields = Partial<
     | "early_leave_deduction"
     | "break_deduction"
     | "sandwich_deduction"
+    | "after_leaving_deduction"
     | "consecutive_late_deduction"
     | "eobi_deduction"
     | "income_tax_deduction"
@@ -210,6 +211,18 @@ type PayFields = Partial<
     | "deduction_waivers"
   >
 >;
+
+/** Names the days a line was not on staff, which payroll does not pay for. */
+function offStaffLabel(tenure: CycleTenure | undefined): string {
+  if (!tenure) return "Days not on staff";
+  const days = tenure.period_days - tenure.in_tenure_days;
+  const count = days > 0 ? ` (${days} day${days === 1 ? "" : "s"})` : "";
+  if (tenure.rejoined) return `Days not on staff${count}`;
+  if (tenure.joined_on && tenure.left_on) return `Before joining & after leaving${count}`;
+  if (tenure.joined_on) return `Before joining${count}`;
+  if (tenure.left_on) return `After leaving${count}`;
+  return `Days not on staff${count}`;
+}
 
 interface Props {
   campusId: number;
@@ -512,6 +525,13 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
                   <span className="text-zinc-400">Monthly Pay</span>
                   <span className="sm:block font-semibold text-zinc-700 dark:text-zinc-300">{formatPkr(line.monthly_pay ?? 0)}</span>
                 </div>
+                {/* TAFSD-714: pay for the cycle's days off staff. It is in Total Deductions, so it is listed too. */}
+                {Number(line.after_leaving_deduction) > 0 && (
+                  <div className="flex justify-between sm:block">
+                    <span className="text-zinc-400">{offStaffLabel(line.tenure)}</span>
+                    <span className="sm:block font-semibold text-rose-600">-{formatPkr(line.after_leaving_deduction!)}</span>
+                  </div>
+                )}
                 {Number(line.absence_deduction) > 0 && (
                   <div className="flex justify-between sm:block">
                     <span className="text-zinc-400">Absence</span>
