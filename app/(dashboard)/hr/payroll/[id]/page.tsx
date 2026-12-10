@@ -1277,8 +1277,16 @@ function PayrollRunDetail() {
           runId={run.id}
           line={settlingLine}
           canEdit={access.can("line_manage")}
+          canUndo={access.isSuperAdmin}
           onClose={() => setSettlingLine(null)}
           onSettled={handleSettled}
+          onUndone={(updated) => {
+            setSuccess(
+              `Payment undone. ${settlingLine.employee_profiles?.full_name ?? "The employee"} is back on the to-pay list.`,
+            );
+            setSettlingLine(null);
+            setRun(updated);
+          }}
         />
       )}
     </div>

@@ -1131,6 +1131,17 @@ export interface SettlePayrollLinePayload {
   notes?: string;
   overtime?: OvertimeRewardPayload;
   cash_bonus_amount?: number;
+  /** TAFSD-722: required when correcting a settlement that was already recorded. */
+  edit_reason?: string;
+}
+
+/** TAFSD-722: one entry in a payroll line's payment history (from the audit log). */
+export interface PayrollLineHistoryEntry {
+  id: number;
+  action: "DISBURSED" | "SETTLED" | "SETTLEMENT_ADDED" | "SETTLEMENT_EDITED" | "PAYMENT_UNDONE";
+  changed_by: string;
+  changed_at: string;
+  note: string | null;
 }
 
 interface ApiEnvelope<T> {
@@ -1954,6 +1965,20 @@ export const hrService = {
     const { data } = await api.post<ApiEnvelope<PayrollRunLine>>(
       `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/settle`,
       payload,
+    );
+    return data.data;
+  },
+  /** TAFSD-722: super admin only; the line goes back to "to pay". */
+  async undoPayrollPayment(runId: number, employeeId: number, reason: string): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/undo-payment`,
+      { reason },
+    );
+    return data.data;
+  },
+  async getPayrollLineHistory(runId: number, employeeId: number): Promise<PayrollLineHistoryEntry[]> {
+    const { data } = await api.get<ApiEnvelope<PayrollLineHistoryEntry[]>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/history`,
     );
     return data.data;
   },
