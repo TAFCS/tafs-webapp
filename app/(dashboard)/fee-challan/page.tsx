@@ -26,7 +26,6 @@ import {
   RefreshCw,
   Bell,
   Lock,
-  Landmark,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -995,25 +994,6 @@ export default function FeeChallanGenerator() {
     }
   };
 
-  // TAFSD-715: the same voucher printed in UBL's layout. A separate download;
-  // the voucher and its normal PDF stay exactly as they are.
-  const [ublLoadingId, setUblLoadingId] = useState<number | null>(null);
-  const downloadUblPdf = async (voucherId: number | null | undefined) => {
-    if (!voucherId) return;
-    setUblLoadingId(voucherId);
-    try {
-      const res = await api.post(`/v1/vouchers/${voucherId}/generate-pdf`, { format: "ubl" });
-      const url: string | undefined = res.data?.data?.pdf_url;
-      if (!url) throw new Error("No PDF came back");
-      await downloadPdf(url, res.data?.data?.filename || `voucher_${voucherId}_ubl.pdf`);
-    } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast.error(msg || "Could not make the UBL voucher");
-    } finally {
-      setUblLoadingId(null);
-    }
-  };
-
   const YearPicker = () => {
     const years = Array.from(
       { length: 12 },
@@ -1444,9 +1424,6 @@ export default function FeeChallanGenerator() {
                                   <button onClick={() => downloadPdf(savedGroupVoucherPdfUrls[g.fee_date], buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: g.fee_date, voucherId: savedGroupVoucherIds[g.fee_date] }))} className="h-12 px-6 rounded-2xl text-[11px] uppercase font-black tracking-widest bg-emerald-600 text-white flex items-center gap-2">
                                     <Download className="h-4 w-4" /> Download
                                   </button>
-                                  <button onClick={() => downloadUblPdf(savedGroupVoucherIds[g.fee_date])} disabled={ublLoadingId === savedGroupVoucherIds[g.fee_date]} title="Download this voucher in UBL's format" className="h-12 px-6 rounded-2xl text-[11px] uppercase font-black tracking-widest bg-blue-700 text-white flex items-center gap-2 disabled:opacity-50">
-                                    {ublLoadingId === savedGroupVoucherIds[g.fee_date] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Landmark className="h-4 w-4" />} UBL Voucher
-                                  </button>
                                 </>
                               )}
                             </div>
@@ -1547,9 +1524,6 @@ export default function FeeChallanGenerator() {
                         </button>
                         <button onClick={() => downloadPdf(savedVoucherPdfUrl!, buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: dateFrom || issueDate, voucherId: savedVoucherId! }))} className="h-16 px-8 bg-emerald-600 text-white rounded-[24px] font-black uppercase text-[12px] tracking-widest flex items-center gap-3 shadow-xl transition-all hover:-translate-y-1">
                           <Download className="h-5 w-5" /> Download
-                        </button>
-                        <button onClick={() => downloadUblPdf(savedVoucherId)} disabled={ublLoadingId === savedVoucherId} title="Download this voucher in UBL's format" className="h-16 px-8 bg-blue-700 text-white rounded-[24px] font-black uppercase text-[12px] tracking-widest flex items-center gap-3 shadow-xl transition-all hover:-translate-y-1 disabled:opacity-50">
-                          {ublLoadingId === savedVoucherId ? <Loader2 className="h-5 w-5 animate-spin" /> : <Landmark className="h-5 w-5" />} UBL Voucher
                         </button>
                       </>
                     )}
