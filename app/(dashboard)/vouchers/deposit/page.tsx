@@ -34,6 +34,7 @@ import VoucherSettingsPanel, {
 import { isVoucherHeld, RevisedBadge, UnreleasedBadge } from "@/features/vouchers/components/held-voucher";
 import { compareArrearGroups, type ArrearGroupOrderKey } from "@/features/vouchers/arrear-group-order";
 import { ExamAutoReleaseLine, announceAutoRelease } from "./ExamAutoReleaseLine";
+import { announceRunRelease } from "./runReleaseNotice";
 
 
 
@@ -459,6 +460,7 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
             });
             toast.success(payFromCredit ? "Paid from family credit" : excessAmount > 0 ? "Deposit recorded, excess kept as family credit" : "Deposit recorded successfully");
             void announceAutoRelease(res.data?.exam_documents, holdExamDocs);
+            void announceRunRelease(res.data?.deposit_id);
             onSuccess();
         } catch (err: any) {
             toast.error(err.response?.data?.message || "Failed to record deposit");
