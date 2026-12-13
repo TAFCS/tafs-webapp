@@ -22,6 +22,7 @@ import { useAuthState } from "@/context/AuthContext";
 import { useAppSelector } from "@/store/hooks";
 import type { CampusClass } from "@/store/slices/campusesSlice";
 import { useAcademicCalendarAccess } from "@/hooks/use-academic-calendar-access";
+import { todayPk } from "@/lib/report-url-params";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -37,7 +38,7 @@ type FormState = {
 };
 
 const emptyForm = (): FormState => ({
-  date: new Date().toISOString().split("T")[0],
+  date: todayPk(),
   day_type: "HOLIDAY",
   description: "",
   class_id: "",
@@ -139,7 +140,7 @@ export default function CalendarPage() {
   const [modalMode, setModalMode] = useState<ModalMode>("holiday");
   const [editingDay, setEditingDay] = useState<CalendarDay | null>(null);
   const [formData, setFormData] = useState<FormState>(emptyForm());
-  const [syncDate, setSyncDate] = useState(new Date().toISOString().split("T")[0]);
+  const [syncDate, setSyncDate] = useState(todayPk());
   const [syncing, setSyncing] = useState(false);
   const [applyToAllCampuses, setApplyToAllCampuses] = useState(false);
   const [syncAllCampuses, setSyncAllCampuses] = useState(false);

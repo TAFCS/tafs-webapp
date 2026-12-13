@@ -19,6 +19,7 @@ import {
   weekDatesFromMonday,
 } from "@/lib/makeup-calendar";
 import { formatRescheduleDate } from "@/lib/reschedule-ui";
+import { todayPk } from "@/lib/report-url-params";
 
 const DAYS: Array<{ dow: number; label: string }> = [
   { dow: 1, label: "Mon" },
@@ -150,7 +151,7 @@ export function TimetableGrid({
   );
 
   const mondayIso = useMemo(() => {
-    const base = activeWeekDateIso ?? new Date().toISOString().slice(0, 10);
+    const base = activeWeekDateIso ?? todayPk();
     const mon = getMondayUtc(base);
     if (academicYear) return clampWeekMonday(mon, academicYear);
     return mon;
@@ -158,7 +159,7 @@ export function TimetableGrid({
 
   const weekDays = useMemo(() => {
     const dates = weekDatesFromMonday(mondayIso);
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = todayPk();
     return DAYS.map((d, index) => {
       const iso = dates[index];
       return {
@@ -268,7 +269,7 @@ export function TimetableGrid({
               <button
                 type="button"
                 onClick={() => {
-                  const today = new Date().toISOString().slice(0, 10);
+                  const today = todayPk();
                   const mon = academicYear
                     ? clampWeekMonday(getMondayUtc(today), academicYear)
                     : getMondayUtc(today);

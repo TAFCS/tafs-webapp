@@ -32,6 +32,7 @@ import { campusesService, type Campus } from "@/lib/campuses.service";
 import { isClassOffered } from "@/lib/fee-utils";
 import { useQuickRegistrationAccess } from "@/hooks/use-quick-registration-access";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
+import { todayPk } from "@/lib/report-url-params";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -401,7 +402,7 @@ export default function QuickRegistrationPage() {
                                     <input
                                         type="date"
                                         value={dob}
-                                        max={new Date().toISOString().split("T")[0]}
+                                        max={todayPk()}
                                         onChange={(e) => setDob(e.target.value)}
                                         className={inputCls}
                                     />

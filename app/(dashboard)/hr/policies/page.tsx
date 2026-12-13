@@ -5,6 +5,7 @@ import { FileText, Plus, Edit2, Trash2, Loader2, Building, HelpCircle, Save, Ale
 import { hrService, PolicySet, PolicyRule } from "@/lib/hr.service";
 import { campusesService, Campus } from "@/lib/campuses.service";
 import { getCurrentAcademicYear } from "@/lib/fee-utils";
+import { todayPk } from "@/lib/report-url-params";
 
 export default function PoliciesPage() {
   const [campuses, setCampuses] = useState<Campus[]>([]);
@@ -20,7 +21,7 @@ export default function PoliciesPage() {
   const [editingSetId, setEditingSetId] = useState<number | null>(null);
   const [setForm, setSetForm] = useState({
     academic_year: getCurrentAcademicYear(),
-    effective_from: new Date().toISOString().split("T")[0],
+    effective_from: todayPk(),
     description: "",
   });
 
@@ -87,7 +88,7 @@ export default function PoliciesPage() {
     setEditingSetId(null);
     setSetForm({
       academic_year: getCurrentAcademicYear(),
-      effective_from: new Date().toISOString().split("T")[0],
+      effective_from: todayPk(),
       description: "",
     });
     setShowSetModal(true);

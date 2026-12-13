@@ -11,6 +11,7 @@ import { directCdnUrl } from "@/lib/media-url";
 import { errMsg, studentDocumentsService, type MissingReport, type MissingRow } from "@/lib/student-documents.service";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
+import { todayPk } from "@/lib/report-url-params";
 
 const PAGE_SIZE = 50;
 const DEFAULT_STATUSES = ["ENROLLED", "SOFT_ADMISSION", "QUICK_ADMISSION"];
@@ -116,7 +117,7 @@ export function MissingTab({
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `missing-documents-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.download = `missing-documents-${todayPk()}.csv`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch (err) {

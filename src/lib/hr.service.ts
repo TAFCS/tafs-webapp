@@ -1,5 +1,6 @@
 import api from './api';
 import { serializeIds } from '@/components/filters/filter-params';
+import { todayPk } from "@/lib/report-url-params";
 
 function downloadBlob(data: BlobPart, filename: string): void {
   const url = window.URL.createObjectURL(new Blob([data]));
@@ -1347,12 +1348,12 @@ export const hrService = {
       params: queryParams,
       responseType: 'blob',
     });
-    const filename = `employee-directory-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const filename = `employee-directory-${todayPk()}.xlsx`;
     downloadBlob(res.data, filename);
   },
   async exportMasterEmployeesExcel(): Promise<void> {
     const res = await api.get('/v1/hr/employees/export-master-excel', { responseType: 'blob' });
-    const filename = `TAFS_Master_Employee_Database_${new Date().toISOString().split('T')[0]}.xlsx`;
+    const filename = `TAFS_Master_Employee_Database_${todayPk()}.xlsx`;
     downloadBlob(res.data, filename);
   },
   async getEmployee(id: number): Promise<EmployeeProfile> {

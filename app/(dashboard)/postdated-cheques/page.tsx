@@ -28,6 +28,7 @@ import { RootState } from "@/store/store";
 import { usePostdatedChequesAccess } from "@/hooks/use-postdated-cheques-access";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId, serializeIds } from "@/components/filters/filter-params";
+import { todayPk } from "@/lib/report-url-params";
 
 type StudentBrief = SimpleStudentSearchResult;
 
@@ -96,12 +97,12 @@ export default function PostdatedChequesPage() {
     const [modalBankName, setModalBankName] = useState("");
     const [modalAmount, setModalAmount] = useState("");
     const [modalChequeDate, setModalChequeDate] = useState("");
-    const [modalReceivedDate, setModalReceivedDate] = useState(new Date().toISOString().split("T")[0]);
+    const [modalReceivedDate, setModalReceivedDate] = useState(todayPk());
     const [modalNotes, setModalNotes] = useState("");
 
     // Status Form State
     const [newStatus, setNewStatus] = useState<ChequeItem["status"]>("CASHED");
-    const [cashedDate, setCashedDate] = useState(new Date().toISOString().split("T")[0]);
+    const [cashedDate, setCashedDate] = useState(todayPk());
     const [statusNotes, setStatusNotes] = useState("");
 
     useEffect(() => {
@@ -154,7 +155,7 @@ export default function PostdatedChequesPage() {
     const fetchCheques = async () => {
         setIsLoading(true);
         try {
-            const today = new Date().toISOString().split("T")[0];
+            const today = todayPk();
             const params = {
                 campus_id: serializeIds(campusIds),
                 status: quickFilter === "due" ? "PENDING" : serializeIds(statusFilters),
@@ -275,7 +276,7 @@ export default function PostdatedChequesPage() {
         setModalBankName("");
         setModalAmount("");
         setModalChequeDate("");
-        setModalReceivedDate(new Date().toISOString().split("T")[0]);
+        setModalReceivedDate(todayPk());
         setModalNotes("");
     };
 
@@ -295,7 +296,7 @@ export default function PostdatedChequesPage() {
     ];
 
     // Stats calculations from filtered lists
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = todayPk();
     const today = new Date(todayStr);
 
     const pendingCheques = cheques.filter(c => c.status === "PENDING");

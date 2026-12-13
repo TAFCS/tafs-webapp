@@ -27,6 +27,7 @@ import {
 import { hrService, PolicySet, PolicyRule, Department, EmployeeProfile, Segment } from "@/lib/hr.service";
 import { useAttendanceSettingsAccess } from "@/hooks/use-attendance-settings-access";
 import { getCurrentAcademicYear } from "@/lib/fee-utils";
+import { todayPk } from "@/lib/report-url-params";
 
 /**
  * A Prisma `@db.Time` column arrives as an ISO instant pinned to 1970-01-01, so
@@ -82,7 +83,7 @@ export default function AttendanceSettingsPage() {
     expected_check_in: "08:00",
     end_time: "",
     intermediate_time: "",
-    effective_from: new Date().toISOString().split("T")[0],
+    effective_from: todayPk(),
     // TAFSD-385: optional last day of temporary timings ("" = open-ended).
     effective_to: "",
     notify_parents: false,
@@ -114,8 +115,8 @@ export default function AttendanceSettingsPage() {
 
   // Recompute State
   const [recomputeForm, setRecomputeForm] = useState({
-    date_from: new Date().toISOString().split("T")[0],
-    date_to: new Date().toISOString().split("T")[0],
+    date_from: todayPk(),
+    date_to: todayPk(),
     class_id: "",
     target: "ALL" as "ALL" | "STAFF" | "STUDENTS",
     department_id: "",
@@ -324,7 +325,7 @@ export default function AttendanceSettingsPage() {
       expected_check_in: "08:00",
       end_time: "",
       intermediate_time: "",
-        effective_from: new Date().toISOString().split("T")[0],
+        effective_from: todayPk(),
       effective_to: "",
       notify_parents: false,
     });
@@ -420,7 +421,7 @@ export default function AttendanceSettingsPage() {
       setShowScheduleModal(false);
       fetchStudentSchedules(selectedCampusId);
 
-      const today = new Date().toISOString().split("T")[0];
+      const today = todayPk();
       try {
         await attendanceService.recomputeLateStatus({
           campus_id: selectedCampusId,
@@ -494,7 +495,7 @@ export default function AttendanceSettingsPage() {
       fetchCampusDefaults(selectedCampusId);
 
       // Re-apply late status for today so existing check-ins reflect new rules
-      const today = new Date().toISOString().split("T")[0];
+      const today = todayPk();
       try {
         await attendanceService.recomputeLateStatus({
           campus_id: selectedCampusId,
@@ -523,7 +524,7 @@ export default function AttendanceSettingsPage() {
       await hrService.createPolicySet({
         campus_id: selectedCampusId,
         academic_year: getCurrentAcademicYear(),
-        effective_from: new Date().toISOString().split("T")[0],
+        effective_from: todayPk(),
         description: "Auto-generated default policy set for late settings",
       });
       setSuccess("Created policy set successfully. You can now configure settings.");

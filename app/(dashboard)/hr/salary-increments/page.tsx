@@ -10,10 +10,11 @@ import { Campus, campusesService } from "@/lib/campuses.service";
 import { MultiSelect } from "./_components/MultiSelect";
 import { useSalaryIncrementsAccess } from "@/hooks/use-salary-increments-access";
 import { useLockedCampusId } from "@/hooks/use-tile-access";
+import { todayPk } from "@/lib/report-url-params";
 
 const input = "h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 const money = (n: number | null | undefined) => `Rs. ${Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayPk();
 const EMPLOYMENT_TYPES = ["Full-time", "Part-time", "Contract", "Temporary"];
 
 export default function SalaryIncrementsPage() {

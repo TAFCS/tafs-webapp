@@ -43,6 +43,7 @@ import { useUserScope } from "@/hooks/use-tile-access";
 import { parseIds, parseList, useDebounced, useUrlSync } from "@/features/extracurricular/url-state";
 import { EcField, EcPageFallback, EcPageHeader, EcStat, ecInputClass, ecSecondaryButton } from "@/features/extracurricular/ui";
 import { EcStateBadge, EcVoucherDrawer } from "@/features/extracurricular/EcVoucherBits";
+import { todayPk } from "@/lib/report-url-params";
 
 type Tab = "summary" | "outstanding" | "payments";
 const TABS: { id: Tab; label: string }[] = [
@@ -186,7 +187,7 @@ function EcReportsInner() {
         setExporting(true);
         try {
             const filters = tab === "summary" ? base : tab === "outstanding" ? outstandingFilters : paymentFilters;
-            ecSaveBlob(await ecFeesService.exportReport(tab, filters as Record<string, unknown>), `extracurricular-${tab}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+            ecSaveBlob(await ecFeesService.exportReport(tab, filters as Record<string, unknown>), `extracurricular-${tab}-${todayPk()}.xlsx`);
         } catch (err) {
             toast.error(ecErrMsg(err, "Export failed"));
         } finally {

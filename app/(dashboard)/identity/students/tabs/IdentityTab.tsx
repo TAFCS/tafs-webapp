@@ -18,6 +18,7 @@ import { PhotoProgression } from "./PhotoProgression";
 import { UniformPhotoNotice } from "./UniformPhotoNotice";
 import { getAcademicYears } from "@/lib/fee-utils";
 import { useGrSeries } from "@/hooks/use-gr-series";
+import { todayPk } from "@/lib/report-url-params";
 
 const ACADEMIC_YEARS = getAcademicYears(1, 4);
 
@@ -624,7 +625,7 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
                                                 </span>
                                                 {v.on ? (
                                                     <span className={`px-2 py-0.5 text-[10px] font-extrabold border rounded-md uppercase whitespace-nowrap ${benefitChipClass(b)}`}>
-                                                        {v.until && v.until < new Date().toISOString().slice(0, 10) ? `ENDED ${v.until}` : v.until ? `UNTIL ${v.until}` : "ACTIVE"}
+                                                        {v.until && v.until < todayPk() ? `ENDED ${v.until}` : v.until ? `UNTIL ${v.until}` : "ACTIVE"}
                                                     </span>
                                                 ) : (
                                                     <span className="px-2 py-0.5 text-[10px] font-bold text-zinc-400 dark:text-zinc-550 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/50 dark:border-zinc-700/50 rounded-md uppercase">NO</span>

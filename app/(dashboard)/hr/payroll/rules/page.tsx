@@ -9,6 +9,7 @@ import {
   IncomeTaxSlab,
 } from "@/lib/hr.service";
 import { usePayrollRulesAccess } from "@/hooks/use-payroll-rules-access";
+import { todayPk } from "@/lib/report-url-params";
 
 const RULE_TYPE_META: Record<PayrollStatutoryRuleType, { label: string; blurb: string }> = {
   EOBI: { label: "EOBI", blurb: "Federal old-age pension contribution — employer & employee, on the minimum wage." },
@@ -35,7 +36,7 @@ export default function PayrollRulesPage() {
   const [modalRuleType, setModalRuleType] = useState<PayrollStatutoryRuleType>("EOBI");
   const [editingId, setEditingId] = useState<number | null>(null);
 
-  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().split("T")[0]);
+  const [effectiveFrom, setEffectiveFrom] = useState(todayPk());
   const [description, setDescription] = useState("");
   const [employerPercent, setEmployerPercent] = useState("");
   const [employeePercent, setEmployeePercent] = useState("");
@@ -69,7 +70,7 @@ export default function PayrollRulesPage() {
   const handleOpenCreate = (type: PayrollStatutoryRuleType) => {
     setModalRuleType(type);
     setEditingId(null);
-    setEffectiveFrom(new Date().toISOString().split("T")[0]);
+    setEffectiveFrom(todayPk());
     setDescription("");
     setEmployerPercent("");
     setEmployeePercent("");
@@ -176,7 +177,7 @@ export default function PayrollRulesPage() {
     }
   };
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayPk();
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">

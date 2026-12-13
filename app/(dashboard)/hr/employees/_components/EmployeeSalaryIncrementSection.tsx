@@ -9,12 +9,13 @@ import {
   SalaryIncrementHistory,
   SalaryIncrementMode,
 } from "@/lib/hr.service";
+import { todayPk } from "@/lib/report-url-params";
 
 const inputCls =
   "h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 const money = (n: number | null | undefined) =>
   `Rs. ${Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayPk();
 
 function errMessage(err: unknown, fallback: string): string {
   const res = (err as { response?: { data?: { message?: string } } })?.response;

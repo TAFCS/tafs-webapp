@@ -34,6 +34,7 @@ import {
     type BulkPhotoRow,
     type BulkPhotoStatus,
 } from "@/lib/students.service";
+import { todayPk } from "@/lib/report-url-params";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const NAME_RULE = /^\d{1,9}\.(jpe?g|png)$/i;
@@ -234,7 +235,7 @@ export default function BulkStudentPhotosPage() {
         const blob = new Blob([csvOf(items)], { type: "text/csv" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = `student-photos-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `student-photos-${todayPk()}.csv`;
         a.click();
         URL.revokeObjectURL(a.href);
     };

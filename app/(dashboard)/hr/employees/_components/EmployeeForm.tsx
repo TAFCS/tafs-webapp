@@ -50,6 +50,7 @@ import {
   splitAcrossMonths,
 } from "../../_components/RecoveryScheduleEditor";
 import { CycleKey, currentCycleKey, cycleKeyFromPeriodStart, cycleToMonthValue, shiftCycle } from "../../_components/payroll-cycle";
+import { todayPk } from "@/lib/report-url-params";
 
 const PORTAL_PASSWORD_MIN = 6;
 const FRIDAY = 5;
@@ -74,7 +75,7 @@ function cycleStartOf(iso: string): Date {
  */
 function npdStartFor(joinDate: string): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(joinDate)) return undefined;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayPk();
   const start = cycleStartOf(joinDate);
   const previous = cycleStartOf(today);
   previous.setUTCMonth(previous.getUTCMonth() - 1);

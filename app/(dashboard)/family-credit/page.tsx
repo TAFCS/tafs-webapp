@@ -32,6 +32,7 @@ import {
     type RefundMethod,
 } from "@/lib/family-credit.service";
 import { useFamilyCreditAccess } from "@/hooks/use-family-credit-access";
+import { todayPk } from "@/lib/report-url-params";
 
 type SortBy = NonNullable<FamilyCreditListQuery["sort_by"]>;
 type SortDir = NonNullable<FamilyCreditListQuery["sort_dir"]>;
@@ -180,7 +181,7 @@ function FamilyCreditInner() {
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `family-credit-${new Date().toISOString().slice(0, 10)}.xlsx`;
+            a.download = `family-credit-${todayPk()}.xlsx`;
             a.click();
             URL.revokeObjectURL(url);
         } catch (err) {

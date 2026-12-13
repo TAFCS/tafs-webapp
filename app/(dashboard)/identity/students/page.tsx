@@ -17,6 +17,7 @@ import { VideoDemoModal } from "@/components/VideoDemoModal";
 import { StudentMatchReason, STUDENT_SEARCH_PLACEHOLDER } from "@/components/students/StudentMatchReason";
 import { useStudentAccess } from "@/hooks/use-student-access";
 import { useStudentCategories, type StudentCategory } from "@/lib/student-benefits";
+import { todayPk } from "@/lib/report-url-params";
 
 const DEFAULT_DEMO_VIDEO_URL =
     "https://tafs-assets.sgp1.cdn.digitaloceanspaces.com/demos/student-directory/student-directory-demo.mp4";
@@ -557,7 +558,7 @@ function DirectoryContent() {
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement("a");
             link.href = url;
-            link.setAttribute("download", `student-directory-${new Date().toISOString().slice(0, 10)}.xlsx`);
+            link.setAttribute("download", `student-directory-${todayPk()}.xlsx`);
             document.body.appendChild(link);
             link.click();
             link.remove();

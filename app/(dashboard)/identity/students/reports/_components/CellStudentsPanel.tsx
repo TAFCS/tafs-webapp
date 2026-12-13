@@ -10,6 +10,7 @@ import {
     type StrengthFilters,
     type StudentReport,
 } from "@/lib/student-reports.service";
+import { todayPk } from "@/lib/report-url-params";
 
 const titleCase = (s: string) => s.toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const shortDate = (iso: string) =>
@@ -17,7 +18,7 @@ const shortDate = (iso: string) =>
 
 /** TAFSD-452/455: "Sehm-e-Sadaat · until 31 Mar 2027", or "ended" once the date has passed (it no longer counts). */
 function Benefit({ label, until, reason }: { label: string; until: string | null; reason: string | null }) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayPk();
     const ended = until != null && until < today;
     return (
         <div title={reason ?? undefined} className={`text-[11px] font-bold ${ended ? "text-zinc-400" : "text-violet-700 dark:text-violet-400"}`}>

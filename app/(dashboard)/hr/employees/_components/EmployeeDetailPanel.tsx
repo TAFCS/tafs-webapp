@@ -79,6 +79,7 @@ import {
   formatEmployeeCodeDisplay,
   resolveEmployeeCampusPrefix,
 } from "@/lib/employee-code";
+import { todayPk } from "@/lib/report-url-params";
 
 const BASE_TABS = [
   { id: "profile", label: "Profile", icon: User },
@@ -1755,7 +1756,7 @@ function LeavingDateDialog({
   onCancel: () => void;
   onSubmit: (date: string, reason: string) => void;
 }) {
-  const [date, setDate] = useState(initialDate ? initialDate.slice(0, 10) : new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(initialDate ? initialDate.slice(0, 10) : todayPk());
   const [reason, setReason] = useState("");
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50" onClick={(e) => { e.stopPropagation(); onCancel(); }}>
@@ -1824,7 +1825,7 @@ function RejoinDateDialog({
   /** `date` is null when the original date of joining is kept. */
   onSubmit: (date: string | null, note: string) => void;
 }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayPk());
   const [keepOriginal, setKeepOriginal] = useState(false);
   const [note, setNote] = useState("");
   const left = leavingDate ? leavingDate.slice(0, 10) : null;

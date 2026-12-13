@@ -52,6 +52,7 @@ import { PayImmediateDatesNote } from "@/features/vouchers/components/PayImmedia
 import VoucherSettingsPanel, {
   type VoucherSettings,
 } from "@/features/vouchers/components/VoucherSettingsPanel";
+import { todayPk } from "@/lib/report-url-params";
 
 // ─── Dev flags ───────────────────────────────────────────────────────────────
 // Kill switch: set to true to re-enable discount display in voucher generation.
@@ -220,7 +221,7 @@ export default function FeeChallanGenerator() {
     ],
   );
   const [issueDate, setIssueDate] = useState(
-    new Date().toISOString().split("T")[0],
+    todayPk(),
   );
   const [dueDate, setDueDate] = useState("");
   const [validityDate, setValidityDate] = useState("");

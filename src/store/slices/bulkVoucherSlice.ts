@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import api from '../../lib/api';
 import { getCurrentAcademicYear } from '../../lib/fee-utils';
+import { todayPk } from "@/lib/report-url-params";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -261,11 +262,11 @@ const initialState: BulkVoucherState = {
         campusIds: [],
         classIds: [],
         sectionIds: [],
-        dateFrom: new Date().toISOString().split('T')[0],
-        dateTo: new Date().toISOString().split('T')[0],
-        issueDate: new Date().toISOString().split('T')[0],
-        dueDate: new Date().toISOString().split('T')[0],
-        validityDate: new Date().toISOString().split('T')[0],
+        dateFrom: todayPk(),
+        dateTo: todayPk(),
+        issueDate: todayPk(),
+        dueDate: todayPk(),
+        validityDate: todayPk(),
         bankAccountId: '',
         applyLateFee: true,
         lateFeeAmount: 1000,

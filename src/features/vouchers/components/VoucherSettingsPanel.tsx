@@ -34,6 +34,7 @@
 
 import { Bell, Building2, Calendar, FileText, Info, Lock, AlertCircle, Printer } from "lucide-react";
 import type { BankAccount } from "@/lib/bank-accounts.service";
+import { todayPk } from "@/lib/report-url-params";
 
 export type BalanceDisposition =
     | "ISSUE_AND_NOTIFY"
@@ -70,7 +71,7 @@ export function defaultVoucherSettings(
 ): VoucherSettings {
     return {
         bankAccountId: null,
-        issueDate: new Date().toISOString().split("T")[0],
+        issueDate: todayPk(),
         dueDate: "",
         validityDate: "",
         applyLateFee: true,

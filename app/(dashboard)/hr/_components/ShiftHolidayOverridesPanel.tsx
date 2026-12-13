@@ -5,6 +5,7 @@ import { AlertCircle, CalendarClock, CalendarOff, CheckCircle2, Loader2, Trash2 
 import { hrService, CalendarDay } from "@/lib/hr.service";
 import { shiftOverridesService, ShiftOverride } from "@/lib/leaves.service";
 import { MultiSelectMonthCalendar } from "../employees/_components/MultiSelectMonthCalendar";
+import { todayPk } from "@/lib/report-url-params";
 
 export type OverrideMode = "TIME" | "HOLIDAY";
 
@@ -271,7 +272,7 @@ export function ShiftHolidayOverridesPanel({ employeeIds, employeeName, isSuperA
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `holiday-override-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `holiday-override-report-${todayPk()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -307,7 +308,7 @@ export function ShiftHolidayOverridesPanel({ employeeIds, employeeName, isSuperA
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `shift-override-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `shift-override-report-${todayPk()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();

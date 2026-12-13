@@ -43,9 +43,10 @@ import { ScopeBlock, ScopeValue } from "../../../studentwise-fees/components/Sco
 import { SimulateScanModal } from "@/components/attendance/simulate-scan-modal";
 import { useStudentAttendanceAccess } from "@/hooks/use-student-attendance-access";
 import { useLockedCampusId, useScopedClassIds } from "@/hooks/use-tile-access";
+import { todayPk } from "@/lib/report-url-params";
 
 function todayIso() {
-    return new Date().toISOString().slice(0, 10);
+    return todayPk();
 }
 
 function formatMarkDateLabel(iso: string): string {

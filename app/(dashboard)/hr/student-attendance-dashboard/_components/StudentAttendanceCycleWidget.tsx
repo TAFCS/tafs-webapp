@@ -12,6 +12,7 @@ import { StudentLineTags } from "./StudentLineTags";
 import { ScopeBlock, ScopeValue } from "../../../studentwise-fees/components/ScopeBlock";
 import { useStudentAttendanceCycleAccess } from "@/hooks/use-student-attendance-cycle-access";
 import { useLockedCampusId, useScopedClassIds } from "@/hooks/use-tile-access";
+import { todayPk } from "@/lib/report-url-params";
 
 const MONTHS = [
     "January", "February", "March", "April", "May", "June",
@@ -38,7 +39,7 @@ function shiftCycle({ year, month }: CycleKey, delta: number): CycleKey {
 function cycleWindow({ year, month }: CycleKey): { periodStart: string; periodEnd: string; label: string } {
     const start = new Date(Date.UTC(year, month - 2, 26));
     const end = new Date(Date.UTC(year, month - 1, 25));
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = todayPk();
     const endIso = end.toISOString().slice(0, 10);
 
     return {

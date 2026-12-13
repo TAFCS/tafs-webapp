@@ -49,6 +49,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useALevelRollCallAccess } from "@/hooks/use-alevel-roll-call-access";
 import { useLockedCampusId } from "@/hooks/use-tile-access";
+import { todayPk } from "@/lib/report-url-params";
 
 const LEGACY_PERIODS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -155,7 +156,7 @@ function resolveMakeupSlotForGroup(
 }
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return todayPk();
 }
 
 function formatRelativeDate(isoDateStr: string): string {
