@@ -83,7 +83,8 @@ export interface StrengthColumn {
 
 export interface StrengthRow {
     key: string;
-    level: StrengthRowLevel;
+    /** TAFSD-730: "day" on Admissions at a Glance. */
+    level: StrengthRowLevel | "day";
     campus_id: number | null;
     class_id: number | null;
     section_id: number | null;
@@ -224,6 +225,52 @@ export const movementService = {
     ): Promise<{ total: number; truncated: boolean; items: MovementCellStudent[] }> {
         const { data } = await api.get("/v1/student-reports/movement/students", {
             params: { ...movementParams(f), ...(cell.row ? { row: cell.row } : {}), ...(cell.column ? { column: cell.column } : {}) },
+        });
+        return data.data;
+    },
+};
+
+/** TAFSD-730: Admissions at a Glance. Rows are days with admissions, columns are classes. */
+export interface GlanceFilters {
+    campus_id: number[];
+    class_id: number[];
+    /** YYYY-MM-DD */
+    from: string;
+    to: string;
+}
+export interface GlanceGrid {
+    columns: StrengthColumn[];
+    rows: StrengthRow[];
+    totals: { counts: Record<string, number>; total: number };
+    student_count: number;
+    from: string;
+    to: string;
+    notes: string[];
+}
+
+export function glanceParams(f: GlanceFilters): Record<string, string> {
+    const p: Record<string, string> = { from: f.from, to: f.to };
+    if (f.campus_id.length) p.campus_id = f.campus_id.join(",");
+    if (f.class_id.length) p.class_id = f.class_id.join(",");
+    return p;
+}
+
+export const glanceService = {
+    async grid(f: GlanceFilters): Promise<GlanceGrid> {
+        const { data } = await api.get("/v1/student-reports/admissions-glance", { params: glanceParams(f) });
+        const g = data.data as Omit<GlanceGrid, "rows"> & { rows: Array<{ key: string; label: string; counts: Record<string, number>; total: number }> };
+        // In the Strength row shape, so the same table draws it.
+        return {
+            ...g,
+            rows: g.rows.map((r) => ({ ...r, level: "day" as const, campus_id: null, class_id: null, section_id: null, campus: "" })),
+        };
+    },
+    async cellStudents(
+        f: GlanceFilters,
+        cell: { row?: string; column?: string },
+    ): Promise<{ total: number; truncated: boolean; items: MovementCellStudent[] }> {
+        const { data } = await api.get("/v1/student-reports/admissions-glance/students", {
+            params: { ...glanceParams(f), ...(cell.row ? { row: cell.row } : {}), ...(cell.column ? { column: cell.column } : {}) },
         });
         return data.data;
     },

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
     ArrowLeftRight,
     BarChart3,
     Building2,
+    CalendarDays,
     CheckCircle2,
     Download,
     GraduationCap,
@@ -54,6 +55,7 @@ import {
     type StudentReport,
 } from "@/lib/student-reports.service";
 import { MovementReport } from "./_components/MovementReport";
+import { AdmissionsGlance } from "./_components/AdmissionsGlance";
 import { StrengthTable } from "./_components/StrengthTable";
 import { PaperPicker, loadSavedPaper, savePaper, type PdfPaper } from "@/app/(dashboard)/financial-reports/_components/pdf-paper";
 import { CellStudentsPanel } from "./_components/CellStudentsPanel";
@@ -97,6 +99,7 @@ const REPORT_TABS = [
     { id: "strength", label: "Strength", icon: BarChart3 },
     { id: "categories", label: "Special Categories", icon: UsersRound },
     { id: "movement", label: "Admissions & Withdrawals", icon: ArrowLeftRight },
+    { id: "glance", label: "Admissions at a Glance", icon: CalendarDays },
 ] as const;
 type ReportTab = (typeof REPORT_TABS)[number]["id"];
 
@@ -350,7 +353,7 @@ function StrengthReport() {
 
             <ReportTabs
                 active={report}
-                onPick={(id) => (id === "movement" ? router.replace(`${pathname}?report=movement`, { scroll: false }) : switchReport(id))}
+                onPick={(id) => (id === "movement" || id === "glance" ? router.replace(`${pathname}?report=${id}`, { scroll: false }) : switchReport(id))}
             />
 
             {/* Layout */}
@@ -481,8 +484,8 @@ function StrengthReport() {
     );
 }
 
-/** TAFSD-453: report C has its own filters, so it is its own component under the same tabs. */
-function MovementPage() {
+/** TAFSD-453 / TAFSD-730: reports with their own filters, each its own component under the same tabs. */
+function OwnFiltersPage({ active, subtitle, children }: { active: "movement" | "glance"; subtitle: string; children: ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
     return (
@@ -492,20 +495,33 @@ function MovementPage() {
                     <ArrowLeft className="h-3.5 w-3.5" /> Student Directory
                 </Link>
                 <h1 className="text-[22px] font-black tracking-tight text-zinc-900 dark:text-zinc-50 mt-1">Student Reports</h1>
-                <p className="text-[13px] text-zinc-500 mt-0.5">Who joined and who left, by campus or class, month by month or session by session</p>
+                <p className="text-[13px] text-zinc-500 mt-0.5">{subtitle}</p>
             </div>
             <ReportTabs
-                active="movement"
-                onPick={(id) => id !== "movement" && router.replace(id === "strength" ? pathname : `${pathname}?report=${id}`, { scroll: false })}
+                active={active}
+                onPick={(id) => id !== active && router.replace(id === "strength" ? pathname : `${pathname}?report=${id}`, { scroll: false })}
             />
-            <MovementReport />
+            {children}
         </div>
     );
 }
 
 function ReportsRouter() {
     const searchParams = useSearchParams();
-    return searchParams.get("report") === "movement" ? <MovementPage /> : <StrengthReport />;
+    const report = searchParams.get("report");
+    if (report === "movement")
+        return (
+            <OwnFiltersPage active="movement" subtitle="Who joined and who left, by campus or class, month by month or session by session">
+                <MovementReport />
+            </OwnFiltersPage>
+        );
+    if (report === "glance")
+        return (
+            <OwnFiltersPage active="glance" subtitle="Admissions day by day, class by class, with the totals">
+                <AdmissionsGlance />
+            </OwnFiltersPage>
+        );
+    return <StrengthReport />;
 }
 
 export default function StudentReportsPage() {

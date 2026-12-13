@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Building2, Download, GraduationCap, Info, Loader2, Printer, SlidersHorizontal, X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -36,9 +36,9 @@ const DEPARTURES: { id: MovementDeparture; label: string }[] = [
     { id: "GRADUATED", label: "Graduated" },
 ];
 
-const pktToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
+export const pktToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
 /** 1 August of the current session. */
-const sessionStart = (today: string) => {
+export const sessionStart = (today: string) => {
     const y = Number(today.slice(0, 4));
     return `${Number(today.slice(5, 7)) >= 8 ? y : y - 1}-08-01`;
 };
@@ -106,6 +106,7 @@ export function MovementReport() {
         setCell({ row: row?.key, column: column?.key, title: what ? `${where} — ${what}` : where });
     };
     const cellQuery = useMemo(() => (cell ? { row: cell.row, column: cell.column } : null), [cell]);
+    const loadCell = useCallback(() => movementService.cellStudents(filters, cellQuery ?? {}), [filters, cellQuery]);
 
     const exportReport = async (format: "xlsx" | "pdf") => {
         setExporting(format);
@@ -267,20 +268,20 @@ export function MovementReport() {
             )}
 
             {cell && cellQuery && (
-                <MovementStudentsPanel key={`${cell.row ?? ""}|${cell.column ?? ""}`} filters={filters} cell={cellQuery} title={cell.title} onClose={() => setCell(null)} />
+                <MovementStudentsPanel key={`${cell.row ?? ""}|${cell.column ?? ""}`} load={loadCell} title={cell.title} onClose={() => setCell(null)} />
             )}
         </div>
     );
 }
 
-function MovementStudentsPanel({
-    filters,
-    cell,
+/** The students behind a number. TAFSD-730: Admissions at a Glance opens the same panel. */
+export function MovementStudentsPanel({
+    load,
     title,
     onClose,
 }: {
-    filters: MovementFilters;
-    cell: { row?: string; column?: string };
+    /** Keep it stable (useCallback): the panel reloads when it changes. */
+    load: () => Promise<{ total: number; truncated: boolean; items: MovementCellStudent[] }>;
     title: string;
     onClose: () => void;
 }) {
@@ -289,14 +290,13 @@ function MovementStudentsPanel({
 
     useEffect(() => {
         let cancelled = false;
-        movementService
-            .cellStudents(filters, cell)
+        load()
             .then((d) => !cancelled && setData(d))
             .catch((e) => !cancelled && setError(e?.response?.data?.message || "Could not load the students."));
         return () => {
             cancelled = true;
         };
-    }, [filters, cell]);
+    }, [load]);
 
     return (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>

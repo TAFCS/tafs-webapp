@@ -12,7 +12,8 @@ export function StrengthTable({
     onCell,
     totalLabel = "Total",
 }: {
-    grid: StrengthGrid;
+    /** TAFSD-730: Admissions at a Glance draws its day-by-class grid here too. */
+    grid: Pick<StrengthGrid, "columns" | "rows" | "totals">;
     /** TAFSD-453: "Net" on Admissions and Withdrawals. */
     totalLabel?: string;
     onCell: (cell: { row?: StrengthRow; column?: StrengthColumn }) => void;
@@ -42,10 +43,10 @@ export function StrengthTable({
     const rowTone = (r: StrengthRow) =>
         r.level === "campus"
             ? "bg-zinc-100/80 dark:bg-zinc-800/60 font-black text-zinc-900 dark:text-zinc-50"
-            : r.level === "class"
+            : r.level === "class" || r.level === "day"
               ? "bg-white dark:bg-zinc-950 font-bold text-zinc-800 dark:text-zinc-200"
               : "bg-white dark:bg-zinc-950 font-medium text-zinc-600 dark:text-zinc-400";
-    const indent = { campus: "pl-3", class: "pl-7", section: "pl-12" } as const;
+    const indent = { campus: "pl-3", class: "pl-7", section: "pl-12", day: "pl-3" } as const;
     const th = "px-3 py-2 text-[10px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400 whitespace-nowrap";
     const td = "px-3 py-2 text-[13px] text-right border-l border-zinc-100 dark:border-zinc-800";
 
