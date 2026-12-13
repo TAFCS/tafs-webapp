@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { X, Loader2, AlertCircle, CheckCircle2, Clock, Banknote, FileText, ExternalLink, History, Undo2 } from "lucide-react";
 import { hrService, OvertimeRateType, PayrollLineHistoryEntry, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
+import { adjustmentsDue, adjustmentsPaid } from "./LineAdjustmentsModal";
 
 interface Props {
   runId: number;
@@ -110,6 +111,11 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
   }, [addOvertime, rateType, rateAmount, overtimeMinutes, overtimeDays]);
 
   const previewNetPaid = Number(line.net_pay) + previewReward;
+  // TAFSD-726: adjustments on the line are paid with the salary on a first payment.
+  const dueAdjustments = paidOn ? 0 : adjustmentsDue(line);
+  // The settle response carries no adjustments: on a first payment the line's
+  // unpaid ones were paid with it.
+  const paidAdjustments = adjustmentsPaid(line) + (result && !paidOn ? adjustmentsDue(line) : 0);
 
   const handleConfirm = async () => {
     setSaving(true);
@@ -150,7 +156,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
 
   const correctionCount = history?.filter((h) => h.action === "SETTLEMENT_EDITED").length ?? 0;
   const settlement = result?.payroll_settlements ?? line.payroll_settlements;
-  const totalPaid = Number(settlement?.net_paid ?? line.net_pay);
+  const totalPaid = Number(settlement?.net_paid ?? line.net_pay) + paidAdjustments;
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
@@ -195,7 +201,9 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                 )}
                 <div className="flex justify-between text-sm pt-2 border-t border-zinc-100 dark:border-zinc-800">
                   <span className="font-bold text-zinc-700 dark:text-zinc-300">Total paid</span>
-                  <span className="font-black text-zinc-900 dark:text-white">{formatPkr(settlement?.net_paid ?? previewNetPaid)}</span>
+                  <span className="font-black text-zinc-900 dark:text-white">
+                    {formatPkr(Number(settlement?.net_paid ?? previewNetPaid) + paidAdjustments)}
+                  </span>
                 </div>
                 {settlement && settlement.cash_bonus_amount > 0 && (
                   <p className="text-[11px] text-violet-600 dark:text-violet-400 pt-1">
@@ -269,6 +277,15 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                   <div className="flex justify-between text-sm">
                     <span className="text-zinc-500 dark:text-zinc-400">Overtime reward</span>
                     <span className="font-semibold text-amber-600">+{formatPkr(settlement.overtime_reward_amount)}</span>
+                  </div>
+                )}
+                {paidAdjustments !== 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-zinc-500 dark:text-zinc-400">Adjustments paid</span>
+                    <span className="font-semibold text-zinc-900 dark:text-white">
+                      {paidAdjustments < 0 ? "−" : "+"}
+                      {formatPkr(Math.abs(paidAdjustments))}
+                    </span>
                   </div>
                 )}
                 <div className="flex justify-between text-sm pt-2 border-t border-zinc-100 dark:border-zinc-800">
@@ -494,9 +511,18 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                 </div>
               )}
 
+              {dueAdjustments !== 0 && (
+                <div className="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/10 px-3.5 py-2.5 flex items-center justify-between text-sm">
+                  <span className="text-amber-800 dark:text-amber-300">Adjustments, paid with the salary</span>
+                  <span className="font-semibold text-amber-800 dark:text-amber-300">
+                    {dueAdjustments < 0 ? "−" : "+"}
+                    {formatPkr(Math.abs(dueAdjustments))}
+                  </span>
+                </div>
+              )}
               <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900/50 p-3.5 flex items-center justify-between">
                 <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">{paidOn ? "Total paid" : "Total to pay"}</span>
-                <span className="text-lg font-black text-zinc-900 dark:text-white">{formatPkr(previewNetPaid)}</span>
+                <span className="text-lg font-black text-zinc-900 dark:text-white">{formatPkr(previewNetPaid + dueAdjustments)}</span>
               </div>
             </>
           )}

@@ -40,6 +40,7 @@ import { EmployeePortalAccountTab } from "./EmployeePortalAccountTab";
 import { EmployeeBiometricTab } from "./EmployeeBiometricTab";
 import { EmployeeShiftOverridesTab } from "./EmployeeShiftOverridesTab";
 import { EmployeeSecurityDepositTab } from "./EmployeeSecurityDepositTab";
+import { PendingPayrollAdjustments } from "./PendingPayrollAdjustments";
 import { EmployeeLoanTab } from "./EmployeeLoanTab";
 import { EmployeePreviousEmployersSection } from "./EmployeePreviousEmployersSection";
 import { EmployeeProgressionTab } from "./EmployeeProgressionTab";
@@ -1370,7 +1371,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                 )}
 
                 {activeTab === "security_deposit" && (
-                  <EmployeeSecurityDepositTab employeeId={emp.id} canEdit={access.can("security_deposit.edit")} />
+                  <EmployeeSecurityDepositTab employeeId={emp.id} employeeName={emp.full_name ?? undefined} canEdit={access.can("security_deposit.edit")} />
                 )}
 
                 {activeTab === "loan" && (
@@ -1664,6 +1665,8 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                     />
                   </div>
                 )}
+
+                {activeTab === "schedule" && <PendingPayrollAdjustments employeeId={emp.id} />}
 
                 {activeTab === "portal" && emp.users && (
                   <EmployeePortalAccountTab employee={emp} onUpdated={reload} access={access} />

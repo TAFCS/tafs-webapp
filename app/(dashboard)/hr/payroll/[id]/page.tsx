@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   Wallet, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Lock,
   Trash2, AlertTriangle, Building2, Calendar, LayoutGrid, List, Download,
-  FlaskConical, FileText, HandCoins, RefreshCw, UserMinus, UserPlus, CalendarRange, LockOpen, Smartphone, EyeOff,
+  FlaskConical, FileText, HandCoins, RefreshCw, UserMinus, UserPlus, CalendarRange, LockOpen, Smartphone, EyeOff, PlusCircle,
 } from "lucide-react";
 import { hrService, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { StatutoryKey, StatutoryWaiverToggles, STATUTORY_LABELS } from "../_components/StatutoryWaiverToggles";
@@ -17,13 +17,16 @@ import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { serializeIds, toggleId } from "@/components/filters/filter-params";
 
 /** TAFSD-723: where a line stands on being paid; the run page filters by it. */
-type PaymentState = "paid" | "to_pay" | "pending";
+type PaymentState = "paid" | "adjustment_due" | "to_pay" | "pending";
 const PAYMENT_STATES: { id: PaymentState; label: string }[] = [
   { id: "paid", label: "Paid" },
+  { id: "adjustment_due", label: "Paid, adjustment still to pay" },
   { id: "to_pay", label: "To pay (finalized, not paid)" },
   { id: "pending", label: "Not finalized" },
 ];
 function paymentStateOf(line: PayrollRunLine): PaymentState {
+  // TAFSD-726: salary paid, but an adjustment on top still isn't.
+  if (line.disbursed_at && (line.adjustments ?? []).some((a) => a.status === "APPLIED")) return "adjustment_due";
   if (line.disbursed_at) return "paid";
   if (line.finalized_at) return "to_pay";
   return "pending";
@@ -33,6 +36,8 @@ import { PayrollLineDetailModal } from "../_components/PayrollLineDetailModal";
 import { PayrollMatrixView } from "../_components/PayrollMatrixView";
 import { AttendanceTagBadges } from "../_components/AttendanceTagBadges";
 import { SettlePaymentModal } from "../_components/SettlePaymentModal";
+import { LineAdjustmentsModal, adjustmentsDue, adjustmentsPaid } from "../_components/LineAdjustmentsModal";
+import { ChangeNpdModal } from "../_components/ChangeNpdModal";
 import { FlagReviewPanel } from "../_components/FlagReviewPanel";
 import { SaturdayGapsPanel } from "../../_shared/MissingSaturdays";
 import { useSaturdaySchedulesAccess } from "@/hooks/use-saturday-schedules-access";
@@ -250,6 +255,9 @@ function PayrollRunDetail() {
   const [deleting, setDeleting] = useState(false);
   const [disbursingAll, setDisbursingAll] = useState(false);
   const [settlingLine, setSettlingLine] = useState<PayrollRunLine | null>(null);
+  // TAFSD-726/727: by employee, so the modal reads the line fresh after each change.
+  const [adjustingEmployeeId, setAdjustingEmployeeId] = useState<number | null>(null);
+  const [npdEmployeeId, setNpdEmployeeId] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
   const saturdayAccess = useSaturdaySchedulesAccess();
 
@@ -294,25 +302,33 @@ function PayrollRunDetail() {
   // TAFSD-720: who's paid, who's finalized but waiting, who isn't finalized.
   const netOf = (pick: (l: PayrollRunLine) => boolean) =>
     lines.filter(pick).reduce((sum, l) => sum + Number(l.net_pay), 0);
+  // TAFSD-726: adjustments are paid or recovered on top of net pay.
+  const adjustmentsDueTotal = lines.reduce((sum, l) => sum + adjustmentsDue(l), 0);
+  const adjustmentsPaidTotal = lines.reduce((sum, l) => sum + adjustmentsPaid(l), 0);
+  const adjustmentDueLines = lines.filter((l) => paymentStateOf(l) === "adjustment_due").length;
   const payment = {
     counts: {
       lines: lines.length,
       finalized: lines.filter((l) => l.finalized_at).length,
-      paid: lines.filter((l) => l.disbursed_at).length,
+      // Fully paid: salary and every adjustment on the line.
+      paid: lines.filter((l) => paymentStateOf(l) === "paid").length,
     },
     paidNet: netOf((l) => !!l.disbursed_at),
     // What actually went out: a settlement can add overtime and a cash bonus
     // on top of the line's net pay. A line disbursed without a settlement
-    // record (the older Disburse flow) paid its net pay.
-    paidOut: lines
-      .filter((l) => l.disbursed_at)
-      .reduce((sum, l) => sum + Number(l.payroll_settlements?.net_paid ?? l.net_pay), 0),
-    // Still owed: the net pay of everyone not paid yet, finalized or not.
-    balance: netOf((l) => !l.disbursed_at),
-    toPayNet: netOf((l) => !!l.finalized_at && !l.disbursed_at),
-    pendingNet: netOf((l) => !l.finalized_at),
+    // record (the older Disburse flow) paid its net pay. Paid adjustments too.
+    paidOut:
+      lines
+        .filter((l) => l.disbursed_at)
+        .reduce((sum, l) => sum + Number(l.payroll_settlements?.net_paid ?? l.net_pay), 0) + adjustmentsPaidTotal,
+    adjustmentsPaid: adjustmentsPaidTotal,
+    // Still owed: the net pay of everyone not paid yet, finalized or not, and adjustments not paid.
+    balance: netOf((l) => !l.disbursed_at) + adjustmentsDueTotal,
+    toPayNet: netOf((l) => !!l.finalized_at && !l.disbursed_at) + lines.filter((l) => l.finalized_at).reduce((s, l) => s + adjustmentsDue(l), 0),
+    pendingNet: netOf((l) => !l.finalized_at) + lines.filter((l) => !l.finalized_at).reduce((s, l) => s + adjustmentsDue(l), 0),
   };
   const undisbursedCount = lines.filter((l) => l.finalized_at && !l.disbursed_at).length;
+  const carriedCount = run?.carried_adjustments?.length ?? 0;
   const pendingFlags = lines.reduce(
     (sum, l) => sum + (l.payroll_flags?.filter((f) => f.status === "PENDING").length ?? 0),
     0,
@@ -675,7 +691,11 @@ function PayrollRunDetail() {
 
   const handleDisburseAll = async () => {
     if (!run) return;
-    if (!confirm(`Mark all ${undisbursedCount} undisbursed employee line(s) as paid?`)) return;
+    const parts = [
+      undisbursedCount > 0 ? `${undisbursedCount} undisbursed employee line(s)` : null,
+      adjustmentDueLines > 0 ? `the adjustments still to pay on ${adjustmentDueLines} paid line(s)` : null,
+    ].filter(Boolean);
+    if (!confirm(`Mark ${parts.join(" and ")} as paid?`)) return;
     setDisbursingAll(true);
     setError(null);
     try {
@@ -699,10 +719,15 @@ function PayrollRunDetail() {
       prev
         ? {
             ...prev,
-            payroll_run_lines: prev.payroll_run_lines?.map((l) => (l.id === updatedLine.id ? updatedLine : l)),
+            payroll_run_lines: prev.payroll_run_lines?.map((l) =>
+              l.id === updatedLine.id ? { ...updatedLine, adjustments: l.adjustments } : l,
+            ),
           }
         : prev,
     );
+    // TAFSD-726: settling also pays the line's adjustments; refresh quietly
+    // (no loading state, so the open modal stays mounted).
+    hrService.getPayrollRun(id).then(setRun).catch(() => undefined);
   };
 
   const handleFlagsDecided = (updated: PayrollRun) => {
@@ -914,14 +939,15 @@ function PayrollRunDetail() {
               {run.released_to_staff_at ? "Hide from staff app" : "Release to staff app"}
             </button>
           )}
-          {access.can("disburse") && undisbursedCount > 0 && (
+          {access.can("disburse") && undisbursedCount + adjustmentDueLines > 0 && (
             <button
               onClick={handleDisburseAll}
               disabled={disbursingAll}
+              title={adjustmentDueLines > 0 ? `Includes adjustments still to pay on ${adjustmentDueLines} paid line(s)` : undefined}
               className="inline-flex items-center gap-1.5 h-10 px-5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-all disabled:opacity-50"
             >
               {disbursingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Disburse All ({undisbursedCount})
+              Disburse All ({undisbursedCount + adjustmentDueLines})
             </button>
           )}
         </div>
@@ -993,7 +1019,7 @@ function PayrollRunDetail() {
               accent={payment.paidOut > 0 ? "emerald" : undefined}
               sub={
                 Math.abs(payment.paidOut - payment.paidNet) >= 0.01
-                  ? `incl. ${formatPkr(payment.paidOut - payment.paidNet)} overtime / bonus`
+                  ? `incl. ${formatPkr(payment.paidOut - payment.paidNet)} overtime / bonus / adjustments`
                   : `${payment.counts.paid} of ${lines.length} employees`
               }
               title="What has been paid out on settled lines, including any overtime or bonus added at settlement"
@@ -1002,8 +1028,12 @@ function PayrollRunDetail() {
               label="Balance"
               value={formatPkr(payment.balance)}
               accent={payment.balance > 0 ? "amber" : "emerald"}
-              sub={`${lines.length - payment.counts.paid} employee${lines.length - payment.counts.paid === 1 ? "" : "s"} not paid yet`}
-              title="Net pay of every employee not paid yet, finalized or not"
+              sub={
+                adjustmentsDueTotal !== 0
+                  ? `incl. ${formatPkr(adjustmentsDueTotal)} adjustments`
+                  : `${lines.length - payment.counts.paid} employee${lines.length - payment.counts.paid === 1 ? "" : "s"} not paid yet`
+              }
+              title="Net pay of every employee not paid yet, finalized or not, plus adjustments still to pay"
             />
           </>
         )}
@@ -1017,6 +1047,20 @@ function PayrollRunDetail() {
             <PaymentStatusBadge counts={payment.counts} />
           </div>
           <PaymentBar counts={payment.counts} showCounts={false} />
+          {(adjustmentDueLines > 0 || carriedCount > 0) && (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {adjustmentDueLines > 0 && (
+                <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                  {adjustmentDueLines} paid employee{adjustmentDueLines === 1 ? " has" : "s have"} an adjustment still to pay.{" "}
+                </span>
+              )}
+              {carriedCount > 0 && (
+                <span>
+                  {carriedCount} adjustment{carriedCount === 1 ? "" : "s"} carried to next month&apos;s payroll.
+                </span>
+              )}
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <PaymentStat
               dot="bg-emerald-500"
@@ -1183,6 +1227,7 @@ function PayrollRunDetail() {
                     togglingFullPay={fullPayLineId === line.employee_id}
                     onToggleFullPay={() => handleToggleFullPay(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`, !line.full_pay_override)}
                     onSettle={() => setSettlingLine(line)}
+                    onAdjust={!run?.is_test && (access.can("adjust") || (line.adjustments?.length ?? 0) > 0) ? () => setAdjustingEmployeeId(line.employee_id) : undefined}
                     onRegenerate={() => handleRegenerateLine(line.employee_id)}
                     onUnfinalizeAndRegenerate={() => handleUnfinalizeAndRegenerate(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`)}
                     onFinalize={() => handleFinalizeLine(line.employee_id)}
@@ -1272,6 +1317,43 @@ function PayrollRunDetail() {
         />
       )}
 
+      {adjustingEmployeeId !== null && run && (() => {
+        const adjLine = lines.find((l) => l.employee_id === adjustingEmployeeId);
+        if (!adjLine) return null;
+        return (
+          <LineAdjustmentsModal
+            run={run}
+            line={adjLine}
+            canAdjust={access.can("adjust")}
+            canPay={access.can("disburse")}
+            isSuperAdmin={access.isSuperAdmin}
+            onChanged={(updated, message) => {
+              setRun(updated);
+              setSuccess(message);
+            }}
+            onChangeNpd={() => setNpdEmployeeId(adjLine.employee_id)}
+            onClose={() => setAdjustingEmployeeId(null)}
+          />
+        );
+      })()}
+
+      {npdEmployeeId !== null && run && (() => {
+        const npdLine = lines.find((l) => l.employee_id === npdEmployeeId);
+        return (
+          <ChangeNpdModal
+            employeeId={npdEmployeeId}
+            employeeName={npdLine?.employee_profiles?.full_name ?? `Employee #${npdEmployeeId}`}
+            runId={run.id}
+            onDone={(updated, message) => {
+              if (updated) setRun(updated);
+              setSuccess(message);
+              setNpdEmployeeId(null);
+            }}
+            onClose={() => setNpdEmployeeId(null)}
+          />
+        );
+      })()}
+
       {settlingLine && run && (
         <SettlePaymentModal
           runId={run.id}
@@ -1297,6 +1379,7 @@ function PayrollLineRow({
   line,
   onClick,
   onSettle,
+  onAdjust,
   onRegenerate,
   onUnfinalizeAndRegenerate,
   onFinalize,
@@ -1316,6 +1399,8 @@ function PayrollLineRow({
   line: PayrollRunLine;
   onClick: () => void;
   onSettle: () => void;
+  /** TAFSD-726: opens the line's adjustments; absent when there's nothing to show or do. */
+  onAdjust?: () => void;
   onRegenerate: () => void;
   onUnfinalizeAndRegenerate: () => void;
   onFinalize: () => void;
@@ -1419,8 +1504,43 @@ function PayrollLineRow({
       <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-rose-600">
         {Number(line.total_deductions) > 0 ? `-${formatPkr(line.total_deductions)}` : formatPkr(0)}
       </td>
-      <td className="whitespace-nowrap px-5 py-3 text-right text-sm font-bold text-zinc-900 dark:text-white">{formatPkr(line.net_pay)}</td>
+      <td className="whitespace-nowrap px-5 py-3 text-right text-sm font-bold text-zinc-900 dark:text-white">
+        {formatPkr(line.net_pay)}
+        {(() => {
+          const due = adjustmentsDue(line);
+          const paidAdj = adjustmentsPaid(line);
+          if (due === 0 && paidAdj === 0) return null;
+          const total = due + paidAdj;
+          return (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onAdjust?.();
+              }}
+              title={due !== 0 ? `${formatPkr(due)} still to ${due < 0 ? "recover" : "pay"}` : "Adjustments paid"}
+              className={`block ml-auto mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                due !== 0
+                  ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
+                  : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+              }`}
+            >
+              adj {total < 0 ? "−" : "+"}
+              {formatPkr(Math.abs(total))}
+            </button>
+          );
+        })()}
+      </td>
       <td className="px-5 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-3">
+        {onAdjust && (
+          <button
+            onClick={onAdjust}
+            title="Adjustments: pay or recover a difference, this payroll or next. Change NPD."
+            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-primary hover:underline"
+          >
+            <PlusCircle className="h-3.5 w-3.5" /> Adjust
+          </button>
+        )}
         {line.line_status === "SETTLED" ? (
           <div className="flex items-center justify-end gap-2">
             {line.payroll_settlements?.payslip_pdf_url && (
@@ -1523,6 +1643,7 @@ function PayrollLineRow({
             )}
           </div>
         )}
+        </div>
       </td>
     </tr>
   );

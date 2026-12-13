@@ -787,6 +787,52 @@ export interface PayrollRunLine extends AttendanceLineBase {
   line_status: PayrollLineStatus;
   payroll_settlements?: PayrollSettlement | null;
   payroll_flags?: PayrollFlag[];
+  /** TAFSD-726: paid or recovered on top of net pay, in this payroll. */
+  adjustments?: PayrollAdjustment[];
+}
+
+export type PayrollAdjustmentKind = 'NPD_RETURN' | 'OVERTIME' | 'DEDUCTION_CORRECTION' | 'OTHER';
+export type PayrollAdjustmentStatus = 'PENDING' | 'APPLIED' | 'PAID' | 'CANCELLED';
+
+/** TAFSD-726: + pays the employee, - recovers. APPLIED = on a run, still to pay; PENDING = waiting for a later payroll. */
+export interface PayrollAdjustment {
+  id: number;
+  employee_id: number;
+  payroll_run_id: number | null;
+  created_on_run_id: number | null;
+  apply_period_start: string;
+  /** "Nov 2026": the payroll it's paid in. */
+  apply_month: string;
+  amount: number;
+  kind: PayrollAdjustmentKind;
+  kind_label: string;
+  reason: string;
+  status: PayrollAdjustmentStatus;
+  paid_at: string | null;
+  paid_with_line: boolean;
+  carried_from_id: number | null;
+  /** TAFSD-727: pays back NPD; its amount is set by Change NPD. */
+  linked_to_npd: boolean;
+  created_at: string;
+}
+
+export type NpdExcessChoice = 'KEEP' | 'RETURN_THIS_RUN' | 'RETURN_NEXT_RUN';
+
+/** TAFSD-727: what a new NPD monthly amount would do. */
+export interface NpdChangePreview {
+  plan_id: number;
+  total_amount: number;
+  current_monthly: number;
+  new_monthly: number;
+  run_id: number | null;
+  cycle_label: string | null;
+  line_state: 'DRAFT' | 'FINALIZED' | 'PAID' | null;
+  collected: { cycle: string; amount: number; at_new_rate: number }[];
+  collected_total: number;
+  should_have_collected: number;
+  over_collected: number;
+  keep: { remaining: number; months: number; schedule: number[] };
+  give_back: { remaining: number; months: number; schedule: number[] };
 }
 
 export type PayrollLineStatus = 'PENDING' | 'FINALIZED' | 'SETTLED';
@@ -829,7 +875,7 @@ export type SecurityDepositStatus =
   | 'FORFEITED'
   | 'PARTIALLY_FORFEITED';
 
-export type SecurityDepositTransactionType = 'DEDUCTION' | 'REFUND' | 'FORFEIT';
+export type SecurityDepositTransactionType = 'DEDUCTION' | 'REFUND' | 'FORFEIT' | 'RETURN';
 
 export interface SecurityDepositTransaction {
   id: number;
@@ -1030,7 +1076,9 @@ export interface PayrollRun {
   _count?: { payroll_run_lines: number };
   totals?: { net_pay: number | null; total_deductions: number | null; unresolved_days: number | null };
   /** TAFSD-720: list only. Lines on the run, how many are finalized, and how many are paid (disbursed). */
-  progress?: { lines: number; finalized: number; paid: number };
+  progress?: { lines: number; finalized: number; paid: number; adjustments_due?: number };
+  /** TAFSD-726: entered on this run, paid in a later payroll. */
+  carried_adjustments?: PayrollAdjustment[];
   /** Only present on the response from finalizePayrollRun ("Finalize All"). */
   finalize_summary?: { finalized: number; skipped: { employee_id: number; reason: string }[] };
   /** Only present on the response from unfinalizePayrollRun ("Un-finalize All", TAFSD-394). */
@@ -1966,6 +2014,65 @@ export const hrService = {
       `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/settle`,
       payload,
     );
+    return data.data;
+  },
+  // ── TAFSD-726: adjustments ──
+  async addPayrollAdjustment(
+    runId: number,
+    employeeId: number,
+    payload: { amount: number; kind: PayrollAdjustmentKind; reason: string; apply_in: 'THIS_RUN' | 'NEXT_RUN' },
+  ): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments`, payload);
+    return data.data;
+  },
+  async updatePayrollAdjustment(
+    runId: number,
+    employeeId: number,
+    adjustmentId: number,
+    payload: { amount?: number; kind?: PayrollAdjustmentKind; reason?: string; edit_reason: string },
+  ): Promise<PayrollRun> {
+    const { data } = await api.patch<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}`,
+      payload,
+    );
+    return data.data;
+  },
+  async cancelPayrollAdjustment(runId: number, employeeId: number, adjustmentId: number, reason: string): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}/cancel`,
+      { reason },
+    );
+    return data.data;
+  },
+  async markPayrollAdjustmentPaid(runId: number, employeeId: number, adjustmentId: number): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}/paid`,
+    );
+    return data.data;
+  },
+  async undoPayrollAdjustmentPaid(runId: number, employeeId: number, adjustmentId: number, reason: string): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}/undo-paid`,
+      { reason },
+    );
+    return data.data;
+  },
+  async getPendingPayrollAdjustments(employeeId: number): Promise<PayrollAdjustment[]> {
+    const { data } = await api.get<ApiEnvelope<PayrollAdjustment[]>>(`/v1/hr/payroll/runs/adjustments/pending/${employeeId}`);
+    return data.data;
+  },
+  // ── TAFSD-727: change NPD ──
+  /** Without new_monthly: the plan as it stands. */
+  async previewNpdChange(employeeId: number, params: { run_id?: number; new_monthly?: number }): Promise<NpdChangePreview> {
+    const { data } = await api.get<ApiEnvelope<NpdChangePreview>>(`/v1/hr/payroll/runs/npd-change/${employeeId}/preview`, { params });
+    return data.data;
+  },
+  /** Returns the run it was changed from, refreshed; null when the employee has no payroll yet. */
+  async changeNpd(
+    employeeId: number,
+    payload: { run_id?: number; new_monthly: number; excess: NpdExcessChoice; reason: string },
+  ): Promise<PayrollRun | null> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun | null>>(`/v1/hr/payroll/runs/npd-change/${employeeId}`, payload);
     return data.data;
   },
   /** TAFSD-722: super admin only; the line goes back to "to pay". */
