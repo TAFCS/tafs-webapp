@@ -86,6 +86,10 @@ const TEMPLATE_GROUPS: TemplateGroup[] = [
       // TAFSD-384: sent by "Notify through app" on the Defaulters report. Defaults mirror defaulter-notify.service.ts.
       { key: "notif_fee_defaulter_title", label: "Fee Defaulter Notice", audience: "Parent", field: "title", defaultValue: "Outstanding School Fees", variables: ["student_name", "gr_number", "class_name", "campus_name"] },
       { key: "notif_fee_defaulter_body", label: "Fee Defaulter Notice", audience: "Parent", field: "body", defaultValue: "Dear Parent, {student_name} ({gr_number}, {class_name}) has outstanding school fees of {outstanding_amount}, pending since {oldest_month}. Please clear the balance at the earliest. If you have already paid, please ignore this notice.", variables: ["student_name", "gr_number", "class_name", "campus_name", "outstanding_amount", "arrears_amount", "late_fee_amount", "months_behind", "oldest_month"] },
+
+      // TAFSD-729: posted to a held family's app when the month's voucher Run is closed. Defaults mirror voucher-runs.service.ts.
+      { key: "notif_voucher_run_held_title", label: "Voucher Held (Run)", audience: "Parent", field: "title", defaultValue: "{month} fee voucher on hold", variables: ["month", "student_name"] },
+      { key: "notif_voucher_run_held_body", label: "Voucher Held (Run)", audience: "Parent", field: "body", defaultValue: "Dear Parent, {month} fee vouchers have been issued, but {student_name}'s voucher is on hold because of an unpaid balance of {amount} (voucher {voucher_number}). Please clear it; the {month} voucher will be issued as soon as the payment is received.", variables: ["month", "student_name", "gr_number", "amount", "voucher_number"] },
     ],
   },
   {

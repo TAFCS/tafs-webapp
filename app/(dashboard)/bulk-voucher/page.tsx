@@ -53,6 +53,7 @@ import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId, serializeIds } from "@/components/filters/filter-params";
 import { useBulkVoucherAccess } from "@/hooks/use-bulk-voucher-access";
 import HeldBackJobDialog from "@/features/bulk-voucher/HeldBackJobDialog";
+import { voucherRunsService } from "@/lib/voucher-runs.service";
 import {
     HELD_BACK_ARREARS,
     RESULT_FILTER_PARAM,
@@ -74,6 +75,11 @@ const MONTHS = [
 
 export default function BulkVoucherPage() {
     const access = useBulkVoucherAccess();
+    // TAFSD-729: the open voucher Run, if any. A job billing its month joins it.
+    const [openRun, setOpenRun] = useState<{ id: number; fee_date: string; month: string } | null>(null);
+    useEffect(() => {
+        voucherRunsService.current().then(setOpenRun).catch(() => setOpenRun(null));
+    }, []);
     const dispatch = useDispatch<AppDispatch>();
     const { 
         currentStep, 
@@ -96,6 +102,8 @@ export default function BulkVoucherPage() {
         history,
         isFetchingHistory
     } = useSelector((state: RootState) => state.bulkVoucher);
+    const jobJoinsRun = !!openRun && !!filters.dateFrom && !!filters.dateTo &&
+        filters.dateFrom.slice(0, 7) === openRun.fee_date.slice(0, 7) && filters.dateTo.slice(0, 7) === openRun.fee_date.slice(0, 7);
 
     const { items: campuses, isLoading: isCampusesLoading } = useSelector((state: RootState) => state.campuses);
     const { items: banks, isLoading: isBanksLoading } = useSelector((state: RootState) => state.banks);
@@ -1036,12 +1044,23 @@ export default function BulkVoucherPage() {
                         </span>
                     </label>
 
+                    {/* TAFSD-729: a job billing the open Run's month joins the Run, which always holds back. */}
+                    {openRun && (
+                        <div className="mt-3 p-4 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-2xl text-[12px] leading-snug text-emerald-800 dark:text-emerald-300">
+                            <span className="font-black">The {openRun.month} voucher Run is open.</span>{" "}
+                            A job billing {openRun.month} joins it: set the date range inside {openRun.month} only. Students
+                            who still owe are held automatically, are told in the app when the Run is closed, and get their
+                            voucher as soon as they pay. <a href={`/voucher-runs/${openRun.id}`} className="font-bold underline">Open the Run</a>
+                        </div>
+                    )}
+
                     {/* TAFSD-547 */}
                     <label className="mt-3 flex items-start gap-3 p-4 bg-violet-50/60 dark:bg-violet-950/20 border border-violet-100 dark:border-violet-900/40 rounded-2xl cursor-pointer select-none">
                         <input
                             type="checkbox"
                             className="mt-0.5 h-4 w-4 accent-violet-600 shrink-0"
-                            checked={!!filters.holdBackArrears}
+                            checked={!!filters.holdBackArrears || jobJoinsRun}
+                            disabled={jobJoinsRun}
                             onChange={(e) => handleFilterChange({ holdBackArrears: e.target.checked })}
                         />
                         <span className="text-[12px] leading-snug text-violet-800 dark:text-violet-300">
