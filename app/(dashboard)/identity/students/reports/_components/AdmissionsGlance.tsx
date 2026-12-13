@@ -205,7 +205,8 @@ export function AdmissionsGlance() {
                     ))}
                     <p className="mt-2 text-[11px] text-zinc-400">
                         Only days with an admission are listed. Admissions count by date of admission, in the class joined, whatever the student&apos;s status now (the same
-                        admissions as Admissions &amp; Withdrawals). Click any number to see the students.
+                        admissions as Admissions &amp; Withdrawals). Click any number to see the students. Excel and PDF have an All Campuses sheet, then
+                        one sheet per campus.
                     </p>
                 </div>
             )}
