@@ -846,6 +846,8 @@ export interface NpdChangePreview {
   collected_total: number;
   should_have_collected: number;
   over_collected: number;
+  /** TAFSD-743: the cycle (YYYY-MM-DD, a 26th) the remaining schedule's first month is for. */
+  first_cycle_start: string;
   keep: { remaining: number; months: number; schedule: number[] };
   give_back: { remaining: number; months: number; schedule: number[] };
 }
@@ -2123,6 +2125,8 @@ export const hrService = {
       /** TAFSD-742: give back less than all of the extra; the rest stays in the deposit. */
       return_amount?: number;
       paid_outside?: PaidOutside;
+      /** TAFSD-743: the remaining months set by hand, from first_cycle_start (0 = skip). */
+      schedule?: number[];
     },
   ): Promise<PayrollRun | null> {
     const { data } = await api.post<ApiEnvelope<PayrollRun | null>>(`/v1/hr/payroll/runs/npd-change/${employeeId}`, payload);

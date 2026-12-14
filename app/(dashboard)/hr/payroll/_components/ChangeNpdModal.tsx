@@ -5,6 +5,14 @@ import { X, Loader2, AlertCircle, CheckCircle2, PiggyBank } from "lucide-react";
 import { hrService, NpdChangePreview, NpdExcessChoice, PaidOutside, PayrollRun } from "@/lib/hr.service";
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
 import { PaidOutsideFields, emptyPaidOutside, paidOutsidePayload, paidOutsideReady } from "./PaidOutsideFields";
+import {
+  PayrollMonthPicker,
+  checkMonthAmounts,
+  monthAmountsToSchedule,
+  scheduleToMonthAmounts,
+  type MonthAmounts,
+} from "../../_components/RecoveryScheduleEditor";
+import { nextCollectionCycle } from "../../_components/payroll-cycle";
 
 /**
  * TAFSD-727: change an employee's NPD (security deposit) monthly amount
@@ -72,6 +80,9 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
   const [alreadySent, setAlreadySent] = useState(false);
   const [sent, setSent] = useState<PaidOutside>(emptyPaidOutside);
   const canRecordPaid = usePayrollAccess().can("disburse");
+  // TAFSD-743: the remaining months set by hand instead of equal months of the new amount.
+  const [customMonths, setCustomMonths] = useState(false);
+  const [months, setMonths] = useState<MonthAmounts>({});
 
   // NPD's target is one month's salary, so a percentage is of that.
   const monthlyPay = base?.total_amount;
@@ -127,7 +138,29 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
   // A draft line can still change; record money already sent once the payroll is finalized.
   const sentAllowed = excess === "RETURN_THIS_RUN" && canRecordPaid && !!preview && preview.line_state !== "DRAFT";
   const recordSent = alreadySent && sentAllowed;
-  const canSave = !!preview && !!reason.trim() && giveBackValid && (!recordSent || paidOutsideReady(sent));
+
+  const schedule = preview
+    ? (() => {
+        const remaining = Math.round((preview.keep.remaining + giveBack) * 100) / 100;
+        return { remaining, schedule: scheduleFor(remaining, newMonthly) };
+      })()
+    : null;
+  const firstCycle = preview ? nextCollectionCycle(preview.first_cycle_start, true) : null;
+  const useCustom = customMonths && !!schedule && schedule.remaining > 0 && !!firstCycle;
+  const monthCheck = useCustom ? checkMonthAmounts(months, schedule.remaining, firstCycle) : null;
+  const customSchedule = useCustom && monthCheck?.ok ? monthAmountsToSchedule(months, firstCycle)?.amounts ?? null : null;
+
+  const startCustom = () => {
+    if (schedule && firstCycle) setMonths(scheduleToMonthAmounts(schedule.schedule, firstCycle));
+    setCustomMonths(true);
+  };
+
+  const canSave =
+    !!preview &&
+    !!reason.trim() &&
+    giveBackValid &&
+    (!recordSent || paidOutsideReady(sent)) &&
+    (!useCustom || !!customSchedule);
 
   const handleSave = async () => {
     if (!preview || !canSave) return;
@@ -142,6 +175,7 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
         reason: reason.trim(),
         ...(partial ? { return_amount: Math.round(giveBack * 100) / 100 } : {}),
         ...(recordSent ? { paid_outside: paidOutsidePayload(sent) } : {}),
+        ...(customSchedule ? { schedule: customSchedule } : {}),
       });
       const kept = over - giveBack;
       const extra =
@@ -152,24 +186,18 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
                 recordSent ? "recorded as already given back" : `will be given back in ${excess === "RETURN_THIS_RUN" ? "this" : "next month's"} payroll`
               }${kept > 0.001 ? `; ${formatPkr(kept)} stays in the deposit` : ""}.`
           : "";
-      onDone(run, `NPD for ${employeeName} changed to ${formatPkr(newMonthly)} a month.${extra}`);
+      const monthsNote = customSchedule ? ` The rest is collected over the ${customSchedule.length} month${customSchedule.length === 1 ? "" : "s"} you set.` : "";
+      onDone(run, `NPD for ${employeeName} changed to ${formatPkr(newMonthly)} a month.${extra}${monthsNote}`);
     } catch (err) {
       setError(errorMessage(err, "Failed to change NPD."));
       setSaving(false);
     }
   };
 
-  const schedule = preview
-    ? (() => {
-        const remaining = Math.round((preview.keep.remaining + giveBack) * 100) / 100;
-        return { remaining, schedule: scheduleFor(remaining, newMonthly) };
-      })()
-    : null;
-
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="w-full max-w-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden"
+        className={`w-full ${useCustom ? "max-w-2xl" : "max-w-lg"} bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
@@ -380,11 +408,45 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
                 </div>
               )}
 
-              {schedule && (
-                <p className="text-xs text-zinc-600 dark:text-zinc-300">
-                  Left to collect: <strong>{formatPkr(schedule.remaining)}</strong>, {describeSchedule(schedule.schedule)}.
-                </p>
-              )}
+              {schedule && schedule.remaining > 0 ? (
+                <fieldset className="space-y-2">
+                  <legend className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide mb-1">
+                    Remaining months · {formatPkr(schedule.remaining)} left to collect
+                  </legend>
+                  <label className="flex items-start gap-2 text-sm cursor-pointer">
+                    <input type="radio" name="npd-months" checked={!customMonths} onChange={() => setCustomMonths(false)} className="mt-1" />
+                    <span>
+                      <span className="font-semibold">Equal months of {formatPkr(newMonthly)}</span>
+                      <span className="block text-[11px] text-zinc-500">{describeSchedule(schedule.schedule)}.</span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm cursor-pointer">
+                    <input type="radio" name="npd-months" checked={customMonths} onChange={startCustom} className="mt-1" />
+                    <span>
+                      <span className="font-semibold">Set the months myself</span>
+                      <span className="block text-[11px] text-zinc-500">
+                        Pick which payroll months collect and how much in each. They must add up to {formatPkr(schedule.remaining)}.
+                      </span>
+                    </span>
+                  </label>
+                  {useCustom && firstCycle && (
+                    <div className="rounded-2xl border border-zinc-100 dark:border-zinc-800 p-3 space-y-2">
+                      <PayrollMonthPicker
+                        total={schedule.remaining}
+                        value={months}
+                        onChange={setMonths}
+                        minMonth={firstCycle}
+                        totalLabel="amount left"
+                      />
+                      {monthCheck && !monthCheck.ok && monthCheck.problem && (
+                        <p className="text-xs font-semibold text-rose-600">{monthCheck.problem}</p>
+                      )}
+                    </div>
+                  )}
+                </fieldset>
+              ) : schedule ? (
+                <p className="text-xs text-zinc-600 dark:text-zinc-300">Nothing is left to collect after this change.</p>
+              ) : null}
 
               <div className="space-y-1">
                 <label htmlFor="npd-reason" className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">
