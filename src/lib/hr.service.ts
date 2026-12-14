@@ -1150,6 +1150,13 @@ export interface PayrollRunFilters {
   subtype?: Array<EmploymentSubtype | "UNCLASSIFIED">;
 }
 
+/** TAFSD-738: an employee found on a run by GET /v1/hr/payroll/runs/:id/search-simple. */
+export interface PayrollRunEmployeeHit {
+  employee_id: number;
+  full_name: string | null;
+  employee_code: string | null;
+}
+
 /** TAFSD-641: a run found by GET /v1/hr/payroll/runs/search-simple. */
 export interface PayrollRunSearchHit {
   id: number;
@@ -1838,6 +1845,17 @@ export const hrService = {
         subtype: serializeIds(filters.subtype ?? []),
       },
     });
+    return data.data;
+  },
+  /**
+   * TAFSD-738: employees on ONE run, by name, code, CNIC or device PIN.
+   * The run page narrows its lines to these. An empty q returns [].
+   */
+  async searchPayrollRunEmployees(runId: number, q: string): Promise<PayrollRunEmployeeHit[]> {
+    const { data } = await api.get<ApiEnvelope<PayrollRunEmployeeHit[]>>(
+      `/v1/hr/payroll/runs/${runId}/search-simple`,
+      { params: { q } },
+    );
     return data.data;
   },
   /** TAFSD-641: runs by number, name, campus, or an employee on the run. An empty q returns []. */

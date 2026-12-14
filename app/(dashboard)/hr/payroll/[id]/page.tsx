@@ -6,6 +6,7 @@ import {
   Wallet, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Lock,
   Trash2, AlertTriangle, Building2, Calendar, LayoutGrid, List, Download,
   FlaskConical, FileText, HandCoins, RefreshCw, UserMinus, UserPlus, CalendarRange, LockOpen, Smartphone, EyeOff, PlusCircle,
+  Search, X,
 } from "lucide-react";
 import { hrService, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { StatutoryKey, StatutoryWaiverToggles, STATUTORY_LABELS } from "../_components/StatutoryWaiverToggles";
@@ -352,11 +353,64 @@ function PayrollRunDetail() {
     const qs = next.toString();
     router.replace(`/hr/payroll/${id}${qs ? `?${qs}` : ""}`, { scroll: false });
   };
+  // TAFSD-738: search this run's employees on the server (name, code, CNIC,
+  // device PIN). Kept in the URL as ?q= next to the payment filter.
+  const urlQuery = searchParams.get("q") ?? "";
+  const [query, setQuery] = useState(urlQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(urlQuery.trim());
+  const [matchIds, setMatchIds] = useState<Set<number> | null>(null);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+  useEffect(() => {
+    if ((searchParams.get("q") ?? "") === debouncedQuery) return;
+    const next = new URLSearchParams(searchParams.toString());
+    if (debouncedQuery) next.set("q", debouncedQuery);
+    else next.delete("q");
+    const qs = next.toString();
+    router.replace(`/hr/payroll/${id}${qs ? `?${qs}` : ""}`, { scroll: false });
+  }, [debouncedQuery, searchParams, router, id]);
+  useEffect(() => {
+    if (!debouncedQuery || !id) {
+      setMatchIds(null);
+      setSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    hrService
+      .searchPayrollRunEmployees(id, debouncedQuery)
+      .then((hits) => { if (!cancelled) setMatchIds(new Set(hits.map((h) => h.employee_id))); })
+      .catch((err) => { console.error(err); if (!cancelled) setMatchIds(new Set()); })
+      .finally(() => { if (!cancelled) setSearching(false); });
+    return () => { cancelled = true; };
+  }, [debouncedQuery, id]);
+  const searchActive = query.trim() !== "";
+  const stillTyping = query.trim() !== debouncedQuery || searching;
+
   const filtering = paymentFilter.length > 0;
+  const narrowing = filtering || searchActive;
   const visibleLines = useMemo(
-    () => (filtering ? lines.filter((l) => paymentFilter.includes(paymentStateOf(l))) : lines),
-    [lines, paymentFilter, filtering],
+    () =>
+      lines.filter(
+        (l) =>
+          (!filtering || paymentFilter.includes(paymentStateOf(l))) &&
+          (matchIds === null || matchIds.has(l.employee_id)),
+      ),
+    [lines, paymentFilter, filtering, matchIds],
   );
+  const clearAll = () => {
+    setQuery("");
+    setDebouncedQuery("");
+    setMatchIds(null);
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("q");
+    next.delete("payment");
+    const qs = next.toString();
+    router.replace(`/hr/payroll/${id}${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
   const paymentOptions = useMemo(
     () =>
       PAYMENT_STATES.map((o) => ({
@@ -615,14 +669,14 @@ function PayrollRunDetail() {
     const who =
       pickedOpen.length > 0
         ? `${targets.length} selected employee(s)`
-        : `all ${targets.length} unfinalized employee(s)${filtering ? " shown by the filter" : ""}`;
+        : `all ${targets.length} unfinalized employee(s)${narrowing ? " shown by the search and filter" : ""}`;
     if (!confirm(`${waive ? "Waive" : "Charge"} ${STATUTORY_LABELS[key]} for ${who} in this cycle only?\n\nProfiles are not changed, and finalized lines are left alone.`)) return;
     setBulkBusy(`${key}:${waive}`);
     setError(null);
     try {
       const updated = await hrService.setPayrollRunStatutoryWaivers(run.id, {
         // No ids means every open line in the run, so a filtered view sends its own.
-        employee_ids: pickedOpen.length > 0 || filtering ? targets : undefined,
+        employee_ids: pickedOpen.length > 0 || narrowing ? targets : undefined,
         [key]: waive,
       });
       setRun(updated);
@@ -1115,13 +1169,39 @@ function PayrollRunDetail() {
           </button>
         </div>
 
-        {/* TAFSD-723: payment filter */}
+        {/* TAFSD-738: employee search; TAFSD-723: payment filter */}
         <div className="flex flex-wrap items-end gap-3">
-          {filtering && (
+          {narrowing && (
             <p className="text-xs text-zinc-500 dark:text-zinc-400 pb-3">
-              Showing {visibleLines.length} of {lines.length}
+              {stillTyping && searchActive ? "Searching…" : `Showing ${visibleLines.length} of ${lines.length}`}
             </p>
           )}
+          <div className="w-[300px]">
+            <label htmlFor="payroll-line-search" className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
+              Search employees on this run
+            </label>
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+              <input
+                id="payroll-line-search"
+                type="text"
+                placeholder="Name, code, CNIC or device PIN"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full h-11 pl-10 pr-9 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
           <div className="w-[260px]">
             <FilterDropdown<PaymentState>
               label="Payment"
@@ -1134,24 +1214,34 @@ function PayrollRunDetail() {
               onSetValue={setPaymentFilter}
             />
           </div>
-          {filtering && (
+          {narrowing && (
             <button
               type="button"
-              onClick={() => setPaymentFilter([])}
+              onClick={clearAll}
               className="h-11 px-4 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-colors"
             >
-              Clear filter
+              Clear filters
             </button>
           )}
         </div>
       </div>
 
-      {filtering && visibleLines.length === 0 && (
+      {narrowing && visibleLines.length === 0 && (
         <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-sm text-zinc-500">
-          No employees on this run match the payment filter.{" "}
-          <button type="button" onClick={() => setPaymentFilter([])} className="font-semibold text-primary hover:underline">
-            Clear filter
-          </button>
+          {stillTyping && searchActive ? (
+            "Searching this run…"
+          ) : (
+            <>
+              {searchActive && filtering
+                ? `No employees on this run match "${query.trim()}" with this payment filter.`
+                : searchActive
+                  ? `No employees on this run match "${query.trim()}".`
+                  : "No employees on this run match the payment filter."}{" "}
+              <button type="button" onClick={clearAll} className="font-semibold text-primary hover:underline">
+                Clear filters
+              </button>
+            </>
+          )}
         </div>
       )}
 
