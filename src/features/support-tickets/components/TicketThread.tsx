@@ -1141,6 +1141,14 @@ export function TicketThread({
                       )}
                     </>
                   )}
+                  {/* TAFSD-732: a super admin sent this while acting as the parent. */}
+                  {msg.sender_type === "GUARDIAN" &&
+                    (msg.media_metadata as { sent_by_staff?: { name?: string } } | null | undefined)?.sent_by_staff?.name && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-[9px] font-semibold">
+                        Sent by{" "}
+                        {(msg.media_metadata as { sent_by_staff: { name: string } }).sent_by_staff.name} as the parent
+                      </span>
+                    )}
                 </p>
                 {!!msg.media_metadata?.replyTo && (() => {
                   const replyTo = msg.media_metadata.replyTo as Record<string, unknown>;

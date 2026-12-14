@@ -692,6 +692,12 @@ export const ChatWindow = ({ familyId, activeConversation, messages, onSendMessa
                                                 <span className={`text-[10px] font-black uppercase tracking-widest ${isAnnouncement ? "text-primary" : "text-zinc-500"}`}>
                                                     {cluster.sender_name && cluster.sender_name !== "Guardian" ? cluster.sender_name : (isMe ? "TAFS Admin" : (activeConversation?.primary_guardian?.name || activeConversation?.families?.household_name || "Guardian"))}
                                                 </span>
+                                                {/* TAFSD-732: a super admin sent this while acting as the parent. */}
+                                                {!isMe && firstMsg?.media_metadata?.sent_by_staff?.name && (
+                                                    <span className="text-[10px] font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                                                        Sent by {firstMsg.media_metadata.sent_by_staff.name} as the parent
+                                                    </span>
+                                                )}
                                             </div>
                                         )}
                                         <div className="relative">
