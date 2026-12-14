@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Copy, Layers, ListTree, Loader2, Plus, RefreshCw, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Copy, Loader2, Plus, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { useSubjectsAccess } from "@/hooks/use-subjects-access";
 import {
@@ -13,7 +14,6 @@ import {
     type Overview,
     type OverviewClass,
     type SubjectType,
-    type TreeSummary,
 } from "@/lib/subject-trees.service";
 
 const btn = "inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-semibold disabled:opacity-50";
@@ -26,25 +26,16 @@ function nextYear(y: string) {
     return m ? `${Number(m[1]) + 1}-${Number(m[2]) + 1}` : y;
 }
 
-function TreeBadge({ t }: { t: TreeSummary }) {
-    return (
-        <span className="text-xs text-zinc-500">
-            {t.node_count} subject{t.node_count === 1 ? "" : "s"}
-            {t.overridden_count > 0 && ` · ${t.overridden_count} changed`}
-            {t.own_count > 0 && ` · ${t.own_count} added`}
-            {t.removed_count > 0 && ` · ${t.removed_count} removed`}
-        </span>
-    );
-}
-
 /**
- * TAFSD-736: Subjects. One catalogue of subjects; each segment arranges them
- * into a template for the year, and each class inherits it and changes what it
- * needs. Students take the compulsory subjects plus the electives chosen for them.
+ * TAFSD-736: Subjects. One admin sets up each class's subjects once a year
+ * (15 Dec decision: no templates on screen). Each segment is a card of class
+ * buttons; a class that is not set up yet is set up in one click, starting
+ * from its segment's hidden template, else from another class of the segment.
  */
 export default function SubjectsPage() {
     const access = useSubjectsAccess();
-    const [tab, setTab] = useState<"trees" | "catalogue">("trees");
+    const router = useRouter();
+    const [tab, setTab] = useState<"classes" | "names">("classes");
     const [year, setYear] = useState<string | undefined>();
     const [overview, setOverview] = useState<Overview | null>(null);
     const [loading, setLoading] = useState(true);
@@ -57,7 +48,7 @@ export default function SubjectsPage() {
             setOverview(o);
             setYear(o.academic_year);
         } catch (err) {
-            toast.error(subjectErrMsg(err, "Couldn't load subject trees"));
+            toast.error(subjectErrMsg(err, "Couldn't load the classes"));
         } finally {
             setLoading(false);
         }
@@ -69,15 +60,23 @@ export default function SubjectsPage() {
 
     const canTrees = access.can("trees.manage");
 
-    const build = async (key: string, body: Parameters<typeof subjectTreesService.createTree>[0]) => {
-        setBusy(key);
+    /** Template if the segment has one, else a copy of another class in the segment, else empty. */
+    const setUp = async (c: OverviewClass, segment: Overview["segments"][number] | null) => {
+        if (!overview) return;
+        const sibling = segment?.classes.find((x) => x.id !== c.id && x.tree);
+        const body: Parameters<typeof subjectTreesService.createTree>[0] = segment?.template
+            ? { academic_year: overview.academic_year, kind: "CLASS", class_id: c.id, start_from: "TEMPLATE" }
+            : sibling?.tree
+              ? { academic_year: overview.academic_year, kind: "CLASS", class_id: c.id, start_from: "COPY", copy_from_tree_id: sibling.tree.id }
+              : { academic_year: overview.academic_year, kind: "CLASS", class_id: c.id, start_from: "EMPTY" };
+        setBusy(`cls-${c.id}`);
         try {
             const t = await subjectTreesService.createTree(body);
-            toast.success(`Built: ${t.nodes.filter((n) => !n.is_removed).length} subjects`);
-            await load(year);
+            const n = t.nodes.filter((x) => !x.is_removed).length;
+            toast.success(n ? `${c.description} set up with ${n} subjects` : `${c.description} set up. Add its subjects.`);
+            router.push(`/subjects/trees/${t.tree.id}`);
         } catch (err) {
-            toast.error(subjectErrMsg(err, "Couldn't build the tree"));
-        } finally {
+            toast.error(subjectErrMsg(err, "Couldn't set up the class"));
             setBusy(null);
         }
     };
@@ -85,11 +84,11 @@ export default function SubjectsPage() {
     const copyYear = async () => {
         if (!overview) return;
         const to = nextYear(overview.academic_year);
-        if (!confirm(`Copy every ${overview.academic_year} template and class tree into ${to}? Trees that already exist in ${to} are left alone.`)) return;
+        if (!confirm(`Copy every class's ${overview.academic_year} subjects into ${to}? Classes already set up in ${to} are left alone.`)) return;
         setBusy("copy");
         try {
             const r = await subjectTreesService.copyYear(overview.academic_year, to);
-            toast.success(`Copied ${r.created} tree(s) into ${to}`);
+            toast.success(`${to} is ready (${r.created} copied)`);
             await load(to);
         } catch (err) {
             toast.error(subjectErrMsg(err, "Couldn't copy the year"));
@@ -104,158 +103,88 @@ export default function SubjectsPage() {
         return [...ys].sort();
     }, [overview]);
 
+    const nothingYet = !!overview && overview.segments.every((s) => s.classes.every((c) => !c.tree));
+
     return (
         <div className="space-y-6 p-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Subjects</h1>
-                    <p className="mt-1 max-w-3xl text-sm text-zinc-500">
-                        Subjects are declared once in the catalogue. Each segment arranges them into a template for the year, and each class
-                        inherits it and changes what it needs: parts, papers, weights, Statement of Result labels, codes and electives.
-                    </p>
+                    <p className="mt-1 max-w-2xl text-sm text-zinc-500">Pick a class to see and change its subjects.</p>
                 </div>
-                <div className="flex items-center gap-2">
-                    <div className="flex rounded-xl border border-zinc-200 p-1 dark:border-zinc-700">
-                        {(["trees", "catalogue"] as const).map((t) => (
-                            <button
-                                key={t}
-                                onClick={() => setTab(t)}
-                                className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === t ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-600 dark:text-zinc-300"}`}
-                            >
-                                {t === "trees" ? "Class trees" : "Catalogue"}
-                            </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <select
+                        value={year ?? ""}
+                        onChange={(e) => void load(e.target.value)}
+                        aria-label="Academic year"
+                        className="h-9 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold dark:border-zinc-700 dark:bg-zinc-900"
+                    >
+                        {yearOptions.map((y) => (
+                            <option key={y} value={y}>{y}</option>
                         ))}
-                    </div>
-                </div>
-            </div>
-
-            {tab === "catalogue" ? (
-                <CatalogueTab canEdit={access.can("catalogue.manage")} />
-            ) : (
-                <>
-                    <div className="flex flex-wrap items-center gap-3">
-                        <label className="text-sm font-semibold text-zinc-600 dark:text-zinc-300">Academic year</label>
-                        <select
-                            value={year ?? ""}
-                            onChange={(e) => void load(e.target.value)}
-                            className="h-9 rounded-xl border border-zinc-200 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-                        >
-                            {yearOptions.map((y) => (
-                                <option key={y} value={y}>{y}</option>
-                            ))}
-                        </select>
-                        <button onClick={() => void load(year)} className={btnGhost}>
-                            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
-                        </button>
-                        {canTrees && overview && (
-                            <button onClick={() => void copyYear()} disabled={busy === "copy"} className={btnGhost}>
-                                {busy === "copy" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
-                                Start {nextYear(overview.academic_year)} from {overview.academic_year}
-                            </button>
-                        )}
-                    </div>
-
-                    {loading && !overview ? (
-                        <div className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
-                    ) : overview ? (
-                        <div className="grid gap-4 lg:grid-cols-2">
-                            {overview.segments.map((seg) => (
-                                <div key={seg.id} className={card}>
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div>
-                                            <div className="flex items-center gap-2 text-base font-bold text-zinc-900 dark:text-zinc-50">
-                                                <Layers className="h-4 w-4 text-indigo-500" /> {seg.name}
-                                            </div>
-                                            <div className="mt-0.5 text-xs text-zinc-500">
-                                                Template: {seg.template ? <TreeBadge t={seg.template} /> : "not built yet"}
-                                            </div>
-                                        </div>
-                                        {seg.template ? (
-                                            <Link href={`/subjects/trees/${seg.template.id}`} className={btnGhost}>
-                                                Template <ChevronRight className="h-4 w-4" />
-                                            </Link>
-                                        ) : canTrees ? (
-                                            <button
-                                                disabled={busy === `tpl-${seg.id}`}
-                                                onClick={() => void build(`tpl-${seg.id}`, { academic_year: overview.academic_year, kind: "TEMPLATE", segment_id: seg.id, start_from: "EMPTY" })}
-                                                className={btnPrimary}
-                                            >
-                                                {busy === `tpl-${seg.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Build template
-                                            </button>
-                                        ) : null}
-                                    </div>
-                                    <ul className="mt-3 divide-y divide-zinc-100 dark:divide-zinc-800">
-                                        {seg.classes.map((c) => (
-                                            <ClassRow key={c.id} c={c} year={overview.academic_year} hasTemplate={!!seg.template} canTrees={canTrees} busy={busy} build={build} />
-                                        ))}
-                                        {!seg.classes.length && <li className="py-2 text-sm text-zinc-400">No classes in this segment.</li>}
-                                    </ul>
-                                </div>
-                            ))}
-                            {overview.unsegmented_classes.length > 0 && (
-                                <div className={card}>
-                                    <div className="text-base font-bold text-zinc-900 dark:text-zinc-50">Classes without a segment</div>
-                                    <ul className="mt-3 divide-y divide-zinc-100 dark:divide-zinc-800">
-                                        {overview.unsegmented_classes.map((c) => (
-                                            <ClassRow key={c.id} c={c} year={overview.academic_year} hasTemplate={false} canTrees={canTrees} busy={busy} build={build} />
-                                        ))}
-                                    </ul>
-                                </div>
-                            )}
-                        </div>
-                    ) : null}
-                </>
-            )}
-        </div>
-    );
-}
-
-function ClassRow({
-    c,
-    year,
-    hasTemplate,
-    canTrees,
-    busy,
-    build,
-}: {
-    c: OverviewClass;
-    year: string;
-    hasTemplate: boolean;
-    canTrees: boolean;
-    busy: string | null;
-    build: (key: string, body: Parameters<typeof subjectTreesService.createTree>[0]) => Promise<void>;
-}) {
-    const key = `cls-${c.id}`;
-    return (
-        <li className="flex items-center justify-between gap-3 py-2">
-            <div className="min-w-0">
-                <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">{c.description}</div>
-                {c.tree ? (
-                    <div className="flex items-center gap-1">
-                        <TreeBadge t={c.tree} />
-                        {!c.tree.template_id && <span className="text-xs text-amber-600"> · not linked to a template</span>}
-                    </div>
-                ) : (
-                    <div className="text-xs text-zinc-400">No tree for {year}</div>
-                )}
-            </div>
-            {c.tree ? (
-                <Link href={`/subjects/trees/${c.tree.id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline">
-                    <ListTree className="h-4 w-4" /> Open
-                </Link>
-            ) : canTrees ? (
-                <div className="flex gap-2">
-                    {hasTemplate && (
-                        <button disabled={busy === key} onClick={() => void build(key, { academic_year: year, kind: "CLASS", class_id: c.id, start_from: "TEMPLATE" })} className={btnPrimary}>
-                            {busy === key ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} From template
+                    </select>
+                    {canTrees && overview && nothingYet && overview.years.some((y) => y < overview.academic_year) && (
+                        <button onClick={() => void copyYear()} disabled={busy === "copy"} className={btnGhost}>
+                            {busy === "copy" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+                            Copy last year&apos;s subjects
                         </button>
                     )}
-                    <button disabled={busy === key} onClick={() => void build(key, { academic_year: year, kind: "CLASS", class_id: c.id, start_from: "EMPTY" })} className={btnGhost}>
-                        Empty
-                    </button>
                 </div>
+            </div>
+
+            {tab === "names" ? (
+                <div className="space-y-4">
+                    <button onClick={() => setTab("classes")} className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline">
+                        <ArrowLeft className="h-4 w-4" /> Back to classes
+                    </button>
+                    <CatalogueTab canEdit={access.can("catalogue.manage")} />
+                </div>
+            ) : loading && !overview ? (
+                <div className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
+            ) : overview ? (
+                <>
+                    <div className="space-y-4">
+                        {[...overview.segments.map((seg) => ({ seg, classes: seg.classes })), ...(overview.unsegmented_classes.length ? [{ seg: null, classes: overview.unsegmented_classes }] : [])]
+                            .filter((g) => g.classes.length > 0)
+                            .map(({ seg, classes }) => (
+                                <section key={seg?.id ?? "none"} className={card}>
+                                    <h2 className="text-sm font-bold uppercase tracking-wide text-zinc-500">{seg?.name ?? "Other classes"}</h2>
+                                    <div className="mt-3 flex flex-wrap gap-3">
+                                        {classes.map((c) =>
+                                            c.tree ? (
+                                                <Link
+                                                    key={c.id}
+                                                    href={`/subjects/trees/${c.tree.id}`}
+                                                    className="group min-w-[8.5rem] rounded-xl border border-zinc-200 px-4 py-3 hover:border-indigo-400 hover:bg-indigo-50 dark:border-zinc-700 dark:hover:bg-indigo-950/30"
+                                                >
+                                                    <div className="text-base font-bold text-zinc-900 group-hover:text-indigo-700 dark:text-zinc-50">{c.description}</div>
+                                                    <div className="text-xs text-zinc-500">{c.tree.node_count} subjects</div>
+                                                </Link>
+                                            ) : (
+                                                <button
+                                                    key={c.id}
+                                                    disabled={!canTrees || busy === `cls-${c.id}`}
+                                                    onClick={() => void setUp(c, seg)}
+                                                    className="min-w-[8.5rem] rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-left hover:border-indigo-400 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-indigo-950/30"
+                                                >
+                                                    <div className="text-base font-bold text-zinc-500">{c.description}</div>
+                                                    <div className="flex items-center gap-1 text-xs font-semibold text-indigo-600">
+                                                        {busy === `cls-${c.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
+                                                        {canTrees ? "Set up" : "Not set up"}
+                                                    </div>
+                                                </button>
+                                            ),
+                                        )}
+                                    </div>
+                                </section>
+                            ))}
+                    </div>
+                    <button onClick={() => setTab("names")} className="text-sm font-semibold text-zinc-500 hover:text-indigo-600 hover:underline">
+                        Rename or switch off a subject
+                    </button>
+                </>
             ) : null}
-        </li>
+        </div>
     );
 }
 

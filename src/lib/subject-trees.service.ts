@@ -121,6 +121,8 @@ export interface TreeDetail {
     option_groups: OptionGroup[];
     template_nodes: TreeNode[];
     class_trees: { id: number; class: { id: number; description: string } | null }[];
+    /** Other classes of the same segment and year that a change can also go to. */
+    other_classes: { tree_id: number; class: { id: number; description: string; class_code: string | null } | null }[];
     campuses: { id: number; campus_name: string; campus_code: string }[];
     warnings: Warning[];
 }
@@ -173,6 +175,9 @@ export interface ElectivesView {
     }[];
 }
 
+/** A change made in several classes: which other classes got it, and which lacked the subject. */
+export type SpreadResult = TreeDetail & { spread?: { done: string[]; skipped: string[] }; added_node_id?: number };
+
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 
 export const subjectTreesService = {
@@ -193,6 +198,21 @@ export const subjectTreesService = {
 
     addNode: (treeId: number, body: NodeSettings & { subject_id?: number | null }) => data<TreeDetail>(api.post(`/v1/subject-trees/${treeId}/nodes`, body)),
     updateNode: (id: number, body: NodeSettings) => data<TreeDetail>(api.patch(`/v1/subject-trees/nodes/${id}`, body)),
+
+    /*
+     * The class page's calls: each change also goes to the other classes in
+     * `also` (tree ids). Ticking every class also changes the hidden segment
+     * template, so a class set up later starts the same.
+     */
+    addToClasses: (treeId: number, also: number[], body: NodeSettings & { subject_id?: number | null }) =>
+        data<SpreadResult>(api.post(`/v1/subject-trees/${treeId}/nodes`, { ...body, also_tree_ids: also })),
+    updateInClasses: (id: number, also: number[], body: NodeSettings) =>
+        data<SpreadResult>(api.patch(`/v1/subject-trees/nodes/${id}`, { ...body, also_tree_ids: also })),
+    removeFromClasses: (id: number, also: number[]) =>
+        data<SpreadResult>(api.delete(`/v1/subject-trees/nodes/${id}`, { params: { also: also.join(",") } })),
+    /** `also` undefined: this tree only (a template). */
+    moveInClasses: (id: number, also: number[] | undefined, body: { parent_id: number | null; after_id: number | null }) =>
+        data<SpreadResult>(api.post(`/v1/subject-trees/nodes/${id}/move`, also ? { ...body, also_tree_ids: also } : body)),
     resetField: (id: number, field: string) => data<TreeDetail>(api.post(`/v1/subject-trees/nodes/${id}/reset/${field}`)),
     removeNode: (id: number) => data<TreeDetail>(api.delete(`/v1/subject-trees/nodes/${id}`)),
     restoreNode: (id: number) => data<TreeDetail>(api.post(`/v1/subject-trees/nodes/${id}/restore`)),
