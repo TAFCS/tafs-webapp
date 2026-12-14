@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { X, Loader2, AlertCircle, Plus, Minus, CheckCircle2, Undo2, Pencil, Ban, ArrowRightCircle, PiggyBank } from "lucide-react";
-import { hrService, PayrollAdjustment, PayrollAdjustmentKind, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
+import { hrService, PaidOutside, PayrollAdjustment, PayrollAdjustmentKind, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
+import { PaidOutsideFields, emptyPaidOutside, paidOutsidePayload, paidOutsideReady } from "./PaidOutsideFields";
 
 /**
  * TAFSD-726: everything paid or recovered on top of one employee's net pay:
@@ -15,6 +16,8 @@ const KIND_OPTIONS: { value: PayrollAdjustmentKind; label: string }[] = [
   { value: "NPD_RETURN", label: "NPD returned" },
   { value: "OTHER", label: "Other" },
 ];
+// Giving NPD back goes through Change NPD, so the deposit goes down too; a plain adjustment wouldn't touch it.
+const ADD_KIND_OPTIONS = KIND_OPTIONS.filter((o) => o.value !== "NPD_RETURN");
 
 function formatPkr(value: number): string {
   return `₨ ${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -49,11 +52,13 @@ interface Props {
   onClose: () => void;
 }
 
-type Pending = { id: number; mode: "cancel" | "undo" | "edit" } | null;
+type Pending = { id: number; mode: "cancel" | "undo" | "edit" | "pay" } | null;
 
 export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmin, onChanged, onChangeNpd, onClose }: Props) {
   const name = line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`;
   const salaryPaid = !!line.disbursed_at;
+  // TAFSD-742: money sent outside payroll can be recorded once the line is final.
+  const lineFinal = !!line.finalized_at;
   const adjustments = line.adjustments ?? [];
   const carried = (run.carried_adjustments ?? []).filter((a) => a.employee_id === line.employee_id);
 
@@ -63,6 +68,11 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
   const [kind, setKind] = useState<PayrollAdjustmentKind>("OVERTIME");
   const [reason, setReason] = useState("");
   const [applyIn, setApplyIn] = useState<"THIS_RUN" | "NEXT_RUN">("THIS_RUN");
+  const [alreadyPaid, setAlreadyPaid] = useState(false);
+  const [paidOutside, setPaidOutside] = useState<PaidOutside>(emptyPaidOutside);
+  // Mark paid: now, or already sent outside payroll on an earlier day.
+  const [payOutside, setPayOutside] = useState(false);
+  const [payDetails, setPayDetails] = useState<PaidOutside>(emptyPaidOutside);
 
   const [pending, setPending] = useState<Pending>(null);
   const [actionReason, setActionReason] = useState("");
@@ -95,8 +105,11 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
     }
   };
 
+  const recordAsPaid = alreadyPaid && applyIn === "THIS_RUN" && canPay && lineFinal;
+  const canAdd = !!amount && Number(amount) > 0 && !!reason.trim() && (!recordAsPaid || paidOutsideReady(paidOutside));
+
   const handleAdd = async () => {
-    if (!amount || Number(amount) <= 0 || !reason.trim()) return;
+    if (!canAdd) return;
     const ok = await run_(
       () =>
         hrService.addPayrollAdjustment(run.id, line.employee_id, {
@@ -104,14 +117,28 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
           kind,
           reason: reason.trim(),
           apply_in: applyIn,
+          ...(recordAsPaid ? { paid_outside: paidOutsidePayload(paidOutside) } : {}),
         }),
-      applyIn === "THIS_RUN" ? `Adjustment added for ${name}.` : `Adjustment carried to next month's payroll for ${name}.`,
+      recordAsPaid
+        ? `Recorded for ${name} as already ${signedAmount < 0 ? "recovered" : "paid"} outside payroll.`
+        : applyIn === "THIS_RUN"
+          ? `Adjustment added for ${name}.`
+          : `Adjustment carried to next month's payroll for ${name}.`,
     );
     if (ok) {
       setAdding(false);
       setAmount("");
       setReason("");
+      setAlreadyPaid(false);
+      setPaidOutside(emptyPaidOutside());
     }
+  };
+
+  const startPay = (a: PayrollAdjustment) => {
+    setPending({ id: a.id, mode: "pay" });
+    // Before the salary is paid, the only way to mark one paid is that it already went out separately.
+    setPayOutside(!salaryPaid);
+    setPayDetails(emptyPaidOutside());
   };
 
   const startEdit = (a: PayrollAdjustment) => {
@@ -128,6 +155,7 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
           {a.amount < 0 ? "Recovered" : "Paid"} {a.paid_at ? formatDate(a.paid_at) : ""}
           {a.paid_with_line ? " · with salary" : ""}
+          {a.paid_via ? ` · ${a.paid_via === "IBFT" ? "IBFT" : a.paid_via.toLowerCase()}${a.paid_reference ? `, ref ${a.paid_reference}` : ""}` : ""}
         </span>
       );
     if (a.status === "PENDING" || (a.payroll_run_id !== null && a.payroll_run_id !== run.id))
@@ -165,18 +193,14 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
 
         {!open && (
           <div className="flex flex-wrap gap-3 text-xs font-semibold">
-            {onThisRun && canPay && salaryPaid && a.status === "APPLIED" && (
+            {onThisRun && canPay && a.status === "APPLIED" && (salaryPaid || lineFinal) && (
               <button
                 disabled={busy}
-                onClick={() =>
-                  run_(
-                    () => hrService.markPayrollAdjustmentPaid(run.id, line.employee_id, a.id),
-                    `${a.kind_label} marked ${a.amount < 0 ? "recovered" : "paid"}.`,
-                  )
-                }
+                onClick={() => startPay(a)}
                 className="inline-flex items-center gap-1 text-emerald-700 hover:underline disabled:opacity-50"
               >
-                <CheckCircle2 className="h-3.5 w-3.5" /> {a.amount < 0 ? "Mark recovered" : "Mark paid"}
+                <CheckCircle2 className="h-3.5 w-3.5" />{" "}
+                {salaryPaid ? (a.amount < 0 ? "Mark recovered" : "Mark paid") : "Already paid outside payroll"}
               </button>
             )}
             {editable && (
@@ -237,7 +261,7 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                   onChange={(e) => setEditKind(e.target.value as PayrollAdjustmentKind)}
                   className="w-full h-9 px-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm"
                 >
-                  {KIND_OPTIONS.map((o) => (
+                  {(a.kind === "NPD_RETURN" ? KIND_OPTIONS : ADD_KIND_OPTIONS).map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
@@ -285,6 +309,53 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                 className="px-3 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold disabled:opacity-50"
               >
                 Save
+              </button>
+            </div>
+          </div>
+        )}
+
+        {open && pending.mode === "pay" && (
+          <div className="space-y-2 pt-1">
+            {salaryPaid ? (
+              <fieldset className="space-y-1.5">
+                <legend className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide mb-1">When was it {a.amount < 0 ? "recovered" : "paid"}?</legend>
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="radio" name={`pay-when-${a.id}`} checked={!payOutside} onChange={() => setPayOutside(false)} />
+                  Now
+                </label>
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="radio" name={`pay-when-${a.id}`} checked={payOutside} onChange={() => setPayOutside(true)} />
+                  Already, outside payroll (IBFT, cash or cheque)
+                </label>
+              </fieldset>
+            ) : (
+              <p className="text-[11px] text-zinc-500">
+                The salary isn&apos;t paid yet. Record this only if it already reached the employee separately; it won&apos;t be paid
+                again with the salary.
+              </p>
+            )}
+            {payOutside && <PaidOutsideFields idPrefix={`pay-${a.id}`} value={payDetails} onChange={setPayDetails} />}
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setPending(null)} className="px-3 h-8 text-xs font-semibold text-zinc-500">
+                Back
+              </button>
+              <button
+                disabled={busy || (payOutside && !paidOutsideReady(payDetails))}
+                onClick={() =>
+                  run_(
+                    () =>
+                      hrService.markPayrollAdjustmentPaid(
+                        run.id,
+                        line.employee_id,
+                        a.id,
+                        payOutside ? paidOutsidePayload(payDetails) : undefined,
+                      ),
+                    `${a.kind_label} marked ${a.amount < 0 ? "recovered" : "paid"}.`,
+                  )
+                }
+                className="px-3 h-8 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {a.amount < 0 ? "Mark recovered" : "Mark paid"}
               </button>
             </div>
           </div>
@@ -453,7 +524,7 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                     onChange={(e) => setKind(e.target.value as PayrollAdjustmentKind)}
                     className="w-full h-9 px-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm"
                   >
-                    {KIND_OPTIONS.map((o) => (
+                    {ADD_KIND_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
@@ -461,6 +532,9 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                   </select>
                 </div>
               </div>
+              <p className="text-[11px] text-zinc-500">
+                Giving NPD back? Use <strong>Change NPD</strong> instead, so the security deposit goes down too.
+              </p>
               <div className="space-y-1">
                 <label htmlFor="new-adj-reason" className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">
                   Reason (required)
@@ -494,7 +568,32 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                   </span>
                 </label>
               </fieldset>
-              {applyIn === "THIS_RUN" && Number(amount) > 0 && (
+              {applyIn === "THIS_RUN" && canPay && (
+                <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900/50 p-3 space-y-2">
+                  <label className={`flex items-start gap-2 text-sm ${lineFinal ? "cursor-pointer" : "opacity-60"}`}>
+                    <input
+                      type="checkbox"
+                      checked={alreadyPaid && lineFinal}
+                      disabled={!lineFinal}
+                      onChange={(e) => setAlreadyPaid(e.target.checked)}
+                      className="mt-1"
+                    />
+                    <span>
+                      <span className="font-semibold">Already {direction === "recover" ? "recovered" : "paid"} outside payroll</span>
+                      <span className="block text-[11px] text-zinc-500">
+                        {lineFinal
+                          ? "Sent by IBFT, cash or cheque already. It's recorded as paid on that day and won't be paid again."
+                          : "Finalize this employee's line first."}
+                      </span>
+                    </span>
+                  </label>
+                  {recordAsPaid && <PaidOutsideFields idPrefix="new-adj-paid" value={paidOutside} onChange={setPaidOutside} />}
+                </div>
+              )}
+              {applyIn === "THIS_RUN" && Number(amount) > 0 && recordAsPaid && (
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Recorded as paid. Nothing more to pay on this line for it.</p>
+              )}
+              {applyIn === "THIS_RUN" && Number(amount) > 0 && !recordAsPaid && (
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                   {salaryPaid ? "Still to settle on this line" : "Amount to pay on this line"} becomes{" "}
                   <strong>{formatPkr(Math.abs(toPayNow + signedAmount))}</strong>
@@ -507,7 +606,7 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                 </button>
                 <button
                   onClick={handleAdd}
-                  disabled={busy || !amount || Number(amount) <= 0 || !reason.trim()}
+                  disabled={busy || !canAdd}
                   className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Add

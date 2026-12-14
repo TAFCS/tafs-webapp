@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { X, Loader2, AlertCircle, CheckCircle2, PiggyBank } from "lucide-react";
-import { hrService, NpdChangePreview, NpdExcessChoice, PayrollRun } from "@/lib/hr.service";
+import { hrService, NpdChangePreview, NpdExcessChoice, PaidOutside, PayrollRun } from "@/lib/hr.service";
+import { usePayrollAccess } from "@/hooks/use-payroll-access";
+import { PaidOutsideFields, emptyPaidOutside, paidOutsidePayload, paidOutsideReady } from "./PaidOutsideFields";
 
 /**
  * TAFSD-727: change an employee's NPD (security deposit) monthly amount
@@ -26,6 +28,17 @@ function describeSchedule(schedule: number[]): string {
   return same === schedule.length
     ? `${schedule.length} month${schedule.length === 1 ? "" : "s"} of ${formatPkr(first)}`
     : `${same} month${same === 1 ? "" : "s"} of ${formatPkr(first)}, then ${formatPkr(last)}`;
+}
+
+/** Equal months of `monthly`, the last one smaller: the same split the server makes. */
+function scheduleFor(remaining: number, monthly: number): number[] {
+  const cents = Math.round(remaining * 100);
+  const step = Math.round(monthly * 100);
+  if (cents <= 0 || step <= 0) return [];
+  const full = Math.floor(cents / step);
+  const months = Array.from({ length: full }, () => step / 100);
+  if (cents - full * step > 0) months.push((cents - full * step) / 100);
+  return months;
 }
 
 const LINE_STATE_NOTE: Record<NonNullable<NpdChangePreview["line_state"]>, string> = {
@@ -54,6 +67,11 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // TAFSD-742: how much actually goes back ("" = all of the extra), and whether it already went out by IBFT etc.
+  const [returnValue, setReturnValue] = useState("");
+  const [alreadySent, setAlreadySent] = useState(false);
+  const [sent, setSent] = useState<PaidOutside>(emptyPaidOutside);
+  const canRecordPaid = usePayrollAccess().can("disburse");
 
   // NPD's target is one month's salary, so a percentage is of that.
   const monthlyPay = base?.total_amount;
@@ -102,22 +120,37 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
     };
   }, [employeeId, runId, newMonthly]);
 
+  const over = preview?.over_collected ?? 0;
+  const givingBack = over > 0 && excess !== "KEEP";
+  const giveBack = givingBack ? (returnValue === "" ? over : Number(returnValue) || 0) : 0;
+  const giveBackValid = !givingBack || (giveBack > 0 && giveBack <= over + 0.001);
+  // A draft line can still change; record money already sent once the payroll is finalized.
+  const sentAllowed = excess === "RETURN_THIS_RUN" && canRecordPaid && !!preview && preview.line_state !== "DRAFT";
+  const recordSent = alreadySent && sentAllowed;
+  const canSave = !!preview && !!reason.trim() && giveBackValid && (!recordSent || paidOutsideReady(sent));
+
   const handleSave = async () => {
-    if (!preview || !reason.trim()) return;
+    if (!preview || !canSave) return;
     setSaving(true);
     setError(null);
     try {
+      const partial = givingBack && Math.abs(giveBack - over) > 0.001;
       const run = await hrService.changeNpd(employeeId, {
         run_id: runId,
         new_monthly: newMonthly,
-        excess: preview.over_collected > 0 ? excess : "KEEP",
+        excess: over > 0 ? excess : "KEEP",
         reason: reason.trim(),
+        ...(partial ? { return_amount: Math.round(giveBack * 100) / 100 } : {}),
+        ...(recordSent ? { paid_outside: paidOutsidePayload(sent) } : {}),
       });
+      const kept = over - giveBack;
       const extra =
-        preview.over_collected > 0
+        over > 0
           ? excess === "KEEP"
-            ? ` ${formatPkr(preview.over_collected)} stays in the deposit.`
-            : ` ${formatPkr(preview.over_collected)} will be given back in ${excess === "RETURN_THIS_RUN" ? "this" : "next month's"} payroll.`
+            ? ` ${formatPkr(over)} stays in the deposit.`
+            : ` ${formatPkr(giveBack)} ${
+                recordSent ? "recorded as already given back" : `will be given back in ${excess === "RETURN_THIS_RUN" ? "this" : "next month's"} payroll`
+              }${kept > 0.001 ? `; ${formatPkr(kept)} stays in the deposit` : ""}.`
           : "";
       onDone(run, `NPD for ${employeeName} changed to ${formatPkr(newMonthly)} a month.${extra}`);
     } catch (err) {
@@ -126,7 +159,12 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
     }
   };
 
-  const schedule = preview ? (excess === "KEEP" || preview.over_collected <= 0 ? preview.keep : preview.give_back) : null;
+  const schedule = preview
+    ? (() => {
+        const remaining = Math.round((preview.keep.remaining + giveBack) * 100) / 100;
+        return { remaining, schedule: scheduleFor(remaining, newMonthly) };
+      })()
+    : null;
 
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
@@ -292,6 +330,56 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
                 </fieldset>
               )}
 
+              {givingBack && (
+                <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900/50 p-3 space-y-3">
+                  <div className="space-y-1">
+                    <label htmlFor="npd-return-amount" className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">
+                      Amount given back (₨)
+                    </label>
+                    <input
+                      id="npd-return-amount"
+                      type="number"
+                      min={0}
+                      max={over}
+                      step="0.01"
+                      value={returnValue}
+                      onChange={(e) => setReturnValue(e.target.value)}
+                      placeholder={over.toFixed(2)}
+                      className="w-full h-9 px-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm"
+                    />
+                    <p className={`text-[11px] ${giveBackValid ? "text-zinc-500" : "text-rose-600"}`}>
+                      {giveBackValid
+                        ? giveBack < over - 0.001
+                          ? `${formatPkr(over - giveBack)} of the extra stays in the deposit.`
+                          : "All of the extra. Enter less if less was actually given back."
+                        : `Between ₨ 0.01 and ${formatPkr(over)}.`}
+                    </p>
+                  </div>
+                  {excess === "RETURN_THIS_RUN" && canRecordPaid && (
+                    <>
+                      <label className={`flex items-start gap-2 text-sm ${sentAllowed ? "cursor-pointer" : "opacity-60"}`}>
+                        <input
+                          type="checkbox"
+                          checked={recordSent}
+                          disabled={!sentAllowed}
+                          onChange={(e) => setAlreadySent(e.target.checked)}
+                          className="mt-1"
+                        />
+                        <span>
+                          <span className="font-semibold">Already given back outside payroll</span>
+                          <span className="block text-[11px] text-zinc-500">
+                            {sentAllowed
+                              ? "Sent by IBFT, cash or cheque already. It's recorded as paid on that day and won't be paid again."
+                              : "Finalize this payroll first."}
+                          </span>
+                        </span>
+                      </label>
+                      {recordSent && <PaidOutsideFields idPrefix="npd-sent" value={sent} onChange={setSent} />}
+                    </>
+                  )}
+                </div>
+              )}
+
               {schedule && (
                 <p className="text-xs text-zinc-600 dark:text-zinc-300">
                   Left to collect: <strong>{formatPkr(schedule.remaining)}</strong>, {describeSchedule(schedule.schedule)}.
@@ -320,7 +408,7 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
           </button>
           <button
             onClick={handleSave}
-            disabled={saving || loading || !preview || !reason.trim()}
+            disabled={saving || loading || !canSave}
             className="px-6 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm flex items-center gap-2 disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}

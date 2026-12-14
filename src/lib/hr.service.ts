@@ -811,6 +811,11 @@ export interface PayrollAdjustment {
   status: PayrollAdjustmentStatus;
   paid_at: string | null;
   paid_with_line: boolean;
+  /** TAFSD-742: set when it was paid outside payroll. */
+  paid_via: PaidOutsideVia | null;
+  paid_reference: string | null;
+  /** "by IBFT on 2026-11-05, ref TX-1" */
+  paid_outside_text: string | null;
   carried_from_id: number | null;
   /** TAFSD-727: pays back NPD; its amount is set by Change NPD. */
   linked_to_npd: boolean;
@@ -818,6 +823,15 @@ export interface PayrollAdjustment {
 }
 
 export type NpdExcessChoice = 'KEEP' | 'RETURN_THIS_RUN' | 'RETURN_NEXT_RUN';
+
+/** TAFSD-742: money already sent to the employee outside payroll. */
+export type PaidOutsideVia = 'IBFT' | 'CASH' | 'CHEQUE';
+export interface PaidOutside {
+  /** YYYY-MM-DD, the day it was sent. */
+  paid_on: string;
+  paid_via: PaidOutsideVia;
+  reference?: string;
+}
 
 /** TAFSD-727: what a new NPD monthly amount would do. */
 export interface NpdChangePreview {
@@ -2039,7 +2053,13 @@ export const hrService = {
   async addPayrollAdjustment(
     runId: number,
     employeeId: number,
-    payload: { amount: number; kind: PayrollAdjustmentKind; reason: string; apply_in: 'THIS_RUN' | 'NEXT_RUN' },
+    payload: {
+      amount: number;
+      kind: PayrollAdjustmentKind;
+      reason: string;
+      apply_in: 'THIS_RUN' | 'NEXT_RUN';
+      paid_outside?: PaidOutside;
+    },
   ): Promise<PayrollRun> {
     const { data } = await api.post<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments`, payload);
     return data.data;
@@ -2063,9 +2083,15 @@ export const hrService = {
     );
     return data.data;
   },
-  async markPayrollAdjustmentPaid(runId: number, employeeId: number, adjustmentId: number): Promise<PayrollRun> {
+  async markPayrollAdjustmentPaid(
+    runId: number,
+    employeeId: number,
+    adjustmentId: number,
+    paidOutside?: PaidOutside,
+  ): Promise<PayrollRun> {
     const { data } = await api.post<ApiEnvelope<PayrollRun>>(
       `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}/paid`,
+      paidOutside ? { paid_outside: paidOutside } : {},
     );
     return data.data;
   },
@@ -2089,7 +2115,15 @@ export const hrService = {
   /** Returns the run it was changed from, refreshed; null when the employee has no payroll yet. */
   async changeNpd(
     employeeId: number,
-    payload: { run_id?: number; new_monthly: number; excess: NpdExcessChoice; reason: string },
+    payload: {
+      run_id?: number;
+      new_monthly: number;
+      excess: NpdExcessChoice;
+      reason: string;
+      /** TAFSD-742: give back less than all of the extra; the rest stays in the deposit. */
+      return_amount?: number;
+      paid_outside?: PaidOutside;
+    },
   ): Promise<PayrollRun | null> {
     const { data } = await api.post<ApiEnvelope<PayrollRun | null>>(`/v1/hr/payroll/runs/npd-change/${employeeId}`, payload);
     return data.data;
