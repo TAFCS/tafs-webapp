@@ -136,6 +136,20 @@ export const BULK_PHOTO_CHUNK = 10;
 const unwrap = <T,>(body: T | { data: T }): T =>
     body && typeof body === "object" && !Array.isArray(body) && "data" in body ? body.data : (body as T);
 
+export interface PhotoHistoryItem {
+    id: number;
+    url: string;
+    uploaded_at: string;
+    uploaded_by?: string | null;
+}
+
+export interface DeletePreviousPhotoResult {
+    id: number;
+    file_deleted: boolean;
+    /** The row went but the file stayed, because another record still uses it. */
+    file_kept_in_use: boolean;
+}
+
 export const studentPhotosService = {
     async previewBulk(filenames: string[]): Promise<BulkPhotoRow[]> {
         const { data } = await api.post("/v1/media/students/photos/bulk/preview", { filenames });
@@ -150,6 +164,23 @@ export const studentPhotosService = {
             timeout: 120_000,
         });
         return unwrap<BulkPhotoRow[]>(data);
+    },
+
+    /** Every photo a student has had, oldest first (TAFSD-483). */
+    async history(cc: number): Promise<PhotoHistoryItem[]> {
+        const { data } = await api.get(`/v1/staff-editing/students/${cc}/photo-history`);
+        const list = unwrap<PhotoHistoryItem[]>(data);
+        return Array.isArray(list) ? list : [];
+    },
+
+    /**
+     * TAFSD-737: delete a PREVIOUS photo for good: its history row and its
+     * stored file. Super admins only; the current photo is refused. The file
+     * is kept only when another record still uses it.
+     */
+    async deletePrevious(cc: number, id: number): Promise<DeletePreviousPhotoResult> {
+        const { data } = await api.delete(`/v1/media/student/${cc}/photo-history/${id}`);
+        return unwrap<DeletePreviousPhotoResult>(data);
     },
 
     /**
