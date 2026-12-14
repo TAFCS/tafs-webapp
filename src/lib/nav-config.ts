@@ -7,7 +7,7 @@ import {
     MessageSquare, Database, Briefcase, Clock, CalendarCheck,
     CalendarClock, ClipboardList, ClipboardCheck, Bell,
     Fingerprint, CreditCard, Wallet, Building2, Megaphone, ScrollText, ClipboardPlus,
-    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, FileCode2, UserX, Trophy, ListOrdered,
+    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, ListTree, FileCode2, UserX, Trophy, ListOrdered,
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
@@ -208,6 +208,7 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "school-setup.sections": LayoutGrid,
     "school-setup.houses": Flag,
     "school-setup.segments": Layers,
+    "school-setup.subjects": ListTree,
     "school-setup.special_categories": Award,
     "school-setup.section_allocation": SlidersHorizontal,
     "school-setup.house_balancer": Shuffle,
@@ -385,6 +386,7 @@ export const NAV_MODULES: NavModule[] = [
             { id: "school-setup.classes", name: "Classes", description: "Grade and year configuration", href: "/classes", icon: BookOpen, permission: "academic.classes.view" },
             { id: "school-setup.sections", name: "Sections", description: "Class subdivisions", href: "/sections", icon: LayoutGrid, permission: "academic.sections.view" },
             { id: "school-setup.houses", name: "Houses", description: "House names and color assignments", href: "/houses", icon: Flag, permission: "academic.campuses.view" },
+            { id: "school-setup.subjects", name: "Subjects", description: "Subject catalogue, class subject trees per year and student electives", href: "/subjects", icon: ListTree, permission: "academic.subjects.view" },
             { id: "school-setup.segments", name: "Segments", description: "Wings that group classes and staff", href: "/segments", icon: Layers, permission: "academic.classes.view" },
             { id: "school-setup.special_categories", name: "Special Categories", description: "Fee Endowment, Complementary and other student categories", href: "/special-categories", icon: Award, permission: "academic.classes.view" },
             { id: "school-setup.section_allocation", name: "Section Allocation Rules", description: "Capacity and gender limits per campus/class/section", href: "/campuses/allocation-rules", icon: SlidersHorizontal, permission: "academic.campuses.view" },
