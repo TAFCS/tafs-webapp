@@ -392,6 +392,11 @@ export default function ParentChangeRequestsPage() {
                                                 </div>
                                                 <div>
                                                     <div className="font-black text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{req.guardians?.full_name}</div>
+                                                    {req.submitted_by_staff_name && (
+                                                        <span className="inline-flex mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-[10px] font-semibold">
+                                                            Sent by {req.submitted_by_staff_name} as the parent
+                                                        </span>
+                                                    )}
                                                     <div className="flex flex-wrap gap-1 mt-1.5">
                                                         {req.families?.students?.length > 0 ? (
                                                             req.families.students.map((s: any) => (
@@ -552,6 +557,19 @@ export default function ParentChangeRequestsPage() {
                             </div>
                             {/* Modal Content */}
                             <div className="flex-1 overflow-auto p-8">
+                                {/* TAFSD-732: raised by a super admin acting as the parent */}
+                                {selectedRequest.submitted_by_staff_name && (
+                                    <div className="mb-8 p-6 bg-amber-50 dark:bg-amber-900/20 rounded-3xl border border-amber-100 dark:border-amber-900/50 flex gap-4 items-start">
+                                        <AlertCircle className="h-6 w-6 text-amber-500 shrink-0" />
+                                        <div>
+                                            <div className="font-black text-amber-900 dark:text-amber-300 text-sm uppercase tracking-wider mb-1">Sent by staff</div>
+                                            <p className="text-amber-700 dark:text-amber-400 font-medium">
+                                                {selectedRequest.submitted_by_staff_name} sent this from the parent app while acting as the parent. The parent did not send it.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* Comment if rejected */}
                                 {selectedRequest.comment && (
                                     <div className="mb-8 p-6 bg-rose-50 dark:bg-rose-900/20 rounded-3xl border border-rose-100 dark:border-rose-900/50 flex gap-4 items-start">
