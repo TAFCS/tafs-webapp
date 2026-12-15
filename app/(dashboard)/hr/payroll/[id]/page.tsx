@@ -43,6 +43,24 @@ import { FlagReviewPanel } from "../_components/FlagReviewPanel";
 import { SaturdayGapsPanel } from "../../_shared/MissingSaturdays";
 import { useSaturdaySchedulesAccess } from "@/hooks/use-saturday-schedules-access";
 
+/**
+ * TAFSD-747: the dates adjustments on this line were paid on their own (not
+ * together with the salary), oldest first, with what was paid on each.
+ */
+function adjustmentPaidDates(line: PayrollRunLine): { date: string; items: string[] }[] {
+  const byDate = new Map<string, { at: number; items: string[] }>();
+  for (const a of line.adjustments ?? []) {
+    if (a.status !== "PAID" || a.paid_with_line || !a.paid_at) continue;
+    const at = new Date(a.paid_at);
+    const date = at.toLocaleDateString();
+    const amount = `${a.amount < 0 ? "−" : "+"}Rs ${Math.abs(a.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const entry = byDate.get(date) ?? { at: at.getTime(), items: [] };
+    entry.items.push(`${a.kind_label} ${amount}${a.paid_via ? ` (${a.paid_via === "IBFT" ? "IBFT" : a.paid_via.toLowerCase()})` : ""}`);
+    byDate.set(date, entry);
+  }
+  return [...byDate.entries()].sort((x, y) => x[1].at - y[1].at).map(([date, e]) => ({ date, items: e.items }));
+}
+
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -1644,9 +1662,33 @@ function PayrollLineRow({
                 <FileText className="h-3.5 w-3.5" />
               </a>
             )}
-            <button onClick={onSettle} className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 hover:opacity-80">
+            <button
+              onClick={onSettle}
+              title="Salary paid on this date"
+              className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 hover:opacity-80"
+            >
               {new Date(line.disbursed_at!).toLocaleDateString()}
             </button>
+            {/* TAFSD-747: adjustments paid on their own, after the salary, each on its own date. */}
+            {adjustmentPaidDates(line).map((d) => (
+              <button
+                key={d.date}
+                onClick={onAdjust}
+                title={`Adjustments paid on ${d.date}: ${d.items.join(", ")}`}
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400 hover:opacity-80"
+              >
+                adj {d.date}
+              </button>
+            ))}
+            {adjustmentsDue(line) !== 0 && (
+              <button
+                onClick={onAdjust}
+                title="Adjustments on this line are still to be paid"
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 hover:opacity-80"
+              >
+                adj due
+              </button>
+            )}
           </div>
         ) : line.line_status === "FINALIZED" ? (
           <div className="flex items-center justify-end gap-3">
