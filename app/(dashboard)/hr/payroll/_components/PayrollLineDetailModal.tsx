@@ -258,7 +258,7 @@ interface Props {
 /** The modal frame, or a plain column when embedded in another window. */
 function LineShell({ embedded, onClose, children }: { embedded?: boolean; onClose: () => void; children: ReactNode }) {
   if (embedded) {
-    return <div className="flex flex-col h-full min-h-0 overflow-hidden bg-zinc-50 dark:bg-zinc-950">{children}</div>;
+    return <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-zinc-50 dark:bg-zinc-950">{children}</div>;
   }
   return (
     <div

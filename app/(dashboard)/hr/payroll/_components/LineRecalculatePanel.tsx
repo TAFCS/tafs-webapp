@@ -149,7 +149,7 @@ export function LineRecalculatePanel({ run, line, canPay, onRecorded }: Props) {
     : [];
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col flex-1 min-h-0">
       {/* What changes */}
       <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-3 shrink-0">
         <p className="flex items-start gap-1.5 text-[11px] text-zinc-500">
@@ -213,8 +213,9 @@ export function LineRecalculatePanel({ run, line, canPay, onRecorded }: Props) {
         )}
       </div>
 
-      {/* The line, day by day */}
-      <div className="flex-1 min-h-0">
+      {/* The line, day by day. A flex chain, not h-full, so the line's own
+          scroll area gets a real height in every browser. */}
+      <div className="flex-1 min-h-0 flex flex-col">
         {shown ? (
           <PayrollLineDetailModal
             campusId={run.campus_id}
