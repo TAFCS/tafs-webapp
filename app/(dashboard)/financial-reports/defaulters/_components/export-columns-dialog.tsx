@@ -19,6 +19,9 @@ export const DEFAULTER_EXPORT_COLUMNS = [
   { key: "name", label: "Student name" },
   { key: "status", label: "Status" },
   { key: "contact", label: "Contact (guardian phones)" },
+  { key: "last_billed", label: "Last billed (month of the latest voucher)" },
+  { key: "not_billed", label: "Not billed yet (due months with no voucher)" },
+  { key: "months_unpaid", label: "Months unpaid (billed or not)" },
   { key: "months", label: "Month columns" },
   { key: "amount", label: "Defaulting amount" },
   { key: "remarks", label: "Remarks" },
@@ -29,13 +32,27 @@ export const ALL_EXPORT_KEYS: DefaulterExportColumn[] = DEFAULTER_EXPORT_COLUMNS
 const ALL_KEYS = ALL_EXPORT_KEYS;
 
 /**
+ * TAFSD-764: the school's standard sheet — every column except the billing
+ * ones, which are opt-in. Matches the backend's DEFAULTER_DEFAULT_COLUMN_KEYS:
+ * sending no columns gets exactly this.
+ */
+const BILLING_KEYS: readonly DefaulterExportColumn[] = ["last_billed", "not_billed", "months_unpaid"];
+export const DEFAULT_EXPORT_KEYS: DefaulterExportColumn[] = ALL_KEYS.filter((k) => !BILLING_KEYS.includes(k));
+
+/** True when `picked` is the standard sheet, so the request can leave `columns` out. */
+export function isDefaultExportColumns(picked: readonly DefaulterExportColumn[]): boolean {
+  return picked.length === DEFAULT_EXPORT_KEYS.length && DEFAULT_EXPORT_KEYS.every((k) => picked.includes(k));
+}
+
+/**
  * TAFSD-417: each column's Excel width (financial-reports.service.ts
  * buildStudentMonthReport) and how many width units fit across a landscape
  * page at the PDF's smallest shrink (sheet-pdf.ts MIN_SCALE). The server has
  * the last word — a sheet too wide for A4 goes on A3 whatever is picked.
  */
 const COLUMN_WIDTH: Record<DefaulterExportColumn, number> = {
-  sno: 5, cc: 8, gr: 8, link_to_gr: 14, level: 11, name: 30, status: 11, contact: 24, months: 0, amount: 15, remarks: 34,
+  sno: 5, cc: 8, gr: 8, link_to_gr: 14, level: 11, name: 30, status: 11, contact: 24,
+  last_billed: 10, not_billed: 16, months_unpaid: 9, months: 0, amount: 15, remarks: 34,
 };
 const MONTH_COLUMN_WIDTH = 10;
 /** EARLIER is wider than a month: the sheet widens it to fit its header (TAFSD-425). */
@@ -63,7 +80,7 @@ interface Props {
   /** The as-of date, so the dialog can name the months the file will cover. */
   asOfDate: string;
   onCancel: () => void;
-  /** Columns in sheet order; `undefined` when every column is ticked (the full sheet). */
+  /** Columns in sheet order; `undefined` for the standard sheet (every column but the opt-in billing ones). */
   onExport: (columns: DefaulterExportColumn[] | undefined, monthsBack: number, paper?: PdfPaper) => void;
 }
 
@@ -103,7 +120,7 @@ export function ExportColumnsDialog({
 
   const submit = () => {
     if (!picked.length) return;
-    onExport(picked.length === ALL_KEYS.length ? undefined : picked, monthsBack, isPdf ? paper : undefined);
+    onExport(isDefaultExportColumns(picked) ? undefined : picked, monthsBack, isPdf ? paper : undefined);
   };
 
   return (
@@ -137,6 +154,9 @@ export function ExportColumnsDialog({
           <div className="flex items-center gap-3 mb-2 text-[11px] font-bold">
             <button type="button" onClick={() => setPicked(ALL_KEYS)} className="text-zinc-800 dark:text-zinc-200 hover:underline">
               Select all
+            </button>
+            <button type="button" onClick={() => setPicked(DEFAULT_EXPORT_KEYS)} className="text-zinc-500 hover:underline">
+              Standard sheet
             </button>
             <button type="button" onClick={() => setPicked([])} className="text-zinc-500 hover:underline">
               Clear

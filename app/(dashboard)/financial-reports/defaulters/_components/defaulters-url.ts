@@ -16,6 +16,8 @@ export const SORTS = [
   { id: "oldest_arrear", label: "Oldest arrear" },
   { id: "arrear_head_count", label: "Arrear heads" },
   { id: "student_name", label: "Name" },
+  { id: "months_unpaid_total", label: "Months unpaid" },
+  { id: "last_billed", label: "Last billed" },
 ] as const;
 
 export const SEVERITY_IDS = ["EXPIRING", "WATCH", "DEFAULTER", "SEVERE", "CRITICAL"] as const;
@@ -41,13 +43,15 @@ export const DEFAULTERS_SCHEMA = {
   max: { kind: "text" },
   severity: { kind: "list", allowed: SEVERITY_IDS },
   arrear_month: { kind: "text" },
+  // TAFSD-764: "YYYY-MM" fee months of the latest voucher, several at once.
+  last_billed: { kind: "list" },
   cc: { kind: "text" },
   view: { kind: "text", default: "students", allowed: VIEWS.map((v) => v.id) },
   sort: { kind: "text", default: "months_behind", allowed: SORTS.map((s) => s.id) },
   strip: { kind: "text", default: "12" },
   // Export options (Students view).
   breakdown: { kind: "flag" },
-  group: { kind: "text", default: "none", allowed: ["none", "class", "section", "family"] },
+  group: { kind: "text", default: "none", allowed: ["none", "class", "section", "family", "last_billed"] },
   cols: { kind: "list", allowed: DEFAULTER_EXPORT_COLUMNS.map((c) => c.key) },
   months_back: { kind: "text" },
   paper: { kind: "text", default: "A4", allowed: ["A4", "A3"] },
