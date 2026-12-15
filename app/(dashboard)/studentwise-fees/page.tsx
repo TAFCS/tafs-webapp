@@ -31,6 +31,8 @@ import {
     type BenefitsState,
 } from "@/lib/student-benefits";
 import { useUserScope } from "@/hooks/use-tile-access";
+import { StudentFeesPrintButton } from "@/components/student-fees/StudentFeesPrintButton";
+import type { StudentFeesLine } from "@/components/student-fees/StudentFeesPDF";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -129,6 +131,15 @@ const getPreviousYear = (year: string) => {
     const parts = year.split("-");
     if (parts.length !== 2) return "";
     return `${parseInt(parts[0]) - 1}-${parseInt(parts[1]) - 1}`;
+};
+
+// Status words on the A4 print (TAFSD-755).
+const PRINT_STATUS: Record<string, string> = {
+    PAID: "PAID",
+    PARTIALLY_PAID: "PART PAID",
+    ISSUED: "ISSUED",
+    NOT_ISSUED: "NOT ISSUED",
+    WAIVED: "WAIVED",
 };
 
 function calendarYear(academicYearStart: number, monthNum: number): number {
@@ -1193,6 +1204,28 @@ function StudentwiseFeeEditor() {
     // keyboard navigation may land on.
     const totalCols = showScholarshipCol ? COLS.length : COLS.length - 1;
 
+    // TAFSD-755: A4 print of the rows on screen (this student, this academic year).
+    const printCc = useMemo(() => {
+        const m = studentId.match(/\d+$/);
+        const cc = m ? parseInt(m[0]) : NaN;
+        return cc > 0 ? cc : null;
+    }, [studentId]);
+    const printLines = useCallback((): StudentFeesLine[] => rows.map((row) => {
+        const amount = parseFloat(row.amount || "0") || 0;
+        // Same rule as the grid's Final figure: MTF only, final rounded to a whole number.
+        const pctNum = Number(row.feeId) === 1 ? parseFloat(row.scholarshipPercentage || "0") || 0 : 0;
+        const scholarshipPct = pctNum > 0 && pctNum <= 100 ? pctNum : 0;
+        const scholarshipAmount = scholarshipPct > 0 ? amount - Math.round(amount * (1 - scholarshipPct / 100)) : 0;
+        return {
+            description: row.description_prefix ? `${row.description_prefix} — ${row.feeDescription}` : row.feeDescription,
+            month: row.initialMonth,
+            status: PRINT_STATUS[row.status ?? "NOT_ISSUED"] ?? String(row.status).replace(/_/g, " "),
+            amount,
+            scholarshipPct,
+            scholarshipAmount,
+        };
+    }), [rows]);
+
     const navigate = useCallback((dr: number, dc: number) => {
         setActiveCell((prev) => {
             const r = prev ? Math.max(0, Math.min(totalRows - 1, prev.row + dr)) : 0;
@@ -2221,6 +2254,15 @@ function StudentwiseFeeEditor() {
                             </button>
                         )}
                     </div>
+                    {printCc != null && (
+                        <StudentFeesPrintButton
+                            cc={printCc}
+                            academicYear={selectedYear}
+                            lines={printLines}
+                            disabled={isTemplate}
+                            disabledReason="Nothing is saved for this student and year yet. Save the schedule first."
+                        />
+                    )}
                 </div>
             )}
 
