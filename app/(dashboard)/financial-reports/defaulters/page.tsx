@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, BellRing, CheckSquare, Info, LayoutDashboard, Loader2, Search } from "lucide-react";
+import { AlertTriangle, BellRing, CalendarClock, CheckSquare, Info, LayoutDashboard, Loader2, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
@@ -24,7 +24,8 @@ import {
 import { MonthStrip, StripLegend, type StripCell } from "./_components/month-strip";
 import { SeverityBar, type SeverityDistributionRow } from "./_components/severity-bar";
 import {
-  ALL_EXPORT_KEYS,
+  DEFAULT_EXPORT_KEYS,
+  isDefaultExportColumns,
   ExportColumnsDialog,
   type DefaulterExportColumn,
   type DefaulterExportFormat,
@@ -86,6 +87,14 @@ type StudentRow = {
   arrear_months_outside_window: number;
   /** Owed on fees dated in the selected arrear month; null when no month is picked. */
   arrear_month_owed: number | null;
+  /** TAFSD-764: fee month of the latest voucher ("YYYY-MM", "Nov 26"). */
+  last_billed_month: string | null;
+  last_billed_label: string | null;
+  /** TAFSD-764: due months with no voucher yet; never in the arrears figure. */
+  not_billed_labels: string[];
+  not_billed_amount: number;
+  /** TAFSD-764: months behind + unpaid billed months + months not billed yet. */
+  months_unpaid_total: number;
   /** TAFSD-384: latest "Notify through app" for this student. */
   last_notified?: LastNotified | null;
 };
@@ -171,6 +180,7 @@ function DefaultersReport() {
   const maxMonthsBehind = f.max;
   const arrearMonth = f.arrear_month;
   const severities = f.severity;
+  const lastBilled = f.last_billed;
   const ccSearch = f.cc;
   const studentStatuses = f.student_status;
   // TAFSD-675: a day plus which of its saved lists (12:00 AM / 4:00 PM backup,
@@ -223,11 +233,13 @@ function DefaultersReport() {
     max_months_behind: maxMonthsBehind.trim() ? Number(maxMonthsBehind.trim()) : undefined,
     arrear_month: arrearMonth || undefined,
     severity: severities.length ? severities.join(",") : undefined,
+    last_billed_month: lastBilled.length ? lastBilled.join(",") : undefined,
     sort_by: sortBy,
-    sort_dir: sortBy === "student_name" || sortBy === "oldest_arrear" ? "asc" : "desc",
+    // Last billed ascending: held back longest first.
+    sort_dir: sortBy === "student_name" || sortBy === "oldest_arrear" || sortBy === "last_billed" ? "asc" : "desc",
     view,
     cc: ccSearch.trim() ? Number(ccSearch.trim()) : undefined,
-  }), [f, asOfDate, stripMonths, minMonthsBehind, maxMonthsBehind, arrearMonth, severities, sortBy, view, ccSearch]);
+  }), [f, asOfDate, stripMonths, minMonthsBehind, maxMonthsBehind, arrearMonth, severities, lastBilled, sortBy, view, ccSearch]);
 
   useEffect(() => {
     setPage(1);
@@ -418,7 +430,7 @@ function DefaultersReport() {
   const modeMonths = totals?.months_behind_distribution?.mode ?? [];
   const encodeReport = (values: Partial<DefaultersValues>) =>
     encodeParams(DEFAULTERS_SCHEMA, { ...defaultsOf(DEFAULTERS_SCHEMA), ...values });
-  const pickedColumns: DefaulterExportColumn[] = f.cols.length ? (f.cols as DefaulterExportColumn[]) : ALL_EXPORT_KEYS;
+  const pickedColumns: DefaulterExportColumn[] = f.cols.length ? (f.cols as DefaulterExportColumn[]) : DEFAULT_EXPORT_KEYS;
   const monthsBack = Math.min(24, Math.max(1, Number(f.months_back) || stripMonths));
   const numberInput = "h-11 w-24 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400";
   const smallLabel = "text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1";
@@ -468,7 +480,7 @@ function DefaultersReport() {
           paper={f.paper as PdfPaper}
           onChange={({ picked, monthsBack: mb, paper }) =>
             set({
-              ...(picked !== undefined && { cols: picked.length === ALL_EXPORT_KEYS.length ? [] : picked }),
+              ...(picked !== undefined && { cols: isDefaultExportColumns(picked) ? [] : picked }),
               ...(mb !== undefined && { months_back: mb === stripMonths ? "" : String(mb) }),
               ...(paper !== undefined && { paper }),
             })
@@ -605,6 +617,23 @@ function DefaultersReport() {
                 onClear={() => set({ severity: [] })}
               />
             </div>
+            {/* TAFSD-764: vouchers aren't generated for students who haven't paid, so
+                separate them by the month of their latest voucher. Live list only: the
+                saved lists don't carry it. */}
+            {mode === "live" && (
+            <div className="min-w-[190px]">
+              <FilterDropdown
+                label="Last billed"
+                icon={CalendarClock}
+                value={lastBilled}
+                options={lastBilledOptions(asOfDate)}
+                placeholder="Any month"
+                onToggle={(id) => set({ last_billed: toggleId(lastBilled, id) })}
+                onSetValue={(ids) => set({ last_billed: ids })}
+                onClear={() => set({ last_billed: [] })}
+              />
+            </div>
+            )}
           </>
         }
         more={
@@ -644,8 +673,8 @@ function DefaultersReport() {
           </>
         }
         moreActive={arrearMonth !== "" || ccSearch !== "" || f.as_of !== ""}
-        whoActive={minMonthsBehind !== 1 || maxMonthsBehind !== "" || severities.length > 0}
-        onClear={() => set({ min: "1", max: "", severity: [], arrear_month: "", cc: "" })}
+        whoActive={minMonthsBehind !== 1 || maxMonthsBehind !== "" || severities.length > 0 || lastBilled.length > 0}
+        onClear={() => set({ min: "1", max: "", severity: [], last_billed: [], arrear_month: "", cc: "" })}
         show={
           mode === "compare" ? undefined : mode === "history" ? (
             <Segmented
@@ -698,12 +727,13 @@ function DefaultersReport() {
                 <>
                   <Segmented
                     label="Group by"
-                    value={f.group as "none" | "class" | "section" | "family"}
+                    value={f.group as "none" | "class" | "section" | "family" | "last_billed"}
                     options={[
                       { id: "none", label: "None" },
                       { id: "class", label: "Class" },
                       { id: "section", label: "Section" },
                       { id: "family", label: "Family" },
+                      { id: "last_billed", label: "Last billed" },
                     ]}
                     onChange={(v) => set({ group: v })}
                   />
@@ -942,6 +972,23 @@ const STATUS_CHIP: Record<string, string> = {
   GRADUATED: "bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
 };
 
+/**
+ * TAFSD-764: the fee months a student's latest voucher can be for — the 12
+ * months ending at the as-of month, newest first ("2026-12" → "Dec 2026").
+ */
+function lastBilledOptions(asOfDate: string): { id: string; label: string }[] {
+  const [y, m] = asOfDate.split("-").map(Number);
+  if (!y || !m) return [];
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const end = y * 12 + (m - 1);
+  return Array.from({ length: 12 }, (_, i) => {
+    const idx = end - i;
+    const year = Math.floor(idx / 12);
+    const month = (idx % 12) + 1;
+    return { id: `${year}-${String(month).padStart(2, "0")}`, label: `${names[month - 1]} ${year}` };
+  });
+}
+
 const TH = "px-3 py-3 text-left text-[10px] font-black uppercase tracking-widest text-zinc-400 whitespace-nowrap";
 const TD = "px-3 py-3 text-sm text-zinc-700 dark:text-zinc-200 whitespace-nowrap";
 
@@ -991,6 +1038,7 @@ function StudentsTable({
           <th className={TH}>Status</th>
           <th className={TH}>Class</th>
           <th className={TH}>Behind</th>
+          <th className={TH}>Billing</th>
           <th className={TH}>Payment history</th>
           <th className={TH}>Oldest arrear</th>
           <th className={`${TH} text-right`}>Arrears</th>
@@ -1048,6 +1096,24 @@ function StudentsTable({
                   {row.category === "EXPIRING"
                     ? "unpaid past expiry; arrears on next voucher"
                     : `${spec?.label} · ${row.arrear_head_count} head${row.arrear_head_count === 1 ? "" : "s"}`}
+                </p>
+              </td>
+              {/* TAFSD-764: when they were last billed, and what is due but not billed. */}
+              <td className={TD}>
+                <p className="font-semibold whitespace-nowrap">
+                  {row.last_billed_label ? `Last billed ${row.last_billed_label}` : "—"}
+                </p>
+                {row.not_billed_labels.length > 0 && (
+                  <p
+                    className="text-[11px] font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap"
+                    title="Due, but no voucher was generated. Not included in the Arrears figure."
+                  >
+                    Not billed: {row.not_billed_labels.join(", ")}
+                    {row.not_billed_amount > 0 ? ` (${formatRs(row.not_billed_amount)})` : ""}
+                  </p>
+                )}
+                <p className="text-[11px] text-zinc-400 whitespace-nowrap">
+                  {row.months_unpaid_total} month{row.months_unpaid_total === 1 ? "" : "s"} unpaid
                 </p>
               </td>
               <td className={TD}>
