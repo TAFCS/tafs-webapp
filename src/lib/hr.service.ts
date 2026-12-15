@@ -819,6 +819,8 @@ export interface PayrollAdjustment {
   carried_from_id: number | null;
   /** TAFSD-727: pays back NPD; its amount is set by Change NPD. */
   linked_to_npd: boolean;
+  /** TAFSD-745: worked out by Recalculate from attendance; its amount and type can't be edited. */
+  is_correction?: boolean;
   created_at: string;
 }
 
@@ -834,6 +836,45 @@ export interface PaidOutside {
 }
 
 /** TAFSD-727: what a new NPD monthly amount would do. */
+/** TAFSD-745: the attendance deductions a correction recalculates. */
+export interface LineCorrectionComponents {
+  absence_deduction: number;
+  half_day_deduction: number;
+  late_deduction: number;
+  early_leave_deduction: number;
+  break_deduction: number;
+}
+
+/** TAFSD-745: a finalized line worked out again from today's attendance and the let-offs tried. Nothing is saved. */
+export interface LineCorrectionPreview {
+  run_id: number;
+  employee_id: number;
+  line_paid: boolean;
+  finalized: { components: LineCorrectionComponents; total: number };
+  /** As finalized, or as the latest correction left it: what the difference is measured from. */
+  current: { components: LineCorrectionComponents; total: number; waivers: DeductionWaivers; correction_id: number | null };
+  proposed: { components: LineCorrectionComponents; total: number; waivers: DeductionWaivers };
+  /** + pays the employee more, - recovers. */
+  difference: number;
+  summary: string;
+  corrections: number;
+  /** The line's attendance as it is today, to show day by day. */
+  attendance: LineCorrectionComponents & {
+    daily_breakdown: DayBreakdownEntry[];
+    scheduled_working_days: number;
+    present_days: number;
+    late_days: number;
+    half_days: number;
+    absent_days: number;
+    excused_days: number;
+    unpaid_leave_days: number;
+    unresolved_days: number;
+    total_break_minutes: number;
+    total_late_minutes: number;
+    total_early_leave_minutes: number;
+  };
+}
+
 export interface NpdChangePreview {
   plan_id: number;
   total_amount: number;
@@ -2112,6 +2153,29 @@ export const hrService = {
   /** Without new_monthly: the plan as it stands. */
   async previewNpdChange(employeeId: number, params: { run_id?: number; new_monthly?: number }): Promise<NpdChangePreview> {
     const { data } = await api.get<ApiEnvelope<NpdChangePreview>>(`/v1/hr/payroll/runs/npd-change/${employeeId}/preview`, { params });
+    return data.data;
+  },
+  /** TAFSD-745: work a finalized line out again with these let-offs (omitted = the ones in effect). */
+  async previewLineCorrection(runId: number, employeeId: number, waivers?: DeductionWaivers): Promise<LineCorrectionPreview> {
+    const { data } = await api.post<ApiEnvelope<LineCorrectionPreview>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/correction/preview`,
+      waivers ? { waivers } : {},
+    );
+    return data.data;
+  },
+  /** TAFSD-745: record the difference as an adjustment. expected_amount is the difference shown. */
+  async recordLineCorrection(
+    runId: number,
+    employeeId: number,
+    payload: {
+      waivers: DeductionWaivers;
+      expected_amount: number;
+      reason: string;
+      apply_in: 'THIS_RUN' | 'NEXT_RUN';
+      paid_outside?: PaidOutside;
+    },
+  ): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/correction`, payload);
     return data.data;
   },
   /** Returns the run it was changed from, refreshed; null when the employee has no payroll yet. */

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { X, Loader2, AlertCircle, Plus, Minus, CheckCircle2, Undo2, Pencil, Ban, ArrowRightCircle, PiggyBank } from "lucide-react";
+import { X, Loader2, AlertCircle, Plus, Minus, CheckCircle2, Undo2, Pencil, Ban, ArrowRightCircle, PiggyBank, Calculator } from "lucide-react";
 import { hrService, PaidOutside, PayrollAdjustment, PayrollAdjustmentKind, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { PaidOutsideFields, emptyPaidOutside, paidOutsidePayload, paidOutsideReady } from "./PaidOutsideFields";
+import { LineRecalculatePanel } from "./LineRecalculatePanel";
 
 /**
  * TAFSD-726: everything paid or recovered on top of one employee's net pay:
@@ -82,6 +83,10 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // TAFSD-745: a finalized line's attendance deductions can be worked out again here.
+  const canRecalculate = canAdjust && lineFinal;
+  const [tab, setTab] = useState<"list" | "recalc">("list");
+  const recalc = canRecalculate && tab === "recalc";
 
   const due = adjustmentsDue(line);
   const paid = adjustmentsPaid(line);
@@ -185,6 +190,9 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
               )}
             </p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 break-words">{a.reason}</p>
+            {a.is_correction && (
+              <p className="text-[10px] text-zinc-400 mt-0.5">Worked out by Recalculate. To change it, cancel it (latest first) and recalculate.</p>
+            )}
           </div>
           <span className={`text-sm font-black whitespace-nowrap ${a.amount < 0 ? "text-rose-600" : "text-emerald-600"}`}>
             {signedPkr(a.amount)}
@@ -203,7 +211,7 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                 {salaryPaid ? (a.amount < 0 ? "Mark recovered" : "Mark paid") : "Already paid outside payroll"}
               </button>
             )}
-            {editable && (
+            {editable && !a.is_correction && (
               <button onClick={() => startEdit(a)} className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300 hover:underline">
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </button>
@@ -408,7 +416,7 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="w-full max-w-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden"
+        className={`w-full ${recalc ? "max-w-4xl h-[92vh]" : "max-w-lg max-h-[90vh]"} bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
@@ -421,6 +429,42 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
           </button>
         </div>
 
+        {canRecalculate && (
+          <div className="flex gap-1 px-6 pt-3 bg-white dark:bg-zinc-900 border-b border-zinc-100 dark:border-zinc-800 shrink-0" role="tablist">
+            {(
+              [
+                { id: "list", label: "Adjustments", icon: Plus },
+                { id: "recalc", label: "Recalculate", icon: Calculator },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`inline-flex items-center gap-1.5 px-3 h-9 text-sm font-semibold border-b-2 -mb-px ${
+                  tab === t.id ? "border-primary text-primary" : "border-transparent text-zinc-500 hover:text-zinc-700"
+                }`}
+              >
+                <t.icon className="h-3.5 w-3.5" /> {t.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {recalc ? (
+          <div className="flex-1 min-h-0">
+            <LineRecalculatePanel
+              run={run}
+              line={line}
+              canPay={canPay}
+              onRecorded={(updated, message) => {
+                setTab("list");
+                onChanged(updated, message);
+              }}
+            />
+          </div>
+        ) : (
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900/50 p-2.5">
@@ -615,6 +659,7 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );
