@@ -526,6 +526,9 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
           </div>
           )}
 
+          {/* Everything below the header scrolls as one, so the day list gets
+              the modal's full height instead of what the panels above leave. */}
+          <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-y-auto">
           {/* Period summary */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-6 py-3 bg-zinc-50 dark:bg-zinc-900/50 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
             <div className="text-center">
@@ -729,8 +732,8 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
             </div>
           )}
 
-          {/* Legend */}
-          <div className="flex flex-wrap items-center gap-3 px-6 py-2.5 bg-white dark:bg-zinc-900/80 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
+          {/* Legend — stays pinned while the days scroll under it */}
+          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 px-6 py-2.5 bg-white dark:bg-zinc-900 border-b border-zinc-100 dark:border-zinc-800">
             {(Object.entries(SEG) as [SegType, typeof SEG[SegType]][]).map(([k, v]) => (
               <div key={k} className="flex items-center gap-1.5">
                 <span className={`w-3 h-3 rounded-sm flex-shrink-0 ${v.bg}`} />
@@ -748,7 +751,7 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
           </div>
 
           {/* Day list */}
-          <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 space-y-2">
+          <div className="p-4 space-y-2">
             {localBreakdown.map(day => {
               const effClass = day.classification;
               const pill = PILL[effClass];
@@ -1160,6 +1163,7 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
                 </div>
               );
             })}
+          </div>
           </div>
       </LineShell>
     </>
