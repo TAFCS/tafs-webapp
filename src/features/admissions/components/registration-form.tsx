@@ -14,6 +14,8 @@ import { StudentProfileModal } from "@/src/features/students/components/student-
 import { StudentListItem } from "@/src/store/slices/studentsSlice";
 import { GRADE_NAME_TO_CODE, getCurrentAcademicYearForSystem, isClassOffered, resolveClassIdFromGrade } from "@/lib/fee-utils";
 import { QuickAdmissionsPopup } from "./quick-admissions-popup";
+import { SiblingDiscountNotice } from "@/components/student-fees/SiblingDiscountNotice";
+import { getSiblingDiscountForFamily, type SiblingDiscount } from "@/lib/sibling-discount.service";
 import { CountryCodeSelect } from "@/components/inputs/CountryCodeSelect";
 import { useRegistrationAccess } from "@/hooks/use-registration-access";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
@@ -229,6 +231,25 @@ export function RegistrationForm() {
     const { items: campuses, isLoading: isCampusesLoading } = useSelector((state: RootState) => state.campuses);
     const [currentStep, setCurrentStep] = useState(1);
     const [fetchingCnic, setFetchingCnic] = useState<"father" | "mother" | null>(null);
+    // TAFSD-757: the family a parent's CNIC found, and its sibling discount
+    // (which child this will be, the % of MTF). Shown only, never applied.
+    const [siblingFamilyId, setSiblingFamilyId] = useState<number | null>(null);
+    const [siblingDiscount, setSiblingDiscount] = useState<SiblingDiscount | null>(null);
+    const [siblingLoading, setSiblingLoading] = useState(false);
+
+    useEffect(() => {
+        if (siblingFamilyId == null) {
+            setSiblingDiscount(null);
+            return;
+        }
+        let cancelled = false;
+        setSiblingLoading(true);
+        getSiblingDiscountForFamily(siblingFamilyId)
+            .then((result) => { if (!cancelled) setSiblingDiscount(result); })
+            .catch(() => { if (!cancelled) setSiblingDiscount(null); })
+            .finally(() => { if (!cancelled) setSiblingLoading(false); });
+        return () => { cancelled = true; };
+    }, [siblingFamilyId]);
     // TAFSD-597: default to the current session of the chosen system (Cambridge
     // and A-Level start in August, Secondary in April). It follows the system
     // until someone picks a year or a saved record brings one.
@@ -544,6 +565,7 @@ export function RegistrationForm() {
             if (response.data?.success && response.data.data) {
                 const guardian = response.data.data;
                 const family = guardian.family;
+                if (family?.id) setSiblingFamilyId(family.id);
                 
                 setFormData(prev => {
                     const updates: any = {};
@@ -956,6 +978,7 @@ export function RegistrationForm() {
         setLegacyGr("");
         setDocSlots({});
         setDocFiling(null);
+        setSiblingFamilyId(null);
     };
 
     // Map academic_system labels ("Cambridge", "A-Level", "Secondary", etc.) to the
@@ -1779,7 +1802,16 @@ export function RegistrationForm() {
                                         </div>
                                         <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-1.5">Mother&apos;s Name (Optional)</label>
                                         <input type="text" name="motherName" value={formData.motherName || ""} onChange={handleInputChange} className="w-full px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg uppercase focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" />
-                                    </div>                                    <div>
+                                    </div>
+                                    {siblingFamilyId != null && (
+                                        <div className="md:col-span-2">
+                                            <SiblingDiscountNotice
+                                                discount={siblingDiscount}
+                                                loading={siblingLoading}
+                                                isNewStudent
+                                            />
+                                        </div>
+                                    )}                                    <div>
                                         <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-1.5">Date of Birth</label>
                                         <div className="flex gap-2">
                                             <input type="text" name="dobDay" value={formData.dobDay || ""} onChange={handleInputChange} placeholder="DD" className="w-1/3 px-3 py-2 border border-zinc-300 dark:border-zinc-700 rounded-lg text-center" />

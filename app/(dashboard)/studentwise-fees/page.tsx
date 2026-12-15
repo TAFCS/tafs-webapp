@@ -32,6 +32,8 @@ import {
 } from "@/lib/student-benefits";
 import { useUserScope } from "@/hooks/use-tile-access";
 import { StudentFeesPrintButton } from "@/components/student-fees/StudentFeesPrintButton";
+import { SiblingDiscountNotice } from "@/components/student-fees/SiblingDiscountNotice";
+import { getSiblingDiscountForStudent, type SiblingDiscount } from "@/lib/sibling-discount.service";
 import type { StudentFeesLine } from "@/components/student-fees/StudentFeesPDF";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -925,6 +927,26 @@ function StudentwiseFeeEditor() {
             setInstallmentPlans([]);
         }
     }, [studentId, selectedYear, fetchInstallmentPlans]);
+
+    // TAFSD-757: which child this is in the family and the sibling discount %
+    // of MTF. Shown only; nothing is added to the schedule.
+    const [siblingDiscount, setSiblingDiscount] = useState<SiblingDiscount | null>(null);
+    const [siblingLoading, setSiblingLoading] = useState(false);
+    useEffect(() => {
+        const match = studentId.match(/\d+$/);
+        const cc = match ? parseInt(match[0]) : 0;
+        setSiblingDiscount(null);
+        if (cc <= 0 || isGraduated) return;
+        let cancelled = false;
+        setSiblingLoading(true);
+        getSiblingDiscountForStudent(cc)
+            .then((result) => { if (!cancelled) setSiblingDiscount(result); })
+            .catch(() => { /* no sibling note if it can't be read */ })
+            .finally(() => { if (!cancelled) setSiblingLoading(false); });
+        return () => { cancelled = true; };
+    }, [studentId, isGraduated]);
+    const firstMtfRow = rows.find(r => r.feeId === 1);
+    const siblingMtfMonthly = firstMtfRow ? (parseFloat(firstMtfRow.amount) || 0) : null;
 
     // A different student starts from their own state: the column reverts to
     // hidden unless that student actually has a scholarship.
@@ -2172,6 +2194,16 @@ function StudentwiseFeeEditor() {
                     <AlertCircle className="h-5 w-5 text-red-400 shrink-0" /><span>{loadError}</span>
                     <button onClick={() => setLoadError(null)} className="ml-auto p-1 hover:bg-black/5 rounded-lg"><X className="h-4 w-4 opacity-40" /></button>
                 </div>
+            )}
+
+            {/* TAFSD-757: sibling discount by child number (shown only) */}
+            {studentId && !isGraduated && (
+                <SiblingDiscountNotice
+                    discount={siblingDiscount}
+                    loading={siblingLoading}
+                    mtfMonthly={siblingMtfMonthly}
+                    hideWhenFirstChild
+                />
             )}
 
             {/* Annual Fee & Tuition Projection Stats */}
