@@ -180,6 +180,18 @@ export type SpreadResult = TreeDetail & { spread?: { done: string[]; skipped: st
 
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 
+/** TAFSD-769: exams that would be touched by a remove or delete in Subjects. */
+export interface ExamUsage {
+    runs: { id: number; name: string; status: "DRAFT" | "PUBLISHED"; tree_id: number; class: string | null }[];
+}
+
+/** "• JR-I — First Semester Exams (published)" lines, at most 8. */
+export function examUsageLines(u: ExamUsage): string {
+    const lines = u.runs.slice(0, 8).map((r) => `• ${r.class ?? "?"} — ${r.name}${r.status === "PUBLISHED" ? " (published)" : " (draft)"}`);
+    if (u.runs.length > 8) lines.push(`• and ${u.runs.length - 8} more`);
+    return lines.join("\n");
+}
+
 export const subjectTreesService = {
     catalogue: (q?: string) => data<CatalogueSubject[]>(api.get("/v1/subject-trees/catalogue", { params: q?.trim() ? { q: q.trim() } : {} })),
     createSubject: (body: { name: string; subject_type: SubjectType }) => data<CatalogueSubject>(api.post("/v1/subject-trees/catalogue", body)),
@@ -216,6 +228,11 @@ export const subjectTreesService = {
     resetField: (id: number, field: string) => data<TreeDetail>(api.post(`/v1/subject-trees/nodes/${id}/reset/${field}`)),
     removeNode: (id: number) => data<TreeDetail>(api.delete(`/v1/subject-trees/nodes/${id}`)),
     restoreNode: (id: number) => data<TreeDetail>(api.post(`/v1/subject-trees/nodes/${id}/restore`)),
+    /** TAFSD-769: the exams that use a node (or what is under it) here and in `also`; read only. */
+    nodeExamUsage: (id: number, also?: number[]) =>
+        data<ExamUsage>(api.get(`/v1/subject-trees/nodes/${id}/exam-usage`, { params: also?.length ? { also: also.join(",") } : {} })),
+    /** TAFSD-769: the exams built on a tree. */
+    treeExamUsage: (id: number) => data<ExamUsage>(api.get(`/v1/subject-trees/${id}/exam-usage`)),
 
     addGroup: (treeId: number, body: { name: string; pick_count: number }) => data<TreeDetail>(api.post(`/v1/subject-trees/${treeId}/groups`, body)),
     updateGroup: (id: number, body: { name: string; pick_count: number }) => data<TreeDetail>(api.patch(`/v1/subject-trees/groups/${id}`, body)),
