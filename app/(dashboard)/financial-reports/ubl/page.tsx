@@ -1,9 +1,10 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, ArrowLeftRight, FileSpreadsheet, Filter, LayoutDashboard, Loader2, Lock, Scale, Search,
+  Activity, AlertTriangle, ArrowLeftRight, FileSpreadsheet, Filter, LayoutDashboard, Loader2, Lock, Scale, Search,
   Trash2, Upload, X,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -221,6 +222,13 @@ function UblCollectionsContent() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Link
+            href="/financial-reports/ubl/api-log"
+            className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+          >
+            <Activity className="h-3.5 w-3.5" />
+            API log
+          </Link>
           {canManage && (
             <button
               type="button"
