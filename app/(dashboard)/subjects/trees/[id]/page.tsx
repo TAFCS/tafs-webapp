@@ -9,6 +9,7 @@ import { useSubjectsAccess } from "@/hooks/use-subjects-access";
 import {
     GRADING_LABEL,
     SUBJECT_TYPE_LABEL,
+    examUsageLines,
     subjectErrMsg,
     subjectTreesService,
     type CatalogueSubject,
@@ -143,7 +144,19 @@ export default function SubjectTreePage() {
     const remove = async (n: TreeNode) => {
         const kids = live.filter((x) => x.parent_id === n.id).length;
         const where = isClass && alsoNames.length ? `${here} and ${alsoNames.join(", ")}` : here;
-        if (!confirm(`Remove ${n.label}${kids ? ` and the ${kids} part(s) under it` : ""} from ${where}?`)) return;
+        // TAFSD-769: exams are built on these rows; say which ones a remove touches.
+        let usage = "";
+        try {
+            const u = await subjectTreesService.nodeExamUsage(n.id, isClass ? alsoIds : undefined);
+            if (u.runs.length) {
+                usage =
+                    `\n\n${u.runs.length === 1 ? "An exam uses" : `${u.runs.length} exams use`} it:\n${examUsageLines(u)}` +
+                    "\n\nIt will be hidden from them: off their grids, timetables and marks totals. Their saved dates and marks for it are kept and come back if you restore it.";
+            }
+        } catch {
+            usage = "\n\nCouldn't check which exams use it.";
+        }
+        if (!confirm(`Remove ${n.label}${kids ? ` and the ${kids} part(s) under it` : ""} from ${where}?${usage}`)) return;
         const r = await act(isClass ? subjectTreesService.removeFromClasses(n.id, alsoIds) : subjectTreesService.removeNode(n.id), "Removed");
         if (r && selected === n.id) setSelected(null);
     };
@@ -192,6 +205,16 @@ export default function SubjectTreePage() {
     };
 
     const removeTree = async () => {
+        // TAFSD-769: a tree with exams can't be deleted; say which before asking.
+        try {
+            const u = await subjectTreesService.treeExamUsage(t.id);
+            if (u.runs.length) {
+                alert(`${here}'s subjects can't be deleted: ${u.runs.length === 1 ? "an exam is" : `${u.runs.length} exams are`} built on them.\n${examUsageLines(u)}\n\nDelete ${u.runs.length === 1 ? "it" : "them"} in Exams first.`);
+                return;
+            }
+        } catch {
+            // The delete itself refuses a tree with exams.
+        }
         if (!confirm(`Delete all of ${here}'s ${t.academic_year} subjects? You can set the class up again afterwards.`)) return;
         try {
             await subjectTreesService.deleteTree(t.id);
