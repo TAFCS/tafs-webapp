@@ -534,6 +534,19 @@ export interface BulkCalendarCreateResult {
   notification_warning?: string | null;
 }
 
+/** TAFSD-761: result of one student holiday save across campuses, classes and sections. */
+export interface ScopedCalendarCreateResult {
+  targets_total: number;
+  created: number;
+  skipped: number;
+  failed: number;
+  errors: { campus_id: number; class_id: number | null; section_id: number | null; message: string }[];
+  /** Picked combinations the campus doesn't run; nothing was written for them. */
+  not_offered: { campus_id: number; class_id: number; section_ids: number[] | null }[];
+  notification_report?: CalendarNotificationReport | null;
+  notification_warning?: string | null;
+}
+
 export interface EmployeeCalendarDaysResult {
   employees_total: number;
   dates_total: number;
@@ -1752,6 +1765,18 @@ export const hrService = {
     applies_to: string;
   }): Promise<BulkCalendarCreateResult> {
     const { data } = await api.post<ApiEnvelope<BulkCalendarCreateResult>>('/v1/hr/calendar/bulk', payload);
+    return data.data;
+  },
+  /** TAFSD-761: empty class_ids = whole campus; empty section_ids = whole class. */
+  async createScopedCalendarDays(payload: {
+    campus_ids: number[];
+    class_ids?: number[];
+    section_ids?: number[];
+    date: string;
+    day_type: "HOLIDAY" | "WORKDAY";
+    description?: string;
+  }): Promise<ScopedCalendarCreateResult> {
+    const { data } = await api.post<ApiEnvelope<ScopedCalendarCreateResult>>('/v1/hr/calendar/bulk-scoped', payload);
     return data.data;
   },
   async createEmployeeCalendarDays(payload: {

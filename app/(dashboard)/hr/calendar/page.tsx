@@ -23,6 +23,7 @@ import { useAppSelector } from "@/store/hooks";
 import type { CampusClass } from "@/store/slices/campusesSlice";
 import { useAcademicCalendarAccess } from "@/hooks/use-academic-calendar-access";
 import { todayPk } from "@/lib/report-url-params";
+import { ChipMultiSelect, type ChipOption } from "@/components/inputs/ChipMultiSelect";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -143,6 +144,11 @@ export default function CalendarPage() {
   const [syncDate, setSyncDate] = useState(todayPk());
   const [syncing, setSyncing] = useState(false);
   const [applyToAllCampuses, setApplyToAllCampuses] = useState(false);
+  // TAFSD-761: a new student entry can cover several campuses, classes and
+  // sections at once. Empty classes = whole campus; empty sections = whole class.
+  const [pickCampusIds, setPickCampusIds] = useState<number[]>([]);
+  const [pickClassIds, setPickClassIds] = useState<number[]>([]);
+  const [pickSectionIds, setPickSectionIds] = useState<number[]>([]);
   const [syncAllCampuses, setSyncAllCampuses] = useState(false);
   const [notificationHistory, setNotificationHistory] = useState<CalendarNotificationHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -178,6 +184,46 @@ export default function CalendarPage() {
   const selectedClass = offeredClasses.find((c) => String(c.id) === formData.class_id);
   const offeredSections = selectedClass?.sections ?? [];
   const isStudentTab = activeTab === "STUDENT";
+
+  const offeredClassesOf = (campus: Campus): CampusClass[] =>
+    (campus as Campus & { offered_classes?: CampusClass[] }).offered_classes ?? [];
+  // TAFSD-761 pick options: classes any picked campus runs, then sections any
+  // picked campus runs in any picked class.
+  const pickCampuses = campuses.filter((c) => pickCampusIds.includes(c.id));
+  const pickClassOptions: ChipOption[] = (() => {
+    const byId = new Map<number, ChipOption>();
+    for (const campus of pickCampuses) {
+      for (const cls of offeredClassesOf(campus)) {
+        if (!byId.has(cls.id)) byId.set(cls.id, { id: cls.id, label: cls.description });
+      }
+    }
+    return [...byId.values()].sort((a, b) => a.id - b.id);
+  })();
+  const pickSectionOptions: ChipOption[] = (() => {
+    const byId = new Map<number, ChipOption>();
+    for (const campus of pickCampuses) {
+      for (const cls of offeredClassesOf(campus)) {
+        if (!pickClassIds.includes(cls.id)) continue;
+        for (const sec of cls.sections ?? []) {
+          if (!byId.has(sec.id)) byId.set(sec.id, { id: sec.id, label: sec.description });
+        }
+      }
+    }
+    return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label));
+  })();
+  const usesScopedPick = isStudentTab && !editingDay;
+
+  // Narrowing campuses or classes drops picks that no longer apply.
+  useEffect(() => {
+    const ok = new Set(pickClassOptions.map((o) => o.id));
+    setPickClassIds((prev) => (prev.every((id) => ok.has(id)) ? prev : prev.filter((id) => ok.has(id))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickCampusIds, campuses]);
+  useEffect(() => {
+    const ok = new Set(pickSectionOptions.map((o) => o.id));
+    setPickSectionIds((prev) => (prev.every((id) => ok.has(id)) ? prev : prev.filter((id) => ok.has(id))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickCampusIds, pickClassIds, campuses]);
 
   const campusEmployees = employees.filter((e) => selectedCampusId == null || e.campus_id === selectedCampusId);
   const employeeSearchResults = (() => {
@@ -250,6 +296,9 @@ export default function CalendarPage() {
     setEditingDay(null);
     setModalMode(mode);
     setApplyToAllCampuses(false);
+    setPickCampusIds(selectedCampusId != null ? [selectedCampusId] : []);
+    setPickClassIds([]);
+    setPickSectionIds([]);
     setEmployeeSearch("");
     setShowEmployeeDropdown(false);
     setFormData({
@@ -284,7 +333,12 @@ export default function CalendarPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!applyToAllCampuses && selectedCampusId === null) return;
+    if (usesScopedPick) {
+      if (pickCampusIds.length === 0) {
+        setError("Pick at least one campus.");
+        return;
+      }
+    } else if (!applyToAllCampuses && selectedCampusId === null) return;
 
     const isWeekendOpen =
       formData.day_type === "WORKDAY" && (modalMode === "weekend-open" || isStudentTab);
@@ -318,6 +372,32 @@ export default function CalendarPage() {
         };
         const updated = await hrService.updateCalendarDay(editingDay.id, payload);
         applyCalendarSaveFeedback(setSuccess, setWarning, "Calendar entry updated. Attendance synced for that date.", updated);
+      } else if (usesScopedPick) {
+        const result = await hrService.createScopedCalendarDays({
+          campus_ids: pickCampusIds,
+          class_ids: pickClassIds,
+          section_ids: pickSectionIds,
+          date: formData.date,
+          day_type: formData.day_type,
+          description: formData.description.trim() || undefined,
+        });
+        const what = modalMode === "weekend-open" ? "Weekend opened" : "Holiday added";
+        applyCalendarSaveFeedback(
+          setSuccess,
+          setWarning,
+          `${what} for ${result.created} of ${result.targets_total} campus/class/section picks` +
+            (result.skipped > 0 ? ` (${result.skipped} already had an entry)` : "") +
+            (result.failed > 0 ? `; ${result.failed} failed` : "") +
+            ". Attendance is re-synced per campus in the background.",
+          {
+            conflict_warning:
+              result.not_offered.length > 0
+                ? `${result.not_offered.length} picked class${result.not_offered.length === 1 ? "" : "es"} don't run at some picked campuses (or not in the picked sections), so nothing was added there.`
+                : null,
+            notification_warning: result.notification_warning,
+            notification_report: result.notification_report,
+          },
+        );
       } else if (applyToAllCampuses) {
         const result = await hrService.createBulkCalendarDays({
           date: formData.date,
@@ -891,7 +971,7 @@ export default function CalendarPage() {
                 </p>
               </div>
               <div className="p-6 space-y-4">
-                {!editingDay && (
+                {!editingDay && !usesScopedPick && (
                   <label className="flex items-start gap-3 p-3 rounded-xl border border-purple-100 bg-purple-50/50 dark:border-purple-900/40 dark:bg-purple-950/20 cursor-pointer">
                     <input
                       type="checkbox"
@@ -968,7 +1048,34 @@ export default function CalendarPage() {
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   />
                 </div>
-                {activeTab === "STUDENT" && !applyToAllCampuses ? (
+                {usesScopedPick ? (
+                  <div className="space-y-3 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
+                    <ChipMultiSelect
+                      label="Campuses"
+                      options={campuses.map((c) => ({ id: c.id, label: c.campus_name }))}
+                      selected={pickCampusIds}
+                      onChange={setPickCampusIds}
+                    />
+                    <ChipMultiSelect
+                      label="Classes (optional)"
+                      options={pickClassOptions}
+                      selected={pickClassIds}
+                      onChange={setPickClassIds}
+                      emptyLabel="None picked: the whole campus."
+                      disabled={pickCampusIds.length === 0}
+                      disabledHint="Pick a campus first."
+                    />
+                    <ChipMultiSelect
+                      label="Sections (optional)"
+                      options={pickSectionOptions}
+                      selected={pickSectionIds}
+                      onChange={setPickSectionIds}
+                      emptyLabel="None picked: every section of the picked classes."
+                      disabled={pickClassIds.length === 0}
+                      disabledHint="Pick a class to narrow to sections."
+                    />
+                  </div>
+                ) : activeTab === "STUDENT" && !applyToAllCampuses ? (
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="text-xs font-bold text-zinc-400 uppercase">Class (optional)</label>
