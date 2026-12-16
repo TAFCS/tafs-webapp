@@ -26,6 +26,18 @@ export interface ClassScheduleDay {
   intermediate_time: string | null;
 }
 
+/** TAFSD-760: outcome of a bulk action on class schedules. */
+export interface BulkScheduleResult {
+  total: number;
+  done: number;
+  /** bulk-create: a schedule for that class already starts on that date. */
+  skipped: number;
+  failed: number;
+  errors: { id?: number; class_id?: number; message: string }[];
+  notification: { families_notified: number; skipped_no_family: number; failed: number } | null;
+  notification_warning: string | null;
+}
+
 export interface ClassCheckInSchedule {
   id: number;
   class_id: number;
@@ -722,6 +734,61 @@ export const attendanceService = {
     const { data } = await api.post<ApiEnvelope<ClassTimingNotificationPreview>>(
       '/v1/hr/class-check-in-schedules/preview-notification',
       payload,
+    );
+    return data.data;
+  },
+
+  // ── TAFSD-760: bulk actions on class schedules ──────────────────────────
+
+  /** One set of timings saved as a new schedule for each class. */
+  async bulkCreateClassCheckInSchedules(payload: {
+    campus_id: number;
+    class_ids: number[];
+    expected_check_in: string;
+    end_time?: string | null;
+    intermediate_time?: string | null;
+    effective_from: string;
+    effective_to?: string | null;
+    days?: ScheduleDayPayload[];
+    notify_parents?: boolean;
+  }): Promise<BulkScheduleResult> {
+    const { data } = await api.post<ApiEnvelope<BulkScheduleResult>>(
+      '/v1/hr/class-check-in-schedules/bulk-create',
+      payload,
+    );
+    return data.data;
+  },
+
+  /** The same change to every schedule picked; a field left out keeps each row's own value. */
+  async bulkUpdateClassCheckInSchedules(payload: {
+    ids: number[];
+    expected_check_in?: string;
+    end_time?: string;
+    intermediate_time?: string;
+    effective_from?: string;
+    effective_to?: string;
+    notify_parents?: boolean;
+  }): Promise<BulkScheduleResult> {
+    const { data } = await api.post<ApiEnvelope<BulkScheduleResult>>(
+      '/v1/hr/class-check-in-schedules/bulk-update',
+      payload,
+    );
+    return data.data;
+  },
+
+  async bulkDeleteClassCheckInSchedules(ids: number[]): Promise<BulkScheduleResult> {
+    const { data } = await api.post<ApiEnvelope<BulkScheduleResult>>(
+      '/v1/hr/class-check-in-schedules/bulk-delete',
+      { ids },
+    );
+    return data.data;
+  },
+
+  /** Tell parents each picked schedule's current timings. */
+  async bulkNotifyClassCheckInSchedules(ids: number[]): Promise<BulkScheduleResult> {
+    const { data } = await api.post<ApiEnvelope<BulkScheduleResult>>(
+      '/v1/hr/class-check-in-schedules/bulk-notify',
+      { ids },
     );
     return data.data;
   },

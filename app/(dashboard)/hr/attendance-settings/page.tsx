@@ -16,10 +16,13 @@ import {
   Settings2,
   User,
   Users2,
+  Bell,
+  X,
 } from "lucide-react";
 import { campusesService, Campus, CampusClassInfo } from "@/lib/campuses.service";
 import {
   attendanceService,
+  BulkScheduleResult,
   ClassCheckInSchedule,
   ClassTimingNotificationPreview,
   ScheduleDayPayload,
@@ -28,6 +31,7 @@ import { hrService, PolicySet, PolicyRule, Department, EmployeeProfile, Segment 
 import { useAttendanceSettingsAccess } from "@/hooks/use-attendance-settings-access";
 import { getCurrentAcademicYear } from "@/lib/fee-utils";
 import { todayPk } from "@/lib/report-url-params";
+import { ChipMultiSelect } from "@/components/inputs/ChipMultiSelect";
 
 /**
  * A Prisma `@db.Time` column arrives as an ISO instant pinned to 1970-01-01, so
@@ -63,8 +67,17 @@ function overrideNote(
   );
 }
 
+/** The API's message for a failed request, or the fallback. */
+function apiMessage(err: unknown, fallback: string): string {
+  const message = (err as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
+  if (Array.isArray(message)) return message.join(", ");
+  return message || fallback;
+}
+
 export default function AttendanceSettingsPage() {
   const access = useAttendanceSettingsAccess();
+  // TAFSD-760: bulk actions need the same right as editing one schedule.
+  const canBulk = access.can("schedules.manage");
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const [classes, setClasses] = useState<CampusClassInfo[]>([]);
   const [selectedCampusId, setSelectedCampusId] = useState<number | null>(null);
@@ -93,6 +106,25 @@ export default function AttendanceSettingsPage() {
    * wholesale — the backend does not merge field by field.
    */
   const [scheduleDays, setScheduleDays] = useState<ScheduleDayPayload[]>([]);
+  // TAFSD-760: Add can create the same timings for several classes at once.
+  const [scheduleClassIds, setScheduleClassIds] = useState<number[]>([]);
+  // TAFSD-760: rows ticked for a bulk action, and the "Set timings" dialog.
+  const [selectedScheduleIds, setSelectedScheduleIds] = useState<number[]>([]);
+  const [showBulkTiming, setShowBulkTiming] = useState(false);
+  const [bulkForm, setBulkForm] = useState({
+    expected_check_in: "",
+    end_time: "",
+    intermediate_time: "",
+    effective_from: "",
+    effective_to: "",
+    notify_parents: false,
+  });
+  const [bulkBusy, setBulkBusy] = useState(false);
+  // A reload or a campus switch drops ticks for rows no longer on screen.
+  useEffect(() => {
+    const onScreen = new Set(schedules.map((x) => x.id));
+    setSelectedScheduleIds((prev) => (prev.every((id) => onScreen.has(id)) ? prev : prev.filter((id) => onScreen.has(id))));
+  }, [schedules]);
   // The exact text parents would receive, fetched whenever the notify toggle
   // is on and the inputs change — nobody should fire a push blind.
   const [notifyPreview, setNotifyPreview] = useState<ClassTimingNotificationPreview | null>(null);
@@ -202,7 +234,8 @@ export default function AttendanceSettingsPage() {
   // Keep the preview in step with the form while the toggle is on. Debounced
   // because it fires on every keystroke in a time input.
   useEffect(() => {
-    if (!scheduleForm.notify_parents || !scheduleForm.class_id || selectedCampusId === null) {
+    const previewClassId = editingScheduleId !== null ? Number(scheduleForm.class_id) : scheduleClassIds[0];
+    if (!scheduleForm.notify_parents || !previewClassId || selectedCampusId === null) {
       setNotifyPreview(null);
       return;
     }
@@ -212,7 +245,7 @@ export default function AttendanceSettingsPage() {
       try {
         const preview = await attendanceService.previewClassTimingNotification({
           campus_id: selectedCampusId,
-          class_id: Number(scheduleForm.class_id),
+          class_id: previewClassId,
           expected_check_in: scheduleForm.expected_check_in,
           end_time: scheduleForm.end_time || null,
           effective_from: scheduleForm.effective_from,
@@ -233,6 +266,8 @@ export default function AttendanceSettingsPage() {
   }, [
     scheduleForm.notify_parents,
     scheduleForm.class_id,
+    scheduleClassIds,
+    editingScheduleId,
     scheduleForm.expected_check_in,
     scheduleForm.end_time,
     scheduleForm.effective_from,
@@ -320,6 +355,7 @@ export default function AttendanceSettingsPage() {
   // Schedule Actions
   const handleOpenAddSchedule = () => {
     setEditingScheduleId(null);
+    setScheduleClassIds([]);
     setScheduleForm({
       class_id: classes[0]?.id ? String(classes[0].id) : "",
       expected_check_in: "08:00",
@@ -365,12 +401,50 @@ export default function AttendanceSettingsPage() {
   const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedCampusId === null) return;
+    if (editingScheduleId === null && scheduleClassIds.length === 0) {
+      setError("Pick at least one class.");
+      return;
+    }
+    // TAFSD-760: several classes go through one bulk save.
+    if (editingScheduleId === null && scheduleClassIds.length > 1) {
+      setSaving(true);
+      setError(null);
+      setSuccess(null);
+      try {
+        const result = await attendanceService.bulkCreateClassCheckInSchedules({
+          campus_id: selectedCampusId,
+          class_ids: scheduleClassIds,
+          expected_check_in: scheduleForm.expected_check_in,
+          end_time: scheduleForm.end_time || null,
+          intermediate_time: scheduleForm.intermediate_time || null,
+          effective_from: scheduleForm.effective_from,
+          effective_to: scheduleForm.effective_to || null,
+          days: scheduleDays.map((d) => ({
+            day_of_week: d.day_of_week,
+            expected_check_in: d.expected_check_in,
+            end_time: d.end_time || null,
+            intermediate_time: d.intermediate_time || null,
+          })),
+          notify_parents: scheduleForm.notify_parents,
+        });
+        reportBulk(result, "created", scheduleForm.notify_parents);
+        setShowScheduleModal(false);
+        fetchStudentSchedules(selectedCampusId);
+        recomputeToday(selectedCampusId);
+      } catch (err) {
+        setError(apiMessage(err, "Failed to save schedules."));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
 
+    const classId = editingScheduleId !== null ? Number(scheduleForm.class_id) : scheduleClassIds[0];
     const payload = {
-      class_id: Number(scheduleForm.class_id),
+      class_id: classId,
       campus_id: selectedCampusId,
       expected_check_in: scheduleForm.expected_check_in,
       // An empty input clears the column rather than leaving a stale time.
@@ -427,7 +501,7 @@ export default function AttendanceSettingsPage() {
           campus_id: selectedCampusId,
           date_from: today,
           date_to: today,
-          class_id: Number(scheduleForm.class_id),
+          class_id: classId,
         });
       } catch {
         // non-fatal
@@ -437,6 +511,111 @@ export default function AttendanceSettingsPage() {
       setError(err.response?.data?.message || "Failed to save schedule.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  // ─── TAFSD-760: bulk actions on ticked schedules ───────────────────────
+  const recomputeToday = (campusId: number) => {
+    const today = todayPk();
+    attendanceService
+      .recomputeLateStatus({ campus_id: campusId, date_from: today, date_to: today, target: "STUDENTS" })
+      .catch(() => { /* non-fatal, as after a single save */ });
+  };
+
+  const reportBulk = (result: BulkScheduleResult, verb: string, notified: boolean) => {
+    const parts = [`${result.done} of ${result.total} class schedule${result.total === 1 ? "" : "s"} ${verb}.`];
+    if (result.skipped > 0) parts.push(`${result.skipped} already had a schedule from that date.`);
+    if (notified && result.notification) {
+      parts.push(`Parents notified: ${result.notification.families_notified} famil${result.notification.families_notified === 1 ? "y" : "ies"}.`);
+    }
+    setSuccess(parts.join(" "));
+    const problems = [
+      ...result.errors.map((e) => {
+        const cls = classes.find((c) => c.id === e.class_id)?.description;
+        return cls ? `${cls}: ${e.message}` : e.message;
+      }),
+      ...(result.notification_warning ? [result.notification_warning] : []),
+    ];
+    setError(problems.length ? problems.join(" · ") : null);
+  };
+
+  const toggleScheduleSelected = (id: number) =>
+    setSelectedScheduleIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const openBulkTiming = () => {
+    setBulkForm({ expected_check_in: "", end_time: "", intermediate_time: "", effective_from: "", effective_to: "", notify_parents: false });
+    setShowBulkTiming(true);
+  };
+
+  const handleBulkTiming = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedCampusId === null || selectedScheduleIds.length === 0) return;
+    // A blank box keeps each row's own value.
+    const change = Object.fromEntries(
+      (["expected_check_in", "end_time", "intermediate_time", "effective_from", "effective_to"] as const)
+        .filter((k) => bulkForm[k] !== "")
+        .map((k) => [k, bulkForm[k]]),
+    );
+    if (Object.keys(change).length === 0 && !bulkForm.notify_parents) {
+      setError("Fill in at least one timing to change.");
+      return;
+    }
+    setBulkBusy(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const result = await attendanceService.bulkUpdateClassCheckInSchedules({
+        ids: selectedScheduleIds,
+        ...change,
+        notify_parents: bulkForm.notify_parents,
+      });
+      reportBulk(result, "updated", bulkForm.notify_parents);
+      setShowBulkTiming(false);
+      setSelectedScheduleIds([]);
+      fetchStudentSchedules(selectedCampusId);
+      recomputeToday(selectedCampusId);
+    } catch (err) {
+      setError(apiMessage(err, "Failed to update the schedules."));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkNotify = async () => {
+    if (selectedCampusId === null || selectedScheduleIds.length === 0) return;
+    const n = selectedScheduleIds.length;
+    if (!confirm(`Send the current timings to the parents of ${n} class${n === 1 ? "" : "es"}?`)) return;
+    setBulkBusy(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const result = await attendanceService.bulkNotifyClassCheckInSchedules(selectedScheduleIds);
+      reportBulk(result, "announced", true);
+      setSelectedScheduleIds([]);
+      fetchStudentSchedules(selectedCampusId);
+    } catch (err) {
+      setError(apiMessage(err, "Failed to notify parents."));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedCampusId === null || selectedScheduleIds.length === 0) return;
+    const n = selectedScheduleIds.length;
+    if (!confirm(`Delete ${n} class schedule${n === 1 ? "" : "s"}? Those classes fall back to the campus-wide settings.`)) return;
+    setBulkBusy(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const result = await attendanceService.bulkDeleteClassCheckInSchedules(selectedScheduleIds);
+      reportBulk(result, "deleted", false);
+      setSelectedScheduleIds([]);
+      fetchStudentSchedules(selectedCampusId);
+    } catch (err) {
+      setError(apiMessage(err, "Failed to delete the schedules."));
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -709,10 +888,64 @@ export default function AttendanceSettingsPage() {
                   </button>
                 </div>
               ) : (
+                <>
+                {canBulk && selectedScheduleIds.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3">
+                    <span className="text-sm font-semibold text-zinc-900 dark:text-white mr-2">
+                      {selectedScheduleIds.length} selected
+                    </span>
+                    <button
+                      type="button"
+                      onClick={openBulkTiming}
+                      disabled={bulkBusy}
+                      className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-semibold disabled:opacity-50"
+                    >
+                      <Clock className="h-3.5 w-3.5" /> Set timings
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBulkNotify}
+                      disabled={bulkBusy}
+                      className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold disabled:opacity-50"
+                    >
+                      <Bell className="h-3.5 w-3.5" /> Notify parents
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBulkDelete}
+                      disabled={bulkBusy}
+                      className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-400 text-xs font-semibold disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                    {bulkBusy && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedScheduleIds([])}
+                      className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-zinc-800"
+                    >
+                      <X className="h-3.5 w-3.5" /> Clear selection
+                    </button>
+                  </div>
+                )}
                 <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-sm">
                   <table className="w-full text-left">
                     <thead>
                       <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
+                        {canBulk && (
+                          <th className="pl-6 py-4 w-8">
+                            <input
+                              type="checkbox"
+                              aria-label="Select every class schedule"
+                              className="h-4 w-4 rounded accent-primary"
+                              checked={selectedScheduleIds.length === schedules.length}
+                              ref={(el) => {
+                                if (el) el.indeterminate = selectedScheduleIds.length > 0 && selectedScheduleIds.length < schedules.length;
+                              }}
+                              onChange={(e) => setSelectedScheduleIds(e.target.checked ? schedules.map((x) => x.id) : [])}
+                            />
+                          </th>
+                        )}
                         <th className="px-6 py-4 text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Campus</th>
                         <th className="px-6 py-4 text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Class</th>
                         <th className="px-6 py-4 text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Start</th>
@@ -726,7 +959,21 @@ export default function AttendanceSettingsPage() {
                     <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                       {schedules.map((s) => {
                         return (
-                          <tr key={s.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-900/20 transition-colors">
+                          <tr
+                            key={s.id}
+                            className={`transition-colors ${selectedScheduleIds.includes(s.id) ? "bg-primary/5" : "hover:bg-zinc-50 dark:hover:bg-zinc-900/20"}`}
+                          >
+                            {canBulk && (
+                              <td className="pl-6 py-4 w-8">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select ${s.classes?.description ?? `class ${s.class_id}`}`}
+                                  className="h-4 w-4 rounded accent-primary"
+                                  checked={selectedScheduleIds.includes(s.id)}
+                                  onChange={() => toggleScheduleSelected(s.id)}
+                                />
+                              </td>
+                            )}
                             <td className="px-6 py-4">
                               <span className="font-semibold text-zinc-700 dark:text-zinc-300">
                                 {campuses.find((c) => c.id === s.campus_id)?.campus_name ??
@@ -814,6 +1061,7 @@ export default function AttendanceSettingsPage() {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </div>
           )}
@@ -1151,6 +1399,15 @@ export default function AttendanceSettingsPage() {
                 </h3>
               </div>
               <div className="p-6 space-y-4">
+                {editingScheduleId === null ? (
+                  <ChipMultiSelect
+                    label="Classes"
+                    options={classes.map((cls) => ({ id: cls.id, label: cls.description, hint: cls.class_code }))}
+                    selected={scheduleClassIds}
+                    onChange={setScheduleClassIds}
+                    emptyLabel="Pick one or more classes; each gets its own schedule with these timings."
+                  />
+                ) : (
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">Class</label>
                   <select
@@ -1167,6 +1424,7 @@ export default function AttendanceSettingsPage() {
                     ))}
                   </select>
                 </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
@@ -1372,7 +1630,7 @@ export default function AttendanceSettingsPage() {
                     />
                     <span>
                       <span className="block text-sm font-semibold text-zinc-900 dark:text-white">
-                        Notify parents of this class
+                        Notify parents of {editingScheduleId === null && scheduleClassIds.length > 1 ? "these classes" : "this class"}
                       </span>
                       <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">
                         Sends the start and end times to every enrolled student&apos;s family at this
@@ -1391,6 +1649,8 @@ export default function AttendanceSettingsPage() {
                         <>
                           <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
                             Parents will receive
+                            {editingScheduleId === null && scheduleClassIds.length > 1 &&
+                              ` (shown for ${classes.find((c) => c.id === scheduleClassIds[0])?.description ?? "the first class"}; each class gets its own)`}
                           </p>
                           <p className="text-sm font-semibold text-zinc-900 dark:text-white">
                             {notifyPreview.title}
@@ -1425,6 +1685,77 @@ export default function AttendanceSettingsPage() {
                   className="px-6 h-11 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-900 text-white font-semibold rounded-xl text-sm"
                 >
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {showBulkTiming && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
+            <form onSubmit={handleBulkTiming}>
+              <div className="p-6 border-b border-zinc-100 dark:border-zinc-800">
+                <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
+                  Set timings for {selectedScheduleIds.length} class{selectedScheduleIds.length === 1 ? "" : "es"}
+                </h3>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+                  Fill in only what should change. A blank box keeps each class&apos;s own value. Weekday overrides are not touched.
+                </p>
+              </div>
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  {([
+                    ["expected_check_in", "Day starts", "time"],
+                    ["end_time", "Day ends", "time"],
+                    ["intermediate_time", "Cut-off time · internal", "time"],
+                    ["effective_from", "Effective from", "date"],
+                    ["effective_to", "Effective until (temporary)", "date"],
+                  ] as const).map(([key, label, type]) => (
+                    <div key={key} className={`space-y-1.5 ${key === "intermediate_time" ? "col-span-2" : ""}`}>
+                      <label htmlFor={`bulk-${key}`} className="text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
+                        {label}
+                      </label>
+                      <input
+                        id={`bulk-${key}`}
+                        type={type}
+                        value={bulkForm[key]}
+                        onChange={(e) => setBulkForm((f) => ({ ...f, [key]: e.target.value }))}
+                        className="w-full h-11 px-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm"
+                      />
+                      <p className="text-[11px] text-zinc-500">{bulkForm[key] ? "Will change" : "Blank: keep each class's own"}</p>
+                    </div>
+                  ))}
+                </div>
+                <label className="flex items-start gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded accent-primary"
+                    checked={bulkForm.notify_parents}
+                    onChange={(e) => setBulkForm((f) => ({ ...f, notify_parents: e.target.checked }))}
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-zinc-900 dark:text-white">Notify parents of these classes</span>
+                    <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">
+                      Each class&apos;s families get its start and end times after the change. The cut-off is not included.
+                    </span>
+                  </span>
+                </label>
+              </div>
+              <div className="p-6 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-100 dark:border-zinc-800 flex justify-end space-x-3">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkTiming(false)}
+                  className="px-5 h-11 rounded-xl text-zinc-600 dark:text-zinc-400 font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={bulkBusy || !canBulk}
+                  className="px-6 h-11 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-900 text-white font-semibold rounded-xl text-sm"
+                >
+                  {bulkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
                 </button>
               </div>
             </form>
