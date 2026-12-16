@@ -274,7 +274,7 @@ export function MovementReport() {
     );
 }
 
-/** The students behind a number. TAFSD-730: Admissions at a Glance opens the same panel. */
+/** The students behind a number. TAFSD-730 / TAFSD-734: At a Glance opens the same panel. */
 export function MovementStudentsPanel({
     load,
     title,

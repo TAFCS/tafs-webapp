@@ -55,7 +55,7 @@ import {
     type StudentReport,
 } from "@/lib/student-reports.service";
 import { MovementReport } from "./_components/MovementReport";
-import { AdmissionsGlance } from "./_components/AdmissionsGlance";
+import { AtAGlance } from "./_components/AtAGlance";
 import { StrengthTable } from "./_components/StrengthTable";
 import { PaperPicker, loadSavedPaper, savePaper, type PdfPaper } from "@/app/(dashboard)/financial-reports/_components/pdf-paper";
 import { CellStudentsPanel } from "./_components/CellStudentsPanel";
@@ -99,7 +99,7 @@ const REPORT_TABS = [
     { id: "strength", label: "Strength", icon: BarChart3 },
     { id: "categories", label: "Special Categories", icon: UsersRound },
     { id: "movement", label: "Admissions & Withdrawals", icon: ArrowLeftRight },
-    { id: "glance", label: "Admissions at a Glance", icon: CalendarDays },
+    { id: "glance", label: "At a Glance", icon: CalendarDays },
 ] as const;
 type ReportTab = (typeof REPORT_TABS)[number]["id"];
 
@@ -484,7 +484,7 @@ function StrengthReport() {
     );
 }
 
-/** TAFSD-453 / TAFSD-730: reports with their own filters, each its own component under the same tabs. */
+/** TAFSD-453 / TAFSD-730 / TAFSD-734: reports with their own filters, each its own component under the same tabs. */
 function OwnFiltersPage({ active, subtitle, children }: { active: "movement" | "glance"; subtitle: string; children: ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
@@ -517,8 +517,8 @@ function ReportsRouter() {
         );
     if (report === "glance")
         return (
-            <OwnFiltersPage active="glance" subtitle="Admissions day by day, class by class, with the totals">
-                <AdmissionsGlance />
+            <OwnFiltersPage active="glance" subtitle="Every student action day by day (admissions, enrolments, leavers, graduates…), by class, section or campus">
+                <AtAGlance />
             </OwnFiltersPage>
         );
     return <StrengthReport />;

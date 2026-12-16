@@ -193,7 +193,8 @@ export interface MovementFilters {
 }
 export type MovementGrid = StrengthGrid & { total_label: string; notes: string[] };
 export interface MovementCellStudent {
-    type: "ADMITTED" | MovementDeparture;
+    /** TAFSD-734: At a Glance lists every action, not only admissions and departures. */
+    type: "ADMITTED" | MovementDeparture | GlanceAction;
     type_label: string;
     date: string;
     cc: number;
@@ -230,10 +231,30 @@ export const movementService = {
     },
 };
 
-/** TAFSD-730: Admissions at a Glance. Rows are days with admissions, columns are classes. */
+/** TAFSD-734: the student actions At a Glance counts, in the order the picker shows them. */
+export const GLANCE_ACTIONS = [
+    { id: "ADMITTED", label: "Admitted", hint: "By date of admission, in the class joined" },
+    { id: "SOFT_ADMISSION", label: "Soft admission", hint: "Form #1 registered" },
+    { id: "ENROLLED", label: "Enrolled", hint: "Soft admission confirmed with a GR number" },
+    { id: "READMITTED", label: "Readmitted", hint: "Came back after leaving, as a new admission" },
+    { id: "REINSTATED", label: "Reinstated", hint: "A departure undone" },
+    { id: "TRANSFERRED", label: "Transferred", hint: "Moved to another campus" },
+    { id: "PROMOTED", label: "Promoted", hint: "Moved up a class" },
+    { id: "LEFT", label: "Left", hint: "Marked as left" },
+    { id: "EXPELLED", label: "Expelled", hint: "Marked as expelled" },
+    { id: "GRADUATED", label: "Graduated", hint: "Marked as graduated" },
+] as const;
+export type GlanceAction = (typeof GLANCE_ACTIONS)[number]["id"];
+export type GlanceColumns = "class" | "section" | "campus";
+
+/** TAFSD-730 / TAFSD-734: At a Glance. Rows are days, columns are classes (or class and section, or campuses). */
 export interface GlanceFilters {
     campus_id: number[];
     class_id: number[];
+    section_id: number[];
+    /** Empty: every action. */
+    action: GlanceAction[];
+    columns: GlanceColumns;
     /** YYYY-MM-DD */
     from: string;
     to: string;
@@ -242,7 +263,9 @@ export interface GlanceGrid {
     columns: StrengthColumn[];
     rows: StrengthRow[];
     totals: { counts: Record<string, number>; total: number };
+    /** How many actions are counted (a student can be behind more than one). */
     student_count: number;
+    actions: GlanceAction[];
     from: string;
     to: string;
     notes: string[];
@@ -250,14 +273,17 @@ export interface GlanceGrid {
 
 export function glanceParams(f: GlanceFilters): Record<string, string> {
     const p: Record<string, string> = { from: f.from, to: f.to };
+    if (f.action.length) p.action = f.action.join(",");
+    if (f.columns !== "class") p.columns = f.columns;
     if (f.campus_id.length) p.campus_id = f.campus_id.join(",");
     if (f.class_id.length) p.class_id = f.class_id.join(",");
+    if (f.section_id.length) p.section_id = f.section_id.join(",");
     return p;
 }
 
 export const glanceService = {
     async grid(f: GlanceFilters): Promise<GlanceGrid> {
-        const { data } = await api.get("/v1/student-reports/admissions-glance", { params: glanceParams(f) });
+        const { data } = await api.get("/v1/student-reports/glance", { params: glanceParams(f) });
         const g = data.data as Omit<GlanceGrid, "rows"> & { rows: Array<{ key: string; label: string; counts: Record<string, number>; total: number }> };
         // In the Strength row shape, so the same table draws it.
         return {
@@ -269,7 +295,7 @@ export const glanceService = {
         f: GlanceFilters,
         cell: { row?: string; column?: string },
     ): Promise<{ total: number; truncated: boolean; items: MovementCellStudent[] }> {
-        const { data } = await api.get("/v1/student-reports/admissions-glance/students", {
+        const { data } = await api.get("/v1/student-reports/glance/students", {
             params: { ...glanceParams(f), ...(cell.row ? { row: cell.row } : {}), ...(cell.column ? { column: cell.column } : {}) },
         });
         return data.data;
