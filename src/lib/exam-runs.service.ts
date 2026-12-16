@@ -142,6 +142,8 @@ export interface SoeImportClass {
     papers?: { subject: string; paper_date: string; time_text: string; rows: { node_id: number; label: string; part: string | null }[]; unmatched: string[] }[];
     dates?: { label: string; campus: string | null; paper_date: string; start_time: string | null; end_time: string | null }[];
     undated?: { label: string; reason: string }[];
+    /** Rows the import adds to the class's subjects when fill is on. */
+    fill?: { kind: "SUBJECT" | "PART"; label: string; paper_code: string | null; why: string }[];
 }
 
 export interface SoeImportPreview {
@@ -152,7 +154,7 @@ export interface SoeImportPreview {
 
 export interface SoeImportResult {
     academic_year: string;
-    results: { class: string; name: string; status: "CREATED" | "SKIPPED"; reason?: string; run_id?: number | null }[];
+    results: { class: string; name: string; status: "CREATED" | "SKIPPED"; reason?: string; run_id?: number | null; added_rows?: number }[];
 }
 
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
@@ -172,9 +174,10 @@ export const examRunsService = {
     unpublish: (id: number) => data<RunDetail>(api.post(`/v1/exam-runs/${id}/unpublish`)),
     copy: (id: number, tree_ids: number[]) => data<CopyResult>(api.post(`/v1/exam-runs/${id}/copy`, { tree_ids })),
     timetable: (id: number) => data<Timetable>(api.get(`/v1/exam-runs/${id}/timetable`)),
-    soeImportPreview: (year?: string) => data<SoeImportPreview>(api.get("/v1/exam-runs/soe-import", { params: year ? { year } : {} })),
-    soeImport: (academic_year: string, schedule_ids: number[]) =>
-        data<SoeImportResult>(api.post("/v1/exam-runs/soe-import", { academic_year, schedule_ids })),
+    soeImportPreview: (year: string | undefined, fill: boolean) =>
+        data<SoeImportPreview>(api.get("/v1/exam-runs/soe-import", { params: { ...(year ? { year } : {}), ...(fill ? { fill: 1 } : {}) } })),
+    soeImport: (academic_year: string, schedule_ids: number[], fill_subjects: boolean) =>
+        data<SoeImportResult>(api.post("/v1/exam-runs/soe-import", { academic_year, schedule_ids, fill_subjects })),
 };
 
 export function examErrMsg(err: unknown, fallback: string): string {

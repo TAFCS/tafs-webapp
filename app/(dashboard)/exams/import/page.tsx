@@ -49,16 +49,17 @@ function SoeImport() {
     const [open, setOpen] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<SoeImportResult | null>(null);
+    const [fill, setFill] = useState(true);
 
     const load = useCallback(async () => {
         try {
-            const p = await examRunsService.soeImportPreview(year);
+            const p = await examRunsService.soeImportPreview(year, fill);
             setPreview(p);
-            setPicked(new Set(p.schedules.filter((s) => !s.looks_like_test).map((s) => s.id)));
+            setPicked((old) => (old.size ? old : new Set(p.schedules.filter((s) => !s.looks_like_test).map((s) => s.id))));
         } catch (err) {
             toast.error(examErrMsg(err, "Couldn't read the SOE schedules"));
         }
-    }, [year]);
+    }, [year, fill]);
 
     useEffect(() => {
         void load();
@@ -66,6 +67,7 @@ function SoeImport() {
 
     const shown = useMemo(() => (preview?.classes ?? []).filter((c) => c.schedule_ids.some((id) => picked.has(id))), [preview, picked]);
     const ready = shown.filter((c) => c.status === "READY");
+    const fillCount = ready.reduce((n, c) => n + (c.fill?.length ?? 0), 0);
 
     const toggle = <T,>(set: Set<T>, v: T) => {
         const next = new Set(set);
@@ -78,10 +80,11 @@ function SoeImport() {
         if (!preview || ready.length === 0) return;
         setBusy(true);
         try {
-            const r = await examRunsService.soeImport(preview.academic_year, [...picked]);
+            const r = await examRunsService.soeImport(preview.academic_year, [...picked], fill);
             setResult(r);
             const made = r.results.filter((x) => x.status === "CREATED").length;
-            toast.success(`${made} draft ${made === 1 ? "exam" : "exams"} created`);
+            const added = r.results.reduce((n, x) => n + (x.added_rows ?? 0), 0);
+            toast.success(`${made} draft ${made === 1 ? "exam" : "exams"} created${added ? `, ${added} subject rows added` : ""}`);
             await load();
         } catch (err) {
             toast.error(examErrMsg(err, "The import failed"));
@@ -153,6 +156,19 @@ function SoeImport() {
                 )}
             </section>
 
+            <label className={`${card} flex cursor-pointer items-start gap-3 text-sm`}>
+                <input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} className="mt-0.5 h-4 w-4 accent-indigo-600" />
+                <span>
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">Also fill in Subjects where the SOE shows something missing</span>
+                    {fill && fillCount > 0 && <span className="text-indigo-700 dark:text-indigo-300"> · {fillCount} rows to add</span>}
+                    <span className="mt-0.5 block text-zinc-500">
+                        Adds a subject a class has no row for when the paper&apos;s name and code agree (9700 → BIOLOGY), and splits a subject sat in several papers at
+                        different times into its papers (P1 / P2, 9700/12, theory / practical), coded like the existing parts. Subjects that already have parts are
+                        left alone. Everything added is listed under each class and can be changed in Subjects afterwards.
+                    </span>
+                </span>
+            </label>
+
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">
                     <b>{ready.length}</b> {ready.length === 1 ? "exam" : "exams"} to import
@@ -188,6 +204,7 @@ function SoeImport() {
                                         {c.ticked_count} rows ticked · {c.dates?.length ?? 0} dates
                                         {undated > 0 && <span className="text-amber-600"> · {undated} without a date</span>}
                                         {unmatched > 0 && <span className="text-amber-600"> · {unmatched} not matched</span>}
+                                        {(c.fill?.length ?? 0) > 0 && <span className="text-indigo-600"> · adds {c.fill!.length} subject rows</span>}
                                     </span>
                                 )}
                                 {c.reason && <span className="text-xs text-zinc-500">{c.reason}</span>}
@@ -236,6 +253,20 @@ function SoeImport() {
                                             ))}
                                         </tbody>
                                     </table>
+                                    {(c.fill?.length ?? 0) > 0 && (
+                                        <div className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900 dark:bg-indigo-950/30 dark:text-indigo-200">
+                                            <div className="font-semibold">Adds to {c.class}&apos;s subjects</div>
+                                            <ul className="mt-1 space-y-0.5 pl-1">
+                                                {c.fill!.map((f, i) => (
+                                                    <li key={i}>
+                                                        <span className="font-medium">{f.label}</span>
+                                                        {f.paper_code && <span className="text-xs text-indigo-700/70 dark:text-indigo-300/70"> · {f.paper_code}</span>}
+                                                        <span className="text-xs text-indigo-700/70 dark:text-indigo-300/70"> — {f.why}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    )}
                                     {undated > 0 && (
                                         <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
                                             <div className="flex items-center gap-1.5 font-semibold">
