@@ -32,8 +32,10 @@ export interface BulkScheduleResult {
   done: number;
   /** bulk-create: a schedule for that class already starts on that date. */
   skipped: number;
+  /** bulk-create (TAFSD-772): a picked class that a picked campus does not offer. */
+  not_offered?: number;
   failed: number;
-  errors: { id?: number; class_id?: number; message: string }[];
+  errors: { id?: number; campus_id?: number; class_id?: number; message: string }[];
   notification: { families_notified: number; skipped_no_family: number; failed: number } | null;
   notification_warning: string | null;
 }
@@ -676,10 +678,15 @@ export const attendanceService = {
 
   // ── Class Check-In Schedules (CRUD) ────────────────────────────────────────
 
-  async getClassCheckInSchedules(campusId: number): Promise<ClassCheckInSchedule[]> {
+  /**
+   * TAFSD-772: one campus, several, or an empty list for every campus in the
+   * caller's scope.
+   */
+  async getClassCheckInSchedules(campusIds: number | number[]): Promise<ClassCheckInSchedule[]> {
+    const ids = Array.isArray(campusIds) ? campusIds : [campusIds];
     const { data } = await api.get<ApiEnvelope<ClassCheckInSchedule[]>>(
       '/v1/hr/class-check-in-schedules',
-      { params: { campus_id: campusId } },
+      { params: ids.length ? { campus_id: ids.join(',') } : {} },
     );
     return data.data;
   },
@@ -740,9 +747,9 @@ export const attendanceService = {
 
   // ── TAFSD-760: bulk actions on class schedules ──────────────────────────
 
-  /** One set of timings saved as a new schedule for each class. */
+  /** One set of timings saved as a new schedule for each campus × class. */
   async bulkCreateClassCheckInSchedules(payload: {
-    campus_id: number;
+    campus_ids: number[];
     class_ids: number[];
     expected_check_in: string;
     end_time?: string | null;
@@ -763,10 +770,14 @@ export const attendanceService = {
   async bulkUpdateClassCheckInSchedules(payload: {
     ids: number[];
     expected_check_in?: string;
-    end_time?: string;
-    intermediate_time?: string;
+    /** null clears it on every row. */
+    end_time?: string | null;
+    intermediate_time?: string | null;
     effective_from?: string;
-    effective_to?: string;
+    /** null makes every row open-ended again. */
+    effective_to?: string | null;
+    /** Replaces every row's weekday overrides; [] clears them; omit to keep each row's own. */
+    days?: ScheduleDayPayload[];
     notify_parents?: boolean;
   }): Promise<BulkScheduleResult> {
     const { data } = await api.post<ApiEnvelope<BulkScheduleResult>>(
