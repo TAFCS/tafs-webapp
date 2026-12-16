@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { FileInput, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { examErrMsg, examRunsService, type ExamOverview } from "@/lib/exam-runs.service";
+import { useExamsAccess } from "@/hooks/use-exams-access";
 
 const card = "rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900";
 
@@ -16,6 +17,7 @@ const card = "rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-8
 export default function ExamsPage() {
     const [overview, setOverview] = useState<ExamOverview | null>(null);
     const [loading, setLoading] = useState(true);
+    const canManage = useExamsAccess().can("runs.manage");
 
     const load = useCallback(async (y?: string) => {
         setLoading(true);
@@ -45,16 +47,26 @@ export default function ExamsPage() {
                     <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Exams</h1>
                     <p className="mt-1 max-w-2xl text-sm text-zinc-500">Pick a class to see its exams, or start a new one.</p>
                 </div>
-                <select
-                    value={overview?.academic_year ?? ""}
-                    onChange={(e) => void load(e.target.value)}
-                    aria-label="Academic year"
-                    className="h-9 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold dark:border-zinc-700 dark:bg-zinc-900"
-                >
-                    {(overview?.years ?? []).map((y) => (
-                        <option key={y} value={y}>{y}</option>
-                    ))}
-                </select>
+                <div className="flex items-center gap-2">
+                    {canManage && (
+                        <Link
+                            href={`/exams/import${overview ? `?year=${overview.academic_year}` : ""}`}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-700 hover:border-indigo-400 hover:text-indigo-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                        >
+                            <FileInput className="h-4 w-4" /> Import from SOE schedules
+                        </Link>
+                    )}
+                    <select
+                        value={overview?.academic_year ?? ""}
+                        onChange={(e) => void load(e.target.value)}
+                        aria-label="Academic year"
+                        className="h-9 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold dark:border-zinc-700 dark:bg-zinc-900"
+                    >
+                        {(overview?.years ?? []).map((y) => (
+                            <option key={y} value={y}>{y}</option>
+                        ))}
+                    </select>
+                </div>
             </div>
 
             {loading && !overview ? (
