@@ -237,7 +237,7 @@ function TeacherSubjects() {
                             <table className="w-full text-sm">
                                 <thead className="bg-zinc-50 text-left text-xs text-zinc-500 dark:bg-zinc-800/50">
                                     <tr>
-                                        <th className="sticky left-0 z-10 bg-zinc-50 px-3 py-2 dark:bg-zinc-800">Section</th>
+                                        <th className="sticky left-0 z-10 bg-zinc-50 min-w-[15rem] px-3 py-2 dark:bg-zinc-800">Section</th>
                                         {subjects.map((s) => (
                                             <th key={s.subject_id} className="min-w-[11rem] px-2 py-2 align-bottom font-semibold">
                                                 <div>{s.label}</div>
@@ -266,7 +266,7 @@ function TeacherSubjects() {
                                                 </tr>
                                             )}
                                             <tr className="align-top hover:bg-zinc-50/60 dark:hover:bg-zinc-800/30">
-                                                <td className="sticky left-0 z-10 bg-white px-3 py-2 dark:bg-zinc-900">
+                                                <td className="sticky left-0 z-10 bg-white min-w-[15rem] px-3 py-2 dark:bg-zinc-900">
                                                     <div className="font-semibold text-zinc-800 dark:text-zinc-100">
                                                         {matrix.class.description}-{row.section}
                                                     </div>
@@ -275,7 +275,7 @@ function TeacherSubjects() {
                                                             ? (matrix.cells[matrixCellKey(row.campus_id, row.section_id, subjects[0].subject_id)] ?? []).filter((t) => t.kind === "all")
                                                             : [];
                                                         return allHere.length ? (
-                                                            <div className="mt-1 max-w-[14rem] text-[11px] leading-snug text-zinc-400" title={ALL_HINT}>
+                                                            <div className="mt-1 max-w-[15rem] text-[11px] leading-snug text-zinc-400" title={ALL_HINT}>
                                                                 All subjects:{" "}
                                                                 {allHere.map((t, j) => (
                                                                     <Fragment key={t.employee_id}>
