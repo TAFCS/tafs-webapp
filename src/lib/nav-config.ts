@@ -225,6 +225,7 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "system.ai_assistant": Bot,
     "system.mcp_docs": BookMarked,
     "system.api_docs": FileCode2,
+    "system.user_guide": BookOpen,
 };
 
 export const NAV_MODULES: NavModule[] = [
@@ -406,7 +407,7 @@ export const NAV_MODULES: NavModule[] = [
         color: "text-zinc-600 dark:text-zinc-400",
         bg: "bg-zinc-50 dark:bg-zinc-900/60",
         border: "border-zinc-100 dark:border-zinc-800/60",
-        permissions: ["system.users.view", "system.permissions.manage", "system.backups.view", "system.ai_assistant.use", "system.mcp_docs.view", "system.api_docs.view"],
+        permissions: ["system.users.view", "system.permissions.manage", "system.backups.view", "system.ai_assistant.use", "system.mcp_docs.view", "system.api_docs.view", "system.guide.view"],
         items: [
             { id: "system.people_access", name: "People & Access", description: "Create people, job assignment and tile access", href: "/system/users", icon: UserCog, permission: "system.users.view" },
             { id: "system.access_packs", name: "Access Packs", description: "Reusable tile bundles layered on top of roles", href: "/system/permissions", icon: ShieldCheck, permission: "system.permissions.manage" },
@@ -416,6 +417,7 @@ export const NAV_MODULES: NavModule[] = [
             { id: "system.ai_assistant", name: "AI Assistant (MCP)", description: "Connect an AI assistant with your own access, through personal tokens", href: "/system/ai-assistant", icon: Bot, permission: "system.ai_assistant.use" },
             { id: "system.mcp_docs", name: "MCP Docs", description: "How to connect Claude or ChatGPT to TAFSync and what each assistant tool reads", href: "/system/mcp-docs", icon: BookMarked, permission: "system.mcp_docs.view" },
             { id: "system.api_docs", name: "API Docs", description: "How the attendance machines and UBL connect to TAFSync", href: "/system/api-docs", icon: FileCode2, permission: "system.api_docs.view" },
+            { id: "system.user_guide", name: "Guide", description: "The TAFSync user manual: browse it and download any section as an A4 PDF", href: "/system/guide", icon: BookOpen, permission: "system.guide.view" },
             { id: "system.developer_settings", name: "Developer Settings", description: "Technical configuration", href: "/admin/developer", icon: Settings, permission: "system.permissions.manage" },
         ],
     },
