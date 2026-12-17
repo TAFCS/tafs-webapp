@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, GripVertical, Loader2, Plus, Search, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Plus, Search, Trash2, Undo2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useSubjectsAccess } from "@/hooks/use-subjects-access";
 import {
@@ -80,7 +80,8 @@ export default function SubjectTreePage() {
     const [dragId, setDragId] = useState<number | null>(null);
     const [hover, setHover] = useState<{ id: number; zone: Zone } | null>(null);
     const [missing, setMissing] = useState<MissingFromSister[]>([]);
-    const [reviewing, setReviewing] = useState<MissingFromSister | null>(null);
+    const [reviewing, setReviewing] = useState<{ sister: MissingFromSister; fromBanner: boolean } | null>(null);
+    const [choosing, setChoosing] = useState(false);
     const panelRef = useRef<HTMLDivElement>(null);
 
     const load = useCallback(async () => {
@@ -277,6 +278,34 @@ export default function SubjectTreePage() {
                         {here} <span className="text-zinc-400">· {t.academic_year}</span>
                     </h1>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                {isClass && canEdit && others.length > 0 && tab === "tree" && (
+                    <div className="relative">
+                        <button onClick={() => setChoosing((c) => !c)} className={btnGhost}>
+                            <Copy className="h-4 w-4" /> Copy from another class
+                        </button>
+                        {choosing && (
+                            <div className="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                                {others.map((o) => {
+                                    const m = missing.find((x) => x.tree_id === o.tree_id);
+                                    const n = m ? m.items.filter((i) => !i.removed_here).length : 0;
+                                    const name = o.class?.description ?? `#${o.tree_id}`;
+                                    return (
+                                        <button
+                                            key={o.tree_id}
+                                            disabled={!m}
+                                            onClick={() => { if (m) { setChoosing(false); setReviewing({ sister: m, fromBanner: false }); } }}
+                                            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-zinc-50 disabled:cursor-default disabled:text-zinc-400 disabled:hover:bg-transparent dark:hover:bg-zinc-800"
+                                        >
+                                            <span className="font-semibold">{name}</span>
+                                            <span className="text-xs">{m ? `${n} to copy` : "nothing new"}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
                 {isClass && (
                     <div className="flex rounded-xl border border-zinc-200 p-1 dark:border-zinc-700">
                         {(["tree", "electives"] as const).map((k) => (
@@ -290,6 +319,7 @@ export default function SubjectTreePage() {
                         ))}
                     </div>
                 )}
+                </div>
             </div>
 
             {tab === "electives" && isClass ? (
@@ -326,27 +356,32 @@ export default function SubjectTreePage() {
                     )}
 
                     {canEdit && isClass && missing.map((m) => {
-                        const n = m.items.filter((i) => !i.removed_here).length;
+                        // Only papers under subjects this class already has. Whole subjects
+                        // a sister has (and this class may leave out on purpose) are left
+                        // to "Copy from another class".
+                        const ids = new Set(m.items.map((i) => i.source_node_id));
+                        const n = m.items.filter((i) => !i.removed_here && i.parent_source_node_id != null && !ids.has(i.parent_source_node_id)).length;
                         if (!n) return null;
                         const from = m.class?.description ?? `#${m.tree_id}`;
                         return (
                             <div key={m.tree_id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-white px-4 py-2.5 text-sm dark:border-indigo-900 dark:bg-zinc-900">
                                 <span className="font-semibold text-indigo-900 dark:text-indigo-100">
-                                    {from} has {n === 1 ? "1 subject or paper" : `${n} subjects and papers`} that {here} doesn&apos;t.
+                                    {from} has {n === 1 ? "1 paper" : `${n} papers`} that {here} doesn&apos;t.
                                 </span>
-                                <button onClick={() => setReviewing(m)} className={btnPrimary}>Review and add</button>
+                                <button onClick={() => setReviewing({ sister: m, fromBanner: true })} className={btnPrimary}>Review and add</button>
                             </div>
                         );
                     })}
 
                     {reviewing && (
                         <AddFromSisterDialog
-                            sister={reviewing}
+                            sister={reviewing.sister}
+                            fromBanner={reviewing.fromBanner}
                             here={here}
                             onClose={() => setReviewing(null)}
                             onAdd={async (ids) => {
                                 try {
-                                    const r = await subjectTreesService.addFromSister(t.id, reviewing.tree_id, ids);
+                                    const r = await subjectTreesService.addFromSister(t.id, reviewing.sister.tree_id, ids);
                                     setReviewing(null);
                                     setDetail(r);
                                     toast.success(`Added ${r.added} to ${here}`);
@@ -1079,13 +1114,17 @@ function ElectivesTab({ detail, canEdit }: { detail: TreeDetail; canEdit: boolea
 
 /**
  * TAFSD-783: another class's subjects and papers this class lacks, grouped by
- * subject, all ticked except what this class removed earlier. A paper whose
- * subject is missing too brings the subject.
+ * subject, ticked except what this class removed earlier (and, when opened from
+ * the papers banner, whole missing subjects). A paper whose subject is missing
+ * too brings the subject.
  */
-function AddFromSisterDialog({ sister, here, onClose, onAdd }: { sister: MissingFromSister; here: string; onClose: () => void; onAdd: (ids: number[]) => Promise<void> }) {
+function AddFromSisterDialog({ sister, fromBanner, here, onClose, onAdd }: { sister: MissingFromSister; fromBanner: boolean; here: string; onClose: () => void; onAdd: (ids: number[]) => Promise<void> }) {
     const items = sister.items;
     const byId = new Map(items.map((i) => [i.source_node_id, i]));
-    const [ticked, setTicked] = useState<Set<number>>(() => new Set(items.filter((i) => !i.removed_here).map((i) => i.source_node_id)));
+    // From the banner (papers only) a whole missing subject starts unticked; from
+    // "Copy from another class" everything new starts ticked.
+    const underMissingSubject = (i: (typeof items)[number]) => i.parent_source_node_id == null || byId.has(i.parent_source_node_id);
+    const [ticked, setTicked] = useState<Set<number>>(() => new Set(items.filter((i) => !i.removed_here && !(fromBanner && underMissingSubject(i))).map((i) => i.source_node_id)));
     const [busy, setBusy] = useState(false);
     const from = sister.class?.description ?? `#${sister.tree_id}`;
 
