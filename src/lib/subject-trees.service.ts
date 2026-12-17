@@ -228,6 +228,25 @@ export const STUDENT_SUBJECTS_BULK_MAX = 500;
 /** A change made in several classes: which other classes got it, and which lacked the subject. */
 export type SpreadResult = TreeDetail & { spread?: { done: string[]; skipped: string[] }; added_node_id?: number };
 
+/** TAFSD-783: one subject or paper another class of the segment has and this class doesn't. */
+export interface MissingItem {
+    source_node_id: number;
+    parent_source_node_id: number | null;
+    label: string;
+    parent_label: string | null;
+    codes: string[];
+    kind: "subject" | "part";
+    /** This class had it and removed it earlier. */
+    removed_here: boolean;
+}
+
+/** TAFSD-783: what one other class (same segment and year) has that this class doesn't, in that class's order. */
+export interface MissingFromSister {
+    tree_id: number;
+    class: { id: number; description: string } | null;
+    items: MissingItem[];
+}
+
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 
 /** TAFSD-769: exams that would be touched by a remove or delete in Subjects. */
@@ -275,6 +294,11 @@ export const subjectTreesService = {
     /** `also` undefined: this tree only (a template). */
     moveInClasses: (id: number, also: number[] | undefined, body: { parent_id: number | null; after_id: number | null }) =>
         data<SpreadResult>(api.post(`/v1/subject-trees/nodes/${id}/move`, also ? { ...body, also_tree_ids: also } : body)),
+    /** TAFSD-783: for each other class of the segment and year, what it has that this class doesn't. */
+    missingFromSisters: (treeId: number) => data<MissingFromSister[]>(api.get(`/v1/subject-trees/${treeId}/missing-from-sisters`)),
+    /** TAFSD-783: adds those nodes of the other class to this class only (a missing subject above a paper comes too). */
+    addFromSister: (treeId: number, source_tree_id: number, source_node_ids: number[]) =>
+        data<TreeDetail & { added: number; skipped: number }>(api.post(`/v1/subject-trees/${treeId}/add-from-sister`, { source_tree_id, source_node_ids })),
     resetField: (id: number, field: string) => data<TreeDetail>(api.post(`/v1/subject-trees/nodes/${id}/reset/${field}`)),
     removeNode: (id: number) => data<TreeDetail>(api.delete(`/v1/subject-trees/nodes/${id}`)),
     restoreNode: (id: number) => data<TreeDetail>(api.post(`/v1/subject-trees/nodes/${id}/restore`)),

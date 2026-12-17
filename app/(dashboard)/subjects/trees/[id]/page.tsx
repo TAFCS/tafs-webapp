@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, GripVertical, Loader2, Plus, Search, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Plus, Search, Trash2, Undo2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useSubjectsAccess } from "@/hooks/use-subjects-access";
 import {
@@ -16,6 +16,7 @@ import {
     type Choice,
     type ElectivesView,
     type GradingKind,
+    type MissingFromSister,
     type NestedNode,
     type NodeCode,
     type NodeSettings,
@@ -78,6 +79,9 @@ export default function SubjectTreePage() {
     const [unticked, setUnticked] = useState<Set<number>>(new Set());
     const [dragId, setDragId] = useState<number | null>(null);
     const [hover, setHover] = useState<{ id: number; zone: Zone } | null>(null);
+    const [missing, setMissing] = useState<MissingFromSister[]>([]);
+    const [reviewing, setReviewing] = useState<{ sister: MissingFromSister; fromBanner: boolean } | null>(null);
+    const [choosing, setChoosing] = useState(false);
     const panelRef = useRef<HTMLDivElement>(null);
 
     const load = useCallback(async () => {
@@ -94,6 +98,20 @@ export default function SubjectTreePage() {
     useEffect(() => {
         void load();
     }, [load]);
+
+    // TAFSD-783: what the other classes of the segment have that this one doesn't; again after every change.
+    useEffect(() => {
+        if (!detail || detail.tree.kind !== "CLASS" || !canEdit) {
+            setMissing([]);
+            return;
+        }
+        let stale = false;
+        subjectTreesService
+            .missingFromSisters(detail.tree.id)
+            .then((m) => { if (!stale) setMissing(m); })
+            .catch(() => { if (!stale) setMissing([]); });
+        return () => { stale = true; };
+    }, [detail, canEdit]);
 
     if (loading && !detail) {
         return <div className="flex items-center gap-2 p-6 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
@@ -260,6 +278,34 @@ export default function SubjectTreePage() {
                         {here} <span className="text-zinc-400">· {t.academic_year}</span>
                     </h1>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                {isClass && canEdit && others.length > 0 && tab === "tree" && (
+                    <div className="relative">
+                        <button onClick={() => setChoosing((c) => !c)} className={btnGhost}>
+                            <Copy className="h-4 w-4" /> Copy from another class
+                        </button>
+                        {choosing && (
+                            <div className="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                                {others.map((o) => {
+                                    const m = missing.find((x) => x.tree_id === o.tree_id);
+                                    const n = m ? m.items.filter((i) => !i.removed_here).length : 0;
+                                    const name = o.class?.description ?? `#${o.tree_id}`;
+                                    return (
+                                        <button
+                                            key={o.tree_id}
+                                            disabled={!m}
+                                            onClick={() => { if (m) { setChoosing(false); setReviewing({ sister: m, fromBanner: false }); } }}
+                                            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-zinc-50 disabled:cursor-default disabled:text-zinc-400 disabled:hover:bg-transparent dark:hover:bg-zinc-800"
+                                        >
+                                            <span className="font-semibold">{name}</span>
+                                            <span className="text-xs">{m ? `${n} to copy` : "nothing new"}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
                 {isClass && (
                     <div className="flex rounded-xl border border-zinc-200 p-1 dark:border-zinc-700">
                         {(["tree", "electives"] as const).map((k) => (
@@ -273,6 +319,7 @@ export default function SubjectTreePage() {
                         ))}
                     </div>
                 )}
+                </div>
             </div>
 
             {tab === "electives" && isClass ? (
@@ -306,6 +353,43 @@ export default function SubjectTreePage() {
                                 </span>
                             </div>
                         </div>
+                    )}
+
+                    {canEdit && isClass && missing.map((m) => {
+                        // Only papers under subjects this class already has. Whole subjects
+                        // a sister has (and this class may leave out on purpose) are left
+                        // to "Copy from another class".
+                        const ids = new Set(m.items.map((i) => i.source_node_id));
+                        const n = m.items.filter((i) => !i.removed_here && i.parent_source_node_id != null && !ids.has(i.parent_source_node_id)).length;
+                        if (!n) return null;
+                        const from = m.class?.description ?? `#${m.tree_id}`;
+                        return (
+                            <div key={m.tree_id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-white px-4 py-2.5 text-sm dark:border-indigo-900 dark:bg-zinc-900">
+                                <span className="font-semibold text-indigo-900 dark:text-indigo-100">
+                                    {from} has {n === 1 ? "1 paper" : `${n} papers`} that {here} doesn&apos;t.
+                                </span>
+                                <button onClick={() => setReviewing({ sister: m, fromBanner: true })} className={btnPrimary}>Review and add</button>
+                            </div>
+                        );
+                    })}
+
+                    {reviewing && (
+                        <AddFromSisterDialog
+                            sister={reviewing.sister}
+                            fromBanner={reviewing.fromBanner}
+                            here={here}
+                            onClose={() => setReviewing(null)}
+                            onAdd={async (ids) => {
+                                try {
+                                    const r = await subjectTreesService.addFromSister(t.id, reviewing.sister.tree_id, ids);
+                                    setReviewing(null);
+                                    setDetail(r);
+                                    toast.success(`Added ${r.added} to ${here}`);
+                                } catch (err) {
+                                    toast.error(subjectErrMsg(err, "Couldn't add them"));
+                                }
+                            }}
+                        />
                     )}
 
                     {detail.warnings.length > 0 && (
@@ -1024,6 +1108,105 @@ function ElectivesTab({ detail, canEdit }: { detail: TreeDetail; canEdit: boolea
                     </table>
                 </div>
             )}
+        </div>
+    );
+}
+
+/**
+ * TAFSD-783: another class's subjects and papers this class lacks, grouped by
+ * subject, ticked except what this class removed earlier (and, when opened from
+ * the papers banner, whole missing subjects). A paper whose subject is missing
+ * too brings the subject.
+ */
+function AddFromSisterDialog({ sister, fromBanner, here, onClose, onAdd }: { sister: MissingFromSister; fromBanner: boolean; here: string; onClose: () => void; onAdd: (ids: number[]) => Promise<void> }) {
+    const items = sister.items;
+    const byId = new Map(items.map((i) => [i.source_node_id, i]));
+    // From the banner (papers only) a whole missing subject starts unticked; from
+    // "Copy from another class" everything new starts ticked.
+    const underMissingSubject = (i: (typeof items)[number]) => i.parent_source_node_id == null || byId.has(i.parent_source_node_id);
+    const [ticked, setTicked] = useState<Set<number>>(() => new Set(items.filter((i) => !i.removed_here && !(fromBanner && underMissingSubject(i))).map((i) => i.source_node_id)));
+    const [busy, setBusy] = useState(false);
+    const from = sister.class?.description ?? `#${sister.tree_id}`;
+
+    /** The topmost missing item above (or at) this one. */
+    const rootOf = (i: (typeof items)[number]) => {
+        let cur = i;
+        while (cur.parent_source_node_id != null && byId.has(cur.parent_source_node_id)) cur = byId.get(cur.parent_source_node_id)!;
+        return cur;
+    };
+    /** Grouped by subject: a missing subject heads its own group; papers of a subject this class has go under its name. */
+    const groups: { key: string; head: (typeof items)[number] | null; title: string; rows: (typeof items)[number][] }[] = [];
+    for (const i of items) {
+        const r = rootOf(i);
+        const key = r.parent_source_node_id == null ? `s${r.source_node_id}` : `p${r.parent_source_node_id}`;
+        let g = groups.find((x) => x.key === key);
+        if (!g) {
+            g = { key, head: r.parent_source_node_id == null ? r : null, title: r.parent_source_node_id == null ? r.label : (r.parent_label ?? ""), rows: [] };
+            groups.push(g);
+        }
+        if (i !== g.head) g.rows.push(i);
+    }
+
+    const toggle = (id: number) =>
+        setTicked((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) {
+                // Unticking a subject unticks what goes under it.
+                const drop = new Set([id]);
+                let grew = true;
+                while (grew) {
+                    grew = false;
+                    for (const i of items) if (i.parent_source_node_id != null && drop.has(i.parent_source_node_id) && !drop.has(i.source_node_id)) { drop.add(i.source_node_id); grew = true; }
+                }
+                drop.forEach((d) => next.delete(d));
+            } else {
+                // Ticking a paper ticks its subject when that is missing too.
+                let cur: number | null = id;
+                while (cur != null && byId.has(cur)) { next.add(cur); cur = byId.get(cur)!.parent_source_node_id; }
+            }
+            return next;
+        });
+
+    const row = (i: (typeof items)[number], indent: boolean) => (
+        <label key={i.source_node_id} className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50 ${indent ? "ml-6" : ""}`}>
+            <input type="checkbox" checked={ticked.has(i.source_node_id)} onChange={() => toggle(i.source_node_id)} className="accent-indigo-600" />
+            <span className={indent ? "text-zinc-700 dark:text-zinc-200" : "font-semibold text-zinc-800 dark:text-zinc-100"}>{i.label}</span>
+            {i.codes.length > 0 && <span className="text-xs text-zinc-400">· {i.codes.join(" · ")}</span>}
+            {i.removed_here && <span className={`${chip} bg-zinc-100 text-zinc-500 dark:bg-zinc-800`}>removed earlier</span>}
+        </label>
+    );
+
+    const n = ticked.size;
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+            <div className="flex max-h-[85vh] w-full max-w-lg flex-col gap-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900">
+                <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">Add to {here} from {from}</h2>
+                <div className="-mx-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-1">
+                    {groups.map((g) => (
+                        <div key={g.key}>
+                            {g.head ? row(g.head, false) : <div className="px-2 py-1 text-sm font-semibold text-zinc-500 dark:text-zinc-400">{g.title}</div>}
+                            {g.rows.map((i) => row(i, true))}
+                        </div>
+                    ))}
+                </div>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Only adds; nothing is deleted. Exam runs aren&apos;t changed: tick new papers and give them max marks in runs that already exist.
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                    <button onClick={onClose} disabled={busy} className={btnGhost}>Cancel</button>
+                    <button
+                        onClick={async () => {
+                            setBusy(true);
+                            await onAdd([...ticked]);
+                            setBusy(false);
+                        }}
+                        disabled={busy || n === 0}
+                        className={btnPrimary}
+                    >
+                        {busy && <Loader2 className="h-4 w-4 animate-spin" />} Add {n}
+                    </button>
+                </div>
+            </div>
         </div>
     );
 }
