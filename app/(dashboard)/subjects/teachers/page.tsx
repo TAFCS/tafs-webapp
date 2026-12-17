@@ -3,7 +3,7 @@
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Copy, Loader2, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, Copy, Loader2, Plus, Search, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { ChipMultiSelect } from "@/components/inputs/ChipMultiSelect";
 import { useSubjectsAccess } from "@/hooks/use-subjects-access";
@@ -165,7 +165,8 @@ function TeacherSubjects() {
                 <h1 className="mt-2 text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Teacher subjects</h1>
                 <p className="mt-1 max-w-3xl text-sm text-zinc-500">
                     Who teaches which subject in each section. Add a teacher with <span className="font-semibold">+</span>, take one out with ×.
-                    Teachers set to <span className="font-semibold">All subjects</span> are listed under each section; change them in the employee form. A teacher picked in a cell takes that subject over from them.
+                    Teachers set to <span className="font-semibold">All subjects</span> are listed under each section; change them in the employee form. A teacher picked in a cell takes that subject over from them.{" "}
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-300">Green</span> names are teaching-group teachers, with how many of the group&apos;s students are in that section; change them on Teaching Groups.
                 </p>
             </div>
 
@@ -297,6 +298,7 @@ function TeacherSubjects() {
                                                 {subjects.map((s) => {
                                                     const key = matrixCellKey(row.campus_id, row.section_id, s.subject_id);
                                                     const teachers = (matrix.cells[key] ?? []).filter((t) => t.kind === "specific");
+                                                    const groups = matrix.groups?.[key] ?? [];
                                                     return (
                                                         <td key={s.subject_id} className="px-2 py-2">
                                                             <div className="flex flex-wrap items-center gap-1">
@@ -317,6 +319,19 @@ function TeacherSubjects() {
                                                                                 </button>
                                                                             )}
                                                                         </span>
+                                                                ))}
+                                                                {groups.map((g) => (
+                                                                    <Link
+                                                                        key={`g${g.group_id}`}
+                                                                        href="/hr/teaching-groups"
+                                                                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 hover:border-emerald-400 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                                                                        title={`Teaching group${g.label ? ` "${g.label}"` : ""}: ${g.students} student${g.students === 1 ? "" : "s"} in ${row.section}. Change it on Teaching Groups.`}
+                                                                    >
+                                                                        <Users className="h-3 w-3" />
+                                                                        {g.name}
+                                                                        {g.label && <span className="font-normal opacity-75">· {g.label}</span>}
+                                                                        <span className="font-normal opacity-75">· {g.students}</span>
+                                                                    </Link>
                                                                 ))}
                                                                 {busy === key ? (
                                                                     <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />

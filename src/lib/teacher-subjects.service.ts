@@ -14,6 +14,17 @@ export interface MatrixTeacher {
     kind: "specific" | "all";
 }
 
+/** A teaching group's teacher in one section (TAFSD-784). Read-only: edited on Teaching Groups. */
+export interface MatrixGroup {
+    group_id: number;
+    employee_id: number;
+    name: string;
+    /** e.g. "Physics Practical"; null for the main group. */
+    label: string | null;
+    /** The group's students who are in this section. */
+    students: number;
+}
+
 export interface TeacherMatrix {
     academic_year: string;
     class: { id: number; description: string; class_code: string };
@@ -26,6 +37,8 @@ export interface TeacherMatrix {
     subjects: { subject_id: number; label: string; code: string | null }[];
     /** Keyed by `${campus_id}:${section_id}:${subject_id}`. */
     cells: Record<string, MatrixTeacher[]>;
+    /** Teaching-group teachers, same keys. Older backends leave it out. */
+    groups?: Record<string, MatrixGroup[]>;
 }
 
 export interface TeacherHit {
