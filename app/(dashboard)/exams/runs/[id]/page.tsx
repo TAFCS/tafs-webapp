@@ -261,7 +261,8 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                                 <th className="px-3 py-2">Subject</th>
                                 <th className="px-3 py-2">Date</th>
                                 <th className="px-3 py-2">Time</th>
-                                <th className="px-3 py-2 text-right">Marks</th>
+                                <th className="px-3 py-2 text-right">Max marks</th>
+                                <th className="px-3 py-2 text-right" title="What a part adds to its subject's total. Blank: its own max marks.">Counts as</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -283,7 +284,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                                 <td className="px-3 py-2 text-sm font-bold text-zinc-700 dark:text-zinc-200" colSpan={3}>
                                     {detail.ticked_count} row(s) ticked
                                 </td>
-                                <td className="px-3 py-2 text-right text-sm font-black text-zinc-900 dark:text-zinc-50">
+                                <td className="px-3 py-2 text-right text-sm font-black text-zinc-900 dark:text-zinc-50" colSpan={2}>
                                     {detail.grand_total != null ? `Total ${fmtMarks(detail.grand_total)}` : ""}
                                 </td>
                             </tr>
@@ -300,7 +301,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
 function hasValues(rows: RunRow[], nodeId: number): boolean {
     const r = rows.find((x) => x.node_id === nodeId);
     if (!r) return false;
-    if (r.max_marks != null || r.own_slot || r.campus_slot) return true;
+    if (r.max_marks != null || r.counts_as != null || r.own_slot || r.campus_slot) return true;
     return rows.filter((x) => x.parent_id === nodeId && x.ticked).some((x) => hasValues(rows, x.node_id));
 }
 
@@ -324,20 +325,23 @@ function RunRowView({
     const [start, setStart] = useState(mine?.start_time ?? "");
     const [end, setEnd] = useState(mine?.end_time ?? "");
     const [marks, setMarks] = useState(row.max_marks != null ? String(row.max_marks) : "");
+    const [countsAs, setCountsAs] = useState(row.counts_as != null ? String(row.counts_as) : "");
     const [opening, setOpening] = useState(false);
     // Follow the saved values without remounting, so focus stays where the user moved it.
     const savedDate = mine?.paper_date ?? "";
     const savedStart = mine?.start_time ?? "";
     const savedEnd = mine?.end_time ?? "";
     const savedMarks = row.max_marks != null ? String(row.max_marks) : "";
-    const [synced, setSynced] = useState(`${savedDate}|${savedStart}|${savedEnd}|${savedMarks}`);
-    const nowSaved = `${savedDate}|${savedStart}|${savedEnd}|${savedMarks}`;
+    const savedCountsAs = row.counts_as != null ? String(row.counts_as) : "";
+    const [synced, setSynced] = useState(`${savedDate}|${savedStart}|${savedEnd}|${savedMarks}|${savedCountsAs}`);
+    const nowSaved = `${savedDate}|${savedStart}|${savedEnd}|${savedMarks}|${savedCountsAs}`;
     if (synced !== nowSaved) {
         setSynced(nowSaved);
         setDate(savedDate);
         setStart(savedStart);
         setEnd(savedEnd);
         setMarks(savedMarks);
+        setCountsAs(savedCountsAs);
         if (savedDate) setOpening(false);
     }
     const editDates = canManage && row.ticked;
@@ -370,6 +374,27 @@ function RunRowView({
         }
         if (next === row.max_marks) return;
         await onSave([{ node_id: row.node_id, max_marks: next }]);
+    };
+
+    const saveCountsAs = async () => {
+        const v = countsAs.trim();
+        const next = v === "" ? null : Number(v);
+        if (next != null && (!Number.isFinite(next) || next <= 0)) {
+            toast.error("Counts as must be a number above 0, or blank.");
+            setCountsAs(savedCountsAs);
+            return;
+        }
+        if (next === row.counts_as) return;
+        await onSave([{ node_id: row.node_id, counts_as: next }]);
+    };
+
+    // A subject whose parts are scaled: show what each part adds ("P1 50 + P2 50").
+    const parts = rows.filter((x) => x.parent_id === row.node_id && x.ticked && x.max_marks != null);
+    const scaled = parts.some((x) => x.counts_as != null);
+    const breakdown = scaled ? parts.map((x) => `${x.name} ${fmtMarks(x.counts_as ?? x.max_marks!)}`).join(" + ") : "";
+    const applyWeights = async () => {
+        if (!row.weight_suggestion) return;
+        await onSave(row.weight_suggestion.map((s) => ({ node_id: s.node_id, counts_as: s.counts_as })));
     };
 
     // Where the date comes from when this row has none of its own here.
@@ -469,7 +494,40 @@ function RunRowView({
                         aria-label={`Marks for ${row.name}`}
                     />
                 ) : row.ticked && row.total != null ? (
-                    <span className="text-sm font-semibold text-zinc-400" title="Adds up from the ticked parts">{fmtMarks(row.total)}</span>
+                    <span className="text-sm font-semibold text-zinc-400" title={scaled ? `Adds up what each part counts as: ${breakdown}` : "Adds up from the ticked parts"}>
+                        {fmtMarks(row.total)}
+                    </span>
+                ) : null}
+            </td>
+            <td className="px-3 py-2 text-right">
+                {row.counts_as_editable ? (
+                    <input
+                        type="number"
+                        min={0.5}
+                        step="0.5"
+                        value={countsAs}
+                        disabled={!canManage || campusId != null}
+                        onChange={(e) => setCountsAs(e.target.value)}
+                        onBlur={() => void saveCountsAs()}
+                        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                        placeholder={row.max_marks != null ? fmtMarks(row.max_marks) : "—"}
+                        className={`${input} w-20 text-right ${row.counts_as != null ? "border-indigo-300 font-semibold text-indigo-700 dark:text-indigo-300" : ""}`}
+                        aria-label={`What ${row.name} counts as`}
+                        title="What this part adds to its subject's total. Blank: its own max marks."
+                    />
+                ) : row.ticked && (scaled || row.weight_suggestion) ? (
+                    <div className="flex flex-col items-end gap-1">
+                        {scaled && <span className="text-[11px] text-zinc-400">{breakdown}</span>}
+                        {row.weight_suggestion && canManage && campusId == null && (
+                            <button
+                                onClick={() => void applyWeights()}
+                                className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300"
+                                title="Set each part's Counts as from the weights in Subjects"
+                            >
+                                Subjects: {row.weight_suggestion.map((s) => fmtMarks(s.counts_as)).join(" / ")} · Apply
+                            </button>
+                        )}
+                    </div>
                 ) : null}
             </td>
         </tr>
