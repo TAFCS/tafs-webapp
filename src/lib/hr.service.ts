@@ -188,6 +188,27 @@ export type EmployeePickerRow = Pick<
   }[];
 };
 
+/** TAFSD-777: one subject of a class/section assignment. */
+export interface AssignmentSubject {
+  subject_id: number;
+  subjects?: { id: number; name: string; code: string | null };
+}
+
+export interface SubjectOption {
+  id: number;
+  name: string;
+  code: string | null;
+  is_active: boolean;
+}
+
+/** TAFSD-777: Subjects choices per class for the employee form. */
+export interface AssignmentSubjectOptions {
+  academic_year: string;
+  /** Every active subject; also the choices of a class with no tree. */
+  catalogue: SubjectOption[];
+  classes: { class_id: number; source: "TREE" | "CATALOGUE"; subjects: SubjectOption[] }[];
+}
+
 export interface EmployeeProfile {
   id: number;
   user_id: string | null;
@@ -278,6 +299,8 @@ export interface EmployeeProfile {
       segments?: { id: number; code: string; name: string; display_order: number } | null;
     };
     sections?: { description: string };
+    /** TAFSD-777: the subjects taught in this class/section. None = "All subjects". */
+    subjects?: AssignmentSubject[];
   }[];
   device_user_mappings?: {
     id: number;
@@ -369,7 +392,11 @@ export interface EmployeeCreatePayload {
   emergency_contact_name?: string | null;
   emergency_contact_phone?: string | null;
   emergency_contact_relationship?: string | null;
-  class_section_assignments?: { class_id: number; section_id: number }[];
+  /**
+   * TAFSD-777: `subject_ids` [] = "All subjects". Leave it out to keep what the
+   * (class, section) already has.
+   */
+  class_section_assignments?: { class_id: number; section_id: number; subject_ids?: number[] }[];
   /**
    * Create the portal login together with the profile (or attach one on edit).
    * The backend writes both in one transaction, so a rejected write no longer
@@ -1432,6 +1459,13 @@ export const hrService = {
     const res = await api.get('/v1/hr/employees/export-master-excel', { responseType: 'blob' });
     const filename = `TAFS_Master_Employee_Database_${todayPk()}.xlsx`;
     downloadBlob(res.data, filename);
+  },
+  /** TAFSD-777: the Subjects choices for these classes (their subject tree for the year, else the catalogue). */
+  async getAssignmentSubjectOptions(classIds: number[]): Promise<AssignmentSubjectOptions> {
+    const { data } = await api.get<ApiEnvelope<AssignmentSubjectOptions>>('/v1/hr/employees/assignment-subject-options', {
+      params: { class_ids: classIds.join(',') },
+    });
+    return data.data;
   },
   async getEmployee(id: number): Promise<EmployeeProfile> {
     const { data } = await api.get<ApiEnvelope<EmployeeProfile>>(`/v1/hr/employees/${id}`);

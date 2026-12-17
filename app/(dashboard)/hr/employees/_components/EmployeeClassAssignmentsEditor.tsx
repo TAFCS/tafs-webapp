@@ -2,40 +2,89 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { BookOpen, ChevronDown, Plus, X } from "lucide-react";
-import { EmployeeProfile } from "@/lib/hr.service";
+import { AssignmentSubjectOptions, EmployeeProfile, SubjectOption, hrService } from "@/lib/hr.service";
 import { Campus, OfferedClass, SectionInfo, campusesService } from "@/lib/campuses.service";
+import { ChipMultiSelect } from "@/components/inputs/ChipMultiSelect";
 
+/**
+ * One row of the editor: a class, the sections picked in it, and the subjects
+ * taught in those sections (TAFSD-777). `subject_ids` empty = "All subjects".
+ */
 export interface ClassSectionRow {
   id: string;
   class_id: number | "";
   section_ids: number[];
+  subject_ids: number[];
 }
 
+const sortedIds = (ids: number[]) => [...new Set(ids)].sort((a, b) => a - b);
+
+/**
+ * Sections of one class that teach the same subjects share a row; a section
+ * with different subjects gets a row of its own, so nothing is lost on load.
+ */
 export function assignmentsToRows(
   assignments: EmployeeProfile["employee_class_section_assignments"],
 ): ClassSectionRow[] {
   if (!assignments?.length) return [];
-  const byClass: Record<number, number[]> = {};
+  const rows = new Map<string, ClassSectionRow>();
   for (const a of assignments) {
-    if (!byClass[a.class_id]) byClass[a.class_id] = [];
-    byClass[a.class_id].push(a.section_id);
+    const subjectIds = sortedIds((a.subjects ?? []).map((s) => s.subject_id));
+    const key = `${a.class_id}|${subjectIds.join(",")}`;
+    const row = rows.get(key);
+    if (row) row.section_ids.push(a.section_id);
+    else rows.set(key, { id: crypto.randomUUID(), class_id: a.class_id, section_ids: [a.section_id], subject_ids: subjectIds });
   }
-  return Object.entries(byClass).map(([cid, sids]) => ({
-    id: crypto.randomUUID(),
-    class_id: Number(cid),
-    section_ids: sids,
-  }));
+  return [...rows.values()];
 }
 
-export function rowsToAssignments(rows: ClassSectionRow[]): { class_id: number; section_id: number }[] {
-  const assignments: { class_id: number; section_id: number }[] = [];
+/** Every row's sections, each carrying the row's subjects ([] = "All subjects"). */
+export function rowsToAssignments(rows: ClassSectionRow[]): { class_id: number; section_id: number; subject_ids: number[] }[] {
+  const assignments: { class_id: number; section_id: number; subject_ids: number[] }[] = [];
   for (const row of rows) {
     if (!row.class_id) continue;
     for (const sid of row.section_ids) {
-      assignments.push({ class_id: Number(row.class_id), section_id: sid });
+      assignments.push({ class_id: Number(row.class_id), section_id: sid, subject_ids: sortedIds(row.subject_ids ?? []) });
     }
   }
   return assignments;
+}
+
+/**
+ * TAFSD-777: the Subjects choices of each class in the rows (the class's
+ * subject tree for the current year, else the catalogue). Fetched once per
+ * class as rows are added.
+ */
+function useAssignmentSubjectOptions(classIds: number[]) {
+  const [byClass, setByClass] = useState<Map<number, AssignmentSubjectOptions["classes"][number]>>(new Map());
+  const [catalogue, setCatalogue] = useState<SubjectOption[]>([]);
+  const [year, setYear] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const missingKey = classIds.filter((id) => !byClass.has(id)).sort((a, b) => a - b).join(",");
+
+  useEffect(() => {
+    if (!missingKey) return;
+    let cancelled = false;
+    hrService
+      .getAssignmentSubjectOptions(missingKey.split(",").map(Number))
+      .then((res) => {
+        if (cancelled) return;
+        setFailed(false);
+        setYear(res.academic_year);
+        setCatalogue(res.catalogue);
+        setByClass((prev) => {
+          const next = new Map(prev);
+          for (const c of res.classes) next.set(c.class_id, c);
+          return next;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, [missingKey]);
+
+  return { byClass, catalogue, year, failed };
 }
 
 export function useClassAssignmentLookups() {
@@ -123,15 +172,43 @@ export function EmployeeClassAssignmentsEditor({
     return [];
   };
 
+  const rowClassIds = useMemo(
+    () => [...new Set(rows.map((r) => Number(r.class_id)).filter((n) => n > 0))],
+    [rows],
+  );
+  const subjectOptions = useAssignmentSubjectOptions(rowClassIds);
+
+  /** Chips for a row: its class's choices, plus any subject already picked that is not among them. */
+  const subjectChipsFor = (row: ClassSectionRow) => {
+    const forClass = row.class_id ? subjectOptions.byClass.get(Number(row.class_id)) : undefined;
+    const base = forClass?.subjects ?? [];
+    const known = new Map([...subjectOptions.catalogue, ...base].map((s) => [s.id, s]));
+    const extra = (row.subject_ids ?? [])
+      .filter((sid) => !base.some((s) => s.id === sid))
+      .map((sid) => known.get(sid) ?? { id: sid, name: `Subject #${sid}`, code: null, is_active: false });
+    return {
+      source: forClass?.source ?? null,
+      options: [...base, ...extra].map((s) => ({
+        id: s.id,
+        label: s.name,
+        hint: base.some((b) => b.id === s.id) ? undefined : "not offered",
+      })),
+    };
+  };
+
+  /** A section already picked in another row of the same class. */
+  const sectionTakenBy = (row: ClassSectionRow, sectionId: number) =>
+    rows.findIndex((r) => r.id !== row.id && r.class_id === row.class_id && r.section_ids.includes(sectionId));
+
   const addClassRow = () => {
-    onRowsChange([...rows, { id: crypto.randomUUID(), class_id: "", section_ids: [] }]);
+    onRowsChange([...rows, { id: crypto.randomUUID(), class_id: "", section_ids: [], subject_ids: [] }]);
   };
 
   const removeClassRow = (id: string) => {
     onRowsChange(rows.filter((r) => r.id !== id));
   };
 
-  const patchClassRow = (id: string, patch: Partial<Pick<ClassSectionRow, "class_id" | "section_ids">>) => {
+  const patchClassRow = (id: string, patch: Partial<Pick<ClassSectionRow, "class_id" | "section_ids" | "subject_ids">>) => {
     onRowsChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   };
 
@@ -201,6 +278,8 @@ export function EmployeeClassAssignmentsEditor({
               <div className="flex-shrink-0 w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center mt-2.5">
                 {idx + 1}
               </div>
+              <div className="flex-1 min-w-0 space-y-3">
+              <div className="flex flex-col sm:flex-row gap-3">
               <div className="flex-1 space-y-1.5">
                 <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Class</label>
                 <div className="relative">
@@ -211,7 +290,7 @@ export function EmployeeClassAssignmentsEditor({
                       const newClassId = e.target.value ? Number(e.target.value) : "";
                       // Single update: previous double updateClassRow call raced and
                       // kept the old class_id while only clearing sections.
-                      patchClassRow(row.id, { class_id: newClassId, section_ids: [] });
+                      patchClassRow(row.id, { class_id: newClassId, section_ids: [], subject_ids: [] });
                     }}
                   >
                     <option value="">-- Select Class --</option>
@@ -241,15 +320,22 @@ export function EmployeeClassAssignmentsEditor({
                     rowSections.map((sec) => {
                       const selected = row.section_ids.includes(sec.id);
                       const secLabel = sec.description || sec.name || (sec as any).section_name || `Section #${sec.id}`;
+                      // A (class, section) is saved once, so a section another row
+                      // of this class already has can't be picked here too.
+                      const takenBy = selected ? -1 : sectionTakenBy(row, sec.id);
                       return (
                         <button
                           key={sec.id}
                           type="button"
+                          disabled={takenBy >= 0}
+                          title={takenBy >= 0 ? `Already in row ${takenBy + 1}` : undefined}
                           onClick={() => toggleSection(row.id, sec.id)}
                           className={`px-2 py-0.5 rounded-lg text-xs font-semibold transition-all border ${
                             selected
                               ? "bg-primary text-white border-primary"
-                              : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:border-primary/50"
+                              : takenBy >= 0
+                                ? "bg-zinc-100 dark:bg-zinc-900 text-zinc-300 dark:text-zinc-600 border-zinc-200 dark:border-zinc-800 cursor-not-allowed"
+                                : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:border-primary/50"
                           }`}
                         >
                           {secLabel}
@@ -261,6 +347,30 @@ export function EmployeeClassAssignmentsEditor({
                 {row.section_ids.length > 0 && (
                   <p className="text-[10px] text-zinc-400">{row.section_ids.length} section(s) selected</p>
                 )}
+              </div>
+              </div>
+              {row.class_id ? (() => {
+                const chips = subjectChipsFor(row);
+                const loading = !chips.source && !subjectOptions.failed;
+                return (
+                  <div className="space-y-1">
+                    <ChipMultiSelect
+                      label="Subjects"
+                      options={chips.options}
+                      selected={row.subject_ids ?? []}
+                      onChange={(next) => patchClassRow(row.id, { subject_ids: next })}
+                      emptyLabel="All subjects: this teacher counts for every subject of these sections, unless another teacher is picked for a subject."
+                      disabled={loading || (subjectOptions.failed && chips.options.length === 0)}
+                      disabledHint={subjectOptions.failed ? "Could not load subjects. Saving keeps the subjects already set." : "Loading subjects…"}
+                    />
+                    {chips.source === "CATALOGUE" && (
+                      <p className="text-[10px] text-zinc-400">
+                        No {subjectOptions.year ?? "current"} subject tree for this class, so the whole catalogue is shown.
+                      </p>
+                    )}
+                  </div>
+                );
+              })() : null}
               </div>
               <button
                 type="button"
@@ -291,12 +401,18 @@ interface ReadProps {
 }
 
 export function EmployeeClassAssignmentsRead({ assignments }: ReadProps) {
-  const assignmentsByClass = new Map<string, { sections: string[] }>();
+  // One line per class and subject set (TAFSD-777), so sections teaching
+  // different subjects show apart.
+  const assignmentsByClass = new Map<string, { cls: string; subjects: string[]; sections: string[] }>();
   if (assignments) {
     for (const a of assignments) {
-      const key = a.classes ? `${a.classes.description} (${a.classes.class_code})` : `Class #${a.class_id}`;
+      const cls = a.classes ? `${a.classes.description} (${a.classes.class_code})` : `Class #${a.class_id}`;
+      const subjects = (a.subjects ?? [])
+        .map((s) => s.subjects?.name ?? `Subject #${s.subject_id}`)
+        .sort((x, y) => x.localeCompare(y));
+      const key = `${cls}|${subjects.join(",")}`;
       const sec = a.sections?.description || `Section #${a.section_id}`;
-      if (!assignmentsByClass.has(key)) assignmentsByClass.set(key, { sections: [] });
+      if (!assignmentsByClass.has(key)) assignmentsByClass.set(key, { cls, subjects, sections: [] });
       assignmentsByClass.get(key)!.sections.push(sec);
     }
   }
@@ -312,12 +428,17 @@ export function EmployeeClassAssignmentsRead({ assignments }: ReadProps) {
 
   return (
     <div className="space-y-3">
-      {[...assignmentsByClass.entries()].map(([cls, { sections }]) => (
+      {[...assignmentsByClass.entries()].map(([key, { cls, subjects, sections }]) => (
         <div
-          key={cls}
-          className="flex items-center justify-between p-3 bg-zinc-50 dark:bg-zinc-900/50 rounded-xl border border-zinc-100 dark:border-zinc-800"
+          key={key}
+          className="flex items-center justify-between gap-3 p-3 bg-zinc-50 dark:bg-zinc-900/50 rounded-xl border border-zinc-100 dark:border-zinc-800"
         >
-          <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">{cls}</span>
+          <div className="min-w-0">
+            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">{cls}</span>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {subjects.length ? subjects.join(", ") : "All subjects"}
+            </p>
+          </div>
           <div className="flex gap-1.5 flex-wrap justify-end">
             {sections.map((s) => (
               <span key={s} className="px-2 py-0.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary">
