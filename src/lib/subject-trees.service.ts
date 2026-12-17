@@ -175,6 +175,34 @@ export interface ElectivesView {
     }[];
 }
 
+/** TAFSD-778: the Student subjects grid for one class and year. */
+export interface StudentSubjectsGrid {
+    academic_year: string;
+    on: string;
+    class: { id: number; description: string; class_code: string };
+    campuses: { id: number; name: string }[];
+    sections: { id: number; name: string }[];
+    teaching_groups: { id: number; campus_id: number; subject_id: number; subject: string; teacher: string | null; label: string | null }[];
+    tree: { id: number; min_subjects: number | null; max_subjects: number | null } | null;
+    electives: { id: number; subject_id: number | null; label: string; short_code: string | null; is_compulsory: boolean; option_group_id: number | null; excluded_campus_ids: number[] }[];
+    compulsory: { id: number; label: string }[];
+    option_groups: { id: number; name: string; pick_count: number }[];
+    warnings: { code: string; message: string }[];
+    students: {
+        cc: number;
+        full_name: string;
+        gr_number: string | null;
+        campus_id: number | null;
+        section_id: number | null;
+        section: string | null;
+        ticked: number[];
+        not_offered: number[];
+        /** Elective node id → the active teaching groups of that subject holding the student. */
+        groups: Record<number, { group_id: number; teacher: string | null; label: string | null }[]>;
+        option_groups: { group_id: number; name: string; pick_count: number; picked: number; ok: boolean }[];
+    }[];
+}
+
 /** A change made in several classes: which other classes got it, and which lacked the subject. */
 export type SpreadResult = TreeDetail & { spread?: { done: string[]; skipped: string[] }; added_node_id?: number };
 
@@ -251,6 +279,25 @@ export const subjectTreesService = {
     setChoice: (body: { student_id: number; node_id: number; starts_on: string; note?: string }) => data<Choice>(api.post("/v1/subject-trees/choices", body)),
     endChoice: (id: number, ends_on: string) => data<Choice>(api.post(`/v1/subject-trees/choices/${id}/end`, { ends_on })),
     deleteChoice: (id: number) => data<{ id: number }>(api.delete(`/v1/subject-trees/choices/${id}`)),
+
+    /** TAFSD-778: one class's students × electives. `q` is searched on the server. */
+    studentSubjectsGrid: (params: { class_id: number; year?: string; campus_ids?: number[]; section_ids?: number[]; q?: string }) =>
+        data<StudentSubjectsGrid>(
+            api.get("/v1/subject-trees/student-subjects/grid", {
+                params: {
+                    class_id: params.class_id,
+                    ...(params.year ? { year: params.year } : {}),
+                    ...(params.campus_ids?.length ? { campus_ids: params.campus_ids.join(",") } : {}),
+                    ...(params.section_ids?.length ? { section_ids: params.section_ids.join(",") } : {}),
+                    ...(params.q?.trim() ? { q: params.q.trim() } : {}),
+                },
+            }),
+        ),
+    tickStudentSubject: (student_id: number, node_id: number) =>
+        data<{ ticked: boolean }>(api.post("/v1/subject-trees/student-subjects/tick", { student_id, node_id })),
+    /** Refused with 409 while a teaching group holds the student, unless `remove_from_groups`. */
+    untickStudentSubject: (student_id: number, node_id: number, remove_from_groups = false) =>
+        data<{ ticked: boolean; removed_from_groups: number[] }>(api.post("/v1/subject-trees/student-subjects/untick", { student_id, node_id, remove_from_groups })),
 };
 
 export function subjectErrMsg(err: unknown, fallback: string): string {
