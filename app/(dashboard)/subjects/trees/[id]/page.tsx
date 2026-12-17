@@ -33,7 +33,6 @@ const card = "rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-8
 const chip = "inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold";
 
 const todayKey = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
-const dayBefore = (d: string) => new Date(new Date(`${d}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
 const bySort = (a: TreeNode, b: TreeNode) => a.sort_order - b.sort_order || a.id - b.id;
 
 type Zone = "before" | "after" | "inside";
@@ -892,7 +891,8 @@ function ElectivesTab({ detail, canEdit }: { detail: TreeDetail; canEdit: boolea
     }, [load]);
 
     const activeChoice = (choices: Choice[], nodeId: number) =>
-        choices.find((c) => c.node_id === nodeId && c.starts_on <= on && (c.ends_on == null || c.ends_on >= on));
+        // TAFSD-778: ends_on is the day a choice stops counting.
+        choices.find((c) => c.node_id === nodeId && c.starts_on <= on && (c.ends_on == null || c.ends_on > on));
 
     const toggle = async (cc: number, nodeId: number, choice: Choice | undefined) => {
         const key = `${cc}-${nodeId}`;
@@ -904,7 +904,7 @@ function ElectivesTab({ detail, canEdit }: { detail: TreeDetail; canEdit: boolea
                 if (!confirm("It starts on this day, so it will be removed as entered by mistake. Continue?")) return;
                 await subjectTreesService.deleteChoice(choice.id);
             } else {
-                await subjectTreesService.endChoice(choice.id, dayBefore(on));
+                await subjectTreesService.endChoice(choice.id, on);
             }
             await load();
         } catch (err) {
@@ -945,8 +945,9 @@ function ElectivesTab({ detail, canEdit }: { detail: TreeDetail; canEdit: boolea
                 </div>
             </div>
             <p className="text-xs text-zinc-500">
-                Ticking a box starts the elective on the date above; unticking ends it the day before, so earlier attendance and results stay with it.
-                Compulsory subjects need nothing here.
+                Ticking a box starts the elective on the date above; unticking ends it on that date, so earlier attendance and results stay with it.
+                Compulsory subjects need nothing here. For a whole class at once, with teaching groups, use{" "}
+                <Link href={`/subjects/students?class_id=${detail.tree.class?.id ?? ""}&year=${detail.tree.academic_year}`} className="font-semibold text-indigo-600 hover:underline">Student subjects</Link>.
             </p>
             {!electives.length && !loading ? (
                 <div className={`${card} text-sm text-zinc-500`}>This class has no electives. Mark a subject as elective in the Subjects tab first.</div>
