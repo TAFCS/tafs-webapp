@@ -203,6 +203,28 @@ export interface StudentSubjectsGrid {
     }[];
 }
 
+/** TAFSD-782: why a bulk tick / untick left a student as they were. */
+export type BulkSkipReason = "not_offered" | "already_ticked" | "not_ticked" | "in_teaching_group";
+
+/** TAFSD-782: what one bulk tick / untick did. */
+export interface StudentSubjectsBulkResult {
+    action: "tick" | "untick";
+    node_id: number;
+    changed: number;
+    changed_ccs: number[];
+    removed_from_groups: number;
+    skipped: { cc: number; reason: BulkSkipReason }[];
+}
+
+/** TAFSD-782: pasted G.R. numbers matched against one class's students. */
+export interface ResolvedGr {
+    students: { cc: number; full_name: string; gr_number: string | null; campus_id: number | null; section_id: number | null; section: string | null }[];
+    not_found: string[];
+}
+
+/** Most students the bulk endpoint takes per request. */
+export const STUDENT_SUBJECTS_BULK_MAX = 500;
+
 /** A change made in several classes: which other classes got it, and which lacked the subject. */
 export type SpreadResult = TreeDetail & { spread?: { done: string[]; skipped: string[] }; added_node_id?: number };
 
@@ -298,7 +320,25 @@ export const subjectTreesService = {
     /** Refused with 409 while a teaching group holds the student, unless `remove_from_groups`. */
     untickStudentSubject: (student_id: number, node_id: number, remove_from_groups = false) =>
         data<{ ticked: boolean; removed_from_groups: number[] }>(api.post("/v1/subject-trees/student-subjects/untick", { student_id, node_id, remove_from_groups })),
+    /**
+     * TAFSD-782: one elective ticked or unticked for many students of one class (at most
+     * STUDENT_SUBJECTS_BULK_MAX). Students already in that state, or not offered it, are skipped;
+     * on untick, teaching-group members are skipped unless `remove_from_groups`.
+     */
+    bulkStudentSubjects: (body: { class_id: number; year?: string; node_id: number; action: "tick" | "untick"; student_ccs: number[]; remove_from_groups?: boolean }) =>
+        data<StudentSubjectsBulkResult>(api.post("/v1/subject-trees/student-subjects/bulk", body)),
+    /** TAFSD-782: pasted G.R. numbers → the class's students (every campus and section in scope). */
+    resolveStudentGr: (body: { class_id: number; year?: string; gr_numbers: string[] }) =>
+        data<ResolvedGr>(api.post("/v1/subject-trees/student-subjects/resolve-gr", body)),
 };
+
+/** G.R. numbers as pasted from a sheet: one per line, or separated by commas, semicolons, spaces or tabs. */
+export function splitGrNumbers(text: string): string[] {
+    return text
+        .split(/[\s,;]+/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+}
 
 export function subjectErrMsg(err: unknown, fallback: string): string {
     const m = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
