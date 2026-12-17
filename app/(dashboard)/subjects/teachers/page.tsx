@@ -165,7 +165,7 @@ function TeacherSubjects() {
                 <h1 className="mt-2 text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Teacher subjects</h1>
                 <p className="mt-1 max-w-3xl text-sm text-zinc-500">
                     Who teaches which subject in each section. Add a teacher with <span className="font-semibold">+</span>, take one out with ×.
-                    Grey names teach <span className="font-semibold">All subjects</span> in that section; change them in the employee form.
+                    Teachers set to <span className="font-semibold">All subjects</span> are listed under each section; change them in the employee form. A teacher picked in a cell takes that subject over from them.
                 </p>
             </div>
 
@@ -270,6 +270,24 @@ function TeacherSubjects() {
                                                     <div className="font-semibold text-zinc-800 dark:text-zinc-100">
                                                         {matrix.class.description}-{row.section}
                                                     </div>
+                                                    {(() => {
+                                                        const allHere = subjects.length
+                                                            ? (matrix.cells[matrixCellKey(row.campus_id, row.section_id, subjects[0].subject_id)] ?? []).filter((t) => t.kind === "all")
+                                                            : [];
+                                                        return allHere.length ? (
+                                                            <div className="mt-1 max-w-[14rem] text-[11px] leading-snug text-zinc-400" title={ALL_HINT}>
+                                                                All subjects:{" "}
+                                                                {allHere.map((t, j) => (
+                                                                    <Fragment key={t.employee_id}>
+                                                                        {j > 0 && ", "}
+                                                                        <Link href={`/hr/employees?id=${t.employee_id}`} className="hover:text-zinc-600 hover:underline">
+                                                                            {t.name}
+                                                                        </Link>
+                                                                    </Fragment>
+                                                                ))}
+                                                            </div>
+                                                        ) : null;
+                                                    })()}
                                                     {!row.offered && (
                                                         <div className="text-[11px] font-semibold text-amber-600" title="Teachers are linked to this section, but the class doesn't run it at this campus">
                                                             Not a section here
@@ -278,14 +296,12 @@ function TeacherSubjects() {
                                                 </td>
                                                 {subjects.map((s) => {
                                                     const key = matrixCellKey(row.campus_id, row.section_id, s.subject_id);
-                                                    const teachers = matrix.cells[key] ?? [];
-                                                    const hasSpecific = teachers.some((t) => t.kind === "specific");
+                                                    const teachers = (matrix.cells[key] ?? []).filter((t) => t.kind === "specific");
                                                     return (
                                                         <td key={s.subject_id} className="px-2 py-2">
                                                             <div className="flex flex-wrap items-center gap-1">
-                                                                {teachers.map((t) =>
-                                                                    t.kind === "specific" ? (
-                                                                        <span
+                                                                {teachers.map((t) => (
+                                                                    <span
                                                                             key={`s${t.employee_id}`}
                                                                             className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 py-0.5 pl-2 pr-1 text-xs font-medium text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200"
                                                                         >
@@ -301,17 +317,7 @@ function TeacherSubjects() {
                                                                                 </button>
                                                                             )}
                                                                         </span>
-                                                                    ) : (
-                                                                        <Link
-                                                                            key={`a${t.employee_id}`}
-                                                                            href={`/hr/employees?id=${t.employee_id}`}
-                                                                            title={hasSpecific ? `${ALL_HINT}. A ${s.label} teacher is set here, so they don't teach it.` : ALL_HINT}
-                                                                            className={`inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-xs text-zinc-400 hover:text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 ${hasSpecific ? "line-through" : ""}`}
-                                                                        >
-                                                                            {t.name}
-                                                                        </Link>
-                                                                    ),
-                                                                )}
+                                                                ))}
                                                                 {busy === key ? (
                                                                     <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
                                                                 ) : (
