@@ -60,6 +60,11 @@ export interface RunRow {
     grading_kind: GradingKind;
     ticked: boolean;
     max_marks: number | null;
+    /** TAFSD-780: what this part adds to its subject's total. Null: its own max marks. */
+    counts_as: number | null;
+    counts_as_editable: boolean;
+    /** On a subject whose parts all have marks and a Subjects weight: the Counts as those weights give. */
+    weight_suggestion: { node_id: number; counts_as: number }[] | null;
     total: number | null;
     marks_editable: boolean;
     own_slot: RunSlot | null;
@@ -85,7 +90,7 @@ export interface RunDetail {
 }
 
 export interface CheckWarning {
-    code: "MISSING_MARKS" | "NO_DATE" | "OVERLAP" | "SUNDAY" | "CLOSED_DAY";
+    code: "MISSING_MARKS" | "COUNTS_AS_NO_MARKS" | "NO_DATE" | "OVERLAP" | "SUNDAY" | "CLOSED_DAY";
     message: string;
     node_id?: number;
     campus_id?: number | null;
@@ -100,6 +105,7 @@ export interface RowChange {
     node_id: number;
     ticked?: boolean;
     max_marks?: number | null;
+    counts_as?: number | null;
     slot?: { campus_id?: number | null; paper_date: string | null; start_time?: string | null; end_time?: string | null };
 }
 
