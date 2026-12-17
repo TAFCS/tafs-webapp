@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Copy, Loader2, Plus, Search, Users } from "lucide-react";
+import { ArrowLeft, Copy, GraduationCap, Loader2, Plus, Search, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useSubjectsAccess } from "@/hooks/use-subjects-access";
 import {
@@ -185,6 +185,12 @@ export default function SubjectsPage() {
                             className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline"
                         >
                             <Users className="h-4 w-4" /> Student subjects: who takes which elective
+                        </Link>
+                        <Link
+                            href={`/subjects/teachers${overview.academic_year ? `?year=${overview.academic_year}` : ""}`}
+                            className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline"
+                        >
+                            <GraduationCap className="h-4 w-4" /> Teacher subjects: who teaches what in each section
                         </Link>
                         <button onClick={() => setTab("names")} className="text-sm font-semibold text-zinc-500 hover:text-indigo-600 hover:underline">
                             Rename or switch off a subject

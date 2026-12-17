@@ -7,8 +7,8 @@ export const SUBJECTS_TILE = "school-setup.subjects";
 
 /**
  * TAFSD-736: sub-permissions of Subjects, for hiding and disabling UI. `view`
- * comes with the tile; catalogue.manage, trees.manage and electives.manage are
- * granted per person. Not the boundary: the API checks @RequireAction on every route.
+ * comes with the tile; catalogue.manage, trees.manage, electives.manage and
+ * teachers.manage (TAFSD-782) are granted per person. Not the boundary: the API checks @RequireAction on every route.
  */
 export function useSubjectsAccess() {
     const tile = useTileAccess(SUBJECTS_TILE);
