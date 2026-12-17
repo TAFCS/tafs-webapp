@@ -7,44 +7,66 @@ import { Campus, OfferedClass, SectionInfo, campusesService } from "@/lib/campus
 import { ChipMultiSelect } from "@/components/inputs/ChipMultiSelect";
 
 /**
- * One row of the editor: a class, the sections picked in it, and the subjects
- * taught in those sections (TAFSD-777). `subject_ids` empty = "All subjects".
+ * One row of the editor: a campus, a class, the sections picked in it, and the
+ * subjects taught in those sections (TAFSD-777). `campus_id` null = the
+ * employee's home campus (it follows the home campus if that changes);
+ * `subject_ids` empty = "All subjects".
  */
 export interface ClassSectionRow {
   id: string;
+  campus_id: number | null;
   class_id: number | "";
   section_ids: number[];
   subject_ids: number[];
 }
 
+export type ClassSectionAssignmentPayload = {
+  campus_id?: number;
+  class_id: number;
+  section_id: number;
+  subject_ids: number[];
+};
+
 const sortedIds = (ids: number[]) => [...new Set(ids)].sort((a, b) => a - b);
 
 /**
- * Sections of one class that teach the same subjects share a row; a section
- * with different subjects gets a row of its own, so nothing is lost on load.
+ * Sections of one class, at one campus, that teach the same subjects share a
+ * row; anything different gets a row of its own, so nothing is lost on load.
  */
 export function assignmentsToRows(
   assignments: EmployeeProfile["employee_class_section_assignments"],
+  homeCampusId: number | null,
 ): ClassSectionRow[] {
   if (!assignments?.length) return [];
   const rows = new Map<string, ClassSectionRow>();
   for (const a of assignments) {
+    const campusId = a.campus_id == null || a.campus_id === homeCampusId ? null : a.campus_id;
     const subjectIds = sortedIds((a.subjects ?? []).map((s) => s.subject_id));
-    const key = `${a.class_id}|${subjectIds.join(",")}`;
+    const key = `${campusId ?? "home"}|${a.class_id}|${subjectIds.join(",")}`;
     const row = rows.get(key);
     if (row) row.section_ids.push(a.section_id);
-    else rows.set(key, { id: crypto.randomUUID(), class_id: a.class_id, section_ids: [a.section_id], subject_ids: subjectIds });
+    else rows.set(key, { id: crypto.randomUUID(), campus_id: campusId, class_id: a.class_id, section_ids: [a.section_id], subject_ids: subjectIds });
   }
   return [...rows.values()];
 }
 
-/** Every row's sections, each carrying the row's subjects ([] = "All subjects"). */
-export function rowsToAssignments(rows: ClassSectionRow[]): { class_id: number; section_id: number; subject_ids: number[] }[] {
-  const assignments: { class_id: number; section_id: number; subject_ids: number[] }[] = [];
+/**
+ * Every row's sections, each carrying the row's campus and subjects ([] = "All
+ * subjects"). A home-campus row sends the home campus; with no home campus set
+ * it sends none, and the server keeps the link's saved campus.
+ */
+export function rowsToAssignments(rows: ClassSectionRow[], homeCampusId: number | null): ClassSectionAssignmentPayload[] {
+  const assignments: ClassSectionAssignmentPayload[] = [];
   for (const row of rows) {
     if (!row.class_id) continue;
+    const campusId = row.campus_id ?? homeCampusId;
     for (const sid of row.section_ids) {
-      assignments.push({ class_id: Number(row.class_id), section_id: sid, subject_ids: sortedIds(row.subject_ids ?? []) });
+      assignments.push({
+        ...(campusId != null ? { campus_id: campusId } : {}),
+        class_id: Number(row.class_id),
+        section_id: sid,
+        subject_ids: sortedIds(row.subject_ids ?? []),
+      });
     }
   }
   return assignments;
@@ -141,35 +163,47 @@ export function EmployeeClassAssignmentsEditor({
   showHeader = false,
   compact = false,
 }: EditorProps) {
-  const campusOfferedClasses = useMemo(
-    () =>
-      campusId != null
-        ? (campuses.find((c) => c.id === campusId)?.offered_classes as OfferedClass[] | undefined) ?? []
-        : null,
-    [campusId, campuses],
-  );
+  const campusName = (id: number | null) =>
+    id != null ? campuses.find((c) => c.id === id)?.campus_name ?? `Campus #${id}` : null;
+  const homeName = campusName(campusId);
 
-  const campusClasses = useMemo(() => {
-    if (campusId != null && campusOfferedClasses && campusOfferedClasses.length > 0) {
-      const active = campusOfferedClasses.filter((c) => c.is_active);
-      if (active.length > 0) return active;
+  /** The classes a campus runs (active), or null when it has none on record. */
+  const offeredAt = (id: number | null): OfferedClass[] | null => {
+    if (id == null) return null;
+    const offered = ((campuses.find((c) => c.id === id)?.offered_classes as OfferedClass[] | undefined) ?? []).filter((c) => c.is_active);
+    return offered.length ? offered : null;
+  };
+
+  const rowCampus = (row: ClassSectionRow) => row.campus_id ?? campusId;
+
+  /** Class choices for a row: its campus's classes (all when it has none), plus the row's own class. */
+  const classesFor = (row: ClassSectionRow): OfferedClass[] => {
+    const list = offeredAt(rowCampus(row)) ?? allClasses;
+    if (row.class_id && !list.some((c) => c.id === Number(row.class_id))) {
+      const own = allClasses.find((c) => c.id === Number(row.class_id));
+      if (own) return [...list, own];
     }
-    return allClasses;
-  }, [campusId, campusOfferedClasses, allClasses]);
+    return list;
+  };
 
-  const campusName = campusId != null
-    ? campuses.find((c) => c.id === campusId)?.campus_name
-    : null;
-
-  const getSectionsForClass = (classId: number | ""): { id: number; description?: string; name?: string }[] => {
-    if (!classId || campusId == null) return [];
-    if (campusOfferedClasses && campusOfferedClasses.length > 0) {
-      const found = campusOfferedClasses.find((c) => c.id === Number(classId));
-      if (found && found.sections && found.sections.length > 0) {
-        return found.sections.filter((s) => s.is_active);
-      }
+  /**
+   * Section choices for a row: the sections its campus runs in that class, plus
+   * any already picked that the campus doesn't run (shown with a warning, kept,
+   * never blocked). A campus with nothing on record offers every section.
+   */
+  const sectionsFor = (row: ClassSectionRow): { id: number; label: string; offered: boolean }[] => {
+    if (!row.class_id) return [];
+    const label = (s: { id: number; description?: string }) => s.description || `Section #${s.id}`;
+    const offered = offeredAt(rowCampus(row));
+    if (!offered) return allSections.map((s) => ({ id: s.id, label: label(s), offered: true }));
+    const runs = (offered.find((c) => c.id === Number(row.class_id))?.sections ?? []).filter((s) => s.is_active);
+    const out = runs.map((s) => ({ id: s.id, label: label(s), offered: true }));
+    for (const sid of row.section_ids) {
+      if (out.some((o) => o.id === sid)) continue;
+      const known = allSections.find((s) => s.id === sid);
+      out.push({ id: sid, label: known ? label(known) : `Section #${sid}`, offered: false });
     }
-    return [];
+    return out;
   };
 
   const rowClassIds = useMemo(
@@ -196,19 +230,21 @@ export function EmployeeClassAssignmentsEditor({
     };
   };
 
-  /** A section already picked in another row of the same class. */
+  /** A section already picked in another row of the same class at the same campus. */
   const sectionTakenBy = (row: ClassSectionRow, sectionId: number) =>
-    rows.findIndex((r) => r.id !== row.id && r.class_id === row.class_id && r.section_ids.includes(sectionId));
+    rows.findIndex(
+      (r) => r.id !== row.id && rowCampus(r) === rowCampus(row) && r.class_id === row.class_id && r.section_ids.includes(sectionId),
+    );
 
   const addClassRow = () => {
-    onRowsChange([...rows, { id: crypto.randomUUID(), class_id: "", section_ids: [], subject_ids: [] }]);
+    onRowsChange([...rows, { id: crypto.randomUUID(), campus_id: null, class_id: "", section_ids: [], subject_ids: [] }]);
   };
 
   const removeClassRow = (id: string) => {
     onRowsChange(rows.filter((r) => r.id !== id));
   };
 
-  const patchClassRow = (id: string, patch: Partial<Pick<ClassSectionRow, "class_id" | "section_ids" | "subject_ids">>) => {
+  const patchClassRow = (id: string, patch: Partial<Pick<ClassSectionRow, "campus_id" | "class_id" | "section_ids" | "subject_ids">>) => {
     onRowsChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   };
 
@@ -235,8 +271,8 @@ export function EmployeeClassAssignmentsEditor({
           <div>
             <h2 className="text-base font-bold text-zinc-900 dark:text-white">Class–Section Assignments</h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {campusName
-                ? `Classes offered at ${campusName}`
+              {homeName
+                ? `Classes taught at ${homeName}`
                 : "Assign this employee to specific classes and sections"}
             </p>
           </div>
@@ -247,8 +283,8 @@ export function EmployeeClassAssignmentsEditor({
         <div className={`mb-4 flex items-center gap-2 px-3 py-2 bg-primary/5 border border-primary/15 rounded-xl text-xs text-primary dark:text-primary/80 ${compact ? "text-[11px]" : ""}`}>
           <BookOpen className="h-3.5 w-3.5 flex-shrink-0" />
           <span>
-            Showing classes offered at <span className="font-semibold">{campusName}</span>.
-            {!compact && " Change the employee campus in Employment to filter differently."}
+            Rows are at the home campus, <span className="font-semibold">{homeName}</span>.
+            {!compact && " Change a row's campus only for a teacher who also teaches elsewhere."}
           </span>
         </div>
       ) : (
@@ -256,8 +292,8 @@ export function EmployeeClassAssignmentsEditor({
           <BookOpen className="h-3.5 w-3.5 flex-shrink-0" />
           <span>
             {compact
-              ? "No campus set — all classes are shown. Set campus in Employment to filter."
-              : "Select a campus above to filter classes by campus. All classes are shown when no campus is set."}
+              ? "No home campus set. Set campus in Employment, or pick a campus on each row."
+              : "Select a campus above: rows default to it. Without one, pick a campus on each row."}
           </span>
         </div>
       )}
@@ -269,7 +305,12 @@ export function EmployeeClassAssignmentsEditor({
           </p>
         )}
         {rows.map((row, idx) => {
-          const rowSections = getSectionsForClass(row.class_id);
+          const rowSections = sectionsFor(row);
+          const rowClasses = classesFor(row);
+          const awayCampus = row.campus_id != null && row.campus_id !== campusId;
+          const notRun = rowSections.filter((sec) => !sec.offered && row.section_ids.includes(sec.id));
+          const classNotRun =
+            !!row.class_id && !!offeredAt(rowCampus(row)) && !offeredAt(rowCampus(row))!.some((c) => c.id === Number(row.class_id));
           return (
             <div
               key={row.id}
@@ -280,6 +321,32 @@ export function EmployeeClassAssignmentsEditor({
               </div>
               <div className="flex-1 min-w-0 space-y-3">
               <div className="flex flex-col sm:flex-row gap-3">
+              <div className="sm:w-48 flex-shrink-0 space-y-1.5">
+                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Campus</label>
+                <div className="relative">
+                  <select
+                    className={`${selectCls} pr-8 truncate ${awayCampus ? "border-amber-300 dark:border-amber-800" : ""}`}
+                    value={rowCampus(row) ?? ""}
+                    onChange={(e) => {
+                      const next = e.target.value ? Number(e.target.value) : null;
+                      // The home campus is stored as null so the row follows it.
+                      patchClassRow(row.id, { campus_id: next === campusId ? null : next });
+                    }}
+                  >
+                    {campusId == null && <option value="">-- Campus --</option>}
+                    {campusId != null && <option value={campusId}>{homeName} (home)</option>}
+                    {campuses
+                      .filter((c) => c.id !== campusId)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.campus_name}
+                        </option>
+                      ))}
+                  </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
+                </div>
+                {awayCampus && <p className="text-[10px] text-amber-600 dark:text-amber-500">Teaches at another campus</p>}
+              </div>
               <div className="flex-1 space-y-1.5">
                 <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Class</label>
                 <div className="relative">
@@ -294,7 +361,7 @@ export function EmployeeClassAssignmentsEditor({
                     }}
                   >
                     <option value="">-- Select Class --</option>
-                    {campusClasses.map((c) => {
+                    {rowClasses.map((c) => {
                       const label = c.description || (c as any).name || (c as any).class_name || `Class #${c.id}`;
                       const codeStr = c.class_code || (c as any).code ? ` (${c.class_code || (c as any).code})` : "";
                       return (
@@ -314,12 +381,12 @@ export function EmployeeClassAssignmentsEditor({
                     <span className="text-[11px] text-zinc-400 dark:text-zinc-600 self-center px-1">Select a class first</span>
                   ) : rowSections.length === 0 ? (
                     <span className="text-[11px] text-zinc-400 dark:text-zinc-600 self-center px-1">
-                      {campusId == null ? "Select a campus above to view sections" : "No sections available"}
+                      {rowCampus(row) == null ? "Pick a campus to view sections" : "This campus runs no sections of this class"}
                     </span>
                   ) : (
                     rowSections.map((sec) => {
                       const selected = row.section_ids.includes(sec.id);
-                      const secLabel = sec.description || sec.name || (sec as any).section_name || `Section #${sec.id}`;
+                      const secLabel = sec.label;
                       // A (class, section) is saved once, so a section another row
                       // of this class already has can't be picked here too.
                       const takenBy = selected ? -1 : sectionTakenBy(row, sec.id);
@@ -328,10 +395,18 @@ export function EmployeeClassAssignmentsEditor({
                           key={sec.id}
                           type="button"
                           disabled={takenBy >= 0}
-                          title={takenBy >= 0 ? `Already in row ${takenBy + 1}` : undefined}
+                          title={
+                            takenBy >= 0
+                              ? `Already in row ${takenBy + 1}`
+                              : sec.offered
+                                ? undefined
+                                : "This campus doesn't run this section of the class"
+                          }
                           onClick={() => toggleSection(row.id, sec.id)}
                           className={`px-2 py-0.5 rounded-lg text-xs font-semibold transition-all border ${
-                            selected
+                            selected && !sec.offered
+                              ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-800"
+                              : selected
                               ? "bg-primary text-white border-primary"
                               : takenBy >= 0
                                 ? "bg-zinc-100 dark:bg-zinc-900 text-zinc-300 dark:text-zinc-600 border-zinc-200 dark:border-zinc-800 cursor-not-allowed"
@@ -346,6 +421,13 @@ export function EmployeeClassAssignmentsEditor({
                 </div>
                 {row.section_ids.length > 0 && (
                   <p className="text-[10px] text-zinc-400">{row.section_ids.length} section(s) selected</p>
+                )}
+                {(classNotRun || notRun.length > 0) && (
+                  <p className="text-[10px] text-amber-600 dark:text-amber-500">
+                    {campusName(rowCampus(row))} doesn&apos;t run{" "}
+                    {classNotRun ? "this class" : `section ${notRun.map((x) => x.label).join(", ")} of this class`}. Saved anyway; check
+                    the campus is right.
+                  </p>
                 )}
               </div>
               </div>
@@ -398,21 +480,28 @@ export function EmployeeClassAssignmentsEditor({
 
 interface ReadProps {
   assignments: EmployeeProfile["employee_class_section_assignments"];
+  /** The employee's home campus: a line at any other campus is marked. */
+  homeCampusId?: number | null;
 }
 
-export function EmployeeClassAssignmentsRead({ assignments }: ReadProps) {
-  // One line per class and subject set (TAFSD-777), so sections teaching
-  // different subjects show apart.
-  const assignmentsByClass = new Map<string, { cls: string; subjects: string[]; sections: string[] }>();
+export function EmployeeClassAssignmentsRead({ assignments, homeCampusId = null }: ReadProps) {
+  // One line per campus, class and subject set (TAFSD-777), so sections
+  // teaching different subjects, or at another campus, show apart.
+  const assignmentsByClass = new Map<
+    string,
+    { cls: string; campus: string; away: boolean; subjects: string[]; sections: string[] }
+  >();
   if (assignments) {
     for (const a of assignments) {
+      const campus = a.campuses?.campus_name ?? `Campus #${a.campus_id}`;
+      const away = homeCampusId != null && a.campus_id !== homeCampusId;
       const cls = a.classes ? `${a.classes.description} (${a.classes.class_code})` : `Class #${a.class_id}`;
       const subjects = (a.subjects ?? [])
         .map((s) => s.subjects?.name ?? `Subject #${s.subject_id}`)
         .sort((x, y) => x.localeCompare(y));
-      const key = `${cls}|${subjects.join(",")}`;
+      const key = `${a.campus_id}|${cls}|${subjects.join(",")}`;
       const sec = a.sections?.description || `Section #${a.section_id}`;
-      if (!assignmentsByClass.has(key)) assignmentsByClass.set(key, { cls, subjects, sections: [] });
+      if (!assignmentsByClass.has(key)) assignmentsByClass.set(key, { cls, campus, away, subjects, sections: [] });
       assignmentsByClass.get(key)!.sections.push(sec);
     }
   }
@@ -428,7 +517,7 @@ export function EmployeeClassAssignmentsRead({ assignments }: ReadProps) {
 
   return (
     <div className="space-y-3">
-      {[...assignmentsByClass.entries()].map(([key, { cls, subjects, sections }]) => (
+      {[...assignmentsByClass.entries()].map(([key, { cls, campus, away, subjects, sections }]) => (
         <div
           key={key}
           className="flex items-center justify-between gap-3 p-3 bg-zinc-50 dark:bg-zinc-900/50 rounded-xl border border-zinc-100 dark:border-zinc-800"
@@ -436,6 +525,11 @@ export function EmployeeClassAssignmentsRead({ assignments }: ReadProps) {
           <div className="min-w-0">
             <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">{cls}</span>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <span className={away ? "font-semibold text-amber-600 dark:text-amber-500" : undefined}>
+                {campus}
+                {away ? " (another campus)" : ""}
+              </span>
+              {" · "}
               {subjects.length ? subjects.join(", ") : "All subjects"}
             </p>
           </div>

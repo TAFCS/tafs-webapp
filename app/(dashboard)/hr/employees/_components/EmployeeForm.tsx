@@ -574,7 +574,7 @@ export function EmployeeForm({ employeeId }: EmployeeFormProps) {
   // ── Load employee for edit mode ───────────────────────────────────────────
   const loadEmployee = useCallback(async (id: number) => {
     const emp = await hrService.getEmployee(id);
-    setClassSectionRows(assignmentsToRows(emp.employee_class_section_assignments));
+    setClassSectionRows(assignmentsToRows(emp.employee_class_section_assignments, emp.campus_id ?? null));
 
     if (emp.spouse_name || emp.spouse_cnic || emp.spouse_photo_url) {
       setHasSpouse(true);
@@ -890,7 +890,7 @@ export function EmployeeForm({ employeeId }: EmployeeFormProps) {
 
   // ── Build payload ─────────────────────────────────────────────────────────
   const buildPayload = (): EmployeeCreatePayload => {
-    const assignments = rowsToAssignments(classSectionRows);
+    const assignments = rowsToAssignments(classSectionRows, formData.campus_id ? parseInt(formData.campus_id, 10) : null);
     return {
       full_name: optionalText(formData.full_name),
       father_name: optionalText(formData.father_name),

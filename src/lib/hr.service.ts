@@ -290,6 +290,9 @@ export interface EmployeeProfile {
   } | null;
   employee_class_section_assignments?: {
     id: number;
+    /** TAFSD-777: the campus this class/section is taught at; normally the home campus. */
+    campus_id: number;
+    campuses?: { id: number; campus_name: string; campus_code: string };
     class_id: number;
     section_id: number;
     classes?: {
@@ -396,7 +399,8 @@ export interface EmployeeCreatePayload {
    * TAFSD-777: `subject_ids` [] = "All subjects". Leave it out to keep what the
    * (class, section) already has.
    */
-  class_section_assignments?: { class_id: number; section_id: number; subject_ids?: number[] }[];
+  /** TAFSD-777: campus_id omitted = the link's saved campus, or the home campus for a new one. */
+  class_section_assignments?: { campus_id?: number; class_id: number; section_id: number; subject_ids?: number[] }[];
   /**
    * Create the portal login together with the profile (or attach one on edit).
    * The backend writes both in one transaction, so a rejected write no longer

@@ -479,7 +479,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
       setSavedDayTimings([]);
       setDayTimings({});
     });
-    setClassSectionRows(assignmentsToRows(employee.employee_class_section_assignments));
+    setClassSectionRows(assignmentsToRows(employee.employee_class_section_assignments, employee.campus_id ?? null));
   }, []);
 
   const reload = useCallback(async () => {
@@ -826,7 +826,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
   const name = emp?.full_name || emp?.users?.full_name || (loading ? "Loading…" : `Profile #${employeeId}`);
 
   const resetClassRows = () => {
-    if (emp) setClassSectionRows(assignmentsToRows(emp.employee_class_section_assignments));
+    if (emp) setClassSectionRows(assignmentsToRows(emp.employee_class_section_assignments, emp.campus_id ?? null));
   };
 
   const tabs: Array<{ id: TabId; label: string; icon: any }> = [
@@ -1695,7 +1695,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                       setSavingClasses(true);
                       try {
                         const updated = await hrService.updateEmployee(emp.id, {
-                          class_section_assignments: rowsToAssignments(classSectionRows),
+                          class_section_assignments: rowsToAssignments(classSectionRows, emp.campus_id ?? null),
                         });
                         setEmp(updated);
                         syncForms(updated);
@@ -1710,7 +1710,10 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                       }
                     }}
                     readContent={
-                      <EmployeeClassAssignmentsRead assignments={emp.employee_class_section_assignments} />
+                      <EmployeeClassAssignmentsRead
+                        assignments={emp.employee_class_section_assignments}
+                        homeCampusId={emp.campus_id ?? null}
+                      />
                     }
                   >
                     {classLookupsLoading ? (
