@@ -1,29 +1,28 @@
 "use client";
 
 // Mirror of app/(dashboard)/fee-challan/page.tsx and the shared
-// VoucherSettingsPanel: pick a student, set the voucher parameters, then
-// review one voucher per fee date and generate.
+// VoucherSettingsPanel: pick a student, set the voucher once (which fees, bank
+// and dates, rules as switches), then review one card per fee date and issue.
+// The student and what the run will bill stay in view on the right.
 import { useMemo, useState, type ReactNode } from "react";
 import {
-    AlertCircle,
     ArrowRight,
     Bell,
     Building2,
     Calendar,
-    CheckCircle2,
+    Check,
     ChevronLeft,
-    Download,
     FileSearch,
     FileText,
-    Info,
     Layers,
     Lock,
     Printer,
     RefreshCw,
     Settings as SettingsIcon,
     UserSearch,
+    type LucideIcon,
 } from "lucide-react";
-import { Button, cx, inputCls } from "../../_components/ui";
+import { Button, Switch, Tag, cx, inputCls } from "../../_components/ui";
 import {
     BANKS,
     CURRENT_YEAR,
@@ -42,7 +41,7 @@ import {
     type Student,
 } from "../fixtures";
 import { VoucherDoc } from "../voucher-doc";
-import { Checkbox, FieldLabel, Modal, PageHeader, Panel, Segmented, Select, StudentSearch, useToast } from "../ui";
+import { Checkbox, FieldLabel, Modal, PageHeader, Panel, Segmented, Select, StatCard, StudentSearch, useToast } from "../ui";
 
 type Settings = {
     bankId: number | null;
@@ -60,59 +59,82 @@ type Settings = {
 const SURCHARGE = 1000;
 let nextVoucher = 20601;
 
-function StepCard({
-    n,
-    title,
-    hint,
-    icon: Icon,
-    done,
-    active,
-    onOpen,
-    action,
-    children,
-}: {
-    n: number;
-    title: string;
-    hint: string;
-    icon: typeof UserSearch;
-    done: boolean;
-    active: boolean;
-    onOpen?: () => void;
-    action?: ReactNode;
-    children?: ReactNode;
-}) {
+const STEPS = [
+    { n: 1, label: "Student" },
+    { n: 2, label: "Voucher settings" },
+    { n: 3, label: "Review and issue" },
+] as const;
+
+/** The three steps as a strip: done steps go green, the current one is ink with an orange number. */
+function Stepper({ step, reachable, onGo }: { step: 1 | 2 | 3; reachable: (n: 1 | 2 | 3) => boolean; onGo: (n: 1 | 2 | 3) => void }) {
     return (
-        <Panel className={cx("overflow-hidden", active && "border-brand-ink")}>
-            <div className={cx("flex flex-wrap items-center justify-between gap-3 px-5 py-4", active ? "bg-brand-ink" : !!children && "border-b border-line")}>
-                <button type="button" onClick={onOpen} disabled={!onOpen} className="flex items-center gap-3 text-left disabled:cursor-default">
-                    <span className={cx("flex h-9 w-9 items-center justify-center rounded-xl", active ? "bg-highlight text-white" : done ? "bg-ok-tint text-ok" : "bg-fill text-ink-3")}>
-                        {done && !active ? <CheckCircle2 className="h-4 w-4" aria-hidden /> : <Icon className="h-4 w-4" aria-hidden />}
+        <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
+            {STEPS.map((x, i) => {
+                const active = x.n === step;
+                const done = x.n < step;
+                return (
+                    <li key={x.n} className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            disabled={active || !reachable(x.n)}
+                            onClick={() => onGo(x.n)}
+                            aria-current={active ? "step" : undefined}
+                            className={cx(
+                                "flex h-10 items-center gap-2.5 rounded-full pl-1.5 pr-4 text-[13px] font-semibold transition-colors duration-100 disabled:cursor-default",
+                                active ? "bg-brand-ink text-white" : done ? "bg-ok-tint text-ink hover:bg-fill" : "bg-fill text-ink-3",
+                            )}
+                        >
+                            <span className={cx("flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold tabular-nums", active ? "bg-highlight-ink text-white" : done ? "bg-ok text-white" : "bg-canvas text-ink-3")}>
+                                {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden /> : x.n}
+                            </span>
+                            {x.label}
+                        </button>
+                        {i < STEPS.length - 1 && <span className="hidden h-px w-8 bg-line-strong sm:block" aria-hidden />}
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
+/** A card with a small icon tile and a title, for one block of settings. */
+function Block({ icon: Icon, title, aside, children }: { icon: LucideIcon; title: string; aside?: ReactNode; children: ReactNode }) {
+    return (
+        <Panel className="p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
+                        <Icon className="h-4 w-4" aria-hidden />
                     </span>
-                    <span>
-                        <span className={cx("flex items-center gap-2 text-[16px] font-bold tracking-[-0.01em]", active ? "text-white" : "text-ink")}>
-                            {n}. {title}
-                            {done && !active && <span className="text-[12px] font-normal text-ok">Completed</span>}
-                        </span>
-                        <span className={cx("block text-[12px]", active ? "text-on-brand-2" : "text-ink-3")}>{hint}</span>
-                    </span>
-                </button>
-                {action}
+                    {title}
+                </h2>
+                {aside}
             </div>
-            {children && <div className="p-4">{children}</div>}
+            {children}
         </Panel>
     );
 }
 
-function Section({ icon: Icon, title, children }: { icon: typeof Calendar; title: string; children: ReactNode }) {
+/** One rule: what it is, a few words on what it does, and its control on the right. */
+function SettingRow({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
     return (
-        <div className="min-w-0">
-            <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-                <Icon className="h-3.5 w-3.5 text-ink-3" aria-hidden /> {title}
-            </p>
-            {children}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-3.5 first:pt-0 last:border-0 last:pb-0">
+            <div className="min-w-0">
+                <p className="text-[14px] font-medium text-ink">{title}</p>
+                <p className="text-[12px] text-ink-3">{hint}</p>
+            </div>
+            <div className="flex items-center gap-3">{children}</div>
         </div>
     );
 }
+
+const initialsOf = (name: string) =>
+    name
+        .split(" ")
+        .map((w) => w[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase();
 
 export function FeeChallanPage() {
     const toast = useToast();
@@ -180,299 +202,317 @@ export function FeeChallanPage() {
             amount: r.scholarship ? Math.round(r.amount * (1 - r.scholarship / 100)) : r.amount,
         }));
 
+    const pick = (x: Student) => {
+        setStudent(x);
+        setGenerated({});
+        setStep(2);
+    };
+    const toBill = groups.reduce((a, g) => a + linesOf(g.fees).reduce((b, l) => b + l.amount, 0), 0);
+    const arrears = arrearsBefore(groups[0]?.date ?? range.from).reduce((a, x) => a + x.outstanding, 0);
+    const bank = BANKS.find((b) => b.id === s.bankId) ?? null;
+    const issuedCount = groups.filter((g) => genState(g).generated).length;
+    const toReview = () => {
+        if (!s.bankId) {
+            toast("Pick a collection bank first.", "bad");
+            return;
+        }
+        setStep(3);
+    };
+
     return (
-        <div className="space-y-4">
+        <div className="space-y-6">
             <PageHeader
-                title="Fee Challan Generator"
-                subtitle="Issue and manage student fee vouchers with custom validity."
+                title="Single Voucher Issuance"
+                subtitle="Pick a student, set the voucher once, and issue one voucher per fee date."
                 actions={
                     <>
-                        <Button onClick={() => toast("Fees reloaded.", "info")} title="Refresh/Reload">
+                        <Button onClick={() => toast("Fees reloaded.", "info")}>
                             <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
                         </Button>
                         <Button disabled title="Bulk Voucher Issuance is not part of this demo">
-                            <Layers className="h-4 w-4" aria-hidden /> Bulk voucher generation
+                            <Layers className="h-4 w-4" aria-hidden /> Bulk issuance
                         </Button>
                     </>
                 }
             />
 
-            {/* Step 1 */}
-            <StepCard
-                n={1}
-                title="Select student"
-                hint="Search student profile to begin"
-                icon={UserSearch}
-                done={step > 1}
-                active={step === 1}
-                onOpen={step > 1 ? () => setStep(1) : undefined}
-                action={step > 1 && <Button size="sm" onClick={() => setStep(1)}>Change student</Button>}
-            >
-                <div className="grid gap-4 md:grid-cols-2">
-                    {step === 1 && (
-                        <div>
-                            <FieldLabel htmlFor="fc-find">Find student</FieldLabel>
-                            <StudentSearch
-                                id="fc-find"
-                                onPick={(x) => {
-                                    setStudent(x);
-                                    setGenerated({});
-                                    setStep(2);
-                                }}
-                            />
-                        </div>
-                    )}
-                    {student && (
-                        <div className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
-                            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-tint text-[12px] font-semibold text-brand">
-                                {student.name.split(" ").map((w) => w[0]).join("").slice(0, 2)}
-                            </span>
-                            <div className="min-w-0">
-                                <p className="truncate text-[14px] font-semibold text-ink">{student.name}</p>
-                                <p className="flex flex-wrap gap-x-3 text-[12px] text-ink-3">
-                                    <span className="inline-flex items-center gap-1">
-                                        <Building2 className="h-3 w-3" aria-hidden /> {campusById(student.campus_id)?.name}
-                                    </span>
-                                    <span className="tabular-nums">CC: {student.cc}</span>
-                                    <span className="tabular-nums">GR: {student.gr}</span>
-                                    <span>
-                                        {classById(student.class_id)?.description} {student.section}
-                                    </span>
-                                </p>
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </StepCard>
+            <Stepper step={step} reachable={(n) => n === 1 || (student != null && (n === 2 || s.bankId != null))} onGo={(n) => (n === 3 ? toReview() : setStep(n))} />
 
-            {/* Step 2 */}
-            {student && step >= 2 && (
-                <StepCard
-                    n={2}
-                    title="Define parameters"
-                    hint="Configure voucher constraints and banking"
-                    icon={SettingsIcon}
-                    done={step > 2}
-                    active={step === 2}
-                    onOpen={step !== 2 ? () => setStep(2) : undefined}
-                    action={step > 2 && <Button size="sm" onClick={() => setStep(2)}>Edit params</Button>}
-                >
-                    {step === 2 ? (
-                        <div className="space-y-5">
-                            <Section icon={Calendar} title="Fee date range">
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-4">
+                    {/* Step 1: who */}
+                    {step === 1 && (
+                        <Block icon={UserSearch} title="Who is this voucher for?">
+                            <StudentSearch id="fc-find" filled autoFocus onPick={pick} />
+                            <p className="mb-2 mt-5 text-[12px] font-medium text-ink-3">Recent students</p>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {STUDENTS.slice(0, 6).map((x) => (
+                                    <button
+                                        key={x.cc}
+                                        type="button"
+                                        onClick={() => pick(x)}
+                                        className={cx("flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors duration-100", student?.cc === x.cc ? "border-brand-ink bg-brand-tint" : "border-line hover:bg-sunken")}
+                                    >
+                                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[12px] font-semibold text-brand">{initialsOf(x.name)}</span>
+                                        <span className="min-w-0">
+                                            <span className="block truncate text-[13px] font-semibold text-ink">{x.name}</span>
+                                            <span className="block truncate text-[12px] text-ink-3">
+                                                {classById(x.class_id)?.description} · {x.section} · {campusById(x.campus_id)?.code}
+                                            </span>
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        </Block>
+                    )}
+
+                    {/* Step 2: the voucher */}
+                    {step === 2 && student && (
+                        <>
+                            <Block
+                                icon={Calendar}
+                                title="Which fees"
+                                aside={
+                                    <span className="text-[12px] text-ink-3">
+                                        {groups.length} fee date{groups.length === 1 ? "" : "s"} · one voucher each
+                                    </span>
+                                }
+                            >
                                 <div className="flex flex-wrap items-end gap-3">
                                     <div>
-                                        <FieldLabel htmlFor="fc-from">Start date</FieldLabel>
+                                        <FieldLabel htmlFor="fc-from">Fee dates from</FieldLabel>
                                         <input id="fc-from" type="date" className={cx(inputCls, "w-44 tabular-nums")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
                                     </div>
+                                    <ArrowRight className="mb-2 h-4 w-4 text-ink-3" aria-hidden />
                                     <div>
-                                        <FieldLabel htmlFor="fc-to">End date</FieldLabel>
+                                        <FieldLabel htmlFor="fc-to">To</FieldLabel>
                                         <input id="fc-to" type="date" className={cx(inputCls, "w-44 tabular-nums")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
                                     </div>
                                     <Button
-                                        onClick={() => {
-                                            setRange({ from: dateFrom, to: dateTo });
-                                            toast(`Fees from ${fmtDate(dateFrom)} to ${fmtDate(dateTo)} will be billed.`, "info");
-                                        }}
+                                        disabled={dateFrom === range.from && dateTo === range.to}
+                                        title={dateFrom === range.from && dateTo === range.to ? "These dates are already applied" : undefined}
+                                        onClick={() => setRange({ from: dateFrom, to: dateTo })}
                                     >
-                                        Apply
+                                        Apply dates
                                     </Button>
                                 </div>
-                                <p className="mt-1.5 text-[12px] text-ink-3">Picks which fees to bill. Each fee date in the range becomes its own voucher.</p>
-                            </Section>
-
-                            <div className="grid gap-5 border-t border-line pt-5 lg:grid-cols-2">
-                                <Section icon={Building2} title="Collection bank">
-                                    <Select value={s.bankId ?? ""} onChange={(v) => set({ bankId: v ? Number(v) : null })} aria-label="Collection bank">
-                                        <option value="">Select bank account…</option>
-                                        {BANKS.map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                                {b.bank_name} — {b.account_title} ({b.account_number})
-                                            </option>
-                                        ))}
-                                    </Select>
-                                </Section>
-                                <Section icon={Calendar} title="Voucher timeline">
-                                    <div className="grid grid-cols-3 gap-2">
-                                        {(
-                                            [
-                                                ["issueDate", "Issue"],
-                                                ["dueDate", "Due"],
-                                                ["validityDate", "Valid till"],
-                                            ] as const
-                                        ).map(([k, label]) => (
-                                            <div key={k}>
-                                                <FieldLabel htmlFor={`fc-${k}`}>{label}</FieldLabel>
-                                                <input id={`fc-${k}`} type="date" className={cx(inputCls, "px-1.5 tabular-nums text-[12px]", k === "validityDate" && "text-bad")} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
-                                            </div>
-                                        ))}
-                                    </div>
-                                </Section>
-                                <Section icon={AlertCircle} title="Due-date late fee">
-                                    <Segmented label="Due-date late fee" value={s.applyLateFee ? "apply" : "none"} onChange={(v) => set({ applyLateFee: v === "apply" })} options={[{ value: "apply", label: "Apply" }, { value: "none", label: "None" }]} />
-                                    {s.applyLateFee && (
-                                        <div className="mt-2 w-40">
-                                            <FieldLabel htmlFor="fc-late">Amount (PKR)</FieldLabel>
-                                            <input id="fc-late" type="number" className={cx(inputCls, "tabular-nums")} value={s.lateFee} onChange={(e) => set({ lateFee: e.target.value })} />
-                                        </div>
+                                <div className="mt-4 flex flex-wrap gap-2">
+                                    {groups.length === 0 ? (
+                                        <span className="text-[13px] text-ink-3">No unpaid fees fall between these dates.</span>
+                                    ) : (
+                                        groups.map((g) => (
+                                            <span key={g.date} className="inline-flex h-8 items-center gap-2 rounded-full bg-highlight-tint pl-3 pr-3.5 text-[13px] text-ink">
+                                                <span className="font-semibold">{monthOfDate(g.date)}</span>
+                                                <span className="tabular-nums text-ink-2">Rs {fmtMoney(linesOf(g.fees).reduce((a, l) => a + l.amount, 0))}</span>
+                                            </span>
+                                        ))
                                     )}
-                                </Section>
-                                <Section icon={Info} title="Arrear late-payment surcharge">
-                                    <Segmented label="Arrear late-payment surcharge" value={s.waiveSurcharge ? "waive" : "charge"} onChange={(v) => set({ waiveSurcharge: v === "waive" })} options={[{ value: "charge", label: "Charge" }, { value: "waive", label: "Waive" }]} />
-                                    <p className="mt-1.5 text-[12px] text-ink-3">
-                                        {s.waiveSurcharge ? "Every Rs. 1,000 late-payment surcharge on the arrears is forgiven on this voucher." : "Arrear months keep their Rs. 1,000 late-payment surcharge."}
-                                    </p>
-                                </Section>
-                                <Section icon={Bell} title="Parent notification">
-                                    <Segmented label="Parent notification" disabled={s.holdForRelease} value={s.sendNotification ? "now" : "off"} onChange={(v) => set({ sendNotification: v === "now" })} options={[{ value: "now", label: "Notify now" }, { value: "off", label: "Don't notify" }]} />
-                                    {s.holdForRelease && <p className="mt-1.5 text-[12px] text-ink-3">Held vouchers notify parents when they are released.</p>}
-                                </Section>
-                                <Section icon={Lock} title="Hold for release">
-                                    <Segmented label="Hold for release" value={s.holdForRelease ? "hold" : "release"} onChange={(v) => set({ holdForRelease: v === "hold" })} options={[{ value: "release", label: "Release now" }, { value: "hold", label: "Hold" }]} />
-                                    <p className="mt-1.5 text-[12px] text-ink-3">
-                                        {s.holdForRelease ? "Created in the system but invisible to parents until an admin releases it." : "Visible to parents immediately after generation."}
-                                    </p>
-                                </Section>
-                            </div>
-                            <label className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 text-[13px] text-ink-2">
-                                <span className="pt-0.5">
-                                    <Checkbox checked={s.markRevised} onChange={(v) => set({ markRevised: v })} label="Mark as revised" />
-                                </span>
-                                <span>
-                                    <span className="font-semibold text-ink">Mark as REVISED.</span> Prints a diagonal REVISED stamp on this voucher and every reprint, to show it replaces an earlier one.
-                                </span>
-                            </label>
-                            <div className="flex justify-end">
-                                <Button
-                                    variant="cta"
-                                    onClick={() => {
-                                        if (!s.bankId) {
-                                            toast("Select a collection bank first.", "bad");
-                                            return;
-                                        }
-                                        setStep(3);
-                                    }}
-                                >
-                                    Preview & generate <ArrowRight className="h-4 w-4" aria-hidden />
-                                </Button>
-                            </div>
-                        </div>
-                    ) : null}
-                </StepCard>
-            )}
-
-            {/* Step 3 */}
-            {student && step === 3 && (
-                <StepCard
-                    n={3}
-                    title="Review & generate"
-                    hint="Final verification and voucher generation"
-                    icon={FileSearch}
-                    done={false}
-                    active
-                    action={
-                        <div className="flex flex-wrap gap-2">
-                            {s.holdForRelease ? (
-                                <span className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-line px-2.5 text-[12px] text-warn">
-                                    <Lock className="h-3.5 w-3.5" aria-hidden /> Held, pending release
-                                </span>
-                            ) : (
-                                <Button
-                                    size="sm"
-                                    onClick={() => set({ sendNotification: !s.sendNotification })}
-                                    title={s.sendNotification ? "Parents are notified in the app the moment each voucher is generated" : "No notification at generation. Due, overdue and expiry reminders still go out on schedule."}
-                                >
-                                    <Bell className="h-3.5 w-3.5" aria-hidden /> Notify parents: {s.sendNotification ? "on" : "off"}
-                                </Button>
-                            )}
-                            <Button size="sm" onClick={() => setStep(2)}>
-                                <ChevronLeft className="h-3.5 w-3.5" aria-hidden /> Back to parameters
-                            </Button>
-                        </div>
-                    }
-                >
-                    {groups.length === 0 ? (
-                        <p className="py-8 text-center text-[13px] text-ink-3">No fees identified in range. Widen the fee date range in step 2.</p>
-                    ) : (
-                        <div className="space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <p className="text-[15px] font-semibold text-ink">{groups.length} voucher groups found</p>
-                                    <p className="text-[12px] text-ink-3">Each fee date becomes a separate voucher</p>
                                 </div>
+                            </Block>
+
+                            <Block icon={Building2} title="Bank and dates">
+                                <FieldLabel htmlFor="fc-bank">Collection bank</FieldLabel>
+                                <Select id="fc-bank" value={s.bankId ?? ""} onChange={(v) => set({ bankId: v ? Number(v) : null })}>
+                                    <option value="">Pick a bank account…</option>
+                                    {BANKS.map((b) => (
+                                        <option key={b.id} value={b.id}>
+                                            {b.bank_name} · {b.account_title} ({b.account_number})
+                                        </option>
+                                    ))}
+                                </Select>
+                                <div className="mt-5 grid grid-cols-3 gap-3">
+                                    {(
+                                        [
+                                            ["issueDate", "Issued", "bg-brand"],
+                                            ["dueDate", "Due", "bg-highlight"],
+                                            ["validityDate", "Valid till", "bg-bad"],
+                                        ] as const
+                                    ).map(([k, label, dot], i) => (
+                                        <div key={k} className="min-w-0">
+                                            <div className="mb-2 flex items-center gap-2">
+                                                <span className={cx("h-2.5 w-2.5 shrink-0 rounded-full", dot)} aria-hidden />
+                                                {i < 2 && <span className="h-px flex-1 bg-line-strong" aria-hidden />}
+                                            </div>
+                                            <FieldLabel htmlFor={`fc-${k}`}>{label}</FieldLabel>
+                                            <input id={`fc-${k}`} type="date" className={cx(inputCls, "px-2 tabular-nums")} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
+                                        </div>
+                                    ))}
+                                </div>
+                            </Block>
+
+                            <Block icon={SettingsIcon} title="Rules">
+                                <SettingRow title="Late fee after the due date" hint="Printed on the voucher, added if paid late">
+                                    {s.applyLateFee && (
+                                        <label className="flex items-center gap-2 text-[12px] text-ink-2">
+                                            Rs
+                                            <input aria-label="Late fee amount in rupees" type="number" className={cx(inputCls, "w-24 tabular-nums")} value={s.lateFee} onChange={(e) => set({ lateFee: e.target.value })} />
+                                        </label>
+                                    )}
+                                    <Switch label="Late fee after the due date" checked={s.applyLateFee} onChange={(v) => set({ applyLateFee: v })} />
+                                </SettingRow>
+                                <SettingRow title="Arrear surcharge" hint={`Rs ${fmtMoney(SURCHARGE)} on each unpaid past month`}>
+                                    <div className="w-40">
+                                        <Segmented label="Arrear surcharge" value={s.waiveSurcharge ? "waive" : "charge"} onChange={(v) => set({ waiveSurcharge: v === "waive" })} options={[{ value: "charge", label: "Charge" }, { value: "waive", label: "Waive" }]} />
+                                    </div>
+                                </SettingRow>
+                                <SettingRow title="Hold until released" hint="Parents can't see it until an admin releases it">
+                                    <Switch label="Hold until released" checked={s.holdForRelease} onChange={(v) => set({ holdForRelease: v })} />
+                                </SettingRow>
+                                <SettingRow title="Notify parents" hint={s.holdForRelease ? "Held vouchers notify parents on release" : "In the parent app, the moment it is issued"}>
+                                    <span title={s.holdForRelease ? "Held vouchers notify parents when they are released" : undefined}>
+                                        <Switch label="Notify parents" checked={s.sendNotification && !s.holdForRelease} onChange={(v) => !s.holdForRelease && set({ sendNotification: v })} />
+                                    </span>
+                                </SettingRow>
+                                <SettingRow title="Stamp as REVISED" hint="Shows this voucher replaces an earlier one">
+                                    <Switch label="Stamp as REVISED" checked={s.markRevised} onChange={(v) => set({ markRevised: v })} />
+                                </SettingRow>
+                            </Block>
+
+                            <div className="flex flex-wrap justify-between gap-2">
+                                <Button variant="ghost" onClick={() => setStep(1)}>
+                                    <ChevronLeft className="h-4 w-4" aria-hidden /> Change student
+                                </Button>
+                                <Button variant="cta" onClick={toReview} disabled={groups.length === 0} title={groups.length === 0 ? "No fees to bill in these dates" : undefined}>
+                                    Review {groups.length} voucher{groups.length === 1 ? "" : "s"} <ArrowRight className="h-4 w-4" aria-hidden />
+                                </Button>
+                            </div>
+                        </>
+                    )}
+
+                    {/* Step 3: one card per fee date */}
+                    {step === 3 && student && (
+                        <>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <Button variant="ghost" onClick={() => setStep(2)}>
+                                    <ChevronLeft className="h-4 w-4" aria-hidden /> Back to settings
+                                </Button>
                                 <Button
                                     variant="cta"
                                     disabled={groups.every((g) => genState(g).generated)}
-                                    title={groups.every((g) => genState(g).generated) ? "Every group already has a voucher" : undefined}
+                                    title={groups.every((g) => genState(g).generated) ? "Every fee date already has a voucher" : undefined}
                                     onClick={() => groups.filter((g) => !genState(g).generated).forEach((g) => generate(g.date))}
                                 >
-                                    <Printer className="h-4 w-4" aria-hidden /> Generate all
+                                    <Printer className="h-4 w-4" aria-hidden /> Issue all {groups.length - issuedCount > 0 ? groups.length - issuedCount : ""}
                                 </Button>
                             </div>
-                            {groups.map((g) => {
-                                const st = genState(g);
-                                const rp = reprint[g.date] ?? { apply: false, amount: "100" };
-                                const total = linesOf(g.fees).reduce((a, l) => a + l.amount, 0);
-                                return (
-                                    <div key={g.date} className="rounded-xl border border-line">
-                                        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
-                                            <div className="flex items-center gap-3">
-                                                <Calendar className="h-4 w-4 text-ink-3" aria-hidden />
-                                                <div>
-                                                    <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink">
-                                                        Fee date: {fmtDate(g.date)}
-                                                        <span className="inline-flex items-center gap-1.5 text-[12px] font-normal text-ink-2">
-                                                            <span className={cx("h-1.5 w-1.5 rounded-full", st.partial ? "bg-brand" : st.generated ? "bg-ok" : "bg-line-strong")} aria-hidden />
-                                                            {st.partial ? "Partially paid" : st.generated ? `Generated · VCH-${st.id}` : "Not generated"}
-                                                        </span>
-                                                    </p>
-                                                    <p className="text-[12px] text-ink-3">
-                                                        {g.fees.length} fees · Rs {fmtMoney(total)} · {monthOfDate(g.date)}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <div className="flex flex-wrap gap-2">
-                                                <Button size="sm" onClick={() => setPreview({ date: g.date, rows: g.fees })}>
-                                                    <FileSearch className="h-3.5 w-3.5" aria-hidden /> Preview
-                                                </Button>
-                                                <Button size="sm" variant={st.generated ? "secondary" : "primary"} disabled={st.partial} title={st.partial ? "Cannot regenerate: this voucher has partial payments" : undefined} onClick={() => generate(g.date)}>
-                                                    <Printer className="h-3.5 w-3.5" aria-hidden /> {st.generated ? "Regenerate" : "Generate"}
-                                                </Button>
-                                                {st.generated && (
-                                                    <>
-                                                        <Button size="sm" onClick={() => setPdf({ date: g.date, id: st.id!, rows: g.fees })}>
-                                                            <FileText className="h-3.5 w-3.5" aria-hidden /> View PDF
-                                                        </Button>
-                                                        <Button size="sm" disabled title="Downloads come from the server's PDF store, which this demo does not have">
-                                                            <Download className="h-3.5 w-3.5" aria-hidden /> Download
-                                                        </Button>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </div>
-                                        {st.generated && !st.partial && (
-                                            <div className="flex flex-wrap items-center gap-3 border-t border-line bg-sunken px-3 py-2 text-[13px] text-ink-2">
-                                                <label className="flex items-center gap-2">
-                                                    <Checkbox checked={rp.apply} onChange={(v) => setReprint((x) => ({ ...x, [g.date]: { ...rp, apply: v } }))} label="Add reprint fee" />
-                                                    Add reprint fee when regenerating
-                                                </label>
-                                                {rp.apply && (
-                                                    <span className="flex items-center gap-2">
-                                                        <label htmlFor={`rp-${g.date}`} className="text-[12px]">
-                                                            Amount (PKR)
-                                                        </label>
-                                                        <input id={`rp-${g.date}`} type="number" className={cx(inputCls, "h-7 w-24 tabular-nums")} value={rp.amount} onChange={(e) => setReprint((x) => ({ ...x, [g.date]: { ...rp, amount: e.target.value } }))} />
+                            {groups.length === 0 ? (
+                                <Panel className="px-6 py-12 text-center">
+                                    <p className="text-[14px] font-semibold text-ink">No fees in these dates</p>
+                                    <Button className="mt-3" onClick={() => setStep(2)}>
+                                        Change the fee dates
+                                    </Button>
+                                </Panel>
+                            ) : (
+                                <div className="grid gap-4 md:grid-cols-2">
+                                    {groups.map((g) => {
+                                        const st = genState(g);
+                                        const rp = reprint[g.date] ?? { apply: false, amount: "100" };
+                                        const lines = linesOf(g.fees);
+                                        const total = lines.reduce((a, l) => a + l.amount, 0);
+                                        return (
+                                            <Panel key={g.date} className={cx("flex flex-col overflow-hidden", st.generated && !st.partial && "border-ok")}>
+                                                <div className="flex items-start justify-between gap-3 px-5 pt-5">
+                                                    <div>
+                                                        <p className="text-[17px] font-semibold text-ink">{monthOfDate(g.date)}</p>
+                                                        <p className="text-[12px] tabular-nums text-ink-3">Fee date {fmtDate(g.date)}</p>
+                                                    </div>
+                                                    <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap text-[12px]", st.partial ? "text-brand" : st.generated ? "font-semibold text-ok" : "text-ink-3")}>
+                                                        <span className={cx("h-2 w-2 rounded-full", st.partial ? "bg-brand" : st.generated ? "bg-ok" : "bg-line-strong")} aria-hidden />
+                                                        {st.partial ? "Partially paid" : st.generated ? `VCH-${st.id}` : "Not issued"}
                                                     </span>
+                                                </div>
+                                                <p className="px-5 pt-3 text-[26px] font-bold leading-8 tracking-[-0.02em] tabular-nums text-ink">Rs {fmtMoney(total)}</p>
+                                                <ul className="mx-5 mt-3 border-t border-line">
+                                                    {lines.map((l) => (
+                                                        <li key={l.label} className="flex justify-between gap-3 border-b border-line py-1.5 text-[13px] last:border-0">
+                                                            <span className="truncate text-ink-2">{l.label.split(" · ")[0]}</span>
+                                                            <span className="tabular-nums text-ink">{fmtMoney(l.amount)}</span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                                {st.generated && !st.partial && (
+                                                    <div className="mx-5 mt-2 flex flex-wrap items-center gap-2 text-[12px] text-ink-2">
+                                                        <label className="flex items-center gap-2">
+                                                            <Checkbox checked={rp.apply} onChange={(v) => setReprint((x) => ({ ...x, [g.date]: { ...rp, apply: v } }))} label="Add a reprint fee when reissuing" />
+                                                            Reprint fee on reissue
+                                                        </label>
+                                                        {rp.apply && (
+                                                            <label className="flex items-center gap-1.5">
+                                                                Rs
+                                                                <input aria-label="Reprint fee in rupees" type="number" className={cx(inputCls, "h-7 w-20 tabular-nums")} value={rp.amount} onChange={(e) => setReprint((x) => ({ ...x, [g.date]: { ...rp, amount: e.target.value } }))} />
+                                                            </label>
+                                                        )}
+                                                    </div>
                                                 )}
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
+                                                <div className="min-h-4 flex-1" aria-hidden />
+                                                <div className="flex flex-wrap gap-2 border-t border-line bg-sunken px-5 py-3">
+                                                    <Button size="sm" onClick={() => setPreview({ date: g.date, rows: g.fees })}>
+                                                        <FileSearch className="h-3.5 w-3.5" aria-hidden /> Preview
+                                                    </Button>
+                                                    {st.generated && (
+                                                        <Button size="sm" onClick={() => setPdf({ date: g.date, id: st.id!, rows: g.fees })}>
+                                                            <FileText className="h-3.5 w-3.5" aria-hidden /> PDF
+                                                        </Button>
+                                                    )}
+                                                    <Button size="sm" variant={st.generated ? "secondary" : "primary"} className="ml-auto" disabled={st.partial} title={st.partial ? "Can't reissue: this voucher has part payments" : undefined} onClick={() => generate(g.date)}>
+                                                        <Printer className="h-3.5 w-3.5" aria-hidden /> {st.generated ? "Reissue" : "Issue"}
+                                                    </Button>
+                                                </div>
+                                            </Panel>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </>
                     )}
-                </StepCard>
-            )}
+                </div>
+
+                {/* The student, and what this run will bill */}
+                <aside className="space-y-3 xl:sticky xl:top-0">
+                    {student && (
+                        <Panel className="p-5">
+                            <div className="flex items-start gap-3">
+                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[14px] font-semibold text-brand">{initialsOf(student.name)}</span>
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-[17px] font-semibold text-ink">{student.name}</p>
+                                    <p className="truncate text-[13px] text-ink-2">
+                                        {classById(student.class_id)?.description} · {student.section} · {campusById(student.campus_id)?.name}
+                                    </p>
+                                </div>
+                                {step !== 1 && (
+                                    <Button size="sm" variant="ghost" onClick={() => setStep(1)}>
+                                        Change
+                                    </Button>
+                                )}
+                            </div>
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                                <Tag>CC {student.cc}</Tag>
+                                <Tag>GR {student.gr}</Tag>
+                                <Tag>{student.guardian}</Tag>
+                            </div>
+                        </Panel>
+                    )}
+                    <div className="grid grid-cols-2 gap-3">
+                        <StatCard tone="peach" label="Vouchers" value={groups.length} sub={issuedCount ? `${issuedCount} issued` : "One per fee date"} />
+                        <StatCard tone="blue" label="To bill" value={`Rs ${fmtMoney(toBill)}`} sub="Current fees" />
+                        <StatCard label="Arrears" value={`Rs ${fmtMoney(arrears)}`} valueTone={arrears > 0 ? "bad" : undefined} sub={arrears > 0 ? (s.waiveSurcharge ? "Surcharge waived" : "Incl. surcharge") : "Nothing owed"} />
+                        <StatCard label="Due" value={fmtDate(s.dueDate).replace(/ \d{4}$/, "")} sub={s.applyLateFee ? `Then Rs ${fmtMoney(parseFloat(s.lateFee || "0"))} late fee` : "No late fee"} />
+                    </div>
+                    {step === 3 && (
+                        <Panel className="divide-y divide-line">
+                            {[
+                                { icon: Building2, text: bank ? `${bank.bank_name}, ${bank.account_number}` : "No bank picked" },
+                                { icon: s.holdForRelease ? Lock : Bell, text: s.holdForRelease ? "Held until released" : s.sendNotification ? "Parents notified on issue" : "Parents not notified" },
+                                ...(s.markRevised ? [{ icon: FileText, text: "Stamped REVISED" }] : []),
+                            ].map((r) => (
+                                <p key={r.text} className="flex items-center gap-2.5 px-4 py-2.5 text-[13px] text-ink-2">
+                                    <r.icon className="h-4 w-4 shrink-0 text-ink-3" aria-hidden /> {r.text}
+                                </p>
+                            ))}
+                        </Panel>
+                    )}
+                </aside>
+            </div>
 
             {preview && student && (
                 <Modal title="Voucher preview" subtitle="Not yet issued · review before generating" icon={FileSearch} onClose={() => setPreview(null)} width={620}>
@@ -551,7 +591,7 @@ export function FeeChallanPage() {
                         revised={s.markRevised}
                         held={s.holdForRelease}
                     />
-                    {!s.markRevised && <p className="mt-3 text-[12px] text-ink-3">Tick Mark as REVISED in step 2 and regenerate to see the stamp.</p>}
+                    {!s.markRevised && <p className="mt-3 text-[12px] text-ink-3">Turn on Stamp as REVISED in step 2 and reissue to see the stamp.</p>}
                 </Modal>
             )}
         </div>

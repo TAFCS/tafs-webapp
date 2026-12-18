@@ -200,8 +200,9 @@ Every page in the app has the same skeleton, in this order:
 
 - **The frame.** A `brand-ink` frame holds the sidebar (brand, the signed-in
   user, modules with the open module's pages, sign out) and one white panel,
-  16px radius, inset 12px, that the page scrolls in. No top bar: the page
-  header carries the breadcrumb, the actions and the notifications bell.
+  16px radius, inset 12px, that the page scrolls in, with a right sidebar
+  slot a page's filters panel docks into. No top bar: the page header carries
+  the breadcrumb, the actions and the notifications bell.
 - **One primary action per page**, top right. Everything else is secondary or
   lives in the row / toolbar.
 - Content max width: 1200px for tables, 720px for forms, 65ch for prose.
@@ -242,8 +243,9 @@ every filter at once. Its toolbar is one row:
 - **All filters** (`AllFiltersButton`) last: white with a hairline, `brand-ink`
   while open, an orange badge counting the filter groups that are set. It
   opens the **filters panel** (`FiltersPanel`): a flat `brand-tint` block,
-  300px, beside the toolbar and table, holding every filter, the quick ones
-  included. Short lists are checklists with counts (`CheckList`); two or three
+  300px, docked as the app panel's right sidebar (full height, 12px in from
+  its edges, scrolling on its own while the page scrolls beside it), holding
+  every filter, the quick ones included. Short lists are checklists with counts (`CheckList`); two or three
   important values are big toggles (`ToggleTiles`); longer value sets are
   small pills (`ChoicePills`); dates are labelled fields. Changes apply as they
   are made; there is no Apply button. The panel is closed until opened, is

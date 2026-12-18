@@ -11,7 +11,6 @@ import {
     useContext,
     useEffect,
     useId,
-    useLayoutEffect,
     useRef,
     useState,
     useSyncExternalStore,
@@ -603,26 +602,24 @@ export function useFiltersPanel(page: string): [boolean, (open: boolean) => void
 }
 
 /**
- * The toolbar and table, with the filters panel beside them when it is open.
- * Where there is no room for both, the panel slides over the page instead.
+ * Where the shell docks a page's side panel: a full-height column at the
+ * right edge of the white panel, and whether the panel has room for it.
+ */
+export const SideSlotContext = createContext<{ el: HTMLElement | null; fits: boolean }>({ el: null, fits: false });
+
+/**
+ * The toolbar and table. When the filters panel is open it docks as the
+ * shell's right sidebar, full height and scrolling on its own; where there is
+ * no room for it beside the page, it slides over the page instead.
  */
 export function FilterLayout({ open, onClose, panel, children }: { open: boolean; onClose: () => void; panel: ReactNode; children: ReactNode }) {
-    const ref = useRef<HTMLDivElement>(null);
-    const [wide, setWide] = useState(true);
-    useLayoutEffect(() => {
-        const el = ref.current;
-        if (!el) return;
-        const measure = () => setWide(el.getBoundingClientRect().width >= 1000);
-        measure();
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        return () => ro.disconnect();
-    }, []);
+    const side = useContext(SideSlotContext);
+    const docked = open && side.el != null && side.fits;
     return (
-        <div ref={ref} className="flex items-start gap-6">
-            <div className="min-w-0 flex-1 space-y-4">{children}</div>
-            {open && wide && <div className="sticky top-0 max-h-[calc(100dvh-3rem)] w-[300px] shrink-0 overflow-y-auto rounded-xl">{panel}</div>}
-            {open && !wide && <PanelSheet onClose={onClose}>{panel}</PanelSheet>}
+        <div className="space-y-4">
+            {children}
+            {docked && side.el && createPortal(panel, side.el)}
+            {open && !docked && <PanelSheet onClose={onClose}>{panel}</PanelSheet>}
         </div>
     );
 }

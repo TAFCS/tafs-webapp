@@ -2,18 +2,18 @@
 
 // The ERP frame: a navy frame holding the sidebar (TAFSync, the signed-in
 // user, Home and one item per module with the open module's live pages under
-// it, Sign out) and a white rounded panel the page scrolls in. Each page draws
-// its own header, with the breadcrumb the shell works out from the path. It
-// runs full screen under /portfolio/erp, or inside a window on a case-study
-// page.
+// it, Sign out) and a white rounded panel the page scrolls in, with a docked
+// right sidebar for a page's filters panel. Each page draws its own header,
+// with the breadcrumb the shell works out from the path. It runs full screen
+// under /portfolio/erp, or inside a window on a case-study page.
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Home, Lock, LogOut, Maximize2 } from "lucide-react";
 import { cx } from "../_components/ui";
 import { DEMO_USER } from "./fixtures";
 import { ERP_BASE, LIVE_PATHS, MODULES, erpLink, itemForPath, moduleById, moduleForPath } from "./nav";
-import { CrumbContext, OverlayRootContext, ToastProvider } from "./ui";
+import { CrumbContext, OverlayRootContext, SideSlotContext, ToastProvider } from "./ui";
 
 const initials = (name: string) =>
     name
@@ -154,28 +154,46 @@ function FullShell({ children }: { children: ReactNode }) {
 function ShellFrame({ children, mode, active, path }: { children: ReactNode; mode: "full" | "window"; active: string | null; path: string }) {
     const [overlay, setOverlay] = useState<HTMLElement | null>(null);
     const overlayRef = useCallback((el: HTMLDivElement | null) => setOverlay(el), []);
+    const [side, setSide] = useState<HTMLElement | null>(null);
+    const sideRef = useCallback((el: HTMLDivElement | null) => setSide(el), []);
+    // A docked sidebar needs the page beside it to keep about 760px.
+    const sheetRef = useRef<HTMLDivElement>(null);
+    const [fits, setFits] = useState(false);
+    useEffect(() => {
+        const el = sheetRef.current;
+        if (!el) return;
+        const ro = new ResizeObserver(([entry]) => setFits(entry.contentRect.width >= 1080));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
 
     return (
         <OverlayRootContext.Provider value={overlay}>
             <CrumbContext.Provider value={crumbFor(active, path)}>
-                <div className={cx("relative flex bg-brand-ink", mode === "full" ? "h-dvh" : "h-[min(860px,88vh)] min-h-[580px]")}>
-                    <ToastProvider>
-                        <div className={cx(mode === "full" ? "hidden md:flex" : "hidden lg:flex")}>
-                            <Sidebar active={active} path={path} />
-                        </div>
-                        <div className="flex min-w-0 flex-1 flex-col">
-                            <main className="m-2 min-h-0 flex-1 overflow-y-auto rounded-2xl bg-canvas md:my-3 md:ml-0 md:mr-3">
-                                <div className={cx("mx-auto max-w-[1600px]", mode === "full" ? "p-4 md:p-7 lg:p-8" : "p-4 md:p-6")}>{children}</div>
-                            </main>
-                            {mode === "full" && (
-                                <div className="md:hidden">
-                                    <BottomRail active={active} />
+                <SideSlotContext.Provider value={{ el: side, fits }}>
+                    <div className={cx("relative flex bg-brand-ink", mode === "full" ? "h-dvh" : "h-[min(860px,88vh)] min-h-[580px]")}>
+                        <ToastProvider>
+                            <div className={cx(mode === "full" ? "hidden md:flex" : "hidden lg:flex")}>
+                                <Sidebar active={active} path={path} />
+                            </div>
+                            <div className="flex min-w-0 flex-1 flex-col">
+                                <div ref={sheetRef} className="m-2 flex min-h-0 flex-1 overflow-hidden rounded-2xl bg-canvas md:my-3 md:ml-0 md:mr-3">
+                                    <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+                                        <div className={cx("mx-auto max-w-[1600px]", mode === "full" ? "p-4 md:p-7 lg:p-8" : "p-4 md:p-6")}>{children}</div>
+                                    </main>
+                                    {/* The docked sidebar: a page's filters panel portals in here. */}
+                                    <div ref={sideRef} className="w-[324px] shrink-0 overflow-y-auto py-3 pr-3 empty:hidden" />
                                 </div>
-                            )}
-                        </div>
-                        <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-50 [&>*]:pointer-events-auto" />
-                    </ToastProvider>
-                </div>
+                                {mode === "full" && (
+                                    <div className="md:hidden">
+                                        <BottomRail active={active} />
+                                    </div>
+                                )}
+                            </div>
+                            <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-50 [&>*]:pointer-events-auto" />
+                        </ToastProvider>
+                    </div>
+                </SideSlotContext.Provider>
             </CrumbContext.Provider>
         </OverlayRootContext.Provider>
     );

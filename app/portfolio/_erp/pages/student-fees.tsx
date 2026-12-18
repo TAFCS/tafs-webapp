@@ -1,19 +1,19 @@
 "use client";
 
 // Mirror of app/(dashboard)/studentwise-fees/page.tsx: one student's fee
-// heads for a session in an editable grid. Issued, paid and bundled rows lock;
-// edits stay a draft until Save Schedule.
-import { useMemo, useState, type KeyboardEvent } from "react";
+// heads for a session in an editable grid, grouped by month. The student sits
+// on the ink band, the year's figures in tiles, and where the draft stands in
+// one line of status pills. Issued, paid and bundled rows lock; edits stay a
+// draft until Save schedule.
+import { Fragment, useMemo, useState, type KeyboardEvent } from "react";
 import {
     AlertTriangle,
     Ban,
-    Calendar,
     ChevronsUpDown,
     ClipboardList,
     CreditCard,
     GraduationCap,
     Info,
-    Layers,
     LayoutGrid,
     Lock,
     Minus,
@@ -24,8 +24,9 @@ import {
     Settings2,
     Trash2,
     Undo2,
+    X,
 } from "lucide-react";
-import { Button, cx, inputCls } from "../../_components/ui";
+import { Button, Tag, cx, inputCls } from "../../_components/ui";
 import {
     ACADEMIC_YEARS,
     AUDIT_LOGS,
@@ -49,7 +50,7 @@ import {
     type Month,
     type Student,
 } from "../fixtures";
-import { Banner, Checkbox, Drawer, FieldLabel, FilterDropdown, InkBand, InkChip, Modal, PageHeader, Panel, Select, StudentSearch, Tabs, toggleIn, useToast } from "../ui";
+import { Banner, Checkbox, Drawer, FieldLabel, FilterDropdown, InkBand, InkChip, Modal, PageHeader, Panel, Select, StatCard, StudentSearch, Tabs, toggleIn, useToast } from "../ui";
 
 type Row = Omit<FeeRow, "amount" | "scholarship"> & {
     amount: string;
@@ -100,7 +101,6 @@ export function StudentFeesPage() {
     const [showSchCol, setShowSchCol] = useState(false);
     const [categories, setCategories] = useState<string[]>(STUDENTS[0].categories);
     const [editingFlags, setEditingFlags] = useState(false);
-    const [editorActive, setEditorActive] = useState(false);
     const [modal, setModal] = useState<null | "discount" | "scholarship" | "tuition" | "reset" | "transfer" | "installment" | "audit" | "bulk">(null);
     const [waiving, setWaiving] = useState<Row | null>(null);
     const [sessionAudit, setSessionAudit] = useState<Array<{ at: string; text: string }>>([]);
@@ -203,19 +203,21 @@ export function StudentFeesPage() {
 
     const grand = rows.filter((r) => r.status !== "WAIVED").reduce((s, r) => s + finalOf(r), 0) - discounts.reduce((s, d) => s + parseFloat(d.amount || "0"), 0);
     const discountTotal = discounts.reduce((s, d) => s + parseFloat(d.amount || "0"), 0);
-    const anyLocked = rows.some(isLocked);
+    const lockedCount = rows.filter(isLocked).length;
     const priorMtf = cls ? Math.round(cls.mtf / 1.1 / 50) * 50 : 0;
+    const paid = rows.filter((r) => r.status === "PAID").reduce((s, r) => s + finalOf(r), 0);
+    const pending = rows.filter((r) => r.status === "NOT_ISSUED");
+    const readOnly = year < CURRENT_YEAR;
+    const sibling = student != null && student.child_no > 1 && year === CURRENT_YEAR;
+    const cols = 7 + (schCol ? 1 : 0);
+    const monthTotal = (m: Month) => rows.filter((r) => r.month === m && r.status !== "WAIVED").reduce((s, r) => s + finalOf(r), 0);
+    const cellInput = "h-8 w-full rounded-lg bg-transparent px-2 text-[13px] text-ink hover:bg-fill focus:bg-canvas focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2 disabled:hover:bg-transparent";
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-6">
             <PageHeader
-                title="Student Fees"
-                subtitle="Customize individual fee schedules."
-                aside={
-                    <span className="hidden items-center gap-1.5 rounded-full bg-fill px-2.5 py-0.5 text-[12px] text-ink-2 sm:inline-flex">
-                        <Settings2 className="h-3.5 w-3.5" aria-hidden /> Individual schedule mode
-                    </span>
-                }
+                title="Student Overrides"
+                subtitle="One student's fee schedule for a session. Edits stay a draft until you save."
                 actions={
                     <>
                         {student && (
@@ -223,196 +225,145 @@ export function StudentFeesPage() {
                                 <ClipboardList className="h-4 w-4" aria-hidden /> Finance audit
                             </Button>
                         )}
-                        {student && rows.length > 0 && (
-                            <Button onClick={() => setModal("tuition")}>
-                                <Pencil className="h-4 w-4" aria-hidden /> Bulk update tuition
-                            </Button>
-                        )}
                         <Button onClick={() => setModal("bulk")}>
                             <LayoutGrid className="h-4 w-4" aria-hidden /> Bulk operations
                         </Button>
+                        {student && (
+                            <Button variant="cta" onClick={save} disabled={readOnly} title={readOnly ? "A settled session is read-only" : undefined}>
+                                Save schedule
+                                {changes.total > 0 && <span className="rounded-full bg-white/20 px-1.5 tabular-nums text-[11px]">{changes.total}</span>}
+                            </Button>
+                        )}
                     </>
                 }
             />
 
-            {/* Config bar: the student this page is about, on the ink band */}
+            {/* The student this page is about, on the ink band */}
             <InkBand>
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="w-full md:w-[340px]">
-                        <StudentSearch id="sf-search" onPick={(s) => load(s, year)} onInk />
-                    </div>
-                    <label htmlFor="sf-year" className="relative inline-flex h-9 items-center rounded-full bg-brand-ink-2 pl-4 text-[13px] text-on-brand-2 focus-within:ring-[3px] focus-within:ring-white/30">
-                        Year
-                        <select
-                            id="sf-year"
-                            value={year}
-                            onChange={(e) => student && load(student, e.target.value)}
-                            className="ml-1.5 cursor-pointer appearance-none bg-transparent pr-8 font-semibold tabular-nums text-white outline-none [&>option]:text-ink"
-                        >
-                            {ACADEMIC_YEARS.map((y) => (
-                                <option key={y}>{y}</option>
-                            ))}
-                        </select>
-                        <ChevronsUpDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-on-brand-2" aria-hidden />
-                    </label>
-                    <InkChip label="Campus" title="Set from the student's record">{student ? campusById(student.campus_id)?.name : "—"}</InkChip>
-                    <InkChip label="Class" title="Set from the student's record">{cls ? `${cls.description} · ${cls.code}` : "—"}</InkChip>
-                    <InkChip label="Sec" title="Set from the student's record">{student?.section ?? "—"}</InkChip>
-                    {student && (
-                        <div className="flex flex-wrap gap-2 xl:ml-auto">
-                            <Button variant="onInk" onClick={() => load(student, year)} title="Reload the stored schedule and drop unsaved edits">
-                                <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
-                            </Button>
-                            <Button variant="onInk" onClick={() => setModal("installment")}>
-                                <CreditCard className="h-4 w-4" aria-hidden /> Installment
-                            </Button>
-                            <Button variant="cta" onClick={save}>
-                                Save schedule
-                                {changes.total > 0 && <span className="rounded-full bg-white/20 px-1.5 tabular-nums text-[11px]">{changes.total}</span>}
-                            </Button>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3.5">
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[15px] font-semibold text-white">
+                            {student ? student.name.split(" ").map((w) => w[0]).join("").slice(0, 2) : "?"}
+                        </span>
+                        <div className="min-w-0">
+                            <p className="truncate text-[20px] font-bold tracking-[-0.01em] text-white">{student ? student.name : "No student picked"}</p>
+                            <p className="truncate tabular-nums text-[13px] text-on-brand-2">{student ? `CC ${student.cc} · GR ${student.gr} · ${student.guardian}` : "Search by name, CC, GR or guardian"}</p>
                         </div>
-                    )}
+                    </div>
+                    <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
+                        <div className="w-full md:w-[300px]">
+                            <StudentSearch id="sf-search" onPick={(s) => load(s, year)} onInk />
+                        </div>
+                        <label htmlFor="sf-year" className="relative inline-flex h-10 items-center rounded-full bg-brand-ink-2 pl-4 text-[13px] text-on-brand-2 focus-within:ring-[3px] focus-within:ring-white/30">
+                            Year
+                            <select
+                                id="sf-year"
+                                value={year}
+                                onChange={(e) => student && load(student, e.target.value)}
+                                className="ml-1.5 cursor-pointer appearance-none bg-transparent pr-8 font-semibold tabular-nums text-white outline-none [&>option]:text-ink"
+                            >
+                                {ACADEMIC_YEARS.map((y) => (
+                                    <option key={y}>{y}</option>
+                                ))}
+                            </select>
+                            <ChevronsUpDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-on-brand-2" aria-hidden />
+                        </label>
+                    </div>
                 </div>
+                {student && (
+                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-brand-line pt-4">
+                        <InkChip label="Campus" title="Set from the student's record">{campusById(student.campus_id)?.name}</InkChip>
+                        <InkChip label="Class" title="Set from the student's record">{cls ? `${cls.description} · ${student.section}` : "—"}</InkChip>
+                        <InkChip label="Since">2024-2025</InkChip>
+                        {(categories.length ? categories : ["Standard fees"]).map((c) => (
+                            <span key={c} className="inline-flex h-9 items-center gap-2 rounded-full bg-brand-ink-2 px-4 text-[13px] font-semibold text-white">
+                                <span className={cx("h-2 w-2 rounded-full", categories.length ? "bg-highlight" : "bg-on-brand-2")} aria-hidden />
+                                {c}
+                            </span>
+                        ))}
+                        <Button variant="onInk" size="sm" className="h-9" onClick={() => setEditingFlags((v) => !v)} aria-expanded={editingFlags}>
+                            <Settings2 className="h-3.5 w-3.5" aria-hidden /> Concessions
+                        </Button>
+                    </div>
+                )}
+                {student && editingFlags && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-brand-ink-2 p-3">
+                        {CATEGORIES.map((c) => {
+                            const on = categories.includes(c);
+                            return (
+                                <button key={c} type="button" aria-pressed={on} onClick={() => setCategories((l) => toggleIn(l, c))} className={cx("inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-100", on ? "bg-canvas text-brand-ink" : "bg-brand-line text-on-brand hover:text-white")}>
+                                    {c}
+                                </button>
+                            );
+                        })}
+                        <Button
+                            variant="cta"
+                            size="sm"
+                            className="ml-auto"
+                            onClick={() => {
+                                setEditingFlags(false);
+                                toast("Concessions updated.");
+                            }}
+                        >
+                            Save concessions
+                        </Button>
+                    </div>
+                )}
             </InkBand>
 
-            {/* Banners */}
-            {saveStatus && (
-                <Banner tone="ok" icon={Info} onClose={() => setSaveStatus(null)}>
-                    {saveStatus}
-                </Banner>
-            )}
-            {student && !saveStatus && rows.length > 0 && year === CURRENT_YEAR && (
-                <Banner tone="info" icon={Info} title="Editing mode active">
-                    Any change to amounts, additions or deletions must be persisted by clicking <span className="font-medium text-ink">Save schedule</span>.
-                    {anyLocked && <span className="mt-1 flex items-center gap-1.5 text-ink-2"><Lock className="h-3.5 w-3.5" aria-hidden /> Some rows are locked due to existing vouchers or bundling.</span>}
-                </Banner>
-            )}
-            {student && year < CURRENT_YEAR && (
-                <Banner tone="info" icon={Info} title="Previous session">
-                    Every head in {year} is settled, so the whole schedule is read-only.
-                </Banner>
+            {student && rows.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <StatCard tone="peach" label="Annual charges" value={`Rs ${fmtMoney(grand)}`} progress={grand > 0 ? paid / grand : 0} sub={`Rs ${fmtMoney(paid)} paid so far`} />
+                    <StatCard tone="blue" label="Not yet on a voucher" value={`Rs ${fmtMoney(pending.reduce((s, r) => s + finalOf(r), 0))}`} sub={`${pending.length} head${pending.length === 1 ? "" : "s"} you can still edit`} />
+                    <StatCard label="Discounts" value={`Rs ${fmtMoney(discountTotal)}`} sub={sibling ? `Sibling: child ${student.child_no}, 10% off tuition` : `${discounts.length} on this schedule`} />
+                    <StatCard label="Tuition after +10%" value={`Rs ${fmtMoney(priorMtf * 1.1)}`} sub={`From Rs ${fmtMoney(priorMtf)} last year · a projection`} />
+                </div>
             )}
 
-            {/* Student + fee configuration */}
-            {student && (
-                <Panel className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
-                    <div className="min-w-0">
-                        <p className="text-[15px] font-semibold text-ink">{student.name}</p>
-                        <p className="tabular-nums text-[12px] text-ink-3">
-                            CC {student.cc} · GR {student.gr} · Guardian {student.guardian}
-                        </p>
-                    </div>
-                    <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-                        <span className="text-[12px] text-ink-3">Fee configuration</span>
-                        {categories.length ? (
-                            categories.map((c) => (
-                                <span key={c} className="inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2.5 text-[12px] text-ink-2">
-                                    <Layers className="h-3 w-3" aria-hidden /> {c}
-                                </span>
-                            ))
-                        ) : (
-                            <span className="inline-flex h-6 items-center rounded-full bg-fill px-2.5 text-[12px] text-ink-2">Standard</span>
-                        )}
-                        <span className="inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2.5 text-[12px] text-ink-2">
-                            <Calendar className="h-3 w-3" aria-hidden /> Start: 2024-2025
+            {/* Where the draft stands, in a line */}
+            {student && (saveStatus || changes.total > 0 || lockedCount > 0 || readOnly) && (
+                <div className="flex flex-wrap items-center gap-2" role="status">
+                    {saveStatus && (
+                        <span className="inline-flex h-8 items-center gap-2 rounded-full bg-ok-tint pl-3 pr-1 text-[13px] text-ink">
+                            <span className="h-2 w-2 rounded-full bg-ok" aria-hidden /> {saveStatus}
+                            <button type="button" onClick={() => setSaveStatus(null)} aria-label="Dismiss" className="flex h-6 w-6 items-center justify-center rounded-full text-ink-3 hover:bg-canvas hover:text-ink">
+                                <X className="h-3.5 w-3.5" />
+                            </button>
                         </span>
-                        <button type="button" onClick={() => setEditingFlags((v) => !v)} className="rounded-lg p-1.5 text-ink-3 hover:bg-fill hover:text-ink" aria-label="Edit fee concession flags">
-                            <Settings2 className="h-4 w-4" />
-                        </button>
-                    </div>
-                    {editingFlags && (
-                        <div className="flex w-full flex-wrap items-center gap-4 border-t border-line pt-3">
-                            {CATEGORIES.map((c) => (
-                                <label key={c} className="flex items-center gap-2 text-[13px] text-ink">
-                                    <Checkbox checked={categories.includes(c)} onChange={() => setCategories((l) => toggleIn(l, c))} label={c} />
-                                    {c}
-                                </label>
-                            ))}
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                className="ml-auto"
-                                onClick={() => {
-                                    setEditingFlags(false);
-                                    toast("Student configuration updated.");
-                                }}
-                            >
-                                Save config
-                            </Button>
-                        </div>
                     )}
-                </Panel>
-            )}
-
-            {student && student.child_no > 1 && year === CURRENT_YEAR && (
-                <Banner tone="info" icon={Info} title={`Sibling discount: child ${student.child_no} in the family`}>
-                    10% off monthly tuition (Rs {fmtMoney((cls?.mtf ?? 0) * 0.1)} a month), applied as a discount row below.
-                </Banner>
-            )}
-
-            {/* Term increment projection */}
-            {student && rows.length > 0 && cls && (
-                <Panel className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-                    <div className="flex items-center gap-3">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-highlight-tint text-highlight-ink">
-                            <Plus className="h-4 w-4" aria-hidden />
+                    {changes.total > 0 && (
+                        <span className="inline-flex h-8 items-center gap-2 rounded-full bg-highlight-tint px-3 text-[13px] text-ink">
+                            <span className="h-2 w-2 rounded-full bg-highlight" aria-hidden />
+                            <span className="font-semibold">
+                                {changes.total} unsaved change{changes.total === 1 ? "" : "s"}
+                            </span>
+                            <button type="button" onClick={() => load(student, year)} className="font-semibold text-highlight-ink hover:underline">
+                                Discard
+                            </button>
                         </span>
-                        <div>
-                            <p className="text-[13px] font-semibold text-ink">Term increment projection</p>
-                            <p className="text-[12px] text-ink-3">+10% on prior year · reference only</p>
-                        </div>
-                    </div>
-                    <dl className="flex flex-wrap gap-6 tabular-nums text-[13px] tabular-nums">
-                        {[
-                            ["Tuition", priorMtf * 1.1],
-                            ["Annual", (18000 * 1.1) / 12],
-                            ["Combined /mo", priorMtf * 1.1 + (18000 * 1.1) / 12],
-                        ].map(([k, v]) => (
-                            <div key={k as string}>
-                                <dt className="font-sans text-[11px] text-ink-3">{k}</dt>
-                                <dd className="text-ink">PKR {fmtMoney(v as number)}</dd>
-                            </div>
-                        ))}
-                    </dl>
-                </Panel>
-            )}
-
-            {/* Table actions */}
-            {rows.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-2">
-                        <Button onClick={addRow} disabled={year < CURRENT_YEAR} title={year < CURRENT_YEAR ? "A settled session cannot take new heads" : undefined}>
-                            <Plus className="h-4 w-4" aria-hidden /> Add row
-                        </Button>
-                        <Button onClick={() => setModal("discount")}>
-                            <Minus className="h-4 w-4" aria-hidden /> Add discount
-                        </Button>
-                        <Button onClick={() => setModal("scholarship")} title="Sets one percentage on every existing MTF (Monthly Tuition Fee) row for this student and academic year">
-                            <GraduationCap className="h-4 w-4" aria-hidden /> Set scholarship (all MTF)
-                        </Button>
-                        {!hasScholarship && !showSchCol && (
-                            <Button variant="ghost" onClick={() => setShowSchCol(true)} title="This student has no scholarship, so the column is hidden. Show it to set a percentage on one row.">
-                                <Plus className="h-4 w-4" aria-hidden /> Scholarship column
-                            </Button>
-                        )}
-                    </div>
-                    <Button disabled title="Printing builds a PDF on the server, which this demo does not have">
-                        <Printer className="h-4 w-4" aria-hidden /> Print
-                    </Button>
+                    )}
+                    {lockedCount > 0 && !readOnly && (
+                        <span className="inline-flex h-8 items-center gap-2 rounded-full bg-fill px-3 text-[13px] text-ink-2" title="Heads on a voucher, paid, or bundled can't be edited here">
+                            <Lock className="h-3.5 w-3.5" aria-hidden /> {lockedCount} locked by vouchers or bundles
+                        </span>
+                    )}
+                    {readOnly && (
+                        <span className="inline-flex h-8 items-center gap-2 rounded-full bg-fill px-3 text-[13px] text-ink-2">
+                            <Lock className="h-3.5 w-3.5" aria-hidden /> {year} is settled, so it is read-only
+                        </span>
+                    )}
                 </div>
             )}
 
             {/* Grid / empty states */}
             {rows.length === 0 ? (
                 <Panel className="px-6 py-12 text-center">
-                    <GraduationCap className="mx-auto h-6 w-6 text-ink-3" aria-hidden />
-                    <p className="mt-3 text-[15px] font-semibold text-ink">{!student ? "Workspace empty" : templatePending ? "Template available" : "Individual schedule cleared"}</p>
-                    <p className="mx-auto mt-1 max-w-[460px] text-[13px] text-ink-2">
-                        {!student
-                            ? "Search for a student by name, CC, GR or guardian to begin customizing."
-                            : templatePending
-                              ? `No customized schedule for ${year}. Use the standard ${cls?.description} template or start with manual entry.`
-                              : `You removed every head. Saving now resets this student to the standard ${cls?.description} template.`}
+                    <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-brand-tint text-brand">
+                        <GraduationCap className="h-5 w-5" aria-hidden />
+                    </span>
+                    <p className="mt-3 text-[15px] font-semibold text-ink">{!student ? "Pick a student to begin" : templatePending ? `No custom schedule for ${year}` : "Every head removed"}</p>
+                    <p className="mx-auto mt-1 max-w-[420px] text-[13px] text-ink-2">
+                        {!student ? "Search by name, CC, GR or guardian above." : templatePending ? `Start from the ${cls?.description} template, or add heads by hand.` : `Saving now puts this student back on the ${cls?.description} template.`}
                     </p>
                     {student && (
                         <div className="mt-4 flex justify-center gap-2">
@@ -440,197 +391,228 @@ export function StudentFeesPage() {
                                 </Button>
                             )}
                             <Button onClick={addRow}>
-                                <Plus className="h-4 w-4" aria-hidden /> Add new row
+                                <Plus className="h-4 w-4" aria-hidden /> Add a head
                             </Button>
                         </div>
                     )}
                 </Panel>
             ) : (
                 <Panel className="overflow-hidden">
-                    <div className="max-h-[60vh] overflow-auto">
-                        <table className="w-full min-w-[1080px] border-collapse text-[13px]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+                        <h2 className="text-[15px] font-semibold text-ink">
+                            Fee schedule <span className="ml-1 text-[13px] font-semibold tabular-nums text-highlight-ink">{year}</span>
+                        </h2>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <Button size="sm" onClick={addRow} disabled={readOnly} title={readOnly ? "A settled session can't take new heads" : undefined}>
+                                <Plus className="h-3.5 w-3.5" aria-hidden /> Head
+                            </Button>
+                            <Button size="sm" onClick={() => setModal("discount")} disabled={readOnly} title={readOnly ? "A settled session is read-only" : undefined}>
+                                <Minus className="h-3.5 w-3.5" aria-hidden /> Discount
+                            </Button>
+                            <Button size="sm" onClick={() => setModal("scholarship")} title="One percentage on every unissued tuition row">
+                                <GraduationCap className="h-3.5 w-3.5" aria-hidden /> Scholarship
+                            </Button>
+                            <Button size="sm" onClick={() => setModal("tuition")} title="New monthly tuition on every unlocked tuition row">
+                                <Pencil className="h-3.5 w-3.5" aria-hidden /> Tuition
+                            </Button>
+                            <Button size="sm" onClick={() => setModal("installment")}>
+                                <CreditCard className="h-3.5 w-3.5" aria-hidden /> Installment
+                            </Button>
+                            {!hasScholarship && !showSchCol && (
+                                <Button size="sm" variant="ghost" onClick={() => setShowSchCol(true)} title="This student has no scholarship, so the column is hidden. Show it to set a percentage on one row.">
+                                    <Plus className="h-3.5 w-3.5" aria-hidden /> Scholarship column
+                                </Button>
+                            )}
+                            <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+                            <button type="button" onClick={() => student && load(student, year)} title="Reload the stored schedule and drop unsaved edits" aria-label="Reload schedule" className="flex h-7 w-7 items-center justify-center rounded-full text-ink-2 hover:bg-fill hover:text-ink">
+                                <RefreshCw className="h-3.5 w-3.5" />
+                            </button>
+                            <button type="button" disabled title="Printing builds a PDF on the server, which this demo does not have" aria-label="Print schedule" className="flex h-7 w-7 items-center justify-center rounded-full text-ink-2 opacity-50">
+                                <Printer className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    </div>
+                    <div className="max-h-[62vh] overflow-auto">
+                        <table className="w-full min-w-[980px] border-collapse text-[13px]">
                             <thead className="sticky top-0 z-10 bg-canvas">
                                 <tr className="text-left text-[12px] font-medium text-ink-3">
-                                    <th className="h-9 w-10 border-b border-line px-3">
-                                        <Checkbox
-                                            label="Select all rows"
-                                            checked={rows.length > 0 && rows.every((r) => selected.includes(r.id))}
-                                            onChange={(v) => setSelected(v ? rows.map((r) => r.id) : [])}
-                                        />
+                                    <th className="h-10 w-10 border-b border-line px-3">
+                                        <Checkbox label="Select all rows" checked={rows.length > 0 && rows.every((r) => selected.includes(r.id))} onChange={(v) => setSelected(v ? rows.map((r) => r.id) : [])} />
                                     </th>
-                                    <th className="w-16 border-b border-line px-2">Actions</th>
-                                    <th className="w-10 border-b border-line px-2 text-right">#</th>
-                                    <th className="min-w-[190px] border-b border-line px-3">Fee description</th>
-                                    <th className="w-24 border-b border-line px-3">Frequency</th>
+                                    <th className="min-w-[200px] border-b border-line px-3">Fee head</th>
                                     <th className="w-32 border-b border-line px-3">Month</th>
                                     <th className="w-36 border-b border-line px-3">Fee date</th>
-                                    <th className="w-52 border-b border-line px-3">Adjustments</th>
+                                    <th className="w-48 border-b border-line px-3">Adjustments</th>
                                     <th className="w-28 border-b border-line px-3">Status</th>
-                                    <th className="w-36 border-b border-line px-3 text-right" title="Amount after any discount, before scholarship">
-                                        Amount (Rs.)
+                                    <th className="w-32 border-b border-line px-3 text-right" title="Amount after any discount, before scholarship">
+                                        Amount (Rs)
                                     </th>
                                     {schCol && <th className="w-28 border-b border-line px-3 text-right">Scholarship %</th>}
                                 </tr>
                             </thead>
-                            <tbody onKeyDown={onGridKey} onFocus={() => setEditorActive(true)} onBlur={() => setEditorActive(false)} onMouseDown={() => recent && setRecent(null)}>
+                            <tbody onKeyDown={onGridKey} onMouseDown={() => recent && setRecent(null)}>
                                 {rows.map((r, i) => {
-                                    const locked = isLocked(r) || year < CURRENT_YEAR;
+                                    const locked = isLocked(r) || readOnly;
                                     const sel = selected.includes(r.id);
                                     const pct = parseFloat(r.scholarship || "0");
-                                    const groupStart = i > 0 && rows[i - 1].month !== r.month;
+                                    const firstOfMonth = i === 0 || rows[i - 1].month !== r.month;
                                     const why = r.status === "NOT_ISSUED" ? "Bundled heads are locked; dissolve the bundle to edit" : `Locked: on voucher VCH-${r.voucherId}`;
                                     return (
-                                        <tr
-                                            key={r.id}
-                                            className={cx(
-                                                "group",
-                                                groupStart && "border-t border-line-strong",
-                                                r.id === recent ? "bg-highlight-tint" : sel ? "bg-brand-tint" : locked ? "bg-sunken/60" : "hover:bg-sunken",
+                                        <Fragment key={r.id}>
+                                            {firstOfMonth && (
+                                                <tr className="bg-sunken">
+                                                    <td colSpan={cols} className="border-b border-line px-3 py-2">
+                                                        <div className="flex items-center justify-between gap-3">
+                                                            <span className="text-[13px] font-semibold text-ink">
+                                                                {r.month} <span className="font-normal text-ink-3">· {rows.filter((x) => x.month === r.month).length} heads</span>
+                                                            </span>
+                                                            <span className="tabular-nums text-[13px] font-semibold text-ink">Rs {fmtMoney(monthTotal(r.month))}</span>
+                                                        </div>
+                                                    </td>
+                                                </tr>
                                             )}
-                                        >
-                                            <td className="h-10 border-b border-line px-3">
-                                                <Checkbox label={`Select row ${i + 1}`} checked={sel} onChange={() => setSelected((l) => toggleIn(l, r.id))} />
-                                            </td>
-                                            <td className="border-b border-line px-2">
-                                                <div className="flex gap-0.5">
-                                                    <button
-                                                        type="button"
-                                                        disabled={locked}
-                                                        title={locked ? why : "Remove this head"}
-                                                        onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}
-                                                        className="rounded-lg p-1 text-ink-3 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-3"
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </button>
-                                                    {r.voucherId && r.status === "WAIVED" && (
-                                                        <button type="button" title={`Waived: ${r.waiveReason ?? "written off"}. Reverse the waiver`} onClick={() => setRows((rs) => rs.map((x) => (x.voucherId === r.voucherId ? { ...x, status: "ISSUED", waiveReason: undefined } : x)))} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
-                                                            <Undo2 className="h-3.5 w-3.5" />
-                                                        </button>
-                                                    )}
-                                                    {r.voucherId && r.status !== "WAIVED" && r.status !== "PAID" && (
-                                                        <button type="button" title="Waive this voucher (write off what's still owed)" onClick={() => setWaiving(r)} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
-                                                            <Ban className="h-3.5 w-3.5" />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="border-b border-line px-2 text-right tabular-nums text-[12px] text-ink-3">{i + 1}</td>
-                                            <td className="border-b border-line px-1">
-                                                <select
-                                                    data-rid={r.id}
-                                                    data-col="feeId"
-                                                    value={r.feeId}
-                                                    disabled={locked}
-                                                    onChange={(e) => update(r.id, { feeId: Number(e.target.value), freq: feeTypeById(Number(e.target.value)).freq })}
-                                                    className="h-8 w-full rounded-lg bg-transparent px-2 text-[13px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
-                                                >
-                                                    {FEE_TYPES.map((f) => (
-                                                        <option key={f.id} value={f.id}>
-                                                            {f.description}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </td>
-                                            <td className="border-b border-line px-3 text-[12px] text-ink-3">{r.freq === "MONTHLY" ? "Monthly" : "One time"}</td>
-                                            <td className="border-b border-line px-1">
-                                                <select
-                                                    data-rid={r.id}
-                                                    data-col="month"
-                                                    value={r.month}
-                                                    disabled={locked}
-                                                    onChange={(e) => update(r.id, { month: e.target.value as Month, feeDate: feeDateOf(e.target.value as Month, year) })}
-                                                    className="h-8 w-full rounded-lg bg-transparent px-2 text-[13px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
-                                                >
-                                                    {MONTHS.map((m) => (
-                                                        <option key={m}>{m}</option>
-                                                    ))}
-                                                </select>
-                                            </td>
-                                            <td className="border-b border-line px-1">
-                                                <input
-                                                    type="date"
-                                                    data-rid={r.id}
-                                                    data-col="feeDate"
-                                                    value={r.feeDate}
-                                                    disabled={locked}
-                                                    onChange={(e) => update(r.id, { feeDate: e.target.value })}
-                                                    className="h-8 w-full rounded-lg bg-transparent px-2 tabular-nums text-[12px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
-                                                />
-                                            </td>
-                                            <td className="border-b border-line px-3 text-[12px]">
-                                                {r.installment && (
-                                                    <span className="flex items-center gap-1.5 text-ink-2">
-                                                        <CreditCard className="h-3.5 w-3.5 text-ink-3" aria-hidden />
-                                                        {r.installment.desc} · +Rs {fmtMoney(r.installment.amount)}
-                                                    </span>
-                                                )}
-                                                {r.bundle && (
-                                                    <span className="flex items-center gap-1.5 text-ink-2">
-                                                        <Layers className="h-3.5 w-3.5 text-ink-3" aria-hidden /> Bundled: {r.bundle}
-                                                        {r.status === "NOT_ISSUED" && (
-                                                            <button type="button" title="Dissolve bundle" onClick={() => setRows((rs) => rs.map((x) => (x.bundle === r.bundle && x.month === r.month ? { ...x, bundle: undefined } : x)))} className="rounded p-0.5 text-ink-3 hover:text-bad">
-                                                                <Trash2 className="h-3 w-3" />
-                                                            </button>
-                                                        )}
-                                                    </span>
-                                                )}
-                                                {r.pendingBundle && (
-                                                    <span className="flex items-center gap-1.5 text-brand">
-                                                        <span className="h-1.5 w-1.5 rounded-full bg-highlight" aria-hidden /> {r.pendingBundle} (pending)
-                                                        <button type="button" title="Remove pending bundle" onClick={() => update(r.id, { pendingBundle: undefined })} className="rounded p-0.5 text-ink-3 hover:text-bad">
-                                                            <Trash2 className="h-3 w-3" />
-                                                        </button>
-                                                    </span>
-                                                )}
-                                                {!r.installment && !r.bundle && !r.pendingBundle && <span className="text-ink-3">—</span>}
-                                            </td>
-                                            <td className="border-b border-line px-3">
-                                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-2" title={r.status === "WAIVED" ? `Waived: ${r.waiveReason ?? "written off, never expected"}` : r.voucherId ? `VCH-${r.voucherId}` : undefined}>
-                                                    <span className={cx("h-1.5 w-1.5 rounded-full", STATUS[r.status].dot)} aria-hidden />
-                                                    {STATUS[r.status].label}
-                                                </span>
-                                                {r.heldUnreleased && (
-                                                    <span className="mt-0.5 block text-[11px] text-warn" title="Held: covering voucher not yet released to parents">
-                                                        Unreleased
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="border-b border-line px-1 text-right">
-                                                <input
-                                                    type="number"
-                                                    data-rid={r.id}
-                                                    data-col="amount"
-                                                    value={r.amount}
-                                                    disabled={locked}
-                                                    placeholder="0"
-                                                    aria-label={`Amount in rupees, row ${i + 1}`}
-                                                    onChange={(e) => update(r.id, { amount: e.target.value })}
-                                                    className="h-8 w-full rounded-lg bg-transparent px-2 text-right tabular-nums text-[13px] tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
-                                                />
-                                                {r.feeId === 1 && pct > 0 && pct < 100 && <span className="block pr-2 tabular-nums text-[11px] text-ok">Final: {fmtMoney(finalOf(r))}</span>}
-                                            </td>
-                                            {schCol && (
-                                                <td className="border-b border-line px-1 text-right">
-                                                    {r.feeId === 1 ? (
-                                                        <input
-                                                            type="number"
-                                                            min={0}
-                                                            max={100}
+                                            <tr className={cx("group", r.id === recent ? "bg-highlight-tint" : sel ? "bg-brand-tint" : "hover:bg-sunken")}>
+                                                <td className="h-12 border-b border-line px-3">
+                                                    <Checkbox label={`Select row ${i + 1}`} checked={sel} onChange={() => setSelected((l) => toggleIn(l, r.id))} />
+                                                </td>
+                                                <td className="border-b border-line px-1">
+                                                    <div className="flex items-center gap-1">
+                                                        <select
                                                             data-rid={r.id}
-                                                            data-col="scholarship"
-                                                            value={r.scholarship}
+                                                            data-col="feeId"
+                                                            value={r.feeId}
                                                             disabled={locked}
-                                                            placeholder="0"
-                                                            aria-label={`Scholarship percent, row ${i + 1}`}
-                                                            onChange={(e) => update(r.id, { scholarship: e.target.value })}
-                                                            className="h-8 w-full rounded-lg bg-transparent px-2 text-right tabular-nums text-[13px] tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
-                                                        />
-                                                    ) : (
-                                                        <span className="pr-2 text-ink-3">—</span>
+                                                            aria-label={`Fee head, row ${i + 1}`}
+                                                            onChange={(e) => update(r.id, { feeId: Number(e.target.value), freq: feeTypeById(Number(e.target.value)).freq })}
+                                                            className={cx(cellInput, "font-medium")}
+                                                        >
+                                                            {FEE_TYPES.map((f) => (
+                                                                <option key={f.id} value={f.id}>
+                                                                    {f.description}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                        {r.freq !== "MONTHLY" && <Tag>One time</Tag>}
+                                                    </div>
+                                                </td>
+                                                <td className="border-b border-line px-1">
+                                                    <select
+                                                        data-rid={r.id}
+                                                        data-col="month"
+                                                        value={r.month}
+                                                        disabled={locked}
+                                                        aria-label={`Month, row ${i + 1}`}
+                                                        onChange={(e) => update(r.id, { month: e.target.value as Month, feeDate: feeDateOf(e.target.value as Month, year) })}
+                                                        className={cellInput}
+                                                    >
+                                                        {MONTHS.map((m) => (
+                                                            <option key={m}>{m}</option>
+                                                        ))}
+                                                    </select>
+                                                </td>
+                                                <td className="border-b border-line px-1">
+                                                    <input type="date" data-rid={r.id} data-col="feeDate" value={r.feeDate} disabled={locked} aria-label={`Fee date, row ${i + 1}`} onChange={(e) => update(r.id, { feeDate: e.target.value })} className={cx(cellInput, "tabular-nums text-[12px]")} />
+                                                </td>
+                                                <td className="border-b border-line px-3">
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {r.installment && (
+                                                            <Tag tone="highlight" title={r.installment.desc}>
+                                                                Installment +{fmtMoney(r.installment.amount)}
+                                                            </Tag>
+                                                        )}
+                                                        {r.bundle && (
+                                                            <span className="inline-flex items-center gap-0.5">
+                                                                <Tag tone="brand">{r.bundle}</Tag>
+                                                                {r.status === "NOT_ISSUED" && (
+                                                                    <button type="button" title="Dissolve bundle" aria-label={`Dissolve ${r.bundle}`} onClick={() => setRows((rs) => rs.map((x) => (x.bundle === r.bundle && x.month === r.month ? { ...x, bundle: undefined } : x)))} className="rounded p-0.5 text-ink-3 hover:text-bad">
+                                                                        <X className="h-3 w-3" />
+                                                                    </button>
+                                                                )}
+                                                            </span>
+                                                        )}
+                                                        {r.pendingBundle && (
+                                                            <span className="inline-flex items-center gap-0.5">
+                                                                <Tag tone="highlight">{r.pendingBundle} · unsaved</Tag>
+                                                                <button type="button" title="Remove pending bundle" aria-label={`Remove ${r.pendingBundle}`} onClick={() => update(r.id, { pendingBundle: undefined })} className="rounded p-0.5 text-ink-3 hover:text-bad">
+                                                                    <X className="h-3 w-3" />
+                                                                </button>
+                                                            </span>
+                                                        )}
+                                                        {!r.installment && !r.bundle && !r.pendingBundle && <span className="text-ink-3">—</span>}
+                                                    </div>
+                                                </td>
+                                                <td className="border-b border-line px-3">
+                                                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-2" title={r.status === "WAIVED" ? `Waived: ${r.waiveReason ?? "written off, never expected"}` : r.voucherId ? `VCH-${r.voucherId}` : undefined}>
+                                                        {r.status === "ISSUED" ? <Lock className="h-3 w-3 text-warn" aria-hidden /> : <span className={cx("h-2 w-2 rounded-full", STATUS[r.status].dot)} aria-hidden />}
+                                                        {STATUS[r.status].label}
+                                                    </span>
+                                                    {r.heldUnreleased && (
+                                                        <span className="mt-0.5 block text-[11px] text-warn" title="Held: covering voucher not yet released to parents">
+                                                            Unreleased
+                                                        </span>
                                                     )}
                                                 </td>
-                                            )}
-                                        </tr>
+                                                <td className="border-b border-line px-1 text-right">
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <input
+                                                            type="number"
+                                                            data-rid={r.id}
+                                                            data-col="amount"
+                                                            value={r.amount}
+                                                            disabled={locked}
+                                                            placeholder="0"
+                                                            aria-label={`Amount in rupees, row ${i + 1}`}
+                                                            onChange={(e) => update(r.id, { amount: e.target.value })}
+                                                            className={cx(cellInput, "text-right tabular-nums")}
+                                                        />
+                                                        <span className="flex w-14 shrink-0 justify-end gap-0.5 opacity-60 group-hover:opacity-100">
+                                                            {r.voucherId && r.status === "WAIVED" && (
+                                                                <button type="button" title={`Waived: ${r.waiveReason ?? "written off"}. Reverse the waiver`} aria-label="Reverse the waiver" onClick={() => setRows((rs) => rs.map((x) => (x.voucherId === r.voucherId ? { ...x, status: "ISSUED", waiveReason: undefined } : x)))} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
+                                                                    <Undo2 className="h-3.5 w-3.5" />
+                                                                </button>
+                                                            )}
+                                                            {r.voucherId && r.status !== "WAIVED" && r.status !== "PAID" && (
+                                                                <button type="button" title="Waive this voucher (write off what's still owed)" aria-label="Waive this voucher" onClick={() => setWaiving(r)} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
+                                                                    <Ban className="h-3.5 w-3.5" />
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                disabled={locked}
+                                                                title={locked ? why : "Remove this head"}
+                                                                aria-label={`Remove row ${i + 1}`}
+                                                                onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}
+                                                                className="rounded-lg p-1 text-ink-3 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-3"
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        </span>
+                                                    </div>
+                                                    {r.feeId === 1 && pct > 0 && pct < 100 && <span className="block pr-16 tabular-nums text-[11px] text-ok">Final {fmtMoney(finalOf(r))}</span>}
+                                                </td>
+                                                {schCol && (
+                                                    <td className="border-b border-line px-1 text-right">
+                                                        {r.feeId === 1 ? (
+                                                            <input
+                                                                type="number"
+                                                                min={0}
+                                                                max={100}
+                                                                data-rid={r.id}
+                                                                data-col="scholarship"
+                                                                value={r.scholarship}
+                                                                disabled={locked}
+                                                                placeholder="0"
+                                                                aria-label={`Scholarship percent, row ${i + 1}`}
+                                                                onChange={(e) => update(r.id, { scholarship: e.target.value })}
+                                                                className={cx(cellInput, "text-right tabular-nums")}
+                                                            />
+                                                        ) : (
+                                                            <span className="pr-2 text-ink-3">—</span>
+                                                        )}
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        </Fragment>
                                     );
                                 })}
                             </tbody>
@@ -642,14 +624,14 @@ export function StudentFeesPage() {
                             <span className="font-medium text-white">Bundle {selected.length} heads</span>
                             <select value={bundleName} onChange={(e) => setBundleName(e.target.value)} aria-label="Bundle name" className="h-8 rounded-lg border border-brand-line bg-brand-ink-2 px-2 text-white">
                                 <option value="" disabled>
-                                    Select bundle name…
+                                    Pick a bundle…
                                 </option>
                                 {BUNDLES.map((b) => (
                                     <option key={b}>{b}</option>
                                 ))}
                             </select>
-                            {dateMismatch && <span className="text-[12px]">Date mismatch: bundled heads must share a fee date.</span>}
-                            {bundleBlocked && <span className="text-[12px]">Issued or bundled heads cannot be bundled again.</span>}
+                            {dateMismatch && <span className="text-[12px]">Bundled heads must share a fee date.</span>}
+                            {bundleBlocked && <span className="text-[12px]">Issued or bundled heads can&apos;t be bundled again.</span>}
                             <Button variant="secondary" size="sm" disabled={!bundleName || dateMismatch || bundleBlocked} onClick={bundleSelected} title={!bundleName ? "Pick a bundle name first" : undefined}>
                                 Bundle
                             </Button>
@@ -659,110 +641,81 @@ export function StudentFeesPage() {
                         </div>
                     )}
 
-                    <div className="flex flex-wrap items-end justify-between gap-4 border-t border-line bg-sunken px-4 py-3">
-                        <dl className="flex flex-wrap gap-6">
-                            <div>
-                                <dt className="text-[11px] text-ink-3">Records</dt>
-                                <dd className="tabular-nums text-[14px] text-ink">{rows.length} items</dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-ink-3">Student</dt>
-                                <dd className="tabular-nums text-[14px] text-ink">{student ? `CC ${student.cc}` : "—"}</dd>
-                            </div>
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-sunken px-4 py-3">
+                        <p className="text-[13px] text-ink-2">
+                            <span className="tabular-nums font-semibold text-ink">{rows.length}</span> heads
                             {discountTotal > 0 && (
-                                <div>
-                                    <dt className="text-[11px] text-ink-3">Discounts</dt>
-                                    <dd className="tabular-nums text-[14px] text-ink">− PKR {fmtMoney(discountTotal)}</dd>
-                                </div>
+                                <>
+                                    {" "}
+                                    · <span className="tabular-nums">Rs {fmtMoney(discountTotal)}</span> in discounts
+                                </>
                             )}
-                        </dl>
-                        <div className="text-right">
-                            <p className="text-[11px] text-ink-3">Total annual charges</p>
-                            <p className="tabular-nums text-[22px] font-semibold tabular-nums text-ink">
-                                <span className="mr-1 text-[13px] font-normal text-ink-3">PKR</span>
-                                {fmtMoney(grand)}
-                            </p>
-                        </div>
-                    </div>
-                    {editorActive && (
-                        <p className="border-t border-line px-4 py-1.5 text-[11px] text-ink-3">
-                            Editor active · ↑ ↓ move between rows · Tab moves across · Enter commits and moves down · Save schedule persists
                         </p>
-                    )}
+                        <p className="text-[13px] text-ink-2">
+                            Total for the year <span className="ml-2 tabular-nums text-[22px] font-bold tracking-[-0.02em] text-ink">Rs {fmtMoney(grand)}</span>
+                        </p>
+                    </div>
                 </Panel>
             )}
 
-            {/* Custom discounts */}
-            {student && discounts.length > 0 && (
-                <Panel className="overflow-hidden">
-                    <div className="border-b border-line px-4 py-3">
-                        <p className="text-[14px] font-semibold text-ink">Custom discounts</p>
-                        <p className="text-[12px] text-ink-3">Applied to this student&apos;s annual charges</p>
-                    </div>
-                    <table className="w-full text-[13px]">
-                        <thead>
-                            <tr className="bg-canvas text-left text-[12px] font-medium text-ink-3">
-                                <th className="h-8 px-4">#</th>
-                                <th className="px-4">Discount type</th>
-                                <th className="px-4">Month</th>
-                                <th className="px-4 text-right">Amount (Rs.)</th>
-                                <th className="w-12" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {discounts.map((d, i) => (
-                                <tr key={d.id} className="border-t border-line">
-                                    <td className="h-10 px-4 tabular-nums text-[12px] text-ink-3">{i + 1}</td>
-                                    <td className="px-4 text-ink">{d.name}</td>
-                                    <td className="px-4 text-ink-2">{d.month}</td>
-                                    <td className="px-4 text-right tabular-nums text-ink">− {fmtMoney(parseFloat(d.amount || "0"))}</td>
-                                    <td className="px-2">
-                                        <button type="button" title="Remove discount" onClick={() => setDiscounts((l) => l.filter((x) => x.id !== d.id))} className="rounded-lg p-1 text-ink-3 hover:bg-bad-tint hover:text-bad">
+            {/* Discounts and installment plans, side by side */}
+            {student && (discounts.length > 0 || rows.some((r) => r.installment)) && (
+                <div className="grid items-start gap-4 lg:grid-cols-2">
+                    {discounts.length > 0 && (
+                        <Panel className="overflow-hidden">
+                            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                                <h2 className="text-[15px] font-semibold text-ink">Discounts</h2>
+                                <span className="tabular-nums text-[13px] font-semibold text-ink">− Rs {fmtMoney(discountTotal)}</span>
+                            </div>
+                            <ul>
+                                {discounts.map((d) => (
+                                    <li key={d.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-0">
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate text-[13px] font-medium text-ink">{d.name}</span>
+                                            <span className="block text-[12px] text-ink-3">{d.month}</span>
+                                        </span>
+                                        <span className="tabular-nums text-[13px] text-ink">− {fmtMoney(parseFloat(d.amount || "0"))}</span>
+                                        <button type="button" title="Remove discount" aria-label={`Remove ${d.name}`} onClick={() => setDiscounts((l) => l.filter((x) => x.id !== d.id))} className="rounded-lg p-1 text-ink-3 hover:bg-bad-tint hover:text-bad">
                                             <Trash2 className="h-3.5 w-3.5" />
                                         </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </Panel>
-            )}
-
-            {/* Installment plans */}
-            {rows.some((r) => r.installment) && (
-                <Panel className="overflow-hidden">
-                    <div className="border-b border-line px-4 py-3">
-                        <p className="text-[14px] font-semibold text-ink">Installment plans</p>
-                        <p className="text-[12px] text-ink-3">1 plan · {year}</p>
-                    </div>
-                    <div className="px-4 py-3">
-                        <p className="text-[13px] font-medium text-ink">Annual Charges · Rs 18,000 in 3 installments, merged into tuition</p>
-                        <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                            {rows
-                                .filter((r) => r.installment)
-                                .map((r) => (
-                                    <div key={r.id} className="flex items-center justify-between rounded-xl border border-line px-3 py-2 text-[13px]">
-                                        <span className="text-ink-2">{r.month}</span>
-                                        <span className="tabular-nums text-ink">{fmtMoney(r.installment!.amount)}</span>
-                                        <span className="inline-flex items-center gap-1.5 text-ink-2">
-                                            <span className={cx("h-1.5 w-1.5 rounded-full", STATUS[r.status].dot)} aria-hidden />
-                                            {STATUS[r.status].label}
-                                        </span>
-                                    </div>
+                                    </li>
                                 ))}
-                        </div>
-                    </div>
-                </Panel>
+                            </ul>
+                        </Panel>
+                    )}
+                    {rows.some((r) => r.installment) && (
+                        <Panel className="overflow-hidden">
+                            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                                <h2 className="text-[15px] font-semibold text-ink">Installment plan</h2>
+                                <span className="text-[12px] text-ink-3">Annual charges · Rs 18,000 in 3</span>
+                            </div>
+                            <div className="grid gap-2 p-4 sm:grid-cols-3">
+                                {rows
+                                    .filter((r) => r.installment)
+                                    .map((r) => (
+                                        <div key={r.id} className="rounded-xl bg-sunken px-3 py-2.5">
+                                            <p className="text-[12px] text-ink-3">{r.month}</p>
+                                            <p className="tabular-nums text-[17px] font-bold text-ink">{fmtMoney(r.installment!.amount)}</p>
+                                            <p className="mt-0.5 inline-flex items-center gap-1.5 text-[12px] text-ink-2">
+                                                <span className={cx("h-2 w-2 rounded-full", STATUS[r.status].dot)} aria-hidden />
+                                                {STATUS[r.status].label}
+                                            </p>
+                                        </div>
+                                    ))}
+                            </div>
+                        </Panel>
+                    )}
+                </div>
             )}
 
-            {/* Danger zone */}
+            {/* Rare and risky: kept out of the way */}
             {student && rows.length > 0 && (
                 <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-                    <Button variant="ghost" onClick={() => setModal("transfer")} title="Danger zone: move fee heads into a different academic year (for students who changed term systems)">
-                        <RefreshCw className="h-4 w-4" aria-hidden /> Transfer heads to another year
+                    <Button variant="ghost" size="sm" onClick={() => setModal("transfer")} title="Move fee heads into a different academic year, for students who changed term systems">
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Transfer heads to another year
                     </Button>
-                    <Button variant="ghost" onClick={() => setModal("reset")} title="Danger zone: reset all fee heads">
-                        <AlertTriangle className="h-4 w-4" aria-hidden /> Reset all fee heads
+                    <Button variant="ghost" size="sm" onClick={() => setModal("reset")} title="Remove every head that is not on a voucher">
+                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden /> Reset fee heads
                     </Button>
                 </div>
             )}
