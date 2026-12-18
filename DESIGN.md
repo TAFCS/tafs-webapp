@@ -468,10 +468,30 @@ own small toolbar in the card header, rows grouped under `sunken` group rows
 with their subtotals → related lists (discounts, plans) as `Panel`s side by
 side → rare or risky actions as small ghost buttons at the very bottom.
 
-**Hub page** (Home, a module's tiles): `PageHeader` with a greeting or the
-module name and tiles → quick actions and alerts in `Panel`s with hairline
-rows → module tiles as white cards with a `brand-tint` icon tile, name and one
-line, grouped under small headings.
+**Home**: the day's starting point, in this order:
+1. `PageHeader`: today's date as the breadcrumb ("Friday, 18 December"), a
+   greeting as the title ("Good morning, Aisha"), the role as the subtitle,
+   and the role's main task as the `cta`.
+2. Tiles: the figures "Needs you today" breaks down, for that role only.
+3. **Shortcuts**: the role's common pages as one strip of compact cards
+   (icon tile + label), six to a row on wide screens. Not a list, not a card
+   per section.
+4. Two columns: **Needs you today** on the left, the side panel on the right
+   (Activity for admins, open tickets for a principal; none for others).
+   - *Needs you today* is one `Panel` grouped by kind (devices to check,
+     cheques due, fee benefits to renew, students to promote…). Each group is
+     an icon tile, its name and an orange count, a note, one link, and its
+     first three rows with "Show all n". Rows keep their own action (Done,
+     open the student). A kind with nothing waiting is left out; with nothing
+     at all the card says "All clear". A source that failed to load is named
+     at the foot, so an empty card never claims all clear falsely.
+   - *Activity* is one `Panel` with pill `Tabs` (Changes, Attendance), not
+     two stacked panels. Healthy devices are not listed; the tile says
+     "3 of 4", and only devices that need a look appear in Needs you today.
+
+**Module tiles** (`/dashboard?module=…`): `PageHeader` with the module name
+and tiles → the module's pages as white cards with a `brand-tint` icon tile,
+name and one line, grouped under small headings.
 
 ---
 

@@ -1,10 +1,11 @@
 "use client";
 
-// Home's activity panels: recent changes across modules, attendance changes,
-// and the support tickets in the person's queue.
+// Home's activity: one panel with two tabs, recent changes across modules and
+// attendance changes (both load on mount, as before; the tab only picks which
+// shows), and the support tickets in the person's queue.
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Panel, Status, Tag, type Tone } from "@/components/ui";
+import { Panel, Status, Tabs, Tag, type Tone } from "@/components/ui";
 import { auditLogsService, type AuditLog } from "@/lib/audit-logs.service";
 import { formatAuditActor } from "@/lib/audit-actor";
 import { AuditLogSubjectBadges, AuditLogSubjectLine, employeeSubjectFromLog } from "@/components/audit/AuditLogSubjectBadges";
@@ -130,7 +131,7 @@ function groupLogs(logs: AuditLog[]): GroupedLog[] {
     return groups;
 }
 
-export function RecentActivityPanel({ currentUsername, currentFullName }: { currentUsername?: string; currentFullName?: string }) {
+function RecentActivityList({ currentUsername, currentFullName }: { currentUsername?: string; currentFullName?: string }) {
     const [logs, setLogs] = useState<AuditLog[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
@@ -152,18 +153,7 @@ export function RecentActivityPanel({ currentUsername, currentFullName }: { curr
     const groups = groupLogs(logs);
 
     return (
-        <Panel className="overflow-hidden">
-            <PanelHead
-                title="Recent activity"
-                aside={
-                    !loading &&
-                    !error && (
-                        <Link href="/system/logs" className={linkCls}>
-                            Show all
-                        </Link>
-                    )
-                }
-            />
+        <>
             {loading && <SkeletonRows count={5} />}
             {error && <p className="px-4 py-6 text-center text-[13px] text-ink-3">Could not load activity.</p>}
             {!loading && !error && groups.length === 0 && <p className="px-4 py-6 text-center text-[13px] text-ink-3">No recent activity.</p>}
@@ -198,7 +188,7 @@ export function RecentActivityPanel({ currentUsername, currentFullName }: { curr
                     })}
                 </ul>
             )}
-        </Panel>
+        </>
     );
 }
 
@@ -218,7 +208,7 @@ function renderAttendanceNote(note: string | null | undefined, fallback: string)
     return note;
 }
 
-export function AttendanceActivityPanel() {
+function AttendanceActivityList() {
     const [logs, setLogs] = useState<AuditLog[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -230,12 +220,10 @@ export function AttendanceActivityPanel() {
             .finally(() => setLoading(false));
     }, []);
 
-    if (!loading && logs.length === 0) return null;
-
     return (
-        <Panel className="overflow-hidden">
-            <PanelHead title="Attendance activity" />
+        <>
             {loading && <SkeletonRows count={3} />}
+            {!loading && logs.length === 0 && <p className="px-4 py-6 text-center text-[13px] text-ink-3">No attendance changes yet.</p>}
             {!loading && logs.length > 0 && (
                 <ul className="-mb-px">
                     {logs.slice(0, 8).map((log) => (
@@ -255,6 +243,42 @@ export function AttendanceActivityPanel() {
                     ))}
                 </ul>
             )}
+        </>
+    );
+}
+
+/**
+ * Recent changes and attendance changes in one card, switched by pill tabs.
+ * Both lists stay mounted, so each loads once on arrival as it always did.
+ */
+export function ActivityPanel({ currentUsername, currentFullName }: { currentUsername?: string; currentFullName?: string }) {
+    const [tab, setTab] = useState<"changes" | "attendance">("changes");
+    return (
+        <Panel className="overflow-hidden">
+            <PanelHead
+                title="Activity"
+                aside={
+                    <Link href={tab === "changes" ? "/system/logs" : "/system/logs?section=attendance"} className={linkCls}>
+                        Show all
+                    </Link>
+                }
+            />
+            <div className="border-b border-line px-4 py-2.5">
+                <Tabs
+                    tabs={[
+                        { id: "changes", label: "Changes" },
+                        { id: "attendance", label: "Attendance" },
+                    ]}
+                    value={tab}
+                    onChange={setTab}
+                />
+            </div>
+            <div hidden={tab !== "changes"}>
+                <RecentActivityList currentUsername={currentUsername} currentFullName={currentFullName} />
+            </div>
+            <div hidden={tab !== "attendance"}>
+                <AttendanceActivityList />
+            </div>
         </Panel>
     );
 }

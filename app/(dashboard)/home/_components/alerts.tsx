@@ -1,13 +1,16 @@
 "use client";
 
-// Home's alerts: post-dated cheques due, fee benefits ending, and students
-// flagged for promotion. Each source is a hook so the page can show its figure
-// in a tile and its rows in a panel from one request.
-import { useEffect, useState } from "react";
+// Home's "Needs you today": devices that need a look, post-dated cheques due,
+// fee benefits ending and students flagged for promotion, in one card grouped
+// by kind. Each source is a hook so the page shows its figure in a tile and its
+// rows here from one request.
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, ExternalLink, Loader2 } from "lucide-react";
+import { BadgePercent, Banknote, Check, CheckCircle2, ExternalLink, Fingerprint, GraduationCap, Loader2, type LucideIcon } from "lucide-react";
 import toast from "react-hot-toast";
-import { Panel, Status, Tag, buttonCls } from "@/components/ui";
+import { Panel, Status, Tag, buttonCls, cx } from "@/components/ui";
+import { devicesNeedingALook, type DeviceHealthFeed } from "@/components/attendance/DeviceHealthStrip";
+import { SkeletonRows } from "./activity";
 import api from "@/lib/api";
 import { benefitLabel } from "@/lib/student-benefits";
 
@@ -46,24 +49,6 @@ export function useChequesDue(enabled: boolean) {
     return { count: feed.data, loading, failed: feed.failed };
 }
 
-export function ChequesDuePanel({ count }: { count: number }) {
-    if (count === 0) return null;
-    return (
-        <Panel className="overflow-hidden">
-            <Link href="/postdated-cheques" className="group flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-100 hover:bg-sunken">
-                <Status tone="warn">
-                    <span className="font-medium text-ink">
-                        {count} post-dated cheque{count > 1 ? "s" : ""} due for cashing
-                    </span>
-                </Status>
-                <span className="flex items-center gap-1 text-[13px] font-semibold text-brand">
-                    Review <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                </span>
-            </Link>
-        </Panel>
-    );
-}
-
 // ── Fee benefits ending ───────────────────────────────────────────────────────
 
 export interface FeeBenefitAlert {
@@ -84,44 +69,6 @@ export function useFeeBenefitAlerts(enabled: boolean) {
         api.get("/v1/students/fee-benefit-expiry-alerts", { params: { within_days: 14 } }).then((res) => res.data?.data ?? []),
     );
     return { alerts: feed.data, loading, failed: feed.failed };
-}
-
-export function FeeBenefitsPanel({ alerts }: { alerts: FeeBenefitAlert[] }) {
-    if (alerts.length === 0) return null;
-    return (
-        <Panel className="overflow-hidden">
-            <h2 className="border-b border-line px-4 py-3 text-[15px] font-semibold text-ink">
-                Fee benefits to renew <span className="font-normal tabular-nums text-ink-3">{alerts.length}</span>
-            </h2>
-            <ul className="-mb-px">
-                {alerts.slice(0, 6).map((n) => {
-                    const overdue = n.days_remaining < 0;
-                    const today = n.days_remaining === 0;
-                    const when = overdue ? `${Math.abs(n.days_remaining)}d overdue` : today ? "Ends today" : `${n.days_remaining}d left`;
-                    // TAFSD-452/455: full words, never FE, Comp, SES or SEI.
-                    const badge = n.benefit_label ?? benefitLabel(n.benefit_type);
-                    return (
-                        <li key={`${n.student_id}-${n.benefit_type}-${n.until}`} className="border-b border-line">
-                            <Link href={`/studentwise-fees?cc=${n.student_id}`} className="flex items-center gap-3 px-4 py-2.5 transition-colors duration-100 hover:bg-sunken">
-                                <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-[13px] font-medium text-ink">{n.student_name || `CC ${n.student_id}`}</span>
-                                    <span className="block truncate text-[12px] tabular-nums text-ink-3">
-                                        CC #{n.student_id}
-                                        {n.current_class ? ` · ${n.current_class}` : ""} · until {n.until}
-                                    </span>
-                                </span>
-                                <Tag>{badge}</Tag>
-                                <span className="w-24 shrink-0 text-right">
-                                    <Status tone={overdue ? "bad" : today ? "warn" : "muted"}>{when}</Status>
-                                </span>
-                            </Link>
-                        </li>
-                    );
-                })}
-            </ul>
-            {alerts.length > 6 && <p className="border-t border-line px-4 py-2 text-[12px] text-ink-3">+{alerts.length - 6} more</p>}
-        </Panel>
-    );
 }
 
 // ── Students flagged for promotion ────────────────────────────────────────────
@@ -155,24 +102,166 @@ export function useStudentFlags(enabled: boolean) {
     return { flags: feed.data, loading, failed: feed.failed, processing, markDone };
 }
 
-export function PromotionsPanel({ flags, processing, onDone }: { flags: FlagNotification[]; processing: number | null; onDone: (n: FlagNotification) => void }) {
-    if (flags.length === 0) return null;
+// ── Needs you today ───────────────────────────────────────────────────────────
+
+const linkCls = "text-[13px] font-semibold text-brand hover:underline";
+/** Rows shown per group before "Show all". */
+const FIRST = 3;
+
+/** One kind of thing to do: an icon tile, its name and count, a link, and up to three rows. */
+function Group({
+    icon: Icon,
+    title,
+    count,
+    note,
+    link,
+    rows,
+}: {
+    icon: LucideIcon;
+    title: string;
+    count: number;
+    note?: string;
+    link?: { href: string; label: string };
+    rows?: ReactNode[];
+}) {
+    const [all, setAll] = useState(false);
+    const shown = rows ? (all ? rows : rows.slice(0, FIRST)) : [];
     return (
-        <Panel className="overflow-hidden">
-            <h2 className="border-b border-line px-4 py-3 text-[15px] font-semibold text-ink">
-                Pending promotions <span className="font-normal tabular-nums text-ink-3">{flags.length}</span>
-            </h2>
-            <ul className="-mb-px">
-                {flags.slice(0, 5).map((n) => (
-                    <li key={n.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5">
+        <section className="border-b border-line py-3 last:border-0">
+            <div className="flex items-center gap-3 px-4">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
+                    <Icon className="h-4 w-4" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-[14px] font-semibold text-ink">
+                        {title} <span className="ml-0.5 tabular-nums text-highlight-ink">{count}</span>
+                    </h3>
+                    {note && <p className="truncate text-[12px] text-ink-3">{note}</p>}
+                </div>
+                {link && (
+                    <Link href={link.href} className={cx(linkCls, "shrink-0")}>
+                        {link.label}
+                    </Link>
+                )}
+            </div>
+            {shown.length > 0 && <ul className="mt-1.5 pl-11">{shown}</ul>}
+            {rows && rows.length > FIRST && (
+                <button type="button" onClick={() => setAll((v) => !v)} className="ml-[60px] mt-1 text-[12px] font-semibold text-brand hover:underline">
+                    {all ? "Show fewer" : `Show all ${rows.length}`}
+                </button>
+            )}
+        </section>
+    );
+}
+
+const rowCls = "flex items-center gap-3 rounded-lg py-1.5 pl-2 pr-4";
+
+/**
+ * Everything waiting on the person, in one card. A source the role doesn't
+ * see is left out (pass undefined); one that failed to load is named at the
+ * foot so an empty card never claims "all clear" falsely.
+ */
+export function NeedsYouPanel({
+    devices,
+    cheques,
+    benefits,
+    promotions,
+}: {
+    devices?: DeviceHealthFeed;
+    cheques?: ReturnType<typeof useChequesDue>;
+    benefits?: ReturnType<typeof useFeeBenefitAlerts>;
+    promotions?: ReturnType<typeof useStudentFlags>;
+}) {
+    const quiet = devices?.devices ? devicesNeedingALook(devices.devices) : [];
+    const loading = (devices && devices.devices === null && !devices.failed) || cheques?.loading || benefits?.loading || promotions?.loading;
+    const failed = [devices?.failed && "devices", cheques?.failed && "cheques", benefits?.failed && "fee benefits", promotions?.failed && "promotions"].filter(Boolean) as string[];
+
+    const groups: ReactNode[] = [];
+    if (quiet.length > 0) {
+        groups.push(
+            <Group
+                key="devices"
+                icon={Fingerprint}
+                title="Devices to check"
+                count={quiet.length}
+                link={{ href: "/dashboard?module=attendance", label: "Open attendance" }}
+                rows={quiet.map(({ device: d, tone, detail }) => (
+                    <li key={d.sn} className={rowCls}>
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
+                            {d.name} <span className="font-normal text-ink-3">· {d.campus_code}</span>
+                        </span>
+                        <Status tone={tone}>{detail}</Status>
+                    </li>
+                ))}
+            />,
+        );
+    }
+    if (cheques && cheques.count > 0) {
+        groups.push(
+            <Group
+                key="cheques"
+                icon={Banknote}
+                title={`Post-dated cheque${cheques.count === 1 ? "" : "s"} due`}
+                count={cheques.count}
+                note="Due for cashing"
+                link={{ href: "/postdated-cheques", label: "Review" }}
+            />,
+        );
+    }
+    if (benefits && benefits.alerts.length > 0) {
+        const overdue = benefits.alerts.filter((a) => a.days_remaining < 0).length;
+        groups.push(
+            <Group
+                key="benefits"
+                icon={BadgePercent}
+                title="Fee benefits to renew"
+                count={benefits.alerts.length}
+                note={overdue > 0 ? `${overdue} already ended` : "Ending within 14 days"}
+                rows={benefits.alerts.map((n) => {
+                    const ended = n.days_remaining < 0;
+                    const today = n.days_remaining === 0;
+                    const when = ended ? `${Math.abs(n.days_remaining)}d overdue` : today ? "Ends today" : `${n.days_remaining}d left`;
+                    // TAFSD-452/455: full words, never FE, Comp, SES or SEI.
+                    const badge = n.benefit_label ?? benefitLabel(n.benefit_type);
+                    return (
+                        <li key={`${n.student_id}-${n.benefit_type}-${n.until}`}>
+                            <Link href={`/studentwise-fees?cc=${n.student_id}`} className={cx(rowCls, "transition-colors duration-100 hover:bg-sunken")}>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-[13px] font-medium text-ink">{n.student_name || `CC ${n.student_id}`}</span>
+                                    <span className="block truncate text-[12px] tabular-nums text-ink-3">
+                                        CC {n.student_id}
+                                        {n.current_class ? ` · ${n.current_class}` : ""} · until {n.until}
+                                    </span>
+                                </span>
+                                <Tag>{badge}</Tag>
+                                <span className="w-24 shrink-0 text-right">
+                                    <Status tone={ended ? "bad" : today ? "warn" : "muted"}>{when}</Status>
+                                </span>
+                            </Link>
+                        </li>
+                    );
+                })}
+            />,
+        );
+    }
+    if (promotions && promotions.flags.length > 0) {
+        groups.push(
+            <Group
+                key="promotions"
+                icon={GraduationCap}
+                title="Students to promote"
+                count={promotions.flags.length}
+                note="Flagged for promotion"
+                rows={promotions.flags.map((n) => (
+                    <li key={n.id} className={rowCls}>
                         <span className="min-w-0 flex-1">
                             <span className="block truncate text-[13px] font-medium text-ink">{n.student_name}</span>
                             <span className="block truncate text-[12px] tabular-nums text-ink-3">
-                                CC #{n.student_id} · {n.current_class}
+                                CC {n.student_id} · {n.current_class}
                             </span>
                         </span>
-                        <button type="button" onClick={() => onDone(n)} disabled={processing === n.id} title="Mark this flag as done" className={buttonCls("secondary", "sm")}>
-                            {processing === n.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Check className="h-3.5 w-3.5" aria-hidden />}
+                        <button type="button" onClick={() => promotions.markDone(n)} disabled={promotions.processing === n.id} title="Mark this flag as done" className={buttonCls("secondary", "sm")}>
+                            {promotions.processing === n.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Check className="h-3.5 w-3.5" aria-hidden />}
                             Done
                         </button>
                         <a
@@ -185,8 +274,35 @@ export function PromotionsPanel({ flags, processing, onDone }: { flags: FlagNoti
                         </a>
                     </li>
                 ))}
-            </ul>
-            {flags.length > 5 && <p className="border-t border-line px-4 py-2 text-[12px] text-ink-3">+{flags.length - 5} more in the bell menu</p>}
+            />,
+        );
+    }
+
+    const total = quiet.length + (cheques?.count ?? 0) + (benefits?.alerts.length ?? 0) + (promotions?.flags.length ?? 0);
+
+    return (
+        <Panel className="overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                <h2 className="text-[15px] font-semibold text-ink">
+                    Needs you today {groups.length > 0 && <span className="ml-1 tabular-nums text-highlight-ink">{total}</span>}
+                </h2>
+            </div>
+            {groups.length > 0 ? (
+                groups
+            ) : loading ? (
+                <SkeletonRows count={3} />
+            ) : (
+                <div className="flex items-center gap-3 px-4 py-6">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ok-tint text-ok">
+                        <CheckCircle2 className="h-[18px] w-[18px]" aria-hidden />
+                    </span>
+                    <div>
+                        <p className="text-[14px] font-semibold text-ink">{failed.length > 0 ? "Nothing else needs you" : "All clear"}</p>
+                        <p className="text-[12px] text-ink-3">{failed.length > 0 ? "Everything that loaded is clear." : "Nothing is waiting on you right now."}</p>
+                    </div>
+                </div>
+            )}
+            {failed.length > 0 && <p className="border-t border-line bg-sunken px-4 py-2 text-[12px] text-ink-2">Couldn&apos;t load {failed.join(", ")}. Reload to try again.</p>}
         </Panel>
     );
 }

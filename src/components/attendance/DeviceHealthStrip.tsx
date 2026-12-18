@@ -58,10 +58,18 @@ export function useDeviceHealth(enabled = true): DeviceHealthFeed {
     return { devices: enabled ? devices : null, failed: enabled && failed };
 }
 
+/** A device doing what it should right now: healthy, or not expected to punch. */
+const isFine = (d: DeviceHealth) => d.state === "ok" || d.state === "off_hours";
+
 /** Devices doing what they should right now (healthy, or not expected to punch) against the rest. */
 export function deviceHealthSummary(devices: DeviceHealth[]) {
-    const fine = devices.filter((d) => d.state === "ok" || d.state === "off_hours").length;
+    const fine = devices.filter(isFine).length;
     return { total: devices.length, fine, issues: devices.length - fine };
+}
+
+/** The devices that need a look, each with its status tone and a short line ("Offline · 3h 10m ago"). */
+export function devicesNeedingALook(devices: DeviceHealth[]) {
+    return devices.filter((d) => !isFine(d)).map((d) => ({ device: d, tone: STATE_META[d.state].tone, detail: `${STATE_META[d.state].label} · ${ago(d.minutes_since)}` }));
 }
 
 /**

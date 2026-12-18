@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BarChart3, Clock, CreditCard, HandCoins, History, MessageSquare, Printer, UserCog, UserPlus, Users, type LucideIcon } from "lucide-react";
-import { PageHeader, Panel, StatCard, buttonCls, type TileTone } from "@/components/ui";
+import { BarChart3, Clock, CreditCard, HandCoins, History, MessageSquare, Printer, UserCog, UserPlus, Users, type LucideIcon } from "lucide-react";
+import { PageHeader, StatCard, buttonCls, type TileTone } from "@/components/ui";
 import { useAuthState } from "@/context/AuthContext";
 import { visibleModulesForUser } from "@/lib/nav-config";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
 import { usePostdatedChequesAccess } from "@/hooks/use-postdated-cheques-access";
 import { useAppSelector } from "@/store/hooks";
-import { DeviceHealthStrip, deviceHealthSummary, useDeviceHealth } from "@/components/attendance/DeviceHealthStrip";
-import { ChequesDuePanel, FeeBenefitsPanel, PromotionsPanel, useChequesDue, useFeeBenefitAlerts, useStudentFlags } from "./_components/alerts";
-import { AttendanceActivityPanel, RecentActivityPanel, TicketsPanel } from "./_components/activity";
+import { deviceHealthSummary, useDeviceHealth } from "@/components/attendance/DeviceHealthStrip";
+import { NeedsYouPanel, useChequesDue, useFeeBenefitAlerts, useStudentFlags } from "./_components/alerts";
+import { ActivityPanel, TicketsPanel } from "./_components/activity";
 
 type QuickAction = { label: string; href: string; icon: LucideIcon };
 
@@ -44,25 +44,30 @@ const HONORIFICS = new Set(["Mr.", "Mrs.", "Ms.", "Miss", "Dr.", "Prof.", "Sir"]
 /** Tile tones by position: the first figure peach, the second blue, the rest neutral. */
 const TONES: TileTone[] = ["peach", "blue"];
 
-function QuickActions({ actions }: { actions: QuickAction[] }) {
+/** The role's common pages as a strip of compact cards, right under the figures. */
+function Shortcuts({ actions }: { actions: QuickAction[] }) {
     return (
-        <Panel className="overflow-hidden">
-            <h2 className="border-b border-line px-4 py-3 text-[15px] font-semibold text-ink">Quick actions</h2>
-            <ul className="-mb-px grid sm:grid-cols-2">
+        <nav aria-label="Shortcuts">
+            <h2 className="mb-2.5 text-[13px] font-medium text-ink-3">Shortcuts</h2>
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
                 {actions.map(({ label, href, icon: Icon }) => (
-                    <li key={href} className="border-b border-line sm:odd:not-last:border-r">
-                        <Link href={href} className="group flex items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-sunken">
+                    <li key={href} className="min-w-0">
+                        <Link href={href} className="group flex h-full items-center gap-2.5 rounded-xl border border-line bg-canvas px-3 py-2.5 transition-colors duration-100 hover:border-line-strong hover:bg-sunken">
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
                                 <Icon className="h-4 w-4" aria-hidden />
                             </span>
-                            <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{label}</span>
-                            <ArrowRight className="h-4 w-4 shrink-0 text-ink-3 transition-colors duration-100 group-hover:text-brand" aria-hidden />
+                            <span className="min-w-0 text-[13px] font-medium leading-[18px] text-ink">{label}</span>
                         </Link>
                     </li>
                 ))}
             </ul>
-        </Panel>
+        </nav>
     );
+}
+
+/** "Good morning" by the clock on this device. */
+function greetingFor(hour: number) {
+    return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
 export default function HomePage() {
@@ -78,8 +83,8 @@ export default function HomePage() {
     const ready = !isLoading && !!user;
 
     // Each source is asked once, for the roles that see it, and feeds both its
-    // tile and its panel. The cheques endpoint is gated on the tile; a finance
-    // user without it would only get a refusal, so don't ask.
+    // tile and its rows in "Needs you today". The cheques endpoint is gated on
+    // the tile; a finance user without it would only get a refusal, so don't ask.
     const cheques = useChequesDue(ready && isFinanceRole && hasChequesTile);
     const benefits = useFeeBenefitAlerts(ready && canSeeFeeBenefitAlerts);
     const promotions = useStudentFlags(ready && isAdminRole);
@@ -96,13 +101,16 @@ export default function HomePage() {
     const nameParts = user.fullName?.split(" ") ?? [];
     const firstName = nameParts.find((p) => !HONORIFICS.has(p)) ?? user.username;
     const roleLabel = ROLE_LABELS[user.role] ?? user.role;
+    const now = new Date();
+    const today = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
     const curatedActions = role === "SUPER_ADMIN" ? SUPER_ADMIN_ACTIONS : role === "FINANCE_CLERK" ? FINANCE_CLERK_ACTIONS : null;
     const quickActions: QuickAction[] = curatedActions ? curatedActions.filter((a) => visibleHrefs.has(a.href)) : fallbackActions.map((a) => ({ label: a.name, href: a.href, icon: a.icon }));
     // The page's one main action: issuing a voucher, for the roles whose day is built around it.
     const cta = curatedActions ? quickActions.find((a) => a.href === "/fee-challan") : undefined;
+    const shortcuts = quickActions.filter((a) => a.href !== cta?.href);
 
-    // ── Tiles: the figures the panels below already show ──
+    // ── Tiles: the figures "Needs you today" breaks down ──
     const tiles: Array<{ key: string; label: string; value: string | number; sub?: string; progress?: number; loading?: boolean }> = [];
     if (isAdminRole && devices.devices === null && !devices.failed) {
         // First load: hold the tile's place so the row doesn't reshuffle.
@@ -131,18 +139,19 @@ export default function HomePage() {
         tiles.push({ key: "tickets", label: "Open tickets", value: tickets.length, sub: "In your queue", loading: ticketsLoading });
     }
 
-    const alerts = (
-        <>
-            {isFinanceRole && <ChequesDuePanel count={cheques.count} />}
-            {canSeeFeeBenefitAlerts && <FeeBenefitsPanel alerts={benefits.alerts} />}
-            {isAdminRole && <PromotionsPanel flags={promotions.flags} processing={promotions.processing} onDone={promotions.markDone} />}
-        </>
-    );
+    // What this role is asked about; a role with none gets no "Needs you today".
+    const hasAttention = isAdminRole || isFinanceRole || canSeeFeeBenefitAlerts;
+    const side = isAdminRole ? (
+        <ActivityPanel currentUsername={user.username} currentFullName={user.fullName} />
+    ) : isPrincipal ? (
+        <TicketsPanel />
+    ) : null;
 
     return (
         <div className="space-y-6">
             <PageHeader
-                title={`Welcome back, ${firstName}`}
+                eyebrow={today}
+                title={`${greetingFor(now.getHours())}, ${firstName}`}
                 subtitle={roleLabel}
                 actions={
                     cta && (
@@ -163,25 +172,19 @@ export default function HomePage() {
                 }
             />
 
-            {isPrincipal ? (
-                <div className="flex max-w-2xl flex-col gap-4">
-                    {alerts}
-                    <TicketsPanel />
-                </div>
-            ) : (
-                <div className={isAdminRole ? "grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]" : "max-w-4xl"}>
-                    <div className="flex min-w-0 flex-col gap-4">
-                        {isAdminRole && <DeviceHealthStrip feed={devices} />}
-                        {quickActions.length > 0 && <QuickActions actions={quickActions} />}
-                        {alerts}
-                    </div>
+            {shortcuts.length > 0 && <Shortcuts actions={shortcuts} />}
 
-                    {isAdminRole && (
-                        <div className="flex min-w-0 flex-col gap-4">
-                            <RecentActivityPanel currentUsername={user.username} currentFullName={user.fullName} />
-                            <AttendanceActivityPanel />
-                        </div>
+            {(hasAttention || side) && (
+                <div className={side ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]" : "max-w-3xl"}>
+                    {hasAttention && (
+                        <NeedsYouPanel
+                            devices={isAdminRole ? devices : undefined}
+                            cheques={isFinanceRole && hasChequesTile ? cheques : undefined}
+                            benefits={canSeeFeeBenefitAlerts ? benefits : undefined}
+                            promotions={isAdminRole ? promotions : undefined}
+                        />
                     )}
+                    {side}
                 </div>
             )}
         </div>

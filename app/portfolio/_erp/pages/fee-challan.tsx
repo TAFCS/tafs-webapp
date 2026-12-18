@@ -22,7 +22,7 @@ import {
     UserSearch,
     type LucideIcon,
 } from "lucide-react";
-import { Button, Switch, Tag, cx, inputBox, inputCls } from "../../_components/ui";
+import { Button, Switch, Tag, cx, inputBox } from "../../_components/ui";
 import {
     BANKS,
     CURRENT_YEAR,
