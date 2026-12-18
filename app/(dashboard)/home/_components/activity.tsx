@@ -5,10 +5,11 @@
 // shows), and the support tickets in the person's queue.
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Panel, Status, Tabs, Tag, type Tone } from "@/components/ui";
+import { ArrowRight } from "lucide-react";
+import { Avatar, Panel, Segmented, Status, type Tone } from "@/components/ui";
 import { auditLogsService, type AuditLog } from "@/lib/audit-logs.service";
 import { formatAuditActor } from "@/lib/audit-actor";
-import { AuditLogSubjectBadges, AuditLogSubjectLine, employeeSubjectFromLog } from "@/components/audit/AuditLogSubjectBadges";
+import { AuditLogSubjectLine, AuditLogSubjects, employeeSubjectFromLog } from "@/components/audit/AuditLogSubjectBadges";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchMyQueue, type SupportTicket } from "@/store/slices/supportTicketsSlice";
 
@@ -158,24 +159,26 @@ function RecentActivityList({ currentUsername, currentFullName }: { currentUsern
             {error && <p className="px-4 py-6 text-center text-[13px] text-ink-3">Could not load activity.</p>}
             {!loading && !error && groups.length === 0 && <p className="px-4 py-6 text-center text-[13px] text-ink-3">No recent activity.</p>}
             {!loading && !error && groups.length > 0 && (
-                <ul className="-mb-px max-h-[480px] overflow-y-auto">
+                <ul className="max-h-[440px] divide-y divide-line overflow-y-auto">
                     {groups.map((log) => {
                         const entity = ENTITY_LABELS[log.entity_type];
                         const fallback = log.entity_type.toLowerCase().replace(/_/g, " ");
                         const entityLabel = log.count > 1 ? `${log.count} ${entity?.plural ?? fallback}` : (entity?.singular ?? fallback);
+                        const who = displayName(log);
                         return (
-                            <li key={log.key} className="flex items-start gap-3 border-b border-line px-4 py-2.5">
+                            <li key={log.key} className="flex items-start gap-3 px-4 py-3">
+                                <Avatar name={who} size={28} />
                                 <div className="min-w-0 flex-1">
                                     <p className="text-[13px] leading-5 text-ink-2">
-                                        <span className="font-medium text-ink">{displayName(log)}</span> {ACTION_LABELS[log.action] ?? ACTION_LABELS.UPDATED} <Tag>{entityLabel}</Tag>
+                                        <span className="font-medium text-ink">{who}</span> {ACTION_LABELS[log.action] ?? ACTION_LABELS.UPDATED} <span className="font-medium text-ink">{entityLabel}</span>
                                     </p>
-                                    <AuditLogSubjectBadges
+                                    <AuditLogSubjects
                                         employees={log.employeeSubjects}
                                         entityIds={log.employeeSubjects.length > 0 ? [] : log.entityIds}
                                         studentIds={log.employeeSubjects.length > 0 ? [] : log.studentIds}
                                     />
                                     {log.field && log.old_value != null && log.new_value != null && (
-                                        <p className="mt-1 truncate text-[12px] text-ink-3">
+                                        <p className="mt-0.5 truncate text-[12px] text-ink-3">
                                             {log.field}: <span className="line-through">{log.old_value}</span>
                                             <span className="mx-1">→</span>
                                             <span className="text-ink-2">{log.new_value}</span>
@@ -225,22 +228,26 @@ function AttendanceActivityList() {
             {loading && <SkeletonRows count={3} />}
             {!loading && logs.length === 0 && <p className="px-4 py-6 text-center text-[13px] text-ink-3">No attendance changes yet.</p>}
             {!loading && logs.length > 0 && (
-                <ul className="-mb-px">
-                    {logs.slice(0, 8).map((log) => (
-                        <li key={log.id} className="flex items-start gap-3 border-b border-line px-4 py-2.5">
-                            <div className="min-w-0 flex-1">
-                                <p className="text-[13px] leading-5 text-ink-2">
-                                    <span className="font-medium text-ink">{formatAuditActor(log)}</span>
-                                    {" · "}
-                                    {renderAttendanceNote(log.note, `${log.entity_type.toLowerCase().replace(/_/g, " ")} marked`)}
-                                </p>
-                                <div className="mt-0.5">
-                                    <AuditLogSubjectLine log={log} />
+                <ul className="max-h-[440px] divide-y divide-line overflow-y-auto">
+                    {logs.slice(0, 8).map((log) => {
+                        const who = formatAuditActor(log);
+                        return (
+                            <li key={log.id} className="flex items-start gap-3 px-4 py-3">
+                                <Avatar name={who} size={28} />
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-[13px] leading-5 text-ink-2">
+                                        <span className="font-medium text-ink">{who}</span>
+                                        {" · "}
+                                        {renderAttendanceNote(log.note, `${log.entity_type.toLowerCase().replace(/_/g, " ")} marked`)}
+                                    </p>
+                                    <div className="mt-0.5">
+                                        <AuditLogSubjectLine log={log} />
+                                    </div>
                                 </div>
-                            </div>
-                            <span className="shrink-0 whitespace-nowrap pt-0.5 text-[12px] tabular-nums text-ink-3">{relativeTime(log.changed_at)}</span>
-                        </li>
-                    ))}
+                                <span className="shrink-0 whitespace-nowrap pt-0.5 text-[12px] tabular-nums text-ink-3">{relativeTime(log.changed_at)}</span>
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
         </>
@@ -255,22 +262,16 @@ export function ActivityPanel({ currentUsername, currentFullName }: { currentUse
     const [tab, setTab] = useState<"changes" | "attendance">("changes");
     return (
         <Panel className="overflow-hidden">
-            <PanelHead
-                title="Activity"
-                aside={
-                    <Link href={tab === "changes" ? "/system/logs" : "/system/logs?section=attendance"} className={linkCls}>
-                        Show all
-                    </Link>
-                }
-            />
-            <div className="border-b border-line px-4 py-2.5">
-                <Tabs
-                    tabs={[
-                        { id: "changes", label: "Changes" },
-                        { id: "attendance", label: "Attendance" },
-                    ]}
+            <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+                <h2 className="text-[15px] font-semibold text-ink">Activity</h2>
+                <Segmented
+                    label="Which activity"
                     value={tab}
                     onChange={setTab}
+                    options={[
+                        { value: "changes", label: "Changes" },
+                        { value: "attendance", label: "Attendance" },
+                    ]}
                 />
             </div>
             <div hidden={tab !== "changes"}>
@@ -279,6 +280,13 @@ export function ActivityPanel({ currentUsername, currentFullName }: { currentUse
             <div hidden={tab !== "attendance"}>
                 <AttendanceActivityList />
             </div>
+            <Link
+                href={tab === "changes" ? "/system/logs" : "/system/logs?section=attendance"}
+                className="flex items-center justify-center gap-1 border-t border-line px-4 py-2.5 text-[13px] font-semibold text-brand transition-colors duration-100 hover:bg-sunken"
+            >
+                Open activity logs
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
         </Panel>
     );
 }
@@ -315,12 +323,12 @@ export function TicketsPanel() {
             {loading && <SkeletonRows count={4} />}
             {!loading && tickets.length === 0 && <p className="px-4 py-6 text-center text-[13px] text-ink-3">No open tickets.</p>}
             {!loading && tickets.length > 0 && (
-                <ul className="-mb-px">
+                <ul className="divide-y divide-line">
                     {tickets.map((t) => {
                         const st = TICKET_STATUS[t.status] ?? { tone: "muted" as Tone, label: t.status };
                         return (
-                            <li key={t.id} className="border-b border-line">
-                                <Link href={`/support-tickets?ticket=${t.id}`} className="flex items-start gap-3 px-4 py-2.5 transition-colors duration-100 hover:bg-sunken">
+                            <li key={t.id}>
+                                <Link href={`/support-tickets?ticket=${t.id}`} className="flex items-start gap-3 px-4 py-3 transition-colors duration-100 hover:bg-sunken">
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-[13px] font-medium text-ink">{t.families?.household_name ?? "Unknown family"}</span>
                                         {t.students?.full_name && <span className="block truncate text-[12px] text-ink-3">{t.students.full_name}</span>}

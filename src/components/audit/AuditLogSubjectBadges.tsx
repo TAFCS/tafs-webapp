@@ -18,50 +18,37 @@ export function employeeSubjectFromLog(log: AuditLog): AuditEmployeeSubject | nu
   };
 }
 
-const chip = "inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] tabular-nums";
+/** "#30200, #30199, #30198 and 17 more": up to `max` labels, then a count. */
+function listOf(labels: string[], max: number) {
+  const shown = labels.slice(0, max).join(", ");
+  return labels.length > max ? `${shown} and ${labels.length - max} more` : shown;
+}
 
-/** Compact name + code chips for dashboard activity rows. */
-export function AuditLogSubjectBadges({
+/**
+ * Who or what a Home activity row touched, as one quiet line: staff by name
+ * and code, otherwise record numbers, then the students' CC numbers.
+ */
+export function AuditLogSubjects({
   employees = [],
   entityIds = [],
   studentIds = [],
-  max = 5,
+  max = 3,
 }: {
   employees?: AuditEmployeeSubject[];
   entityIds?: string[];
   studentIds?: number[];
   max?: number;
 }) {
-  if (employees.length > 0) {
-    const shown = employees.slice(0, max);
-    return (
-      <div className="mt-1 flex flex-wrap gap-1">
-        {shown.map((emp) => (
-          <span key={emp.id} className={`${chip} bg-fill text-ink-2`}>
-            {emp.name ? <span className="text-ink">{emp.name}</span> : null}
-            {emp.code ? <span className="font-medium">{emp.code}</span> : null}
-            <span className="text-ink-3">#{emp.id}</span>
-          </span>
-        ))}
-        {employees.length > max && <span className={`${chip} bg-fill text-ink-3`}>+{employees.length - max} more</span>}
-      </div>
-    );
-  }
-
+  const parts =
+    employees.length > 0
+      ? [listOf(employees.map((e) => [e.name, e.code].filter(Boolean).join(" ") || `#${e.id}`), max)]
+      : [entityIds.length > 0 ? listOf(entityIds.map((id) => `#${id}`), max) : "", studentIds.length > 0 ? listOf(studentIds.map((cc) => `CC ${cc}`), max) : ""].filter(Boolean);
+  if (parts.length === 0) return null;
+  const text = parts.join(" · ");
   return (
-    <div className="mt-1 flex flex-wrap gap-1">
-      {entityIds.slice(0, max).map((id) => (
-        <span key={id} className={`${chip} bg-fill text-ink-3`}>
-          #{id}
-        </span>
-      ))}
-      {entityIds.length > max && <span className={`${chip} bg-fill text-ink-3`}>+{entityIds.length - max} more</span>}
-      {studentIds.slice(0, 3).map((cc) => (
-        <span key={cc} className={`${chip} bg-brand-tint font-medium text-brand`}>
-          CC {cc}
-        </span>
-      ))}
-    </div>
+    <p className="mt-0.5 truncate text-[12px] tabular-nums text-ink-3" title={text}>
+      {text}
+    </p>
   );
 }
 

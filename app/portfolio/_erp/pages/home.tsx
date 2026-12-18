@@ -7,10 +7,10 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, BadgePercent, Banknote, BarChart3, CheckCircle2, Clock, CreditCard, Fingerprint, MessageSquare, Printer, UserCog, UserPlus, Users, type LucideIcon } from "lucide-react";
-import { Status, Tag, cx } from "../../_components/ui";
+import { Avatar, Status, Tag, cx } from "../../_components/ui";
 import { AUDIT_LOGS, DEMO_USER, STUDENTS, TODAY, VOUCHERS, balanceOf, classById, fmtMoney, studentByCc } from "../fixtures";
 import { LIVE_PATHS, erpLink, moduleById, type NavModule } from "../nav";
-import { PageHeader, Panel, StatCard, pillCls } from "../ui";
+import { PageHeader, Panel, Segmented, StatCard } from "../ui";
 
 const QUICK: Array<{ label: string; href: string; icon: LucideIcon }> = [
     { label: "Register new student", href: "/identity/register", icon: UserPlus },
@@ -23,10 +23,10 @@ const QUICK: Array<{ label: string; href: string; icon: LucideIcon }> = [
 ];
 
 const DEVICES = [
-    { name: "North gate", campus: "NC", state: "Online", detail: "Last punch 2 min ago" },
-    { name: "North staff room", campus: "NC", state: "Online", detail: "Last punch 6 min ago" },
-    { name: "South gate", campus: "SC", state: "Online", detail: "Last punch 1 min ago" },
-    { name: "South staff room", campus: "SC", state: "Quiet", detail: "Quiet · no punch for 3h" },
+    { name: "North gate", campus: "NC", state: "Online", ago: "2m ago" },
+    { name: "North staff room", campus: "NC", state: "Online", ago: "6m ago" },
+    { name: "South gate", campus: "SC", state: "Online", ago: "1m ago" },
+    { name: "South staff room", campus: "SC", state: "Quiet", ago: "3h 5m ago" },
 ];
 
 /** Fee benefits ending soon: students holding a special category, with when it ends. */
@@ -65,53 +65,60 @@ function Tile({ label, description, href, icon: Icon }: { label: string; descrip
     );
 }
 
-/** One of the role's common pages, as a compact card in the shortcuts strip. */
+/** One of the role's common pages, as a compact link in the shortcuts row. */
 function Shortcut({ label, href, icon: Icon }: { label: string; href: string; icon: LucideIcon }) {
     const live = LIVE_PATHS.has(href);
     const body = (
         <>
-            <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]", live ? "bg-brand-tint text-brand" : "bg-sunken text-ink-3")}>
-                <Icon className="h-4 w-4" aria-hidden />
+            <span className={cx("flex h-6 w-6 items-center justify-center rounded-full", live ? "bg-brand-tint text-brand" : "bg-sunken text-ink-3")}>
+                <Icon className="h-3.5 w-3.5" aria-hidden />
             </span>
-            <span className={cx("min-w-0 text-[13px] font-medium leading-[18px]", live ? "text-ink" : "text-ink-2")}>{label}</span>
+            {label}
         </>
     );
-    const cls = "flex h-full items-center gap-2.5 rounded-xl border border-line bg-canvas px-3 py-2.5 transition-colors duration-100";
+    const cls = "inline-flex h-9 items-center gap-2 rounded-full border border-line bg-canvas pl-1.5 pr-3.5 text-[13px] font-medium transition-colors duration-100";
     return live ? (
-        <Link href={erpLink(href)} className={cx(cls, "hover:border-line-strong hover:bg-sunken")}>
+        <Link href={erpLink(href)} className={cx(cls, "text-ink hover:border-line-strong hover:bg-sunken")}>
             {body}
         </Link>
     ) : (
-        <div className={cx(cls, "cursor-not-allowed")} title="Part of the real ERP, not of this demo">
+        <span className={cx(cls, "cursor-not-allowed text-ink-2")} title="Part of the real ERP, not of this demo">
             {body}
-        </div>
+        </span>
     );
 }
 
 const FIRST = 3;
-const linkCls = "shrink-0 text-[13px] font-semibold text-brand hover:underline";
-const rowCls = "flex items-center gap-3 rounded-lg py-1.5 pl-2 pr-4";
+const rowCls = "flex min-h-11 items-center gap-3 py-2";
+const subCls = "block truncate text-[12px] tabular-nums text-ink-3";
 
-/** One kind of thing to do: an icon tile, its name and count, a link, and up to three rows. */
+/** A count beside a heading: a quiet grey capsule, so orange stays for the page's one main action. */
+function Count({ n }: { n: number }) {
+    return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-fill px-1.5 text-[12px] font-semibold tabular-nums text-ink-2">{n}</span>;
+}
+
+/** One kind of thing to do: an icon tile, its name, count and note, one link, and its first rows, lined up under the name. */
 function Group({ icon: Icon, title, count, note, link, rows }: { icon: LucideIcon; title: string; count: number; note?: string; link?: { href: string; label: string }; rows?: ReactNode[] }) {
     const [all, setAll] = useState(false);
     const shown = rows ? (all ? rows : rows.slice(0, FIRST)) : [];
     return (
-        <section className="border-b border-line py-3 last:border-0">
-            <div className="flex items-center gap-3 px-4">
+        <section className="px-4 py-3.5">
+            <div className="flex items-center gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
                     <Icon className="h-4 w-4" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-[14px] font-semibold text-ink">
-                        {title} <span className="ml-0.5 tabular-nums text-highlight-ink">{count}</span>
+                    <h3 className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+                        <span className="truncate">{title}</span>
+                        <Count n={count} />
                     </h3>
                     {note && <p className="truncate text-[12px] text-ink-3">{note}</p>}
                 </div>
                 {link &&
                     (LIVE_PATHS.has(link.href) ? (
-                        <Link href={erpLink(link.href)} className={linkCls}>
+                        <Link href={erpLink(link.href)} className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-brand hover:underline">
                             {link.label}
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                         </Link>
                     ) : (
                         <span className="shrink-0 text-[12px] text-ink-3" title="Part of the real ERP, not of this demo">
@@ -119,14 +126,23 @@ function Group({ icon: Icon, title, count, note, link, rows }: { icon: LucideIco
                         </span>
                     ))}
             </div>
-            {shown.length > 0 && <ul className="mt-1.5 pl-11">{shown}</ul>}
+            {shown.length > 0 && <ul className="ml-11 mt-2 divide-y divide-line border-t border-line">{shown}</ul>}
             {rows && rows.length > FIRST && (
-                <button type="button" onClick={() => setAll((v) => !v)} className="ml-[60px] mt-1 text-[12px] font-semibold text-brand hover:underline">
+                <button type="button" onClick={() => setAll((v) => !v)} className="ml-11 mt-2 text-[12px] font-semibold text-brand hover:underline">
                     {all ? "Show fewer" : `Show all ${rows.length}`}
                 </button>
             )}
         </section>
     );
+}
+
+/** "32m ago", against the demo's fixed clock. */
+function agoFrom(iso: string) {
+    const mins = Math.max(0, Math.round((new Date(`${TODAY}T11:00:00`).getTime() - new Date(iso).getTime()) / 60_000));
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m ago`;
+    if (mins < 24 * 60) return `${Math.floor(mins / 60)}h ago`;
+    return `${Math.floor(mins / (24 * 60))}d ago`;
 }
 
 export function HomePage() {
@@ -146,6 +162,7 @@ export function HomePage() {
     const recent = AUDIT_LOGS.filter((l) => l.section !== "attendance").slice(0, 8);
     const attendance = AUDIT_LOGS.filter((l) => l.section === "attendance");
     const nameOf = (cc: number) => studentByCc(cc)?.name ?? `CC ${cc}`;
+    const shown = tab === "changes" ? recent : attendance;
 
     return (
         <div className="space-y-6">
@@ -168,23 +185,18 @@ export function HomePage() {
                 }
             />
 
-            <nav aria-label="Shortcuts">
-                <h2 className="mb-2.5 text-[13px] font-medium text-ink-3">Shortcuts</h2>
-                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-                    {QUICK.filter((a) => a.href !== "/fee-challan").map((a) => (
-                        <li key={a.href} className="min-w-0">
-                            <Shortcut {...a} />
-                        </li>
-                    ))}
-                </ul>
+            <nav aria-label="Shortcuts" className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-[13px] font-medium text-ink-3">Shortcuts</span>
+                {QUICK.filter((a) => a.href !== "/fee-challan").map((a) => (
+                    <Shortcut key={a.href} {...a} />
+                ))}
             </nav>
 
-            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
                 <Panel className="overflow-hidden">
-                    <div className="border-b border-line px-4 py-3">
-                        <h2 className="text-[15px] font-semibold text-ink">
-                            Needs you today <span className="ml-1 tabular-nums text-highlight-ink">{waiting}</span>
-                        </h2>
+                    <div className="flex min-h-12 items-center gap-2 border-b border-line px-4 py-2.5">
+                        <h2 className="text-[15px] font-semibold text-ink">Needs you today</h2>
+                        <Count n={waiting} />
                     </div>
                     {waiting === 0 ? (
                         <div className="flex items-center gap-3 px-4 py-6">
@@ -194,23 +206,23 @@ export function HomePage() {
                             <p className="text-[14px] font-semibold text-ink">All clear</p>
                         </div>
                     ) : (
-                        <>
+                        <div className="divide-y divide-line">
                             <Group
                                 icon={CreditCard}
                                 title="Overdue vouchers"
                                 count={overdue.length}
                                 note={`Rs ${fmtMoney(overdue.reduce((a, v) => a + balanceOf(v), 0))} past the due date`}
-                                link={{ href: "/vouchers", label: "Open vouchers" }}
+                                link={{ href: "/vouchers", label: "Vouchers" }}
                                 rows={overdue.map((v) => (
                                     <li key={v.id}>
-                                        <Link href={erpLink("/vouchers")} className={cx(rowCls, "transition-colors duration-100 hover:bg-sunken")}>
+                                        <Link href={erpLink("/vouchers")} className={cx(rowCls, "group")}>
                                             <span className="min-w-0 flex-1">
-                                                <span className="block truncate text-[13px] font-medium text-ink">{nameOf(v.cc)}</span>
-                                                <span className="block truncate text-[12px] tabular-nums text-ink-3">
+                                                <span className="block truncate text-[13px] font-medium text-ink group-hover:text-brand">{nameOf(v.cc)}</span>
+                                                <span className={subCls}>
                                                     VCH-{v.id} · {v.months.join(", ")}
                                                 </span>
                                             </span>
-                                            <span className="tabular-nums text-[13px] text-ink">Rs {fmtMoney(balanceOf(v))}</span>
+                                            <span className="text-[13px] tabular-nums text-ink">Rs {fmtMoney(balanceOf(v))}</span>
                                             <span className="w-20 shrink-0 text-right">
                                                 <Status tone="bad">Overdue</Status>
                                             </span>
@@ -228,7 +240,7 @@ export function HomePage() {
                                     <li key={v.id} className={rowCls}>
                                         <span className="min-w-0 flex-1">
                                             <span className="block truncate text-[13px] font-medium text-ink">{nameOf(v.cc)}</span>
-                                            <span className="block truncate text-[12px] tabular-nums text-ink-3">VCH-{v.id}</span>
+                                            <span className={subCls}>VCH-{v.id}</span>
                                         </span>
                                         <Status tone="muted">Held</Status>
                                     </li>
@@ -241,10 +253,10 @@ export function HomePage() {
                                 note={benefits.some((b) => b.days < 0) ? `${benefits.filter((b) => b.days < 0).length} already ended` : "Ending within 14 days"}
                                 rows={benefits.map(({ student, until, days }) => (
                                     <li key={student.cc}>
-                                        <Link href={erpLink("/studentwise-fees")} className={cx(rowCls, "transition-colors duration-100 hover:bg-sunken")}>
+                                        <Link href={erpLink("/studentwise-fees")} className={cx(rowCls, "group")}>
                                             <span className="min-w-0 flex-1">
-                                                <span className="block truncate text-[13px] font-medium text-ink">{student.name}</span>
-                                                <span className="block truncate text-[12px] tabular-nums text-ink-3">
+                                                <span className="block truncate text-[13px] font-medium text-ink group-hover:text-brand">{student.name}</span>
+                                                <span className={subCls}>
                                                     CC {student.cc} · {classById(student.class_id)?.description} · until {until}
                                                 </span>
                                             </span>
@@ -262,60 +274,64 @@ export function HomePage() {
                                     icon={Fingerprint}
                                     title="Devices to check"
                                     count={quiet.length}
+                                    note="Not reporting when they should be"
                                     rows={quiet.map((d) => (
                                         <li key={d.name} className={rowCls}>
-                                            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
-                                                {d.name} <span className="font-normal text-ink-3">· {d.campus}</span>
+                                            <span className="min-w-0 flex-1 truncate text-[13px]">
+                                                <span className="font-medium text-ink">{d.name}</span>
+                                                <span className="text-ink-3"> · {d.campus}</span>
                                             </span>
-                                            <Status tone="warn">{d.detail}</Status>
+                                            <Status tone={d.state === "Offline" ? "bad" : "warn"}>{d.state}</Status>
+                                            <span className="w-24 shrink-0 text-right text-[12px] tabular-nums text-ink-3">{d.ago}</span>
                                         </li>
                                     ))}
                                 />
                             )}
-                        </>
+                        </div>
                     )}
                 </Panel>
 
                 <Panel className="overflow-hidden">
-                    <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                    <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2.5">
                         <h2 className="text-[15px] font-semibold text-ink">Activity</h2>
-                        <Link href={erpLink("/system/logs")} className={linkCls}>
-                            Show all
-                        </Link>
+                        <Segmented
+                            label="Which activity"
+                            value={tab}
+                            onChange={setTab}
+                            options={[
+                                { value: "changes", label: "Changes" },
+                                { value: "attendance", label: "Attendance" },
+                            ]}
+                        />
                     </div>
-                    <div role="tablist" className="flex gap-1.5 border-b border-line px-4 py-2.5">
-                        {(
-                            [
-                                ["changes", "Changes", recent.length],
-                                ["attendance", "Attendance", attendance.length],
-                            ] as const
-                        ).map(([id, label, n]) => (
-                            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cx(pillCls(tab === id), "h-8")}>
-                                {label}
-                                <span className={cx("text-[12px] tabular-nums", tab === id ? "text-highlight" : "text-ink-3")}>{n}</span>
-                            </button>
-                        ))}
-                    </div>
-                    <ul>
-                        {tab === "changes"
-                            ? recent.map((l) => (
-                                  <li key={l.id} className="border-b border-line px-4 py-2.5 last:border-0">
-                                      <p className="text-[13px] text-ink-2">
-                                          <span className="font-medium text-ink">{l.changed_by}</span> {l.action.toLowerCase().replace(/_/g, " ")} <Tag>{l.entity_type.toLowerCase().replace(/_/g, " ")}</Tag>{" "}
-                                          <span className="tabular-nums text-[12px] text-ink-3">#{l.entity_id}</span>
-                                      </p>
-                                      {l.note && <p className="mt-0.5 truncate text-[12px] text-ink-3">{l.note}</p>}
-                                  </li>
-                              ))
-                            : attendance.map((l) => (
-                                  <li key={l.id} className="border-b border-line px-4 py-2.5 last:border-0">
-                                      <p className="text-[13px] text-ink-2">
-                                          <span className="font-medium text-ink">{l.employee_name}</span> {l.field?.replace(/_/g, " ")} {l.old_value} <ArrowRight className="inline h-3 w-3 text-ink-3" aria-hidden /> {l.new_value}
-                                      </p>
-                                      <p className="mt-0.5 text-[12px] text-ink-3">by {l.changed_by}</p>
-                                  </li>
-                              ))}
+                    <ul className="max-h-[440px] divide-y divide-line overflow-y-auto">
+                        {shown.map((l) => {
+                            const subject = tab === "attendance" ? [l.employee_name, l.employee_code].filter(Boolean).join(" ") : [`#${l.entity_id}`, l.student_id ? `CC ${l.student_id}` : ""].filter(Boolean).join(" · ");
+                            return (
+                                <li key={l.id} className="flex items-start gap-3 px-4 py-3">
+                                    <Avatar name={l.changed_by} size={28} />
+                                    <div className="min-w-0 flex-1">
+                                        {tab === "changes" ? (
+                                            <p className="text-[13px] leading-5 text-ink-2">
+                                                <span className="font-medium text-ink">{l.changed_by}</span> {l.action.toLowerCase().replace(/_/g, " ")} <span className="font-medium text-ink">{l.entity_type.toLowerCase().replace(/_/g, " ")}</span>
+                                            </p>
+                                        ) : (
+                                            <p className="text-[13px] leading-5 text-ink-2">
+                                                <span className="font-medium text-ink">{l.changed_by}</span> changed {l.field?.replace(/_/g, " ")} {l.old_value} <ArrowRight className="inline h-3 w-3 text-ink-3" aria-hidden /> {l.new_value}
+                                            </p>
+                                        )}
+                                        {subject && <p className="mt-0.5 truncate text-[12px] tabular-nums text-ink-3">{subject}</p>}
+                                        {tab === "changes" && l.note && <p className="mt-0.5 truncate text-[12px] text-ink-3">{l.note}</p>}
+                                    </div>
+                                    <span className="shrink-0 whitespace-nowrap pt-0.5 text-[12px] tabular-nums text-ink-3">{agoFrom(l.changed_at)}</span>
+                                </li>
+                            );
+                        })}
                     </ul>
+                    <Link href={erpLink("/system/logs")} className="flex items-center justify-center gap-1 border-t border-line px-4 py-2.5 text-[13px] font-semibold text-brand transition-colors duration-100 hover:bg-sunken">
+                        Open activity logs
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                    </Link>
                 </Panel>
             </div>
         </div>

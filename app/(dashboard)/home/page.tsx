@@ -44,23 +44,23 @@ const HONORIFICS = new Set(["Mr.", "Mrs.", "Ms.", "Miss", "Dr.", "Prof.", "Sir"]
 /** Tile tones by position: the first figure peach, the second blue, the rest neutral. */
 const TONES: TileTone[] = ["peach", "blue"];
 
-/** The role's common pages as a strip of compact cards, right under the figures. */
+/** The role's common pages as one row of compact links, right under the figures. */
 function Shortcuts({ actions }: { actions: QuickAction[] }) {
     return (
-        <nav aria-label="Shortcuts">
-            <h2 className="mb-2.5 text-[13px] font-medium text-ink-3">Shortcuts</h2>
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-                {actions.map(({ label, href, icon: Icon }) => (
-                    <li key={href} className="min-w-0">
-                        <Link href={href} className="group flex h-full items-center gap-2.5 rounded-xl border border-line bg-canvas px-3 py-2.5 transition-colors duration-100 hover:border-line-strong hover:bg-sunken">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
-                                <Icon className="h-4 w-4" aria-hidden />
-                            </span>
-                            <span className="min-w-0 text-[13px] font-medium leading-[18px] text-ink">{label}</span>
-                        </Link>
-                    </li>
-                ))}
-            </ul>
+        <nav aria-label="Shortcuts" className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-[13px] font-medium text-ink-3">Shortcuts</span>
+            {actions.map(({ label, href, icon: Icon }) => (
+                <Link
+                    key={href}
+                    href={href}
+                    className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-canvas pl-1.5 pr-3.5 text-[13px] font-medium text-ink transition-colors duration-100 hover:border-line-strong hover:bg-sunken"
+                >
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-tint text-brand">
+                        <Icon className="h-3.5 w-3.5" aria-hidden />
+                    </span>
+                    {label}
+                </Link>
+            ))}
         </nav>
     );
 }
@@ -175,7 +175,7 @@ export default function HomePage() {
             {shortcuts.length > 0 && <Shortcuts actions={shortcuts} />}
 
             {(hasAttention || side) && (
-                <div className={side ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]" : "max-w-3xl"}>
+                <div className={side ? "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]" : "max-w-3xl"}>
                     {hasAttention && (
                         <NeedsYouPanel
                             devices={isAdminRole ? devices : undefined}

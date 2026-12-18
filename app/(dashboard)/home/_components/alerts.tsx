@@ -6,7 +6,7 @@
 // rows here from one request.
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { BadgePercent, Banknote, Check, CheckCircle2, ExternalLink, Fingerprint, GraduationCap, Loader2, type LucideIcon } from "lucide-react";
+import { ArrowRight, BadgePercent, Banknote, Check, CheckCircle2, ExternalLink, Fingerprint, GraduationCap, Loader2, type LucideIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import { Panel, Status, Tag, buttonCls, cx } from "@/components/ui";
 import { devicesNeedingALook, type DeviceHealthFeed } from "@/components/attendance/DeviceHealthStrip";
@@ -104,11 +104,18 @@ export function useStudentFlags(enabled: boolean) {
 
 // ── Needs you today ───────────────────────────────────────────────────────────
 
-const linkCls = "text-[13px] font-semibold text-brand hover:underline";
 /** Rows shown per group before "Show all". */
 const FIRST = 3;
 
-/** One kind of thing to do: an icon tile, its name and count, a link, and up to three rows. */
+/** A count beside a heading: a quiet grey capsule, so orange stays for the page's one main action. */
+function Count({ n }: { n: number }) {
+    return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-fill px-1.5 text-[12px] font-semibold tabular-nums text-ink-2">{n}</span>;
+}
+
+/**
+ * One kind of thing to do: an icon tile, its name, count and note, one link,
+ * and its first rows. Rows and "Show all" line up under the name, not the icon.
+ */
 function Group({
     icon: Icon,
     title,
@@ -127,26 +134,28 @@ function Group({
     const [all, setAll] = useState(false);
     const shown = rows ? (all ? rows : rows.slice(0, FIRST)) : [];
     return (
-        <section className="border-b border-line py-3 last:border-0">
-            <div className="flex items-center gap-3 px-4">
+        <section className="px-4 py-3.5">
+            <div className="flex items-center gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
                     <Icon className="h-4 w-4" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-[14px] font-semibold text-ink">
-                        {title} <span className="ml-0.5 tabular-nums text-highlight-ink">{count}</span>
+                    <h3 className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+                        <span className="truncate">{title}</span>
+                        <Count n={count} />
                     </h3>
                     {note && <p className="truncate text-[12px] text-ink-3">{note}</p>}
                 </div>
                 {link && (
-                    <Link href={link.href} className={cx(linkCls, "shrink-0")}>
+                    <Link href={link.href} className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-brand hover:underline">
                         {link.label}
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                     </Link>
                 )}
             </div>
-            {shown.length > 0 && <ul className="mt-1.5 pl-11">{shown}</ul>}
+            {shown.length > 0 && <ul className="ml-11 mt-2 divide-y divide-line border-t border-line">{shown}</ul>}
             {rows && rows.length > FIRST && (
-                <button type="button" onClick={() => setAll((v) => !v)} className="ml-[60px] mt-1 text-[12px] font-semibold text-brand hover:underline">
+                <button type="button" onClick={() => setAll((v) => !v)} className="ml-11 mt-2 text-[12px] font-semibold text-brand hover:underline">
                     {all ? "Show fewer" : `Show all ${rows.length}`}
                 </button>
             )}
@@ -154,7 +163,8 @@ function Group({
     );
 }
 
-const rowCls = "flex items-center gap-3 rounded-lg py-1.5 pl-2 pr-4";
+const rowCls = "flex min-h-11 items-center gap-3 py-2";
+const subCls = "block truncate text-[12px] tabular-nums text-ink-3";
 
 /**
  * Everything waiting on the person, in one card. A source the role doesn't
@@ -184,13 +194,16 @@ export function NeedsYouPanel({
                 icon={Fingerprint}
                 title="Devices to check"
                 count={quiet.length}
-                link={{ href: "/dashboard?module=attendance", label: "Open attendance" }}
-                rows={quiet.map(({ device: d, tone, detail }) => (
+                note="Not reporting when they should be"
+                link={{ href: "/dashboard?module=attendance", label: "Attendance" }}
+                rows={quiet.map(({ device: d, tone, label, ago }) => (
                     <li key={d.sn} className={rowCls}>
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
-                            {d.name} <span className="font-normal text-ink-3">· {d.campus_code}</span>
+                        <span className="min-w-0 flex-1 truncate text-[13px]">
+                            <span className="font-medium text-ink">{d.name}</span>
+                            <span className="text-ink-3"> · {d.campus_code}</span>
                         </span>
-                        <Status tone={tone}>{detail}</Status>
+                        <Status tone={tone}>{label}</Status>
+                        <span className="w-24 shrink-0 text-right text-[12px] tabular-nums text-ink-3">{ago}</span>
                     </li>
                 ))}
             />,
@@ -225,10 +238,10 @@ export function NeedsYouPanel({
                     const badge = n.benefit_label ?? benefitLabel(n.benefit_type);
                     return (
                         <li key={`${n.student_id}-${n.benefit_type}-${n.until}`}>
-                            <Link href={`/studentwise-fees?cc=${n.student_id}`} className={cx(rowCls, "transition-colors duration-100 hover:bg-sunken")}>
+                            <Link href={`/studentwise-fees?cc=${n.student_id}`} className={cx(rowCls, "group")}>
                                 <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-[13px] font-medium text-ink">{n.student_name || `CC ${n.student_id}`}</span>
-                                    <span className="block truncate text-[12px] tabular-nums text-ink-3">
+                                    <span className="block truncate text-[13px] font-medium text-ink group-hover:text-brand">{n.student_name || `CC ${n.student_id}`}</span>
+                                    <span className={subCls}>
                                         CC {n.student_id}
                                         {n.current_class ? ` · ${n.current_class}` : ""} · until {n.until}
                                     </span>
@@ -256,7 +269,7 @@ export function NeedsYouPanel({
                     <li key={n.id} className={rowCls}>
                         <span className="min-w-0 flex-1">
                             <span className="block truncate text-[13px] font-medium text-ink">{n.student_name}</span>
-                            <span className="block truncate text-[12px] tabular-nums text-ink-3">
+                            <span className={subCls}>
                                 CC {n.student_id} · {n.current_class}
                             </span>
                         </span>
@@ -282,13 +295,13 @@ export function NeedsYouPanel({
 
     return (
         <Panel className="overflow-hidden">
-            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-                <h2 className="text-[15px] font-semibold text-ink">
-                    Needs you today {groups.length > 0 && <span className="ml-1 tabular-nums text-highlight-ink">{total}</span>}
-                </h2>
+            <div className="flex min-h-12 items-center gap-2 border-b border-line px-4 py-2.5">
+                <h2 className="text-[15px] font-semibold text-ink">Needs you today</h2>
+                {/* With one kind of thing, its own count says it; the total only helps across several. */}
+                {groups.length > 1 && <Count n={total} />}
             </div>
             {groups.length > 0 ? (
-                groups
+                <div className="divide-y divide-line">{groups}</div>
             ) : loading ? (
                 <SkeletonRows count={3} />
             ) : (

@@ -67,9 +67,9 @@ export function deviceHealthSummary(devices: DeviceHealth[]) {
     return { total: devices.length, fine, issues: devices.length - fine };
 }
 
-/** The devices that need a look, each with its status tone and a short line ("Offline · 3h 10m ago"). */
+/** The devices that need a look, each with its status tone, its word ("Offline") and when it was last heard from ("3h 10m ago"). */
 export function devicesNeedingALook(devices: DeviceHealth[]) {
-    return devices.filter((d) => !isFine(d)).map((d) => ({ device: d, tone: STATE_META[d.state].tone, detail: `${STATE_META[d.state].label} · ${ago(d.minutes_since)}` }));
+    return devices.filter((d) => !isFine(d)).map((d) => ({ device: d, tone: STATE_META[d.state].tone, label: STATE_META[d.state].label, ago: ago(d.minutes_since) }));
 }
 
 /**
