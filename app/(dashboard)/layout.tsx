@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import Image from "next/image";
 import Link from "next/link";
+import LogoImage from "@/public/logo.png";
 import { LogOut, Home, Loader2, Menu, X, type LucideIcon } from "lucide-react";
 import { NotificationBell, useNotificationFeed } from "@/components/layout/notification-bell";
 import { PageChromeContext, SideSlotContext } from "@/components/ui";
@@ -231,19 +233,14 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     const sidebarBody = (
         <div className="flex w-full flex-col gap-6 px-3 pb-4 pt-5">
             <Link href="/home" className="flex items-center gap-3 px-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-canvas text-[16px] font-bold text-brand-ink">T</span>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-canvas p-1">
+                    <Image src={LogoImage} alt="" className="h-full w-full object-contain" priority unoptimized />
+                </span>
                 <span className="leading-none">
                     <span className="block text-[17px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
                     <span className="mt-1 block text-[11px] text-on-brand-2">All-in-one portal</span>
                 </span>
             </Link>
-            <div className="flex items-center gap-3 rounded-xl bg-brand-ink-2 p-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials}</span>
-                <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-[13px] font-semibold text-white">{user?.fullName ?? user?.username ?? ""}</span>
-                    <span className="block truncate text-[12px] text-on-brand-2">{ROLE_NAMES[user?.role ?? ""] ?? user?.role ?? ""}</span>
-                </span>
-            </div>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
                 <SideItem href="/home" label="Home" icon={Home} active={highlightedId === "home"} />
                 {visibleModules.map((module) => (
@@ -257,14 +254,24 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                     />
                 ))}
             </div>
-            <button
-                type="button"
-                onClick={() => logout()}
-                className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium text-on-brand transition-colors duration-100 hover:bg-brand-ink-2 hover:text-white"
-            >
-                <LogOut className="h-[18px] w-[18px]" aria-hidden />
-                Sign out
-            </button>
+            {/* Who is signed in, then sign out, at the foot of the sidebar. */}
+            <div className="space-y-2">
+                <div className="flex items-center gap-3 rounded-xl bg-brand-ink-2 p-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials}</span>
+                    <span className="min-w-0 leading-tight">
+                        <span className="block truncate text-[13px] font-semibold text-white">{user?.fullName ?? user?.username ?? ""}</span>
+                        <span className="block truncate text-[12px] text-on-brand-2">{ROLE_NAMES[user?.role ?? ""] ?? user?.role ?? ""}</span>
+                    </span>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => logout()}
+                    className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium text-on-brand transition-colors duration-100 hover:bg-brand-ink-2 hover:text-white"
+                >
+                    <LogOut className="h-[18px] w-[18px]" aria-hidden />
+                    Sign out
+                </button>
+            </div>
         </div>
     );
 
@@ -288,7 +295,9 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                         <Menu className="h-5 w-5" aria-hidden />
                     </button>
                     <Link href="/home" className="flex min-w-0 items-center gap-2">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-canvas text-[13px] font-bold text-brand-ink">T</span>
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas p-0.5">
+                            <Image src={LogoImage} alt="" className="h-full w-full object-contain" priority unoptimized />
+                        </span>
                         <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
                     </Link>
                     <span

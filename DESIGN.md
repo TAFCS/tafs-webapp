@@ -335,10 +335,19 @@ with `useFiltersPanel("<page>")`. The legacy field-style `FilterDropdown` in
 page uses `FilterPill`.
 
 **Stat tile** (`StatCard`): a flat tinted block, 12px radius, no border or
-shadow. Label 13/500 `ink-2`, figure 26/700, an optional orange progress bar
-on a white track, and a note at the foot in `ink-2`. A figure that needs
-action takes `bad`. A tile that filters the page is a button: hover draws a
-hairline, chosen draws a 2px `brand-ink` outline. Four to a row at most.
+shadow. Two sizes, picked by what the page is for:
+- `size="lg"` on overview pages only (Home, a module's tiles page): label
+  13/500 `ink-2`, figure 26/700, an optional orange progress bar on a white
+  track, and a note at the foot in `ink-2`.
+- `size="sm"`, the default, on every working page (Vouchers, Student
+  Overrides, Single Voucher Issuance, Activity Logs, People & Access, and
+  any other page that is not an overview): label 12/500, figure 18/700 with
+  its note on the same line (it wraps under on a narrow tile), a thinner
+  bar. The figures sit above the work instead of in front of it.
+
+A figure that needs action takes `bad`. A tile that filters the page is a
+button: hover draws a hairline, chosen draws a 2px `brand-ink` outline. Four
+to a row at most.
 
 **Table**: the workhorse.
 - Inside a white card. Header row white, 12px sentence-case labels in `ink-3`,
@@ -463,7 +472,7 @@ page, so the next page gets it too.
 | Need | Use |
 |---|---|
 | Page opening: breadcrumb, title, one sentence, actions, tiles | `PageHeader` (`tiles` prop), breadcrumb from the nav by path (`crumbForPath`) |
-| A headline figure | `StatCard` (tones `peach`, `blue`, `neutral`, `green`; `progress`, `valueTone="bad"`, `onClick` + `active` to filter) |
+| A headline figure | `StatCard` (`size="lg"` on Home and module tiles pages, small by default elsewhere; tones `peach`, `blue`, `neutral`, `green`; `progress`, `valueTone="bad"`, `onClick` + `active` to filter) |
 | Any action | `Button` (`cta` once per page, `primary` in sheets, `secondary`, `ghost`, `ink`, `onInk`, `danger`); `buttonCls()` for a `Link`; `IconButton` for icon-only |
 | Text, number, date fields | `inputCls`, `FieldLabel`, `Field`, `Select`, `Checkbox`, `Switch`, `Segmented` |
 | A card | `Panel` (tables, lists), `Block` (titled card with icon tile), `SettingRow` (one rule) |
@@ -494,8 +503,8 @@ reach for `!important`.
 Pick the recipe by what the page is for. Each is built from the kit.
 
 **List page** (Vouchers, Activity Logs, People & Access): `PageHeader` with
-tiles (the figures people check first; a tile that needs action filters the
-list when clicked) → toolbar (search, ≤ 3 `FilterPill`, `AllFiltersButton`) →
+small tiles for the figures the page already showed (a tile that needs
+action filters the list when clicked) → toolbar (search, ≤ 3 `FilterPill`, `AllFiltersButton`) →
 `FilterChips` with the row count → the table in a `Panel` → pagination or
 totals in the table footer. Every filter in the `FiltersPanel`. Row details
 open in a `Drawer`.
@@ -509,9 +518,10 @@ footer. One `cta` moves to the next step.
 
 **Record page** (Student Overrides): `PageHeader` with the save action as the
 `cta` (count of unsaved changes on it) → the record on an `InkBand` (avatar,
-name, ids, search and year on the band, facts as `InkChip`s) → tiles → one
-line of `StatusPill`s for the draft → the editable grid in a `Panel` with its
-own small toolbar in the card header → related lists (discounts, plans) as
+name, ids, search and year on the band, facts as `InkChip`s) → the term
+increment projection as one small tile (the only figure the old page showed
+above the grid) → one line of `StatusPill`s for the draft → the editable grid
+in a `Panel` with its own small toolbar in the card header → related lists (discounts, plans) as
 `Panel`s side by side → rare or risky actions as small ghost buttons at the
 very bottom.
 
@@ -562,14 +572,23 @@ name and one line, grouped under small headings.
 
 ## 13. Revamping a page
 
+**A revamp is UI only. It never adds or removes anything the page already
+had.** Everything the old page showed is still there afterwards: every
+figure, section, column, filter, action, message and piece of information.
+Nothing new appears either: no figures, tiles, panels, columns, filters,
+actions or text the old page did not have, even when they would help. Moving,
+regrouping, restyling and shortening wording are the revamp; adding or
+removing content is a feature change and needs its own ask.
+
 1. Read this file, CLAUDE.md (Rules 1 and 2) and the nearest recipe's page.
 2. Keep every behaviour: API calls, permission checks, URL params and their
    format, keyboard handling, loading and error states. A revamp changes how
    it looks, not what it does.
-3. Swap the header for `PageHeader`, the figures for `StatCard` tiles, the
+3. Swap the header for `PageHeader`, the figures the page already shows for
+   small `StatCard` tiles (no tiles where the page had no figures), the
    filter bar for the toolbar + panel, buttons and fields for the kit's.
-4. Cut text: no explanatory paragraphs. A hint is one line; anything longer
-   goes into a `title` tooltip or is dropped if the screen already says it.
+4. Shorten text, don't lose it: no explanatory paragraphs on screen. A hint
+   is one line; anything longer goes into a `title` tooltip.
 5. Replace raw palette classes with tokens and drop `dark:` classes:
 
 | Old | Token |

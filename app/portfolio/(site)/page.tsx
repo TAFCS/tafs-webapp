@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Eyebrow } from "../_components/ui";
-import { CASES, PROFILE } from "../_data/cases";
+import { CASES } from "../_data/cases";
 import { HomePage } from "../_erp/pages/home";
 import { ErpWindow } from "../_erp/shell";
 import { THUMBS } from "../_overview/thumbs";
 
 const STATS: Array<[string, string]> = [
-    [String(PROFILE.commits), "commits across the web app and the API"],
     ["5", "real pages rebuilt as a mini ERP you can use"],
     ["40+", "pages moved to per-action permissions"],
     ["2", "codebases: Next.js front end, NestJS API"],
@@ -43,14 +42,14 @@ export default function PortfolioOverview() {
                 <div className="mx-auto max-w-[1200px] px-4 pb-44 pt-16 md:px-8 md:pt-24">
                     <p className="flex items-center gap-3 text-[13px] font-medium text-on-brand">
                         <span className="h-[3px] w-8 bg-highlight" aria-hidden />
-                        {PROFILE.role} · TAFSync
+                        TAFSync · School ERP
                     </p>
                     <h1 className="mt-6 max-w-[900px] text-[40px] font-semibold leading-[1.04] tracking-[-0.03em] md:text-[64px]">
-                        I build the software a school network runs on.
+                        The software a school network runs on.
                     </h1>
                     <p className="mt-6 max-w-[620px] text-[18px] leading-8 text-on-brand">
                         TAFSync runs admissions, fees, vouchers, attendance, HR and payroll for students, parents and staff
-                        across several campuses. Below is a mini version of it: the real shell and the pages I built, mirrored screen for screen, running in your browser on made-up data with no backend.
+                        across several campuses. Below is a mini version of it: the real shell and its pages, mirrored screen for screen, running in your browser on made-up data with no backend.
                     </p>
                     <div className="mt-9 flex flex-wrap gap-3">
                         <Link href="/portfolio/erp/home" className="inline-flex h-11 items-center gap-2 rounded-md bg-white px-5 text-[14px] font-medium text-brand transition-colors duration-100 hover:bg-brand-tint">
@@ -72,7 +71,7 @@ export default function PortfolioOverview() {
 
             {/* Stats */}
             <section className="mx-auto max-w-[1200px] px-4 md:px-8">
-                <dl className="mt-16 grid grid-cols-2 gap-x-8 gap-y-10 lg:grid-cols-4">
+                <dl className="mt-16 grid grid-cols-2 gap-x-8 gap-y-10 lg:grid-cols-3">
                     {STATS.map(([v, k]) => (
                         <div key={k} className="border-t-2 border-highlight pt-4">
                             <dt className="sr-only">{k}</dt>
@@ -159,8 +158,8 @@ export default function PortfolioOverview() {
 
             {/* Principles */}
             <section className="mx-auto max-w-[1200px] px-4 py-28 md:px-8">
-                <Eyebrow>How I work</Eyebrow>
-                <h2 className="mt-3 text-[32px] font-semibold leading-10 tracking-tight text-brand-ink">Four rules I hold the code to</h2>
+                <Eyebrow>How it&apos;s built</Eyebrow>
+                <h2 className="mt-3 text-[32px] font-semibold leading-10 tracking-tight text-brand-ink">Four rules the code holds to</h2>
                 <div className="mt-10 grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-2">
                     {PRINCIPLES.map(([t, b], i) => (
                         <div key={t} className="bg-canvas p-8">

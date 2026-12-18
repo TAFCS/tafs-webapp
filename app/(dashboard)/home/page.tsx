@@ -167,7 +167,7 @@ export default function HomePage() {
                     tiles.length > 0 ? (
                         <>
                             {tiles.map(({ key, ...t }, i) => (
-                                <StatCard key={key} tone={TONES[i] ?? "neutral"} {...t} />
+                                <StatCard size="lg" key={key} tone={TONES[i] ?? "neutral"} {...t} />
                             ))}
                         </>
                     ) : undefined

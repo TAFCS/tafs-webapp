@@ -44,7 +44,6 @@ import {
     Panel,
     SearchPill,
     Select,
-    StatCard,
     Tabs,
     ToggleTiles,
     toggleIn,
@@ -147,8 +146,6 @@ export function PeopleAccessPage() {
         ...departmentIds.map((id) => ({ key: `d-${id}`, label: departmentById(id)?.name ?? "", onRemove: () => toggler(setDepartmentIds)(id) })),
         ...payroll.map((v) => ({ key: `p-${v}`, label: v === "on" ? "On payroll" : "Not on payroll", onRemove: () => toggler(setPayroll)(v) })),
     ];
-    const onlyActive = states.length === 1 && states[0] === "active";
-    const activeCount = people.filter((p) => p.is_active).length;
 
     const panel = (
         <FiltersPanel id="people-filters" setCount={setCount} onClear={clearAll} onClose={() => setPanelOpen(false)}>
@@ -179,13 +176,6 @@ export function PeopleAccessPage() {
                     <Button variant="cta" disabled title="Creating people writes accounts; this demo edits the existing ones">
                         <UserPlus className="h-4 w-4" aria-hidden /> New person
                     </Button>
-                }
-                side={
-                    <>
-                        <StatCard tone="blue" label="People" value={people.length} sub="With a TAFSync sign-in" />
-                        <StatCard tone="peach" label="Active" value={activeCount} sub={onlyActive ? "Showing only these" : `${people.length - activeCount} can't sign in. Show active`} active={onlyActive} onClick={() => setStates(onlyActive ? [] : ["active"])} />
-                        <StatCard label="On payroll" value={people.filter((p) => p.payroll).length} sub="Linked to an employee record" />
-                    </>
                 }
             />
 

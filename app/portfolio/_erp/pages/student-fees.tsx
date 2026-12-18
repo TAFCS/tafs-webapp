@@ -210,10 +210,12 @@ export function StudentFeesPage() {
     const discountTotal = discounts.reduce((s, d) => s + parseFloat(d.amount || "0"), 0);
     const lockedCount = rows.filter(isLocked).length;
     const priorMtf = cls ? Math.round(cls.mtf / 1.1 / 50) * 50 : 0;
-    const paid = rows.filter((r) => r.status === "PAID").reduce((s, r) => s + finalOf(r), 0);
-    const pending = rows.filter((r) => r.status === "NOT_ISSUED");
+    // The projection: +10% on last year's tuition and annual charges, the
+    // annual shown as a monthly amount, as the real page works it out.
+    const priorAnnual = Math.round(18000 / 1.1 / 50) * 50;
+    const projTuition = Math.round(priorMtf * 1.1);
+    const projAnnual = Math.round((priorAnnual * 1.1) / 12);
     const readOnly = year < CURRENT_YEAR;
-    const sibling = student != null && student.child_no > 1 && year === CURRENT_YEAR;
 
     return (
         <div className="space-y-6">
@@ -313,12 +315,17 @@ export function StudentFeesPage() {
                 )}
             </InkBand>
 
+            {/* The term increment projection: the only figures the real page
+                showed above the grid before the redesign (DESIGN.md §13). */}
             {student && rows.length > 0 && (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <StatCard tone="peach" label="Annual charges" value={`Rs ${fmtMoney(grand)}`} progress={grand > 0 ? paid / grand : 0} sub={`Rs ${fmtMoney(paid)} paid so far`} />
-                    <StatCard tone="blue" label="Not yet on a voucher" value={`Rs ${fmtMoney(pending.reduce((s, r) => s + finalOf(r), 0))}`} sub={`${pending.length} head${pending.length === 1 ? "" : "s"} you can still edit`} />
-                    <StatCard label="Discounts" value={`Rs ${fmtMoney(discountTotal)}`} sub={sibling ? `Sibling: child ${student.child_no}, 10% off tuition` : `${discounts.length} on this schedule`} />
-                    <StatCard label="Tuition after +10%" value={`Rs ${fmtMoney(priorMtf * 1.1)}`} sub={`From Rs ${fmtMoney(priorMtf)} last year · a projection`} />
+                <div className="max-w-[520px]">
+                    <div className="grid" title="+10% on the prior year's tuition and annual charges. For reference only; nothing is applied.">
+                        <StatCard
+                            label="Term increment projection"
+                            value={`Rs ${fmtMoney(projTuition + projAnnual)} a month`}
+                            sub={`Tuition Rs ${fmtMoney(projTuition)} + annual Rs ${fmtMoney(projAnnual)} · +10% on the prior year, reference only`}
+                        />
+                    </div>
                 </div>
             )}
 

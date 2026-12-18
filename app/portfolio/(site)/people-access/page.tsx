@@ -11,9 +11,9 @@ export default function Page() {
         <CasePage
             slug="people-access"
             headline="Grant a page, then exactly what someone may do on it"
-            lede="People & Access is where an admin creates a person and decides what they can open, what they can do there, and which records they can touch. I split every page into sub-permissions and gated this screen itself on them."
+            lede="People & Access is where an admin creates a person and decides what they can open, what they can do there, and which records they can touch. Every page is split into sub-permissions, and this screen itself is gated on them."
             meta={[
-                ["My role", "Front end, API guards"],
+                ["Scope", "Front end, API guards"],
                 ["Rolled out to", "40+ pages"],
                 ["Pattern", "Role + packs + grants"],
             ]}

@@ -12,7 +12,7 @@ export default function Page() {
             headline="Who changed this, and what was it before?"
             lede="Every change anyone makes, in one place: who did it, when, to which record, and exactly which fields moved from what to what."
             meta={[
-                ["My role", "Design, front end, API"],
+                ["Scope", "Design, front end, API"],
                 ["Route", "/system/logs"],
                 ["Access", "Gated by its own tile"],
             ]}

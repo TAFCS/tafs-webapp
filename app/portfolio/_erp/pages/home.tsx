@@ -177,10 +177,10 @@ export function HomePage() {
                 }
                 side={
                     <>
-                        <StatCard tone="peach" label="Fees collected" value={`Rs ${fmtMoney(collected)}`} progress={billed ? collected / billed : 0} sub={`${billed ? Math.round((collected / billed) * 100) : 0}% of Rs ${fmtMoney(billed)} billed`} />
-                        <StatCard tone="blue" label="Outstanding" value={`Rs ${fmtMoney(outstanding)}`} sub={`${live.filter((v) => balanceOf(v) > 0).length} vouchers still open`} />
-                        <StatCard label="Devices as expected" value={`${DEVICES.length - quiet.length} of ${DEVICES.length}`} progress={(DEVICES.length - quiet.length) / DEVICES.length} sub={quiet.length ? `${quiet.length} need a look` : "All reporting"} />
-                        <StatCard label="Waiting on you" value={waiting} sub="Across fees, cheques and devices" />
+                        <StatCard size="lg" tone="peach" label="Fees collected" value={`Rs ${fmtMoney(collected)}`} progress={billed ? collected / billed : 0} sub={`${billed ? Math.round((collected / billed) * 100) : 0}% of Rs ${fmtMoney(billed)} billed`} />
+                        <StatCard size="lg" tone="blue" label="Outstanding" value={`Rs ${fmtMoney(outstanding)}`} sub={`${live.filter((v) => balanceOf(v) > 0).length} vouchers still open`} />
+                        <StatCard size="lg" label="Devices as expected" value={`${DEVICES.length - quiet.length} of ${DEVICES.length}`} progress={(DEVICES.length - quiet.length) / DEVICES.length} sub={quiet.length ? `${quiet.length} need a look` : "All reporting"} />
+                        <StatCard size="lg" label="Waiting on you" value={waiting} sub="Across fees, cheques and devices" />
                     </>
                 }
             />
@@ -375,7 +375,7 @@ function ModuleTiles({ mod }: { mod: NavModule }) {
                     stats.length > 0 ? (
                         <>
                             {stats.map((s, i) => (
-                                <StatCard key={s.label} tone={tones[i % tones.length]} label={s.label} value={s.value} sub={s.sub} />
+                                <StatCard size="lg" key={s.label} tone={tones[i % tones.length]} label={s.label} value={s.value} sub={s.sub} />
                             ))}
                         </>
                     ) : undefined

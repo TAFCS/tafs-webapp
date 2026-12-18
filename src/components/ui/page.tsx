@@ -101,7 +101,14 @@ export function StatCard({
     onClick,
     loading,
     title,
+    size = "sm",
 }: {
+    /**
+     * "lg" for overview pages (Home, a module's tiles page): a big figure.
+     * "sm", the default, for working pages: the figure and its note on one
+     * line, so the numbers sit above the work instead of in front of it.
+     */
+    size?: "lg" | "sm";
     /** A tooltip: what the figure counts, or the detail behind it. */
     title?: string;
     label: string;
@@ -116,23 +123,30 @@ export function StatCard({
     onClick?: () => void;
     loading?: boolean;
 }) {
+    const big = size === "lg";
+    const figure = cx("block min-w-0 max-w-full truncate font-bold tabular-nums", big ? "text-[26px] leading-8 tracking-[-0.02em]" : "text-[18px] leading-6 tracking-[-0.01em]", valueTone === "bad" ? "text-bad" : "text-ink");
     const body = (
         <>
-            <span className="block text-[13px] font-medium text-ink-2">{label}</span>
+            <span className={cx("block font-medium text-ink-2", big ? "text-[13px]" : "text-[12px]")}>{label}</span>
             {loading ? (
-                <span className="mt-2 block h-8 w-24 animate-pulse rounded-md bg-canvas" aria-label="Loading" />
+                <span className={cx("block animate-pulse rounded-md bg-canvas", big ? "mt-2 h-8 w-24" : "mt-1 h-6 w-20")} aria-label="Loading" />
+            ) : big ? (
+                <span className={cx("mt-2", figure)}>{value}</span>
             ) : (
-                <span className={cx("mt-2 block truncate text-[26px] font-bold leading-8 tracking-[-0.02em] tabular-nums", valueTone === "bad" ? "text-bad" : "text-ink")}>{value}</span>
+                <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+                    <span className={figure}>{value}</span>
+                    {sub && <span className="text-[12px] text-ink-2">{sub}</span>}
+                </span>
             )}
             {progress != null && (
-                <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-canvas" aria-hidden>
+                <span className={cx("block overflow-hidden rounded-full bg-canvas", big ? "mt-3 h-1.5" : "mt-2 h-1")} aria-hidden>
                     <span className="block h-full rounded-full bg-highlight" style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }} />
                 </span>
             )}
-            {sub && <span className="mt-auto block pt-2 text-[12px] text-ink-2">{sub}</span>}
+            {big && sub && <span className="mt-auto block pt-2 text-[12px] text-ink-2">{sub}</span>}
         </>
     );
-    const cls = cx("flex min-w-0 flex-col rounded-xl px-5 py-4 text-left", TILE_TONES[tone], active && "ring-2 ring-inset ring-brand-ink");
+    const cls = cx("flex min-w-0 flex-col rounded-xl text-left", big ? "px-5 py-4" : "px-4 py-3", TILE_TONES[tone], active && "ring-2 ring-inset ring-brand-ink");
     return onClick ? (
         <button type="button" title={title} onClick={onClick} aria-pressed={active} className={cx(cls, !active && "hover:ring-1 hover:ring-inset hover:ring-line-strong")}>
             {body}

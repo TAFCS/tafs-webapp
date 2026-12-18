@@ -22,7 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 import {
   AllFiltersButton, Avatar, Banner, Button, CheckList, Checkbox, Drawer, MultiSelect, EmptyState,
   FieldLabel, FilterChips, FilterGroup, FilterLayout, FilterPill, FiltersPanel, IconButton, Modal,
-  PageHeader, Panel, SearchPill, Select, StatCard, Status, Tabs, Tag, ToggleTiles, buttonCls, cx, fieldCls,
+  PageHeader, Panel, SearchPill, Select, Status, Tabs, Tag, ToggleTiles, buttonCls, cx, fieldCls,
   inputCls, rowCls, td, th, useFiltersPanel, type FilterChip, type FilterOption,
 } from "@/components/ui";
 import {
@@ -436,11 +436,6 @@ function PeopleAccess() {
     ...filters.departmentIds.map((id) => ({ key: `d-${id}`, label: departmentName(id), onRemove: () => toggleFilter("departmentIds", id) })),
     ...payrollFilter.map((p) => ({ key: `p-${p}`, label: p === "on" ? "On payroll" : "Not on payroll", onRemove: () => toggleFilter("payroll", p) })),
   ];
-
-  const activeCount = users.filter((u) => u.is_active).length;
-  const payrollCount = users.filter((u) => u.employee_profile?.payroll_enabled).length;
-  const onlyActive = filters.statuses.length === 1 && filters.statuses[0] === "active";
-  const onlyPayroll = payrollFilter.length === 1 && payrollFilter[0] === "on";
 
   const staffCategories = useMemo(() => {
     const dept = departments.find((d) => String(d.id) === job.department_id);
@@ -986,30 +981,6 @@ function PeopleAccess() {
               <UserPlus className="h-4 w-4" aria-hidden /> New person
             </Button>
           )
-        }
-        tiles={
-          <>
-            <StatCard tone="blue" label="People" value={users.length} sub="With a TAFSync sign-in" loading={isLoading && users.length === 0} />
-            <StatCard
-              tone="peach"
-              label="Active"
-              value={activeCount}
-              sub={onlyActive ? "Showing only these" : `${users.length - activeCount} can't sign in`}
-              active={onlyActive}
-              onClick={() => setFilter("statuses", onlyActive ? [] : ["active"])}
-              loading={isLoading && users.length === 0}
-            />
-            {canSeePay && (
-              <StatCard
-                label="On payroll"
-                value={payrollCount}
-                sub={onlyPayroll ? "Showing only these" : "Linked to an employee record"}
-                active={onlyPayroll}
-                onClick={() => setFilter("payroll", onlyPayroll ? [] : ["on"])}
-                loading={isLoading && users.length === 0}
-              />
-            )}
-          </>
         }
       />
 

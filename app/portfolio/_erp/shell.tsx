@@ -1,15 +1,17 @@
 "use client";
 
-// The ERP frame: a navy frame holding the sidebar (TAFSync, the signed-in
-// user, Home and one item per module with the open module's live pages under
-// it, Sign out) and a white rounded panel the page scrolls in, with a docked
+// The ERP frame: a navy frame holding the sidebar (the TAFSync logo, Home
+// and one item per module with the open module's live pages under it, then
+// the signed-in user and Sign out at the foot) and a white rounded panel the page scrolls in, with a docked
 // right sidebar for a page's filters panel. Each page draws its own header,
 // with the breadcrumb the shell works out from the path. It runs full screen
 // under /portfolio/erp, or inside a window on a case-study page. Where the
 // sidebar has no room (phones, and a case-study window below lg), a slim navy
 // bar with a menu button takes its place and opens it as a drawer, and the
 // white panel runs the full width.
+import Image from "next/image";
 import Link from "next/link";
+import LogoImage from "@/public/logo.png";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Home, Lock, LogOut, Maximize2, Menu, X } from "lucide-react";
@@ -69,24 +71,19 @@ function SideItem({ href, label, icon: Icon, active, sub }: { href: string; labe
     );
 }
 
-/** The sidebar: brand, the signed-in user, modules (the open one lists its live pages), sign out. */
+/** The sidebar: brand, modules (the open one lists its live pages), then the signed-in user and sign out at the foot. */
 function Sidebar({ active, path, className = "w-[232px]" }: { active: string | null; path: string; className?: string }) {
     return (
         <nav aria-label="Modules" className={cx("flex shrink-0 flex-col gap-6 px-3 pb-4 pt-5", className)}>
             <Link href={erpLink("/home")} className="flex items-center gap-3 px-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-canvas text-[16px] font-bold text-brand-ink">T</span>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-canvas p-1">
+                    <Image src={LogoImage} alt="" className="h-full w-full object-contain" priority unoptimized />
+                </span>
                 <span className="leading-none">
                     <span className="block text-[17px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
                     <span className="mt-1 block text-[11px] text-on-brand-2">All-in-one portal</span>
                 </span>
             </Link>
-            <div className="flex items-center gap-3 rounded-xl bg-brand-ink-2 p-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials(DEMO_USER.fullName)}</span>
-                <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-[13px] font-semibold text-white">{DEMO_USER.fullName}</span>
-                    <span className="block truncate text-[12px] text-on-brand-2">{DEMO_USER.roleLabel}</span>
-                </span>
-            </div>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
                 <SideItem href={erpLink("/home")} label="Home" icon={Home} active={active === "home"} />
                 {MODULES.map((m) => {
@@ -106,12 +103,20 @@ function Sidebar({ active, path, className = "w-[232px]" }: { active: string | n
                     );
                 })}
             </div>
-            <div>
+            {/* Who is signed in, then sign out, at the foot of the sidebar. */}
+            <div className="space-y-2">
+                <div className="flex items-center gap-3 rounded-xl bg-brand-ink-2 p-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials(DEMO_USER.fullName)}</span>
+                    <span className="min-w-0 leading-tight">
+                        <span className="block truncate text-[13px] font-semibold text-white">{DEMO_USER.fullName}</span>
+                        <span className="block truncate text-[12px] text-on-brand-2">{DEMO_USER.roleLabel}</span>
+                    </span>
+                </div>
                 <Link href="/portfolio" title="Sign out of the demo and go back to the portfolio" className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium text-on-brand transition-colors duration-100 hover:bg-brand-ink-2 hover:text-white">
                     <LogOut className="h-[18px] w-[18px]" aria-hidden />
                     Sign out
                 </Link>
-                <p className="mt-2 px-3 text-[11px] text-on-brand-2">Mini ERP · made-up data</p>
+                <p className="px-3 text-[11px] text-on-brand-2">Mini ERP · made-up data</p>
             </div>
         </nav>
     );
@@ -133,7 +138,9 @@ function TopBar({ className, open, menuId, onMenu, buttonRef }: { className: str
                 <Menu className="h-5 w-5" aria-hidden />
             </button>
             <Link href={erpLink("/home")} className="flex min-w-0 items-center gap-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-canvas text-[13px] font-bold text-brand-ink">T</span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas p-0.5">
+                    <Image src={LogoImage} alt="" className="h-full w-full object-contain" priority unoptimized />
+                </span>
                 <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
             </Link>
             <span title={`${DEMO_USER.fullName} · ${DEMO_USER.roleLabel}`} className="ml-auto mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[11px] font-semibold text-white">

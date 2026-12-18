@@ -1,14 +1,11 @@
-// What the portfolio shows. Edit PROFILE to change the header and the
-// overview; add a case by adding a folder under app/portfolio and a row here.
+// What the portfolio shows. It is a generic TAFSync showcase, not anyone's
+// personal page: edit SITE to change the header, footer and tab title; add a
+// case by adding a folder under app/portfolio and a row here.
 
-export const PROFILE = {
-    name: "Shuja ur Rahman",
-    initials: "SR",
-    role: "Full-stack developer",
-    since: "March 2026",
-    // Counted from git history across tafs-webapp and tafs-backend.
-    commits: 395,
-    // Add links here (GitHub, LinkedIn, email) to show them in the header.
+export const SITE = {
+    name: "TAFSync",
+    tagline: "All-in-one school portal",
+    // Add links here to show them in the header.
     links: [] as Array<{ label: string; href: string }>,
 };
 

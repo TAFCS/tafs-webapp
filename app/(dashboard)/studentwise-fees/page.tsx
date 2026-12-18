@@ -1855,12 +1855,9 @@ function StudentwiseFeeEditor() {
         refreshStudentFeeData();
     };
 
-    // ── Figures for the tiles, the grid and its footer ──────────────────
+    // ── Figures for the grid's footer and the status line ───────────────
     const discountTotal = discountRows.reduce((s, d) => s + parseFloat(d.amount || "0"), 0);
-    const paidHeadsTotal = rows.filter((r) => r.status === "PAID").reduce((s, r) => s + (parseFloat(r.amount || "0") || 0), 0);
-    const openRows = rows.filter((r) => !isRowLocked(r));
-    const openTotal = openRows.reduce((s, r) => s + (parseFloat(r.amount || "0") || 0), 0);
-    const lockedCount = rows.length - openRows.length;
+    const lockedCount = rows.filter((r) => isRowLocked(r)).length;
     const heldNow = heldCategories(benefits, studentCategories);
     const plansWithStandalone = installmentPlans.filter((plan) => plan.heads.some((h) => !h.is_merged));
     const studentLabel = searchQuery.split(/\s\(/)[0] || "";
@@ -2122,37 +2119,20 @@ function StudentwiseFeeEditor() {
                 )}
             </InkBand>
 
-            {/* The year's figures */}
-            {studentId && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <StatCard
-                        tone="peach"
-                        label="Annual charges"
-                        value={`Rs ${fmtRs(grandTotal)}`}
-                        progress={grandTotal > 0 ? paidHeadsTotal / grandTotal : 0}
-                        sub={`Rs ${fmtRs(paidHeadsTotal)} on paid heads`}
-                        loading={isLoading}
-                    />
-                    <StatCard
-                        tone="blue"
-                        label="Not yet on a voucher"
-                        value={`Rs ${fmtRs(openTotal)}`}
-                        sub={`${openRows.length} head${openRows.length === 1 ? "" : "s"} not issued`}
-                        loading={isLoading}
-                    />
-                    <StatCard label="Discounts" value={`Rs ${fmtRs(discountTotal)}`} sub={`${discountRows.length} on this schedule`} loading={isLoading} />
+            {/* The term increment projection: the only figures the page showed
+                above the grid before the redesign (DESIGN.md §13: no additions). */}
+            {studentId && projections && (
+                <div className="max-w-[520px]">
                     <div className="grid" title="+10% on the prior year's tuition and annual charges. For reference only; nothing is applied.">
                         <StatCard
-                            label="Tuition projection"
-                            value={projections?.hasPriorYear ? `Rs ${fmtRs(projections.newTuitionMonthly)}` : "—"}
+                            label="Term increment projection"
+                            value={projections.hasPriorYear ? `Rs ${fmtRs(projections.newTuitionMonthly + projections.newAnnualMonthly)} a month` : "—"}
                             sub={
-                                projections?.hasPriorYear
-                                    ? `A month, +10% · with annual Rs ${fmtRs(projections.newTuitionMonthly + projections.newAnnualMonthly)}`
-                                    : projections
-                                        ? "No prior year to project from"
-                                        : "Not available"
+                                projections.hasPriorYear
+                                    ? `Tuition Rs ${fmtRs(projections.newTuitionMonthly)} + annual Rs ${fmtRs(projections.newAnnualMonthly)} · +10% on the prior year, reference only`
+                                    : "No prior year records, so no projection for a newly admitted student"
                             }
-                            loading={!!projections?.isLoading}
+                            loading={projections.isLoading}
                         />
                     </div>
                 </div>

@@ -168,7 +168,7 @@ export default function DashboardPage() {
                             stats.length > 0 ? (
                                 <>
                                     {stats.map((stat, i) => (
-                                        <StatCard
+                                        <StatCard size="lg"
                                             key={stat.label}
                                             tone={TONES[i] ?? "neutral"}
                                             label={sentenceCase(stat.label)}

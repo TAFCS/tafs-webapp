@@ -12,7 +12,7 @@ export default function Page() {
             headline="Partial payments that still add up"
             lede="Every voucher the school has issued, in one list. Accounts find a voucher, take part of a payment against it, and undo mistakes without breaking the chain of arrears."
             meta={[
-                ["My role", "Design, front end, API"],
+                ["Scope", "Design, front end, API"],
                 ["Commits", "12 on this page"],
                 ["Rule enforced", "Delete newest first"],
             ]}

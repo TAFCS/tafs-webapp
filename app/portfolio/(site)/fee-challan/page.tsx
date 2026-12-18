@@ -12,7 +12,7 @@ export default function Page() {
             headline="Issue a voucher that is right the first time"
             lede="Pick the months. The page works out what is new, what is still owed from before, and what the parent pays after the due date, then lets you check it before anyone sees it."
             meta={[
-                ["My role", "Design, front end, API"],
+                ["Scope", "Design, front end, API"],
                 ["Commits", "15 on this page"],
                 ["Used for", "Single-student vouchers"],
             ]}

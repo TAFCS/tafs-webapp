@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { PROFILE } from "./_data/cases";
+import { SITE } from "./_data/cases";
 
 export const metadata: Metadata = {
-    title: { template: `%s — ${PROFILE.name}`, absolute: `${PROFILE.name} — TAFSync work` },
-    description: `Pages ${PROFILE.name} designed and built for TAFSync, rebuilt as a mini ERP that runs on made-up data.`,
+    title: { template: `%s — ${SITE.name}`, absolute: `${SITE.name} — a mini ERP on made-up data` },
+    description: `${SITE.name}'s pages, rebuilt as a mini ERP that runs on made-up data.`,
     robots: { index: true, follow: true },
 };
 

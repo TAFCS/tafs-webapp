@@ -7,6 +7,12 @@ UI follows `DESIGN.md` (design language and the banned AI-slop list). Read it
 before changing any screen. Build screens from the kit in `src/components/ui/`
 (DESIGN.md §11) and the design tokens; a redesign follows DESIGN.md §12–13.
 
+A redesign is UI only: it never adds or removes anything the page already
+had. Every figure, section, column, filter, action and message the old page
+showed stays, and nothing new appears (no extra tiles, panels, columns or
+text). Moving, regrouping and restyling are the redesign; adding or removing
+content is a separate feature request.
+
 Finance invariants live in `tafs-backend/CLAUDE.md`. Backend conventions live in
 `tafs-backend/CODING_PRACTICES.md`.
 

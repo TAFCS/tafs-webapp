@@ -13,7 +13,7 @@ export default function Page() {
             headline="One ledger for everything a student owes this year"
             lede="The page accounts staff open most. Every fee for the year, month by month, and the one place a fee can be changed before it goes on a voucher."
             meta={[
-                ["My role", "Design, front end, API"],
+                ["Scope", "Design, front end, API"],
                 ["Commits", "43 on this page"],
                 ["Stack", "Next.js · NestJS · Prisma"],
             ]}
