@@ -6,9 +6,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, BarChart3, Clock, Fingerprint, MessageSquare, Printer, UserCog, UserPlus, Users, type LucideIcon } from "lucide-react";
 import { cx } from "../../_components/ui";
-import { AUDIT_LOGS, DEMO_USER, VOUCHERS, fmtMoney } from "../fixtures";
+import { AUDIT_LOGS, DEMO_USER, VOUCHERS, balanceOf, fmtMoney } from "../fixtures";
 import { LIVE_PATHS, erpLink, moduleById, type NavModule } from "../nav";
-import { Panel } from "../ui";
+import { PageHeader, Panel, StatCard } from "../ui";
 
 const QUICK: Array<{ label: string; href: string; icon: LucideIcon }> = [
     { label: "Register New Student", href: "/identity/register", icon: UserPlus },
@@ -59,13 +59,30 @@ export function HomePage() {
     const recent = AUDIT_LOGS.filter((l) => l.section !== "attendance").slice(0, 6);
     const attendance = AUDIT_LOGS.filter((l) => l.section === "attendance");
     const first = DEMO_USER.fullName.split(" ")[0];
+    const live = VOUCHERS.filter((v) => v.status !== "VOID" && v.status !== "WAIVED");
+    const billed = live.reduce((a, v) => a + v.heads.reduce((b, h) => b + h.net, 0), 0);
+    const collected = live.reduce((a, v) => a + v.heads.reduce((b, h) => b + h.deposited, 0), 0);
+    const punching = DEVICES.filter((d) => d.state === "Online").length;
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-[22px] font-semibold tracking-tight text-ink">Welcome back, {first}</h1>
-                <p className="text-[14px] text-ink-2">{DEMO_USER.roleLabel}</p>
-            </div>
+            <PageHeader
+                title={`Welcome back, ${first}`}
+                subtitle={`${DEMO_USER.roleLabel}. Here is what needs you today.`}
+                actions={
+                    <Link href={erpLink("/fee-challan")} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-highlight-ink px-4 text-[13px] font-semibold text-white transition-colors duration-100 hover:bg-[#9c4519]">
+                        <Printer className="h-4 w-4" aria-hidden /> Issue a voucher
+                    </Link>
+                }
+                side={
+                    <>
+                        <StatCard tone="peach" label="Fees collected" value={`Rs ${fmtMoney(collected)}`} progress={billed ? collected / billed : 0} sub={`${billed ? Math.round((collected / billed) * 100) : 0}% of Rs ${fmtMoney(billed)} billed`} />
+                        <StatCard tone="blue" label="Outstanding" value={`Rs ${fmtMoney(live.reduce((a, v) => a + balanceOf(v), 0))}`} sub={`${live.filter((v) => balanceOf(v) > 0).length} vouchers still open`} />
+                        <StatCard label="Devices punching" value={`${punching} of ${DEVICES.length}`} sub={punching < DEVICES.length ? "One has gone quiet" : "All online"} />
+                        <StatCard label="Changes logged" value={AUDIT_LOGS.length} sub="This week, across modules" />
+                    </>
+                }
+            />
             <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
                 <div className="min-w-0 space-y-6">
                     <Panel className="p-4">
@@ -186,30 +203,22 @@ function ModuleTiles({ mod }: { mod: NavModule }) {
     const sections = [...new Set(mod.items.map((i) => i.group ?? "Pages"))].map((g) => ({ label: g, items: mod.items.filter((i) => (i.group ?? "Pages") === g) }));
     const stats = MODULE_STATS[mod.id] ?? [];
     const live = mod.items.filter((i) => LIVE_PATHS.has(i.href)).length;
+    const tones = ["peach", "blue", "neutral", "neutral"] as const;
     return (
-        <div className="space-y-7">
-            <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand text-white">
-                    <mod.icon className="h-5 w-5" aria-hidden />
-                </span>
-                <div>
-                    <h1 className="text-[22px] font-semibold tracking-tight text-ink">{mod.name}</h1>
-                    <p className="text-[13px] text-ink-2">
-                        {mod.description} {live > 0 ? `${live} of ${mod.items.length} pages run in this demo.` : "None of these pages run in this demo."}
-                    </p>
-                </div>
-            </div>
-            {stats.length > 0 && (
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    {stats.map((s) => (
-                        <div key={s.label} className="rounded-xl border border-line bg-canvas p-4">
-                            <p className="text-[12px] text-ink-3">{s.label}</p>
-                            <p className="mt-1 tabular-nums text-[22px] font-semibold tabular-nums text-ink">{s.value}</p>
-                            {s.sub && <p className="text-[12px] text-ink-3">{s.sub}</p>}
-                        </div>
-                    ))}
-                </div>
-            )}
+        <div className="space-y-8">
+            <PageHeader
+                title={mod.name}
+                subtitle={`${mod.description} ${live > 0 ? `${live} of ${mod.items.length} pages run in this demo.` : "None of these pages run in this demo."}`}
+                side={
+                    stats.length > 0 ? (
+                        <>
+                            {stats.map((s, i) => (
+                                <StatCard key={s.label} tone={tones[i % tones.length]} label={s.label} value={s.value} sub={s.sub} />
+                            ))}
+                        </>
+                    ) : undefined
+                }
+            />
             {sections.map((s) => (
                 <div key={s.label}>
                     <p className="mb-3 text-[17px] font-semibold tracking-[-0.01em] text-ink">{s.label}</p>

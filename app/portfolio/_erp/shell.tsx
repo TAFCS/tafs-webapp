@@ -1,25 +1,19 @@
 "use client";
 
-// The ERP frame, mirrored from app/(dashboard)/layout.tsx and
-// components/layout/global-header.tsx: an 80px module rail (Home, then one
-// item per module, the user and sign-out at the bottom) and a header with the
-// active module on the left, TAFSync in the middle and the user and bell on
-// the right. It runs full screen under /portfolio/erp, or inside a window on
-// a case-study page.
+// The ERP frame: a navy frame holding the sidebar (TAFSync, the signed-in
+// user, Home and one item per module with the open module's live pages under
+// it, Sign out) and a white rounded panel the page scrolls in. Each page draws
+// its own header, with the breadcrumb the shell works out from the path. It
+// runs full screen under /portfolio/erp, or inside a window on a case-study
+// page.
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Home, Lock, LogOut, Maximize2 } from "lucide-react";
+import { useCallback, useState, type ReactNode } from "react";
+import { Home, Lock, LogOut, Maximize2 } from "lucide-react";
 import { cx } from "../_components/ui";
 import { DEMO_USER } from "./fixtures";
-import { ERP_BASE, MODULES, erpLink, moduleById, moduleForPath } from "./nav";
-import { OverlayRootContext, ToastProvider } from "./ui";
-
-const NOTIFICATIONS = [
-    { title: "Voucher held for release", body: "VCH-20500 for Hamza Qureshi (fee date 10 Jan 2027) is waiting in Pending Release.", at: "Today, 3:22 pm" },
-    { title: "Access changed", body: "Delete a voucher was turned off for bilal.ahmed in People & Access.", at: "Yesterday, 4:40 pm" },
-    { title: "Post-dated cheques due", body: "3 cheques clear this week. Review them in Post-dated Cheques.", at: "Yesterday" },
-];
+import { ERP_BASE, LIVE_PATHS, MODULES, erpLink, itemForPath, moduleById, moduleForPath } from "./nav";
+import { CrumbContext, OverlayRootContext, ToastProvider } from "./ui";
 
 const initials = (name: string) =>
     name
@@ -30,170 +24,159 @@ const initials = (name: string) =>
         .toUpperCase();
 
 /** Full screen only: reads the URL, so it must sit under a Suspense boundary. */
-function useActiveModuleFromUrl() {
+function useLocationFromUrl(): { active: string | null; path: string } {
     const pathname = usePathname();
     const params = useSearchParams();
     const path = pathname.startsWith(ERP_BASE) ? pathname.slice(ERP_BASE.length) || "/" : pathname;
-    if (path === "/home" || path === "/") return "home";
-    if (path === "/dashboard") return params.get("module");
-    return moduleForPath(path)?.id ?? null;
+    if (path === "/home" || path === "/") return { active: "home", path };
+    if (path === "/dashboard") return { active: params.get("module"), path };
+    return { active: moduleForPath(path)?.id ?? null, path };
 }
 
-function RailItem({ href, label, icon: Icon, active }: { href: string; label: string; icon: typeof Home; active: boolean }) {
+/** "Finance / Academic fees": the module, and the tile's group when it has one. */
+function crumbFor(active: string | null, path: string) {
+    if (active === "home") return "Home";
+    if (path === "/dashboard") return "Modules";
+    const mod = moduleById(active)?.name;
+    const group = itemForPath(path)?.group;
+    return [mod, group].filter(Boolean).join(" / ");
+}
+
+function SideItem({ href, label, icon: Icon, active, sub }: { href: string; label: string; icon: typeof Home; active: boolean; sub?: boolean }) {
     return (
         <Link
             href={href}
-            title={label}
             aria-current={active ? "page" : undefined}
             className={cx(
-                "flex w-[64px] shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2.5 transition-colors duration-100",
-                active ? "bg-brand text-white" : "text-on-brand-2 hover:bg-brand-ink-2 hover:text-white",
+                "flex items-center gap-3 rounded-[10px] text-[13px] transition-colors duration-100",
+                sub ? "h-8 pl-10 pr-3" : "h-10 px-3 font-medium",
+                active
+                    ? sub
+                        ? "font-semibold text-white"
+                        : "bg-canvas font-semibold text-brand-ink"
+                    : sub
+                      ? "text-on-brand-2 hover:text-white"
+                      : "text-on-brand hover:bg-brand-ink-2 hover:text-white",
             )}
         >
-            <Icon className="h-5 w-5" aria-hidden />
-            <span className="text-[10px] font-medium leading-tight">{label}</span>
+            {!sub && <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />}
+            {sub && <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", active ? "bg-highlight" : "bg-brand-line")} aria-hidden />}
+            <span className="truncate">{label}</span>
         </Link>
     );
 }
 
-function Rail({ active, horizontal }: { active: string | null; horizontal?: boolean }) {
-    const items = (
-        <>
-            <RailItem href={erpLink("/home")} label="Home" icon={Home} active={active === "home"} />
-            {MODULES.map((m) => (
-                <RailItem key={m.id} href={erpLink(`/dashboard?module=${m.id}`)} label={m.rail} icon={m.icon} active={active === m.id} />
-            ))}
-        </>
-    );
-    if (horizontal) {
-        return (
-            <nav aria-label="Modules" className="flex gap-1 overflow-x-auto bg-brand-ink px-2 py-1.5">
-                {items}
-            </nav>
-        );
-    }
+/** The sidebar: brand, the signed-in user, modules (the open one lists its live pages), sign out. */
+function Sidebar({ active, path }: { active: string | null; path: string }) {
     return (
-        <nav aria-label="Modules" className="flex w-[80px] shrink-0 flex-col items-center gap-1 overflow-y-auto bg-brand-ink py-3">
-            {items}
-            <div className="mt-auto flex flex-col items-center gap-2 pt-3">
-                <span title={DEMO_USER.fullName} className="flex h-9 w-9 items-center justify-center rounded-full border border-brand-line text-[11px] font-semibold text-on-brand">
-                    {initials(DEMO_USER.fullName)}
+        <nav aria-label="Modules" className="flex w-[232px] shrink-0 flex-col gap-6 px-3 pb-4 pt-5">
+            <Link href={erpLink("/home")} className="flex items-center gap-3 px-2">
+                <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-canvas text-[16px] font-bold text-brand-ink">T</span>
+                <span className="leading-none">
+                    <span className="block text-[17px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
+                    <span className="mt-1 block text-[11px] text-on-brand-2">All-in-one portal</span>
                 </span>
-                <Link href="/portfolio" title="Sign out of the demo and go back to the portfolio" className="flex h-9 w-9 items-center justify-center rounded-full text-on-brand-2 hover:bg-brand-ink-2 hover:text-white">
-                    <LogOut className="h-4 w-4" aria-hidden />
-                    <span className="sr-only">Sign out</span>
+            </Link>
+            <div className="flex items-center gap-3 rounded-xl bg-brand-ink-2 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials(DEMO_USER.fullName)}</span>
+                <span className="min-w-0 leading-tight">
+                    <span className="block truncate text-[13px] font-semibold text-white">{DEMO_USER.fullName}</span>
+                    <span className="block truncate text-[12px] text-on-brand-2">{DEMO_USER.roleLabel}</span>
+                </span>
+            </div>
+            <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+                <SideItem href={erpLink("/home")} label="Home" icon={Home} active={active === "home"} />
+                {MODULES.map((m) => {
+                    const open = active === m.id;
+                    const live = m.items.filter((i) => LIVE_PATHS.has(i.href));
+                    return (
+                        <div key={m.id}>
+                            <SideItem href={erpLink(`/dashboard?module=${m.id}`)} label={m.rail} icon={m.icon} active={open} />
+                            {open && live.length > 0 && (
+                                <div className="mb-1 mt-1 space-y-0.5">
+                                    {live.map((i) => (
+                                        <SideItem key={i.href} href={erpLink(i.href)} label={i.name} icon={i.icon} active={path === i.href} sub />
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+            <div>
+                <Link href="/portfolio" title="Sign out of the demo and go back to the portfolio" className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium text-on-brand transition-colors duration-100 hover:bg-brand-ink-2 hover:text-white">
+                    <LogOut className="h-[18px] w-[18px]" aria-hidden />
+                    Sign out
                 </Link>
+                <p className="mt-2 px-3 text-[11px] text-on-brand-2">Mini ERP · made-up data</p>
             </div>
         </nav>
     );
 }
 
-function Header({ active }: { active: string | null }) {
-    const [open, setOpen] = useState(false);
-    const [unread, setUnread] = useState(NOTIFICATIONS.length);
-    const ref = useRef<HTMLDivElement>(null);
-    const name = active === "home" ? "Home" : (moduleById(active)?.name ?? "");
-
-    useEffect(() => {
-        if (!open) return;
-        const onDown = (e: MouseEvent) => {
-            if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-        };
-        const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-        document.addEventListener("mousedown", onDown);
-        document.addEventListener("keydown", onKey);
-        return () => {
-            document.removeEventListener("mousedown", onDown);
-            document.removeEventListener("keydown", onKey);
-        };
-    }, [open]);
-
+/** Phones: the modules as a strip under the panel. */
+function BottomRail({ active }: { active: string | null }) {
+    const items = [{ id: "home", href: erpLink("/home"), label: "Home", icon: Home }, ...MODULES.map((m) => ({ id: m.id, href: erpLink(`/dashboard?module=${m.id}`), label: m.rail, icon: m.icon }))];
     return (
-        <header className="flex h-14 shrink-0 items-center border-b border-line bg-canvas px-5">
-            <div className="min-w-0 flex-1">
-                <span className="truncate text-[14px] font-semibold text-ink">{name}</span>
-            </div>
-            <Link href={erpLink("/home")} className="flex shrink-0 items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-[13px] font-semibold text-white">T</span>
-                <span className="leading-none">
-                    <span className="block text-[15px] font-semibold text-brand">TAFSync</span>
-                    <span className="mt-0.5 hidden text-[10px] text-ink-3 sm:block">All-in-one portal</span>
-                </span>
-            </Link>
-            <div ref={ref} className="relative flex flex-1 items-center justify-end gap-2">
-                <span className="hidden max-w-[200px] truncate border-r border-line pr-3 text-[13px] text-ink-2 sm:block">{DEMO_USER.fullName}</span>
-                <button
-                    type="button"
-                    onClick={() => {
-                        setOpen((o) => !o);
-                        setUnread(0);
-                    }}
-                    aria-label="View notifications"
-                    aria-expanded={open}
-                    className={cx("relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100", open ? "bg-fill text-brand" : "text-ink-2 hover:bg-fill hover:text-ink")}
-                >
-                    <Bell className="h-[18px] w-[18px]" aria-hidden />
-                    {unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full border border-canvas bg-highlight" aria-hidden />}
-                </button>
-                {open && (
-                    <div className="absolute right-0 top-full z-40 mt-2 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl bg-canvas shadow-float">
-                        <p className="border-b border-line px-4 py-3 text-[15px] font-semibold text-ink">Notifications</p>
-                        <ul>
-                            {NOTIFICATIONS.map((n) => (
-                                <li key={n.title} className="border-b border-line px-4 py-3 last:border-0">
-                                    <p className="text-[13px] font-medium text-ink">{n.title}</p>
-                                    <p className="mt-0.5 text-[12px] leading-[18px] text-ink-2">{n.body}</p>
-                                    <p className="mt-1 text-[11px] text-ink-3">{n.at}</p>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
-            </div>
-        </header>
+        <nav aria-label="Modules" className="flex gap-1 overflow-x-auto px-2 pb-2">
+            {items.map((m) => (
+                <Link key={m.id} href={m.href} aria-current={active === m.id ? "page" : undefined} className={cx("flex w-[64px] shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2", active === m.id ? "bg-canvas text-brand-ink" : "text-on-brand")}>
+                    <m.icon className="h-5 w-5" aria-hidden />
+                    <span className="text-[10px] font-medium leading-tight">{m.label}</span>
+                </Link>
+            ))}
+        </nav>
     );
 }
 
-/** Rail + header + scrolling page, with an overlay layer for modals and drawers. */
-export function ErpShell({ children, mode, moduleId }: { children: ReactNode; mode: "full" | "window"; moduleId?: string }) {
-    // A case-study window is told its module, so it never reads the URL and
-    // prerenders without a Suspense boundary.
-    return mode === "full" ? <FullShell>{children}</FullShell> : <ShellFrame mode="window" active={moduleId ?? null}>{children}</ShellFrame>;
-}
-
-function FullShell({ children }: { children: ReactNode }) {
-    return (
-        <ShellFrame mode="full" active={useActiveModuleFromUrl()}>
+/** Navy frame: sidebar and a white panel the page scrolls in, plus an overlay layer for modals and drawers. */
+export function ErpShell({ children, mode, moduleId, path }: { children: ReactNode; mode: "full" | "window"; moduleId?: string; path?: string }) {
+    // A case-study window is told its module and path, so it never reads the
+    // URL and prerenders without a Suspense boundary.
+    return mode === "full" ? (
+        <FullShell>{children}</FullShell>
+    ) : (
+        <ShellFrame mode="window" active={moduleId ?? null} path={path ?? ""}>
             {children}
         </ShellFrame>
     );
 }
 
-function ShellFrame({ children, mode, active }: { children: ReactNode; mode: "full" | "window"; active: string | null }) {
+function FullShell({ children }: { children: ReactNode }) {
+    const { active, path } = useLocationFromUrl();
+    return (
+        <ShellFrame mode="full" active={active} path={path}>
+            {children}
+        </ShellFrame>
+    );
+}
+
+function ShellFrame({ children, mode, active, path }: { children: ReactNode; mode: "full" | "window"; active: string | null; path: string }) {
     const [overlay, setOverlay] = useState<HTMLElement | null>(null);
     const overlayRef = useCallback((el: HTMLDivElement | null) => setOverlay(el), []);
 
     return (
         <OverlayRootContext.Provider value={overlay}>
-            <div className={cx("relative flex bg-canvas", mode === "full" ? "h-dvh" : "h-[min(820px,85vh)] min-h-[560px]")}>
-                <ToastProvider>
-                    <div className={cx(mode === "full" ? "hidden md:flex" : "hidden lg:flex")}>
-                        <Rail active={active} />
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col">
-                        <Header active={active} />
-                        <main className="min-h-0 flex-1 overflow-y-auto bg-canvas">
-                            <div className={cx("mx-auto max-w-[1600px]", mode === "full" ? "p-4 md:p-6 lg:p-8" : "p-4 md:p-6")}>{children}</div>
-                        </main>
-                        {mode === "full" && (
-                            <div className="md:hidden">
-                                <Rail active={active} horizontal />
-                            </div>
-                        )}
-                    </div>
-                    <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-50 [&>*]:pointer-events-auto" />
-                </ToastProvider>
-            </div>
+            <CrumbContext.Provider value={crumbFor(active, path)}>
+                <div className={cx("relative flex bg-brand-ink", mode === "full" ? "h-dvh" : "h-[min(860px,88vh)] min-h-[580px]")}>
+                    <ToastProvider>
+                        <div className={cx(mode === "full" ? "hidden md:flex" : "hidden lg:flex")}>
+                            <Sidebar active={active} path={path} />
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-col">
+                            <main className="m-2 min-h-0 flex-1 overflow-y-auto rounded-2xl bg-canvas md:my-3 md:ml-0 md:mr-3">
+                                <div className={cx("mx-auto max-w-[1600px]", mode === "full" ? "p-4 md:p-7 lg:p-8" : "p-4 md:p-6")}>{children}</div>
+                            </main>
+                            {mode === "full" && (
+                                <div className="md:hidden">
+                                    <BottomRail active={active} />
+                                </div>
+                            )}
+                        </div>
+                        <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-50 [&>*]:pointer-events-auto" />
+                    </ToastProvider>
+                </div>
+            </CrumbContext.Provider>
         </OverlayRootContext.Provider>
     );
 }
@@ -217,7 +200,7 @@ export function ErpWindow({ path, moduleId, children }: { path: string; moduleId
                     <span className="hidden sm:inline">Full screen</span>
                 </Link>
             </div>
-            <ErpShell mode="window" moduleId={moduleId}>
+            <ErpShell mode="window" moduleId={moduleId} path={path}>
                 {children}
             </ErpShell>
         </div>

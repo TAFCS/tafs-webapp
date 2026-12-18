@@ -59,11 +59,16 @@ export function Button({ variant = "secondary", size = "md", className, ...rest 
     );
 }
 
-/** Filled field: grey at rest, white with a brand outline while focused. */
+/** Field base: pick a border colour and fill with it. */
 export const fieldCls =
-    "h-8 w-full rounded-lg border border-transparent px-3 text-[13px] placeholder:text-ink-3 transition-colors duration-100 " +
+    "h-8 w-full rounded-lg border px-3 text-[13px] placeholder:text-ink-3 transition-colors duration-100 " +
     "focus:outline-none focus:border-brand focus:bg-canvas focus:ring-[3px] focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60";
-export const inputCls = `${fieldCls} bg-fill text-ink`;
+/** A 40px rounded search field; add a border colour and fill. */
+export const searchCls =
+    "h-10 w-full rounded-full border pl-10 pr-9 text-[14px] placeholder:text-ink-3 transition-colors duration-100 " +
+    "focus:outline-none focus:border-brand focus:bg-canvas focus:ring-[3px] focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60";
+/** White with a hairline, so it reads on the white sheet and on a tinted surface alike. */
+export const inputCls = `${fieldCls} border-line bg-canvas text-ink hover:border-line-strong`;
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
     return (

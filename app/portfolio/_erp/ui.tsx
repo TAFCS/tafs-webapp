@@ -2,57 +2,172 @@
 
 // Controls the mini ERP pages share. They mirror the real app's controls
 // (FilterDropdown, the student search, the Apply / None toggles) in the
-// DESIGN.md language: filled fields, segmented controls, menus that highlight
-// in the brand blue, sheets with 14px corners. No blur, no gradients.
+// DESIGN.md language: a plain header, flat tinted stat tiles, pill filters
+// with an "All filters" side panel, menus with checklists, sheets with 14px
+// corners. No blur, no gradients, no glows.
 import {
     createContext,
     useCallback,
     useContext,
     useEffect,
     useId,
+    useLayoutEffect,
     useRef,
     useState,
+    useSyncExternalStore,
     type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, ChevronsUpDown, Loader2, Search, X, type LucideIcon } from "lucide-react";
-import { cx, fieldCls, inputCls } from "../_components/ui";
+import { Bell, ChevronsUpDown, Loader2, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { Button, cx, inputCls, searchCls } from "../_components/ui";
 import { searchStudents, campusById, classById, type Student, type StudentMatch, type VoucherStatus } from "./fixtures";
 
 // ─── Page anatomy ────────────────────────────────────────────────────────────
 
-export function PageHeader({
-    icon: Icon,
-    title,
-    subtitle,
-    actions,
-    aside,
-}: {
-    icon?: LucideIcon;
-    title: string;
-    subtitle?: ReactNode;
-    actions?: ReactNode;
-    aside?: ReactNode;
-}) {
+/** Where the page sits ("Finance / Academic fees"), set by the shell from the URL. */
+export const CrumbContext = createContext("");
+
+const NOTIFICATIONS = [
+    { title: "Voucher held for release", body: "VCH-20500 for Hamza Qureshi (fee date 10 Jan 2027) is waiting in Pending Release.", at: "Today, 3:22 pm" },
+    { title: "Access changed", body: "Delete a voucher was turned off for bilal.ahmed in People & Access.", at: "Yesterday, 4:40 pm" },
+    { title: "Post-dated cheques due", body: "3 cheques clear this week. Review them in Post-dated Cheques.", at: "Yesterday" },
+];
+
+/** The bell beside a page's actions, with its notifications menu. */
+export function NotificationsBell() {
+    const [open, setOpen] = useState(false);
+    const [unread, setUnread] = useState(NOTIFICATIONS.length);
+    const ref = useRef<HTMLDivElement>(null);
+    const close = useCallback(() => setOpen(false), []);
+    useDismiss(open, close, ref);
     return (
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pb-1">
-            <div className="min-w-0">
-                <div className="flex items-center gap-3">
-                    {Icon && (
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-ink text-white">
-                            <Icon className="h-5 w-5" aria-hidden />
-                        </span>
-                    )}
-                    <h1 className="text-[30px] font-bold leading-9 tracking-[-0.025em] text-ink">{title}</h1>
-                    {aside}
+        <div ref={ref} className="relative">
+            <button
+                type="button"
+                onClick={() => {
+                    setOpen((o) => !o);
+                    setUnread(0);
+                }}
+                aria-label="View notifications"
+                aria-expanded={open}
+                className={cx("relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100", open ? "bg-brand-ink text-white" : "bg-fill text-ink-2 hover:bg-fill-2 hover:text-ink")}
+            >
+                <Bell className="h-4 w-4" aria-hidden />
+                {unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-highlight" aria-hidden />}
+            </button>
+            {open && (
+                <div className="absolute right-0 top-full z-40 mt-2 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float">
+                    <p className="border-b border-line px-4 py-3 text-[15px] font-semibold text-ink">Notifications</p>
+                    <ul>
+                        {NOTIFICATIONS.map((n) => (
+                            <li key={n.title} className="border-b border-line px-4 py-3 last:border-0">
+                                <p className="text-[13px] font-medium text-ink">{n.title}</p>
+                                <p className="mt-0.5 text-[12px] leading-[18px] text-ink-2">{n.body}</p>
+                                <p className="mt-1 text-[11px] text-ink-3">{n.at}</p>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
-                {subtitle && <p className="mt-1.5 max-w-[720px] text-[15px] leading-[22px] text-ink-2">{subtitle}</p>}
-            </div>
-            {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+            )}
         </div>
     );
 }
 
+/**
+ * The page's opening: where it sits, a bold title, one sentence, the actions
+ * and the bell on the right, and an optional row of stat tiles under it.
+ */
+export function PageHeader({
+    eyebrow,
+    title,
+    subtitle,
+    actions,
+    aside,
+    side,
+}: {
+    /** Overrides the shell's breadcrumb. */
+    eyebrow?: string;
+    title: string;
+    subtitle?: ReactNode;
+    actions?: ReactNode;
+    /** Sits beside the title, e.g. a mode tag. */
+    aside?: ReactNode;
+    /** StatCard tiles, laid out in a row under the header. */
+    side?: ReactNode;
+}) {
+    const crumb = useContext(CrumbContext);
+    const trail = eyebrow ?? crumb;
+    return (
+        <div className="space-y-6">
+            <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+                <div className="min-w-0">
+                    {trail && <p className="text-[13px] text-ink-3">{trail}</p>}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                        <h1 className="text-[30px] font-bold leading-9 tracking-[-0.025em] text-ink">{title}</h1>
+                        {aside}
+                    </div>
+                    {subtitle && <p className="mt-1 max-w-[680px] text-[14px] leading-5 text-ink-2">{subtitle}</p>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    {actions}
+                    <NotificationsBell />
+                </div>
+            </header>
+            {side && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">{side}</div>}
+        </div>
+    );
+}
+
+const TILE_TONES = { peach: "bg-highlight-tint", blue: "bg-brand-tint", green: "bg-ok-tint", neutral: "bg-sunken" } as const;
+
+/**
+ * A flat tinted stat tile: label, a bold figure, and an optional bar and note.
+ * Clickable tiles filter the page; the chosen one gets an ink outline.
+ */
+export function StatCard({
+    label,
+    value,
+    sub,
+    tone = "neutral",
+    valueTone,
+    progress,
+    active,
+    onClick,
+}: {
+    label: string;
+    value: ReactNode;
+    sub?: ReactNode;
+    tone?: keyof typeof TILE_TONES;
+    /** Colour the figure when it needs action. */
+    valueTone?: "bad";
+    /** 0–1: draws an orange bar under the figure. */
+    progress?: number;
+    active?: boolean;
+    onClick?: () => void;
+}) {
+    const body = (
+        <>
+            <span className="block text-[13px] font-medium text-ink-2">{label}</span>
+            <span className={cx("mt-2 block truncate text-[26px] font-bold leading-8 tracking-[-0.02em] tabular-nums", valueTone === "bad" ? "text-bad" : "text-ink")}>{value}</span>
+            {progress != null && (
+                <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-canvas" aria-hidden>
+                    <span className="block h-full rounded-full bg-highlight" style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }} />
+                </span>
+            )}
+            {sub && <span className="mt-auto block pt-2 text-[12px] text-ink-2">{sub}</span>}
+        </>
+    );
+    const cls = cx("flex min-w-0 flex-col rounded-xl px-5 py-4 text-left transition-shadow duration-100", TILE_TONES[tone], active && "ring-2 ring-inset ring-brand-ink");
+    return onClick ? (
+        <button type="button" onClick={onClick} aria-pressed={active} className={cx(cls, !active && "hover:ring-1 hover:ring-inset hover:ring-line-strong")}>
+            {body}
+        </button>
+    ) : (
+        <div className={cls}>{body}</div>
+    );
+}
+
+/** A white card with a hairline: tables, lists and small blocks sit in one. */
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
     return <div className={cx("rounded-xl border border-line bg-canvas", className)}>{children}</div>;
 }
@@ -112,35 +227,6 @@ export function Banner({
                 </button>
             )}
         </div>
-    );
-}
-
-export function Stat({ label, value, icon: Icon, active, onClick, sub }: { label: string; value: ReactNode; icon?: LucideIcon; active?: boolean; onClick?: () => void; sub?: ReactNode }) {
-    const body = (
-        <>
-            <div className="flex items-center gap-2">
-                {Icon && (
-                    <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors duration-100", active ? "bg-highlight text-white" : "bg-brand-line text-on-brand")}>
-                        <Icon className="h-3.5 w-3.5" aria-hidden />
-                    </span>
-                )}
-                <p className={cx("truncate text-[12px] font-medium", active ? "text-ink-2" : "text-on-brand")}>{label}</p>
-            </div>
-            <p className={cx("mt-2.5 text-[26px] font-bold leading-8 tracking-[-0.02em] tabular-nums", active ? "text-ink" : "text-white")}>{value}</p>
-            {sub && <p className={cx("mt-0.5 text-[12px]", active ? "text-ink-3" : "text-on-brand-2")}>{sub}</p>}
-        </>
-    );
-    const cls = cx(
-        "min-w-0 rounded-xl px-4 py-3.5 text-left transition-colors duration-100",
-        active ? "bg-canvas" : "bg-brand-ink-2",
-        onClick && !active && "hover:bg-brand-line",
-    );
-    return onClick ? (
-        <button type="button" onClick={onClick} className={cls} aria-pressed={active}>
-            {body}
-        </button>
-    ) : (
-        <div className={cls}>{body}</div>
     );
 }
 
@@ -303,9 +389,21 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
     }, [open, close, ref]);
 }
 
+// ─── Filters (DESIGN.md §6, CLAUDE.md Rule 1) ────────────────────────────────
+//
+// A list page shows a search, at most three quick filter pills and an "All
+// filters" button. The pills and the side panel change the same state, so
+// they always agree. Every filter is multi-select and empty means all; what
+// is set shows as removable chips under the toolbar.
+
+export type FilterOption<T> = { id: T; label: string; count?: number; group?: string };
+
+const checkCls = "h-4 w-4 shrink-0 cursor-pointer accent-[var(--color-brand)]";
+
 /**
- * The real FilterDropdown: label above, placeholder when empty ("All
- * Campuses"), a checklist popover, and its own clear. Empty means all.
+ * A quick filter pill: grey at rest, ink when set ("Campus", "Campus: North",
+ * "Class · 3"). It opens a checklist with counts, grouped when the options
+ * carry a group, with a find box once the list is long.
  */
 export function FilterDropdown<T extends string | number>({
     label,
@@ -315,27 +413,32 @@ export function FilterDropdown<T extends string | number>({
     placeholder,
     onToggle,
     onClear,
+    searchable,
 }: {
     label: string;
     icon?: LucideIcon;
     value: T[];
-    options: Array<{ id: T; label: string }>;
+    options: Array<FilterOption<T>>;
+    /** What an empty filter means, e.g. "All campuses". */
     placeholder: string;
     onToggle: (id: T) => void;
     onClear: () => void;
+    searchable?: boolean;
 }) {
     const [open, setOpen] = useState(false);
+    const [q, setQ] = useState("");
     const ref = useRef<HTMLDivElement>(null);
     const close = useCallback(() => setOpen(false), []);
     useDismiss(open, close, ref);
-    const id = useId();
     const first = options.find((o) => o.id === value[0])?.label;
     const shown = value.length === 0 ? label : value.length === 1 ? `${label}: ${first}` : `${label} · ${value.length}`;
+    const find = searchable ?? options.length > 8;
+    const list = q.trim() ? options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase())) : options;
+    const groups = [...new Set(list.map((o) => o.group ?? ""))].map((g) => ({ name: g, items: list.filter((o) => (o.group ?? "") === g) }));
 
     return (
         <div ref={ref} className="relative min-w-0">
             <button
-                id={id}
                 type="button"
                 title={value.length === 0 ? placeholder : undefined}
                 onClick={() => setOpen((o) => !o)}
@@ -344,36 +447,56 @@ export function FilterDropdown<T extends string | number>({
             >
                 {Icon && <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />}
                 <span className="truncate">{shown}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+                <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
             </button>
             {open && (
-                <div className="absolute left-0 top-full z-40 mt-1.5 w-max min-w-[240px] max-w-[320px] rounded-xl bg-canvas p-1.5 shadow-float">
-                    <ul role="listbox" aria-multiselectable className="max-h-64 overflow-y-auto">
-                        {options.map((o) => {
-                            const on = value.includes(o.id);
-                            return (
-                                <li key={String(o.id)}>
-                                    <button
-                                        type="button"
-                                        role="option"
-                                        aria-selected={on}
-                                        onClick={() => onToggle(o.id)}
-                                        className="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-ink hover:bg-brand hover:text-white"
-                                    >
-                                        <span className="flex w-4 shrink-0 justify-center text-brand group-hover:text-white">{on && <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />}</span>
-                                        <span className="truncate">{o.label}</span>
-                                    </button>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                    {value.length > 0 && (
-                        <div className="mt-1 border-t border-line pt-1">
-                            <button type="button" onClick={onClear} className="h-8 w-full rounded-md pl-8 pr-2 text-left text-[13px] text-ink-2 hover:bg-brand hover:text-white">
-                                Clear {label.toLowerCase()}
-                            </button>
+                <div role="dialog" aria-label={label} className="absolute left-0 top-full z-40 mt-1.5 w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float">
+                    {find && (
+                        <div className="px-2.5 pt-2.5">
+                            <label className="relative block">
+                                <span className="sr-only">Find a {label.toLowerCase()}</span>
+                                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+                                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Find a ${label.toLowerCase()}`} className={cx(inputCls, "pl-8")} />
+                            </label>
                         </div>
                     )}
+                    <div className="max-h-72 overflow-y-auto p-1.5">
+                        {list.length === 0 && <p className="px-2.5 py-2 text-[13px] text-ink-3">Nothing matches “{q.trim()}”.</p>}
+                        {groups.map((g) => {
+                            const allOn = g.items.every((o) => value.includes(o.id));
+                            return (
+                                <div key={g.name || "all"}>
+                                    {g.name && (
+                                        <p className="flex items-center justify-between px-2.5 pb-1 pt-2 text-[12px] font-medium text-ink-3">
+                                            {g.name}
+                                            <button
+                                                type="button"
+                                                onClick={() => g.items.filter((o) => value.includes(o.id) === allOn).forEach((o) => onToggle(o.id))}
+                                                className="font-semibold text-brand hover:underline"
+                                            >
+                                                {allOn ? "Clear" : "Select all"}
+                                            </button>
+                                        </p>
+                                    )}
+                                    {g.items.map((o) => (
+                                        <label key={String(o.id)} className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-ink hover:bg-sunken">
+                                            <input type="checkbox" checked={value.includes(o.id)} onChange={() => onToggle(o.id)} className={checkCls} />
+                                            <span className="truncate">{o.label}</span>
+                                            {o.count != null && <span className="ml-auto pl-2 text-[12px] tabular-nums text-ink-3">{o.count}</span>}
+                                        </label>
+                                    ))}
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div className="flex items-center justify-between border-t border-line bg-sunken px-3 py-2">
+                        <button type="button" onClick={onClear} disabled={value.length === 0} title={value.length === 0 ? `Nothing picked: showing ${placeholder.toLowerCase()}` : undefined} className="text-[13px] font-semibold text-ink-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50">
+                            Clear
+                        </button>
+                        <Button size="sm" variant="primary" onClick={close}>
+                            Done
+                        </Button>
+                    </div>
                 </div>
             )}
         </div>
@@ -381,6 +504,246 @@ export function FilterDropdown<T extends string | number>({
 }
 
 export const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
+/** The search that leads a filter toolbar: a 36px pill. */
+export function SearchPill({ value, onChange, placeholder, label, className }: { value: string; onChange: (v: string) => void; placeholder: string; label: string; className?: string }) {
+    return (
+        <label className={cx("relative block min-w-[220px] flex-1 sm:max-w-[360px]", className)}>
+            <span className="sr-only">{label}</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
+            <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cx(searchCls, "h-9 border-transparent bg-fill text-ink hover:bg-fill-2")} />
+        </label>
+    );
+}
+
+/** Opens and closes the side panel. Its orange badge counts the filter groups that are set. */
+export function AllFiltersButton({ open, count, onClick, controls }: { open: boolean; count: number; onClick: () => void; controls?: string }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-expanded={open}
+            aria-controls={controls}
+            className={cx(
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition-colors duration-100",
+                open ? "bg-brand-ink text-white hover:bg-brand-ink-2" : "bg-canvas text-ink ring-1 ring-inset ring-line-strong hover:bg-sunken",
+            )}
+        >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+            All filters
+            {count > 0 && <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-highlight-ink px-1 text-[11px] tabular-nums text-white">{count}</span>}
+        </button>
+    );
+}
+
+export type FilterChip = { key: string; label: string; onRemove: () => void };
+
+/** What is set, one removable chip per value, with Clear all and the row count. */
+export function FilterChips({ chips, onClearAll, trailing }: { chips: FilterChip[]; onClearAll: () => void; trailing?: ReactNode }) {
+    if (chips.length === 0 && !trailing) return null;
+    return (
+        <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+            {chips.map((c) => (
+                <span key={c.key} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-brand-tint pl-3 pr-1 text-[12px] font-medium text-brand-ink">
+                    {c.label}
+                    <button type="button" onClick={c.onRemove} aria-label={`Remove ${c.label}`} className="flex h-5 w-5 items-center justify-center rounded-full bg-canvas text-ink-2 hover:text-ink">
+                        <X className="h-3 w-3" strokeWidth={2.5} aria-hidden />
+                    </button>
+                </span>
+            ))}
+            {chips.length > 0 && (
+                <button type="button" onClick={onClearAll} className="h-7 px-2 text-[12px] font-semibold text-brand hover:underline">
+                    Clear all
+                </button>
+            )}
+            {trailing && <span className="ml-auto text-[13px] tabular-nums text-ink-3">{trailing}</span>}
+        </div>
+    );
+}
+
+const PANEL_EVENT = "tafs-portfolio-filters";
+const readPanel = (key: string) => {
+    try {
+        return window.localStorage.getItem(key) === "open";
+    } catch {
+        return false;
+    }
+};
+const subscribePanel = (onChange: () => void) => {
+    window.addEventListener("storage", onChange);
+    window.addEventListener(PANEL_EVENT, onChange);
+    return () => {
+        window.removeEventListener("storage", onChange);
+        window.removeEventListener(PANEL_EVENT, onChange);
+    };
+};
+
+/** The side panel's open state, remembered per page in this browser. Closed until the person opens it. */
+export function useFiltersPanel(page: string): [boolean, (open: boolean) => void] {
+    const key = `tafs-portfolio-filters:${page}`;
+    // Where storage is blocked, the panel still toggles for this visit.
+    const [fallback, setFallback] = useState<boolean | null>(null);
+    const stored = useSyncExternalStore(
+        subscribePanel,
+        () => readPanel(key),
+        () => false,
+    );
+    const set = useCallback(
+        (v: boolean) => {
+            try {
+                window.localStorage.setItem(key, v ? "open" : "closed");
+                window.dispatchEvent(new Event(PANEL_EVENT));
+            } catch {
+                setFallback(v);
+            }
+        },
+        [key],
+    );
+    return [fallback ?? stored, set];
+}
+
+/**
+ * The toolbar and table, with the filters panel beside them when it is open.
+ * Where there is no room for both, the panel slides over the page instead.
+ */
+export function FilterLayout({ open, onClose, panel, children }: { open: boolean; onClose: () => void; panel: ReactNode; children: ReactNode }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const [wide, setWide] = useState(true);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const measure = () => setWide(el.getBoundingClientRect().width >= 1000);
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    return (
+        <div ref={ref} className="flex items-start gap-6">
+            <div className="min-w-0 flex-1 space-y-4">{children}</div>
+            {open && wide && <div className="sticky top-0 max-h-[calc(100dvh-3rem)] w-[300px] shrink-0 overflow-y-auto rounded-xl">{panel}</div>}
+            {open && !wide && <PanelSheet onClose={onClose}>{panel}</PanelSheet>}
+        </div>
+    );
+}
+
+function PanelSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+    useEsc(onClose);
+    return (
+        <Overlay>
+            <div className="absolute inset-0 flex justify-end bg-black/25 p-2" onMouseDown={onClose}>
+                <div className="h-full w-full max-w-[340px] overflow-y-auto rounded-[14px] bg-brand-tint shadow-window" onMouseDown={(e) => e.stopPropagation()}>
+                    {children}
+                </div>
+            </div>
+        </Overlay>
+    );
+}
+
+/** The "All filters" panel: a flat brand-tint block with every filter group. Changes apply as they are made. */
+export function FiltersPanel({ id, setCount, onClear, onClose, children }: { id?: string; setCount: number; onClear: () => void; onClose: () => void; children: ReactNode }) {
+    return (
+        <aside id={id} aria-label="All filters" className="flex min-h-full flex-col gap-5 rounded-xl bg-brand-tint p-5">
+            <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[17px] font-semibold text-ink">All filters</h2>
+                <div className="flex items-center gap-3">
+                    {setCount > 0 && (
+                        <button type="button" onClick={onClear} className="text-[13px] font-semibold text-brand hover:underline">
+                            Clear {setCount}
+                        </button>
+                    )}
+                    <button type="button" onClick={onClose} aria-label="Close filters" className="flex h-7 w-7 items-center justify-center rounded-full bg-canvas text-ink-2 hover:text-ink">
+                        <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    </button>
+                </div>
+            </div>
+            {children}
+        </aside>
+    );
+}
+
+/** One group in the panel: a label, and what an empty choice means. */
+export function FilterGroup({ label, empty, set, children }: { label: string; empty?: string; set?: boolean; children: ReactNode }) {
+    return (
+        <div role="group" aria-label={label}>
+            <p className="mb-2 flex items-baseline justify-between gap-2 text-[13px] font-semibold text-ink">
+                {label}
+                {empty && !set && <span className="font-normal text-ink-3">{empty}</span>}
+            </p>
+            {children}
+        </div>
+    );
+}
+
+/** Checkbox rows with counts on a white card, for statuses and other short lists. */
+export function CheckList<T extends string | number>({ options, value, onToggle }: { options: Array<FilterOption<T>>; value: T[]; onToggle: (id: T) => void }) {
+    return (
+        <div className="rounded-[10px] bg-canvas p-1">
+            {options.map((o) => (
+                <label key={String(o.id)} className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-ink hover:bg-sunken">
+                    <input type="checkbox" checked={value.includes(o.id)} onChange={() => onToggle(o.id)} className={checkCls} />
+                    <span className="truncate">{o.label}</span>
+                    {o.count != null && <span className="ml-auto pl-2 text-[12px] tabular-nums text-ink-3">{o.count}</span>}
+                </label>
+            ))}
+        </div>
+    );
+}
+
+/** Small pills you tap on and off: white at rest, ink when chosen. */
+export function ChoicePills<T extends string | number>({ options, value, onToggle }: { options: Array<FilterOption<T>>; value: T[]; onToggle: (id: T) => void }) {
+    return (
+        <div className="flex flex-wrap gap-1.5">
+            {options.map((o) => {
+                const on = value.includes(o.id);
+                return (
+                    <button
+                        key={String(o.id)}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => onToggle(o.id)}
+                        className={cx("inline-flex h-[30px] items-center rounded-full px-3 text-[13px] transition-colors duration-100", on ? "bg-brand-ink font-semibold text-white" : "bg-canvas font-medium text-ink hover:bg-sunken")}
+                    >
+                        {o.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/** Two or three big toggles with a count under each, for campuses and other short, important lists. */
+export function ToggleTiles<T extends string | number>({ options, value, onToggle, unit }: { options: Array<FilterOption<T>>; value: T[]; onToggle: (id: T) => void; unit: string }) {
+    return (
+        <div className="grid grid-cols-2 gap-2">
+            {options.map((o) => {
+                const on = value.includes(o.id);
+                return (
+                    <button
+                        key={String(o.id)}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => onToggle(o.id)}
+                        className={cx("min-w-0 rounded-[10px] px-3 py-2.5 text-left transition-colors duration-100", on ? "bg-brand-ink text-white" : "bg-canvas text-ink hover:bg-sunken")}
+                    >
+                        <span className="block truncate text-[13px] font-semibold">{o.label}</span>
+                        {o.count != null && <span className={cx("block text-[12px] tabular-nums", on ? "text-on-brand" : "text-ink-3")}>{o.count} {unit}</span>}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/** A labelled date field for the panel. */
+export function DateField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+    return (
+        <label htmlFor={id} className="block min-w-0 flex-1 text-[12px] font-medium text-ink-2">
+            {label}
+            <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} className={cx(inputCls, "mt-1.5 tabular-nums")} />
+        </label>
+    );
+}
 
 // ─── Student search (GET /v1/students/search-simple in the real app) ─────────
 
@@ -392,6 +755,7 @@ export function StudentSearch({
     id,
     autoFocus,
     onInk,
+    filled,
 }: {
     onPick: (s: Student) => void;
     disabled?: boolean;
@@ -399,6 +763,8 @@ export function StudentSearch({
     autoFocus?: boolean;
     /** Sitting on the ink band: a white field. */
     onInk?: boolean;
+    /** Leading a filter toolbar: a 36px grey pill like the filters beside it. */
+    filled?: boolean;
 }) {
     const [q, setQ] = useState("");
     const [debounced, setDebounced] = useState("");
@@ -456,7 +822,7 @@ export function StudentSearch({
                 aria-controls={listId}
                 aria-expanded={open && q.trim() !== ""}
                 aria-autocomplete="list"
-                className={cx(fieldCls, "h-10 rounded-full pl-10 pr-9 text-[14px]", onInk ? "bg-canvas text-ink" : "bg-fill text-ink")}
+                className={cx(searchCls, "text-ink", onInk ? "border-transparent bg-canvas" : filled ? "h-9 border-transparent bg-fill hover:bg-fill-2" : "border-line bg-canvas hover:border-line-strong")}
             />
             {typing && q.trim() !== "" && <Loader2 className="absolute right-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-ink-3" aria-label="Searching" />}
             {open && q.trim() !== "" && !typing && (

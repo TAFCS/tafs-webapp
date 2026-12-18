@@ -12,7 +12,6 @@ import {
     Calendar,
     CheckCircle2,
     ChevronLeft,
-    CreditCard,
     Download,
     FileSearch,
     FileText,
@@ -184,7 +183,6 @@ export function FeeChallanPage() {
     return (
         <div className="space-y-4">
             <PageHeader
-                icon={CreditCard}
                 title="Fee Challan Generator"
                 subtitle="Issue and manage student fee vouchers with custom validity."
                 actions={

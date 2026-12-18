@@ -16,10 +16,12 @@ like a well-made instrument, not a landing page: quiet, dense where the work is
 dense, obvious where the work is risky. Hierarchy comes from **type, spacing and
 alignment**. Never from colour, effects or decoration.
 
-The look: a white page, bold ink titles, grey pill controls that turn navy
-when chosen, a navy **ink band** for the one block that frames the page (its
-stats or its context bar), and orange for the page's one main action. The
-system font, menus that highlight in the accent. Flat and opaque, always.
+The look: a navy frame holding the sidebar, and the page on one white
+rounded panel inside it. Bold ink titles, a row of flat tinted **stat tiles**
+under the header, grey pill controls that turn navy when chosen, and orange
+for the page's one main action. Filters stay out of the way: a search, at most
+three quick pills, and an **All filters** panel that opens only when asked.
+The system font. Flat and opaque, always.
 
 Ask of every element: *would a careful human designer at Apple, Stripe or
 Linear have put this here?* If it is only there to look "modern", delete it.
@@ -44,7 +46,7 @@ None of these ship. No exceptions for "just this one hero".
 | Emoji as icons; icons on every label and button | Lucide icon only when it adds meaning or saves space |
 | Pill badges with filled saturated backgrounds as status labels | Small text + 8px dot, or a flat tinted tag. Only a selected filter capsule fills with the accent |
 | Entrance animations, staggered fades, bouncing, `animate-pulse` decoration | Instant render. 120ms colour/opacity transitions on interaction only |
-| Big rounded corners on cards (`rounded-3xl`, `rounded-2xl` on anything but the ink band) | Pill controls, 12px containers, 14px sheets, 16px ink band |
+| Big rounded corners on cards (`rounded-3xl`, `rounded-2xl` on anything but the ink band and the app panel) | Pill controls, 12px containers and tiles, 14px sheets, 16px ink band and app panel |
 | Centered everything | Left-aligned text; numbers right-aligned |
 | Stock copy ("Seamlessly manage…", "Unlock insights") | Say what the thing does, in the words staff use |
 | Fake data that looks fake ("John Doe", "Lorem ipsum", 123-456) | Realistic, plausible fixtures |
@@ -85,6 +87,11 @@ Rules:
 - **90% of every working screen is neutral.** Accent marks the one thing to do
   or the thing that is selected. If three things on a screen are blue, two are
   wrong.
+- **Stat tiles are the one place for soft colour.** The row of tiles under a
+  page header may use flat tints: `highlight-tint` (peach) for the money
+  figure, `brand-tint` for the second, `sunken` for the rest; `ok-tint` only
+  for a figure that is good news. One row per page, never elsewhere, never a
+  different hue per tile beyond these.
 - Status colour goes on a **dot or the text**, not a filled pill. Tints are for
   whole rows or blocks (a diff line, a settled month), not for badges.
 - Destructive buttons are neutral until hover/confirm; the confirm step is red.
@@ -153,10 +160,12 @@ without a typewriter look. Mono is for code only.
 - **4px grid.** Use 4, 8, 12, 16, 24, 32, 48, 64. Nothing in between.
 - Inside a component: 8–12. Between related blocks: 16–24. Between sections: 48.
 - Radius: `8px` controls (button, input, tag, menu row), `12px` containers
-  (card, stat, menu, popover), `14px` sheets (modal, drawer). `rounded-full`
-  for avatars, status dots, switches, close buttons and filter capsules.
-- Surfaces: content sits in white `rounded-xl` cards with a 1px `line` border
-  on the `sunken` ground. One level of card; never a card inside a card.
+  (card, stat tile, menu, popover, filters panel), `14px` sheets (modal,
+  drawer), `16px` the ink band and the app panel. `rounded-full` for avatars,
+  status dots, switches, close buttons and filter capsules.
+- Surfaces: the page sits on the white app panel inside the navy frame.
+  Tables and lists sit in white `rounded-xl` cards with a 1px `line` border.
+  One level of card; never a card inside a card.
 - Borders: 1px `line`. Inputs have no border at rest (they are filled).
 - Shadows, all neutral black, never tinted:
   - `shadow-thumb`: raised controls only: buttons, the segmented thumb, the
@@ -175,18 +184,24 @@ Every page in the app has the same skeleton, in this order:
 ```
 ┌──────────────────────────────────────────────────────────┐
 │ Breadcrumb (13px, ink-3)                                  │
-│ Page title (28/600)                      [Primary action] │
+│ Page title (30/700)          [Secondary] [Primary] (bell) │
 │ One sentence: what this page is for (ink-2)               │
 ├──────────────────────────────────────────────────────────┤
-│ Toolbar: [Search……………] [Filter ▾][Filter ▾]  Clear   n rows│
-├──────────────────────────────────────────────────────────┤
-│ Content: table / form / detail                            │
-│                                                            │
-├──────────────────────────────────────────────────────────┤
-│ Footer: pagination or totals                              │
-└──────────────────────────────────────────────────────────┘
+│ Stat tiles: [Collected ▬▬▬] [Outstanding] [Overdue] [Held]│
+├──────────────────────────────────────────┬───────────────┤
+│ [Search……] [Status ▾][Campus ▾][Class ▾] [⚙ All filters 2]│ All filters   │
+│ (Unpaid ×) (North Campus ×)  Clear all        41 of 79   │ (only when    │
+├──────────────────────────────────────────┤  opened)      │
+│ Content: table / form / detail            │               │
+├──────────────────────────────────────────┤               │
+│ Footer: pagination or totals              │               │
+└──────────────────────────────────────────┴───────────────┘
 ```
 
+- **The frame.** A `brand-ink` frame holds the sidebar (brand, the signed-in
+  user, modules with the open module's pages, sign out) and one white panel,
+  16px radius, inset 12px, that the page scrolls in. No top bar: the page
+  header carries the breadcrumb, the actions and the notifications bell.
 - **One primary action per page**, top right. Everything else is secondary or
   lives in the row / toolbar.
 - Content max width: 1200px for tables, 720px for forms, 65ch for prose.
@@ -215,14 +230,38 @@ white with a 1px `accent` border and a 3px `accent` ring at 20% (the system
 focus ring; solid, never blurred). Selects show the ⇅ chevrons. Label above, 13px/500 `ink`; help text below, 12px
 `ink-3`. Every input has a visible label and its unit (see memory rule).
 
-**Filter (multi-select, per CLAUDE.md Rule 1)**: a pill (`pillCls`) labelled
-with its own name (`Campus ▾`, `Campus: North`, `Class · 2`): `fill` at rest,
-`brand-ink` with white text when set. It opens a menu: rows highlight in the
-accent with white text, and a checkmark marks each chosen value. Status
-filters are pills you toggle directly; dates are `DatePill`. Filters sit in
-one toolbar row under the header, not inside a card. Search is a 40px pill. Empty means all. A single
-"Clear" ghost button appears when any filter is set. State round-trips through
-the URL.
+**Filters (multi-select, per CLAUDE.md Rule 1)**: a data page never shows
+every filter at once. Its toolbar is one row:
+- **Search** first: a 36px grey pill.
+- **At most three quick pills**, the filters people use most (`FilterDropdown`).
+  A pill is labelled with its own name (`Campus`, `Campus: North`,
+  `Class · 2`): `fill` at rest, `brand-ink` with white text when set. It opens
+  a checklist menu: a checkbox and a count per value, grouped when the values
+  have groups (Primary, Middle, O Level) with "Select all" per group, a find
+  box once the list passes eight, and Clear / Done in a `sunken` footer.
+- **All filters** (`AllFiltersButton`) last: white with a hairline, `brand-ink`
+  while open, an orange badge counting the filter groups that are set. It
+  opens the **filters panel** (`FiltersPanel`): a flat `brand-tint` block,
+  300px, beside the toolbar and table, holding every filter, the quick ones
+  included. Short lists are checklists with counts (`CheckList`); two or three
+  important values are big toggles (`ToggleTiles`); longer value sets are
+  small pills (`ChoicePills`); dates are labelled fields. Changes apply as they
+  are made; there is no Apply button. The panel is closed until opened, is
+  remembered per page, and slides over the page when there is no room beside
+  the table.
+- Under the toolbar, **chips** (`FilterChips`): one removable chip per chosen
+  value, "Clear all", and the row count on the right ("41 of 79 vouchers").
+
+The pills and the panel change the same state, so they always agree. Each
+option's count is what picking it would show, given the other filters. Empty
+means all. State round-trips through the URL in the app (the portfolio's
+fixtures keep it in memory).
+
+**Stat tile** (`StatCard`): a flat tinted block, 12px radius, no border or
+shadow. Label 13/500 `ink-2`, figure 26/700, an optional orange progress bar
+on a white track, and a note at the foot in `ink-2`. A figure that needs
+action takes `bad`. A tile that filters the page is a button: hover draws a
+hairline, chosen draws a 2px `brand-ink` outline. Four to a row at most.
 
 **Table**: the workhorse.
 - Inside a white card. Header row white, 12px sentence-case labels in `ink-3`,

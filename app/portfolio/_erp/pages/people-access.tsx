@@ -4,8 +4,8 @@
 // drawer with Identity, Job, Access (packs, tiles, sub-permissions) and Scope.
 // A tile or sub-permission is allowed by the role, a pack, or an explicit
 // grant; an explicit deny wins.
-import { useMemo, useState } from "react";
-import { Activity, Briefcase, Check, ChevronDown, ChevronRight, Eye, Search, Smartphone, UserCheck, UserCog, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { Check, ChevronDown, ChevronRight, Eye, Smartphone, UserCheck, UserMinus, UserPlus, X } from "lucide-react";
 import { Button, cx, fieldCls, inputCls } from "../../_components/ui";
 import {
     CAMPUSES,
@@ -28,7 +28,31 @@ import {
     type StaffRole,
     type TileAction,
 } from "../fixtures";
-import { Checkbox, Drawer, FieldLabel, InkBand, PageHeader, Panel, Select, Stat, Tabs, useToast } from "../ui";
+import {
+    AllFiltersButton,
+    CheckList,
+    Checkbox,
+    ChoicePills,
+    Drawer,
+    FieldLabel,
+    FilterChips,
+    FilterDropdown,
+    FilterGroup,
+    FilterLayout,
+    FiltersPanel,
+    PageHeader,
+    Panel,
+    SearchPill,
+    Select,
+    StatCard,
+    Tabs,
+    ToggleTiles,
+    toggleIn,
+    useFiltersPanel,
+    useToast,
+    type FilterChip,
+    type FilterOption,
+} from "../ui";
 
 type Tab = "identity" | "job" | "access" | "scope";
 
@@ -60,86 +84,177 @@ function AllowDeny({ state, onAllow, onDeny, small }: { state: "allowed" | "deni
     );
 }
 
+type PersonState = "active" | "inactive";
+type PayrollState = "on" | "off";
+type PeopleDim = "role" | "state" | "campus" | "department" | "payroll";
+
 export function PeopleAccessPage() {
     const toast = useToast();
     const [people, setPeople] = useState<Person[]>(PEOPLE);
+    const [panelOpen, setPanelOpen] = useFiltersPanel("people");
     const [q, setQ] = useState("");
+    const [roles, setRoles] = useState<StaffRole[]>([]);
+    const [states, setStates] = useState<PersonState[]>([]);
+    const [campusIds, setCampusIds] = useState<number[]>([]);
+    const [departmentIds, setDepartmentIds] = useState<number[]>([]);
+    const [payroll, setPayroll] = useState<PayrollState[]>([]);
     const [openId, setOpenId] = useState<number | null>(null);
-    const filtered = people.filter((p) => `${p.full_name} ${p.username}`.toLowerCase().includes(q.trim().toLowerCase()));
+
+    // Every filter but `skip`, so each option's count says what picking it would show.
+    const passes = (p: Person, skip?: PeopleDim) => {
+        const e = employeeById(p.employee_id);
+        if (q.trim() && !`${p.full_name} ${p.username}`.toLowerCase().includes(q.trim().toLowerCase())) return false;
+        if (skip !== "role" && roles.length && !roles.includes(p.role)) return false;
+        if (skip !== "state" && states.length && !states.includes(p.is_active ? "active" : "inactive")) return false;
+        if (skip !== "campus" && campusIds.length && !(e && campusIds.includes(e.campus_id))) return false;
+        if (skip !== "department" && departmentIds.length && !(e && e.department_id != null && departmentIds.includes(e.department_id))) return false;
+        if (skip !== "payroll" && payroll.length && !payroll.includes(p.payroll ? "on" : "off")) return false;
+        return true;
+    };
+    const countBy = (skip: PeopleDim, hit: (p: Person) => boolean) => people.filter((p) => passes(p, skip) && hit(p)).length;
+    const filtered = people.filter((p) => passes(p));
     const open = people.find((p) => p.id === openId) ?? null;
 
+    const roleOpts = STAFF_ROLES.map((r) => ({ id: r, label: roleLabel(r), count: countBy("role", (p) => p.role === r) })).filter((o) => people.some((p) => p.role === o.id));
+    const stateOpts: Array<FilterOption<PersonState>> = [
+        { id: "active", label: "Active", count: countBy("state", (p) => p.is_active) },
+        { id: "inactive", label: "Inactive", count: countBy("state", (p) => !p.is_active) },
+    ];
+    const campusOpts = CAMPUSES.slice(0, 2).map((c) => ({ id: c.id, label: c.name, count: countBy("campus", (p) => employeeById(p.employee_id)?.campus_id === c.id) }));
+    const departmentOpts = DEPARTMENTS.map((d) => ({ id: d.id, label: d.name }));
+    const payrollOpts: Array<FilterOption<PayrollState>> = [
+        { id: "on", label: "On payroll" },
+        { id: "off", label: "Not on payroll" },
+    ];
+
+    const setCount = [roles.length, states.length, campusIds.length, departmentIds.length, payroll.length].filter(Boolean).length;
+    const toggler =
+        <A,>(set: Dispatch<SetStateAction<A[]>>) =>
+        (id: A) =>
+            set((l) => toggleIn(l, id));
+    const clearAll = () => {
+        setQ("");
+        setRoles([]);
+        setStates([]);
+        setCampusIds([]);
+        setDepartmentIds([]);
+        setPayroll([]);
+    };
+    const chips: FilterChip[] = [
+        ...roles.map((r) => ({ key: `r-${r}`, label: roleLabel(r), onRemove: () => toggler(setRoles)(r) })),
+        ...states.map((s) => ({ key: `s-${s}`, label: s === "active" ? "Active" : "Inactive", onRemove: () => toggler(setStates)(s) })),
+        ...campusIds.map((id) => ({ key: `c-${id}`, label: campusById(id)?.name ?? "", onRemove: () => toggler(setCampusIds)(id) })),
+        ...departmentIds.map((id) => ({ key: `d-${id}`, label: departmentById(id)?.name ?? "", onRemove: () => toggler(setDepartmentIds)(id) })),
+        ...payroll.map((v) => ({ key: `p-${v}`, label: v === "on" ? "On payroll" : "Not on payroll", onRemove: () => toggler(setPayroll)(v) })),
+    ];
+    const onlyActive = states.length === 1 && states[0] === "active";
+    const activeCount = people.filter((p) => p.is_active).length;
+
+    const panel = (
+        <FiltersPanel id="people-filters" setCount={setCount} onClear={clearAll} onClose={() => setPanelOpen(false)}>
+            <FilterGroup label="Role" empty="Any role" set={roles.length > 0}>
+                <CheckList options={roleOpts} value={roles} onToggle={toggler(setRoles)} />
+            </FilterGroup>
+            <FilterGroup label="Status" empty="Active and inactive" set={states.length > 0}>
+                <ToggleTiles options={stateOpts} value={states} onToggle={toggler(setStates)} unit="people" />
+            </FilterGroup>
+            <FilterGroup label="Campus" empty="Any campus" set={campusIds.length > 0}>
+                <ToggleTiles options={campusOpts} value={campusIds} onToggle={toggler(setCampusIds)} unit="people" />
+            </FilterGroup>
+            <FilterGroup label="Department" empty="Any department" set={departmentIds.length > 0}>
+                <ChoicePills options={departmentOpts} value={departmentIds} onToggle={toggler(setDepartmentIds)} />
+            </FilterGroup>
+            <FilterGroup label="Payroll" empty="Either" set={payroll.length > 0}>
+                <ChoicePills options={payrollOpts} value={payroll} onToggle={toggler(setPayroll)} />
+            </FilterGroup>
+        </FiltersPanel>
+    );
+
     return (
-        <div className="space-y-4">
+        <div className="space-y-6">
             <PageHeader
-                icon={UserCog}
                 title="People & Access"
                 subtitle="Create a person, set their job, and grant TAFSync tiles in one place."
                 actions={
-                    <Button variant="primary" disabled title="Creating people writes accounts; this demo edits the existing ones">
+                    <Button variant="cta" disabled title="Creating people writes accounts; this demo edits the existing ones">
                         <UserPlus className="h-4 w-4" aria-hidden /> New person
                     </Button>
                 }
+                side={
+                    <>
+                        <StatCard tone="blue" label="People" value={people.length} sub="With a TAFSync sign-in" />
+                        <StatCard tone="peach" label="Active" value={activeCount} sub={onlyActive ? "Showing only these" : `${people.length - activeCount} can't sign in. Show active`} active={onlyActive} onClick={() => setStates(onlyActive ? [] : ["active"])} />
+                        <StatCard label="On payroll" value={people.filter((p) => p.payroll).length} sub="Linked to an employee record" />
+                    </>
+                }
             />
-            <InkBand title="Who has access">
-                <div className="grid grid-cols-3 gap-2 sm:max-w-[600px]">
-                    <Stat label="People" value={people.length} icon={Users} />
-                    <Stat label="Active" value={people.filter((p) => p.is_active).length} icon={Activity} />
-                    <Stat label="On payroll" value={people.filter((p) => p.payroll).length} icon={Briefcase} />
+
+            <FilterLayout open={panelOpen} onClose={() => setPanelOpen(false)} panel={panel}>
+                <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <SearchPill label="Search people" value={q} onChange={setQ} placeholder="Search by name or username…" />
+                        <FilterDropdown label="Role" value={roles} options={roleOpts} placeholder="Any role" onToggle={toggler(setRoles)} onClear={() => setRoles([])} />
+                        <FilterDropdown label="Status" value={states} options={stateOpts} placeholder="Active and inactive" onToggle={toggler(setStates)} onClear={() => setStates([])} />
+                        <FilterDropdown label="Campus" value={campusIds} options={campusOpts} placeholder="Any campus" onToggle={toggler(setCampusIds)} onClear={() => setCampusIds([])} />
+                        <AllFiltersButton open={panelOpen} count={setCount} onClick={() => setPanelOpen(!panelOpen)} controls="people-filters" />
+                    </div>
+                    <FilterChips chips={chips} onClearAll={clearAll} trailing={`${filtered.length} of ${people.length} people`} />
                 </div>
-            </InkBand>
-            <div className="relative max-w-[420px]">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
-                <input type="search" className={cx(fieldCls, "h-10 rounded-full bg-fill pl-10 text-[14px] text-ink")} placeholder="Search by name or username…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
-            </div>
-            <Panel className="overflow-hidden">
-                {filtered.length === 0 ? (
-                    <p className="px-4 py-10 text-center text-[13px] text-ink-3">No people match that search.</p>
-                ) : (
-                    <ul>
-                        {filtered.map((p) => {
-                            const e = employeeById(p.employee_id);
-                            return (
-                                <li key={p.id} className="flex items-center gap-2 border-b border-line px-2 last:border-0 hover:bg-sunken">
-                                    <button type="button" onClick={() => setOpenId(p.id)} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left">
-                                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[11px] font-semibold text-brand">
-                                            {p.full_name.split(/[\s.]/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
-                                        </span>
-                                        <span className="min-w-0">
-                                            <span className="flex flex-wrap items-center gap-2">
-                                                <span className="text-[14px] font-medium text-ink">{p.full_name}</span>
-                                                <RoleTag role={p.role} />
-                                                <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
-                                                    <span className={cx("h-1.5 w-1.5 rounded-full", p.is_active ? "bg-ok" : "bg-line-strong")} aria-hidden />
-                                                    {p.is_active ? "Active" : "Inactive"}
+                <Panel className="overflow-hidden">
+                    {filtered.length === 0 ? (
+                        <div className="px-4 py-10 text-center">
+                            <p className="text-[13px] text-ink-2">No people match {setCount > 0 ? "these filters" : "that search"}.</p>
+                            <Button className="mt-3" onClick={clearAll}>
+                                <X className="h-4 w-4" aria-hidden /> Clear {setCount > 0 ? "filters" : "search"}
+                            </Button>
+                        </div>
+                    ) : (
+                        <ul>
+                            {filtered.map((p) => {
+                                const e = employeeById(p.employee_id);
+                                return (
+                                    <li key={p.id} className="flex items-center gap-2 border-b border-line px-2 last:border-0 hover:bg-sunken">
+                                        <button type="button" onClick={() => setOpenId(p.id)} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left">
+                                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[11px] font-semibold text-brand">
+                                                {p.full_name.split(/[\s.]/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
+                                            </span>
+                                            <span className="min-w-0">
+                                                <span className="flex flex-wrap items-center gap-2">
+                                                    <span className="text-[14px] font-medium text-ink">{p.full_name}</span>
+                                                    <RoleTag role={p.role} />
+                                                    <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
+                                                        <span className={cx("h-1.5 w-1.5 rounded-full", p.is_active ? "bg-ok" : "bg-line-strong")} aria-hidden />
+                                                        {p.is_active ? "Active" : "Inactive"}
+                                                    </span>
+                                                </span>
+                                                <span className="block truncate text-[12px] text-ink-3">
+                                                    <span className="tabular-nums">{p.username}</span>
+                                                    {e && ` · ${departmentById(e.department_id)?.name} · ${campusById(e.campus_id)?.name}`}
+                                                    {!p.payroll && " · not on payroll"}
                                                 </span>
                                             </span>
-                                            <span className="block truncate text-[12px] text-ink-3">
-                                                <span className="tabular-nums">{p.username}</span>
-                                                {e && ` · ${departmentById(e.department_id)?.name} · ${campusById(e.campus_id)?.name}`}
-                                                {!p.payroll && " · not on payroll"}
-                                            </span>
-                                        </span>
-                                    </button>
-                                    <button type="button" title="Reveal password: not available in the demo, accounts here have none" disabled className="rounded-lg p-1.5 text-ink-3 opacity-40">
-                                        <Eye className="h-4 w-4" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        title={p.is_active ? "Deactivate" : "Activate"}
-                                        onClick={() => {
-                                            setPeople((l) => l.map((x) => (x.id === p.id ? { ...x, is_active: !x.is_active } : x)));
-                                            toast(`${p.username} ${p.is_active ? "deactivated: they can no longer sign in" : "activated"}.`);
-                                        }}
-                                        className="rounded-lg p-1.5 text-ink-3 hover:bg-canvas hover:text-ink"
-                                    >
-                                        {p.is_active ? <UserMinus className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
-                                    </button>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </Panel>
+                                        </button>
+                                        <button type="button" title="Reveal password: not available in the demo, accounts here have none" disabled className="rounded-lg p-1.5 text-ink-3 opacity-40">
+                                            <Eye className="h-4 w-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            title={p.is_active ? "Deactivate" : "Activate"}
+                                            onClick={() => {
+                                                setPeople((l) => l.map((x) => (x.id === p.id ? { ...x, is_active: !x.is_active } : x)));
+                                                toast(`${p.username} ${p.is_active ? "deactivated: they can no longer sign in" : "activated"}.`);
+                                            }}
+                                            className="rounded-lg p-1.5 text-ink-3 hover:bg-canvas hover:text-ink"
+                                        >
+                                            {p.is_active ? <UserMinus className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </Panel>
+            </FilterLayout>
             {open && (
                 <PersonDrawer
                     key={open.id}
@@ -260,7 +375,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                             ].map(([k, v]) => (
                                 <div key={k as string}>
                                     <FieldLabel>{k}</FieldLabel>
-                                    <div className={cx(fieldCls, "flex items-center bg-sunken text-ink", (k as string).includes("pay") && "tabular-nums")}>{v}</div>
+                                    <div className={cx(fieldCls, "flex items-center border-transparent bg-fill text-ink", (k as string).includes("pay") && "tabular-nums")}>{v}</div>
                                 </div>
                             ))}
                             <div className="sm:col-span-2">
