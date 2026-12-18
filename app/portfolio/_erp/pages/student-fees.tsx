@@ -1,7 +1,8 @@
 "use client";
 
 // Mirror of app/(dashboard)/studentwise-fees/page.tsx: one student's fee
-// heads for a session in an editable grid, grouped by month. The student sits
+// heads for a session in the same editable grid as the real page (its
+// original look: row actions, frequency, status chips, totals footer). The student sits
 // on the ink band, the year's figures in tiles, and where the draft stands in
 // one line of status pills. Issued, paid and bundled rows lock; edits stay a
 // draft until Save schedule.
@@ -9,12 +10,14 @@ import { Fragment, useMemo, useState, type KeyboardEvent } from "react";
 import {
     AlertTriangle,
     Ban,
+    ChevronDown,
     ChevronsUpDown,
     ClipboardList,
     CreditCard,
     GraduationCap,
     Info,
     LayoutGrid,
+    Layers,
     Lock,
     Minus,
     Pencil,
@@ -26,7 +29,7 @@ import {
     Undo2,
     X,
 } from "lucide-react";
-import { Button, Tag, cx, inputCls } from "../../_components/ui";
+import { Button, cx, inputCls } from "../../_components/ui";
 import {
     ACADEMIC_YEARS,
     AUDIT_LOGS,
@@ -50,7 +53,7 @@ import {
     type Month,
     type Student,
 } from "../fixtures";
-import { Banner, Checkbox, Drawer, FieldLabel, FilterDropdown, InkBand, InkChip, Modal, PageHeader, Panel, Select, StatCard, StudentSearch, Tabs, toggleIn, useToast } from "../ui";
+import { Banner, Drawer, FieldLabel, FilterDropdown, InkBand, InkChip, Modal, PageHeader, Panel, Select, StatCard, StudentSearch, Tabs, toggleIn, useToast } from "../ui";
 
 type Row = Omit<FeeRow, "amount" | "scholarship"> & {
     amount: string;
@@ -103,6 +106,8 @@ export function StudentFeesPage() {
     const [editingFlags, setEditingFlags] = useState(false);
     const [modal, setModal] = useState<null | "discount" | "scholarship" | "tuition" | "reset" | "transfer" | "installment" | "audit" | "bulk">(null);
     const [waiving, setWaiving] = useState<Row | null>(null);
+    /** The focused grid cell, ringed as on the real page. */
+    const [active, setActive] = useState<{ rid: string; col: string } | null>(null);
     const [sessionAudit, setSessionAudit] = useState<Array<{ at: string; text: string }>>([]);
 
     const load = (s: Student, y: string) => {
@@ -209,9 +214,6 @@ export function StudentFeesPage() {
     const pending = rows.filter((r) => r.status === "NOT_ISSUED");
     const readOnly = year < CURRENT_YEAR;
     const sibling = student != null && student.child_no > 1 && year === CURRENT_YEAR;
-    const cols = 7 + (schCol ? 1 : 0);
-    const monthTotal = (m: Month) => rows.filter((r) => r.month === m && r.status !== "WAIVED").reduce((s, r) => s + finalOf(r), 0);
-    const cellInput = "h-8 w-full rounded-lg bg-transparent px-2 text-[13px] text-ink hover:bg-fill focus:bg-canvas focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2 disabled:hover:bg-transparent";
 
     return (
         <div className="space-y-6">
@@ -432,187 +434,325 @@ export function StudentFeesPage() {
                             </button>
                         </div>
                     </div>
-                    <div className="max-h-[62vh] overflow-auto">
-                        <table className="w-full min-w-[980px] border-collapse text-[13px]">
-                            <thead className="sticky top-0 z-10 bg-canvas">
-                                <tr className="text-left text-[12px] font-medium text-ink-3">
-                                    <th className="h-10 w-10 border-b border-line px-3">
-                                        <Checkbox label="Select all rows" checked={rows.length > 0 && rows.every((r) => selected.includes(r.id))} onChange={(v) => setSelected(v ? rows.map((r) => r.id) : [])} />
+                    <div className="overflow-auto max-h-[60vh] custom-scrollbar">
+                        <table className="w-full border-collapse table-fixed select-none min-w-[1180px]">
+                            <thead className="sticky top-0 z-40 bg-zinc-50">
+                                <tr>
+                                    <th className="w-10 border-b border-r border-zinc-200 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
+                                        <div className="flex items-center justify-center">
+                                            <input
+                                                type="checkbox"
+                                                aria-label="Select all rows"
+                                                checked={rows.length > 0 && rows.every((r) => selected.includes(r.id))}
+                                                onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])}
+                                                className="h-3.5 w-3.5 rounded border-zinc-300 text-primary focus:ring-primary/20"
+                                            />
+                                        </div>
                                     </th>
-                                    <th className="min-w-[200px] border-b border-line px-3">Fee head</th>
-                                    <th className="w-32 border-b border-line px-3">Month</th>
-                                    <th className="w-36 border-b border-line px-3">Fee date</th>
-                                    <th className="w-48 border-b border-line px-3">Adjustments</th>
-                                    <th className="w-28 border-b border-line px-3">Status</th>
-                                    <th className="w-32 border-b border-line px-3 text-right" title="Amount after any discount, before scholarship">
-                                        Amount (Rs)
+                                    <th className="w-20 border-b border-r border-zinc-200 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest whitespace-nowrap">Actions</th>
+                                    <th className="w-10 border-b border-r border-zinc-200 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">#</th>
+                                    <th className="min-w-[180px] border-b border-r border-zinc-200 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Fee Description</th>
+                                    <th className="w-24 md:w-36 border-b border-r border-zinc-200 px-5 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Frequency</th>
+                                    <th className="w-24 md:w-32 border-b border-r border-zinc-200 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Month</th>
+                                    <th className="w-32 border-b border-r border-zinc-200 px-5 py-3.5 text-left text-[10px] font-bold text-primary/70 uppercase tracking-widest">Fee Date</th>
+                                    <th className="w-48 border-b border-r border-zinc-200 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Adjustments</th>
+                                    <th className="w-36 border-b border-r border-zinc-200 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Status</th>
+                                    <th
+                                        className="min-w-[120px] border-r border-b border-zinc-200 px-5 py-3.5 text-right text-[10px] font-bold text-zinc-400 uppercase tracking-widest"
+                                        title="Amount after any discount, before scholarship. For MTF rows with a scholarship, a second 'Final' field appears below showing the actual to-be-received amount."
+                                    >
+                                        Amount (Rs.)
                                     </th>
-                                    {schCol && <th className="w-28 border-b border-line px-3 text-right">Scholarship %</th>}
+                                    {schCol && <th className="w-28 border-b border-zinc-200 px-5 py-3.5 text-right text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Scholarship %</th>}
                                 </tr>
                             </thead>
                             <tbody onKeyDown={onGridKey} onMouseDown={() => recent && setRecent(null)}>
                                 {rows.map((r, i) => {
-                                    const locked = isLocked(r) || readOnly;
-                                    const sel = selected.includes(r.id);
-                                    const pct = parseFloat(r.scholarship || "0");
-                                    const firstOfMonth = i === 0 || rows[i - 1].month !== r.month;
-                                    const why = r.status === "NOT_ISSUED" ? "Bundled heads are locked; dissolve the bundle to edit" : `Locked: on voucher VCH-${r.voucherId}`;
+                                    const isLockedRow = isLocked(r);
+                                    // Prior years are read-only on top of the status lock; kept apart so
+                                    // a read-only year is not painted with the "issued" tint.
+                                    const locked = isLockedRow || readOnly;
+                                    const aCell = (c: string) => active?.rid === r.id && active.col === c;
+                                    const pct = r.feeId === 1 ? parseFloat(r.scholarship || "0") : 0;
+                                    const hasPct = pct > 0 && pct < 100;
+                                    const finalAmount = finalOf(r);
+                                    const isRowActive = active?.rid === r.id;
+                                    const groupSeparator = i > 0 && rows[i - 1].month !== r.month ? "border-t-2 border-zinc-100" : "";
+                                    const lockedBg = r.status === "PAID" ? "bg-emerald-50/10" : "bg-amber-50/20";
+                                    const isRecent = r.id === recent;
+                                    const rowBg = isRecent ? "bg-amber-100/50 shadow-inner" : isLockedRow ? lockedBg : isRowActive ? "bg-primary/[0.04]" : "bg-white hover:bg-zinc-50";
+                                    const ring = "ring-2 ring-inset ring-primary/30 z-10 bg-white shadow-inner";
+                                    const focus = (col: string) => () => setActive({ rid: r.id, col });
                                     return (
-                                        <Fragment key={r.id}>
-                                            {firstOfMonth && (
-                                                <tr className="bg-sunken">
-                                                    <td colSpan={cols} className="border-b border-line px-3 py-2">
-                                                        <div className="flex items-center justify-between gap-3">
-                                                            <span className="text-[13px] font-semibold text-ink">
-                                                                {r.month} <span className="font-normal text-ink-3">· {rows.filter((x) => x.month === r.month).length} heads</span>
-                                                            </span>
-                                                            <span className="tabular-nums text-[13px] font-semibold text-ink">Rs {fmtMoney(monthTotal(r.month))}</span>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            )}
-                                            <tr className={cx("group", r.id === recent ? "bg-highlight-tint" : sel ? "bg-brand-tint" : "hover:bg-sunken")}>
-                                                <td className="h-12 border-b border-line px-3">
-                                                    <Checkbox label={`Select row ${i + 1}`} checked={sel} onChange={() => setSelected((l) => toggleIn(l, r.id))} />
-                                                </td>
-                                                <td className="border-b border-line px-1">
-                                                    <div className="flex items-center gap-1">
-                                                        <select
-                                                            data-rid={r.id}
-                                                            data-col="feeId"
-                                                            value={r.feeId}
-                                                            disabled={locked}
-                                                            aria-label={`Fee head, row ${i + 1}`}
-                                                            onChange={(e) => update(r.id, { feeId: Number(e.target.value), freq: feeTypeById(Number(e.target.value)).freq })}
-                                                            className={cx(cellInput, "font-medium")}
+                                        <tr key={r.id} className={`${groupSeparator} ${rowBg} transition-all relative ${isRecent ? "ring-2 ring-inset ring-amber-400/50" : ""}`}>
+                                            <td className="border-r border-b border-zinc-100 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={`Select row ${i + 1}`}
+                                                    checked={selected.includes(r.id)}
+                                                    onChange={() => setSelected((l) => toggleIn(l, r.id))}
+                                                    className="h-3.5 w-3.5 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
+                                                />
+                                            </td>
+                                            <td className="border-r border-b border-zinc-100 text-center">
+                                                <div className="flex items-center justify-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}
+                                                        disabled={locked}
+                                                        aria-label={`Remove row ${i + 1}`}
+                                                        className={`p-1.5 rounded-lg transition-all active:scale-90 ${locked ? "opacity-20 cursor-not-allowed" : "hover:bg-rose-50 text-zinc-300 hover:text-rose-600"}`}
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </button>
+                                                    {!r.voucherId ? null : r.status === "WAIVED" ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setRows((rs) => rs.map((x) => (x.voucherId === r.voucherId ? { ...x, status: "ISSUED", waiveReason: undefined } : x)))}
+                                                            title={r.waiveReason ? `Waived: ${r.waiveReason}` : "Reverse waiver"}
+                                                            className="p-1.5 rounded-lg transition-all active:scale-90 hover:bg-teal-50 text-teal-500 hover:text-teal-700"
                                                         >
-                                                            {FEE_TYPES.map((f) => (
-                                                                <option key={f.id} value={f.id}>
-                                                                    {f.description}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                        {r.freq !== "MONTHLY" && <Tag>One time</Tag>}
-                                                    </div>
-                                                </td>
-                                                <td className="border-b border-line px-1">
+                                                            <Undo2 className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    ) : r.status !== "PAID" ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setWaiving(r)}
+                                                            title="Waive this voucher (write off what's still owed)"
+                                                            className="p-1.5 rounded-lg transition-all active:scale-90 hover:bg-amber-50 text-zinc-300 hover:text-amber-600"
+                                                        >
+                                                            <Ban className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    ) : null}
+                                                </div>
+                                            </td>
+
+                                            <td className="border-r border-b border-zinc-100 text-center font-mono text-[10px] text-zinc-400">{i + 1}</td>
+                                            {/* Fee Type Select */}
+                                            <td className={`p-0 border-r border-b border-zinc-100 relative ${aCell("feeId") ? ring : ""}`}>
+                                                <div className="relative">
                                                     <select
                                                         data-rid={r.id}
-                                                        data-col="month"
-                                                        value={r.month}
+                                                        data-col="feeId"
+                                                        value={r.feeId}
                                                         disabled={locked}
-                                                        aria-label={`Month, row ${i + 1}`}
-                                                        onChange={(e) => update(r.id, { month: e.target.value as Month, feeDate: feeDateOf(e.target.value as Month, year) })}
-                                                        className={cellInput}
+                                                        aria-label={`Fee head, row ${i + 1}`}
+                                                        onChange={(e) => update(r.id, { feeId: Number(e.target.value), freq: feeTypeById(Number(e.target.value)).freq })}
+                                                        onFocus={focus("feeId")}
+                                                        className={`w-full h-10 px-5 appearance-none outline-none bg-transparent font-semibold text-zinc-800 text-[13px] ${locked ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}
                                                     >
-                                                        {MONTHS.map((m) => (
-                                                            <option key={m}>{m}</option>
+                                                        {FEE_TYPES.map((f) => (
+                                                            <option key={f.id} value={f.id}>
+                                                                {f.description}
+                                                            </option>
                                                         ))}
                                                     </select>
-                                                </td>
-                                                <td className="border-b border-line px-1">
-                                                    <input type="date" data-rid={r.id} data-col="feeDate" value={r.feeDate} disabled={locked} aria-label={`Fee date, row ${i + 1}`} onChange={(e) => update(r.id, { feeDate: e.target.value })} className={cx(cellInput, "tabular-nums text-[12px]")} />
-                                                </td>
-                                                <td className="border-b border-line px-3">
-                                                    <div className="flex flex-wrap gap-1">
-                                                        {r.installment && (
-                                                            <Tag tone="highlight" title={r.installment.desc}>
-                                                                Installment +{fmtMoney(r.installment.amount)}
-                                                            </Tag>
-                                                        )}
-                                                        {r.bundle && (
-                                                            <span className="inline-flex items-center gap-0.5">
-                                                                <Tag tone="brand">{r.bundle}</Tag>
-                                                                {r.status === "NOT_ISSUED" && (
-                                                                    <button type="button" title="Dissolve bundle" aria-label={`Dissolve ${r.bundle}`} onClick={() => setRows((rs) => rs.map((x) => (x.bundle === r.bundle && x.month === r.month ? { ...x, bundle: undefined } : x)))} className="rounded p-0.5 text-ink-3 hover:text-bad">
-                                                                        <X className="h-3 w-3" />
-                                                                    </button>
-                                                                )}
-                                                            </span>
-                                                        )}
-                                                        {r.pendingBundle && (
-                                                            <span className="inline-flex items-center gap-0.5">
-                                                                <Tag tone="highlight">{r.pendingBundle} · unsaved</Tag>
-                                                                <button type="button" title="Remove pending bundle" aria-label={`Remove ${r.pendingBundle}`} onClick={() => update(r.id, { pendingBundle: undefined })} className="rounded p-0.5 text-ink-3 hover:text-bad">
-                                                                    <X className="h-3 w-3" />
-                                                                </button>
-                                                            </span>
-                                                        )}
-                                                        {!r.installment && !r.bundle && !r.pendingBundle && <span className="text-ink-3">—</span>}
-                                                    </div>
-                                                </td>
-                                                <td className="border-b border-line px-3">
-                                                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-2" title={r.status === "WAIVED" ? `Waived: ${r.waiveReason ?? "written off, never expected"}` : r.voucherId ? `VCH-${r.voucherId}` : undefined}>
-                                                        {r.status === "ISSUED" ? <Lock className="h-3 w-3 text-warn" aria-hidden /> : <span className={cx("h-2 w-2 rounded-full", STATUS[r.status].dot)} aria-hidden />}
-                                                        {STATUS[r.status].label}
-                                                    </span>
-                                                    {r.heldUnreleased && (
-                                                        <span className="mt-0.5 block text-[11px] text-warn" title="Held: covering voucher not yet released to parents">
-                                                            Unreleased
-                                                        </span>
+                                                    {!locked && <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-3 w-3 text-zinc-300 pointer-events-none" />}
+                                                </div>
+                                            </td>
+
+                                            {/* Frequency (Read-only) */}
+                                            <td className="p-0 border-r border-b border-zinc-100 relative">
+                                                <div className="relative h-10 w-full px-5 flex items-center justify-center">
+                                                    <span className={`z-10 font-bold text-[10px] uppercase tracking-wider ${r.freq === "MONTHLY" ? "text-blue-600" : "text-amber-600"}`}>{r.freq || "MONTHLY"}</span>
+                                                    <div className={`absolute inset-x-4 inset-y-2 rounded-md ${r.freq === "MONTHLY" ? "bg-blue-50" : "bg-amber-50"}`} />
+                                                </div>
+                                            </td>
+
+                                            {/* Month (Editable) */}
+                                            <td className={`p-0 border-r border-b border-zinc-100 relative ${aCell("month") ? ring : ""}`}>
+                                                <select
+                                                    data-rid={r.id}
+                                                    data-col="month"
+                                                    value={r.month}
+                                                    disabled={locked}
+                                                    aria-label={`Month, row ${i + 1}`}
+                                                    onChange={(e) => update(r.id, { month: e.target.value as Month, feeDate: feeDateOf(e.target.value as Month, year) })}
+                                                    onFocus={focus("month")}
+                                                    className={`w-full h-10 px-5 appearance-none outline-none bg-transparent font-semibold text-zinc-500 text-[13px] ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}
+                                                >
+                                                    {MONTHS.map((m) => (
+                                                        <option key={m}>{m}</option>
+                                                    ))}
+                                                </select>
+                                                {!locked && <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-300 pointer-events-none" />}
+                                            </td>
+                                            {/* Fee Date (optional, for multi-voucher-per-month) */}
+                                            <td className={`p-0 border-r border-b border-zinc-100 relative ${aCell("feeDate") ? ring : ""}`}>
+                                                <input
+                                                    type="date"
+                                                    data-rid={r.id}
+                                                    data-col="feeDate"
+                                                    value={r.feeDate || ""}
+                                                    disabled={locked}
+                                                    aria-label={`Fee date, row ${i + 1}`}
+                                                    onChange={(e) => update(r.id, { feeDate: e.target.value })}
+                                                    onFocus={focus("feeDate")}
+                                                    className={`w-full h-10 px-3 outline-none bg-transparent text-[12px] font-mono transition-colors ${r.feeDate ? "text-primary font-semibold" : "text-zinc-300"} ${locked ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                                                />
+                                            </td>
+
+                                            <td className="p-0 border-r border-b border-zinc-100 relative bg-zinc-50/10">
+                                                <div className="flex flex-col gap-1 px-4 py-2">
+                                                    {r.installment && (
+                                                        <div className="flex items-center gap-1.5 p-1.5 bg-indigo-50/50 border border-indigo-100 rounded-lg">
+                                                            <CreditCard className="h-2.5 w-2.5 text-indigo-500" />
+                                                            <div className="flex flex-col">
+                                                                <span className="text-[8px] font-black text-indigo-600 uppercase tracking-tighter">{r.installment.desc || "Merged Installment"}</span>
+                                                                <span className="text-[9px] font-bold text-indigo-400 font-mono">Added: Rs. {r.installment.amount.toLocaleString()}</span>
+                                                            </div>
+                                                        </div>
                                                     )}
-                                                </td>
-                                                <td className="border-b border-line px-1 text-right">
-                                                    <div className="flex items-center justify-end gap-1">
+                                                    {r.bundle && (
+                                                        <div className="flex items-center gap-1.5 p-1.5 bg-primary/5 border border-primary/10 rounded-lg group/bundle">
+                                                            <Layers className="h-2.5 w-2.5 text-primary" />
+                                                            <span className="text-[8px] font-black text-primary uppercase tracking-tighter truncate max-w-[100px]">Bundled: {r.bundle}</span>
+                                                            {r.status === "NOT_ISSUED" && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setRows((rs) => rs.map((x) => (x.bundle === r.bundle && x.month === r.month ? { ...x, bundle: undefined } : x)));
+                                                                    }}
+                                                                    className="opacity-0 group-hover/bundle:opacity-100 p-0 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
+                                                                    title="Dissolve Bundle"
+                                                                >
+                                                                    <Trash2 className="h-2.5 w-2.5" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                    {/* Pending Actions */}
+                                                    {r.pendingBundle && (
+                                                        <div className="flex items-center gap-1.5 p-1.5 bg-rose-500/5 border border-rose-500/10 rounded-lg group/bundle animate-pulse">
+                                                            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                                                            <span className="text-[8px] font-black text-rose-600 uppercase tracking-tighter">{r.pendingBundle} (Pending)</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    update(r.id, { pendingBundle: undefined });
+                                                                }}
+                                                                className="opacity-0 group-hover/bundle:opacity-100 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
+                                                                title="Remove Pending Bundle"
+                                                            >
+                                                                <Trash2 className="h-2.5 w-2.5" />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                    {!r.installment && !r.bundle && !r.pendingBundle && <span className="text-[9px] font-bold text-zinc-300 italic">— No Adjustments</span>}
+                                                </div>
+                                            </td>
+
+                                            {/* Status Column */}
+                                            <td className="p-0 border-r border-b border-zinc-100 relative">
+                                                <div className="flex flex-wrap items-center gap-1 px-4 py-2">
+                                                    {r.status === "PAID" && (
+                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-md">
+                                                            <span className="h-1 w-1 rounded-full bg-emerald-500" />
+                                                            <span className="text-[8px] font-black text-emerald-600 uppercase tracking-tighter text-nowrap">Paid</span>
+                                                        </div>
+                                                    )}
+                                                    {r.status === "PARTIALLY_PAID" && (
+                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-cyan-500/10 border border-cyan-500/20 rounded-md">
+                                                            <span className="h-1 w-1 rounded-full bg-cyan-500" />
+                                                            <span className="text-[8px] font-black text-cyan-600 uppercase tracking-tighter text-nowrap">Partial</span>
+                                                        </div>
+                                                    )}
+                                                    {r.status === "ISSUED" && (
+                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded-md">
+                                                            <span className="h-1 w-1 rounded-full bg-amber-500" />
+                                                            <span className="text-[8px] font-black text-amber-600 uppercase tracking-tighter text-nowrap">Locked</span>
+                                                        </div>
+                                                    )}
+                                                    {r.status === "NOT_ISSUED" && (
+                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-zinc-100 border border-zinc-200 rounded-md">
+                                                            <span className="h-1 w-1 rounded-full bg-zinc-300" />
+                                                            <span className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter text-nowrap">Pending</span>
+                                                        </div>
+                                                    )}
+                                                    {r.status === "WAIVED" && (
+                                                        <div title={r.waiveReason ? `Waived: ${r.waiveReason}` : "Waived — written off, never expected"} className="flex items-center gap-1 px-1.5 py-0.5 bg-teal-500/10 border border-teal-500/20 rounded-md">
+                                                            <span className="h-1 w-1 rounded-full bg-teal-500" />
+                                                            <span className="text-[8px] font-black text-teal-600 uppercase tracking-tighter text-nowrap">Waived</span>
+                                                        </div>
+                                                    )}
+                                                    {r.heldUnreleased && (
+                                                        <div title="Held — covering voucher not yet released to parents" className="flex items-center gap-1 px-1.5 py-0.5 bg-violet-500/10 border border-violet-500/20 rounded-md">
+                                                            <span className="h-1 w-1 rounded-full bg-violet-500" />
+                                                            <span className="text-[8px] font-black text-violet-600 uppercase tracking-tighter text-nowrap">Unreleased</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td className={`p-0 border-r border-b border-zinc-100 ${aCell("amount") ? ring : ""}`}>
+                                                <div className={`flex flex-col ${hasPct ? "py-1" : ""}`}>
+                                                    <div className="relative h-10 flex items-center">
+                                                        <span className="pl-5 text-[10px] font-bold text-zinc-300">Rs.</span>
                                                         <input
                                                             type="number"
                                                             data-rid={r.id}
                                                             data-col="amount"
                                                             value={r.amount}
                                                             disabled={locked}
-                                                            placeholder="0"
                                                             aria-label={`Amount in rupees, row ${i + 1}`}
                                                             onChange={(e) => update(r.id, { amount: e.target.value })}
-                                                            className={cx(cellInput, "text-right tabular-nums")}
+                                                            onFocus={focus("amount")}
+                                                            title={hasPct ? "Amount after discount, before scholarship" : undefined}
+                                                            className={`w-full h-full px-5 text-right font-mono font-medium text-[13px] outline-none bg-transparent text-zinc-900 placeholder:text-zinc-200 ${locked ? "cursor-not-allowed opacity-70" : ""}`}
                                                         />
-                                                        <span className="flex w-14 shrink-0 justify-end gap-0.5 opacity-60 group-hover:opacity-100">
-                                                            {r.voucherId && r.status === "WAIVED" && (
-                                                                <button type="button" title={`Waived: ${r.waiveReason ?? "written off"}. Reverse the waiver`} aria-label="Reverse the waiver" onClick={() => setRows((rs) => rs.map((x) => (x.voucherId === r.voucherId ? { ...x, status: "ISSUED", waiveReason: undefined } : x)))} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
-                                                                    <Undo2 className="h-3.5 w-3.5" />
-                                                                </button>
-                                                            )}
-                                                            {r.voucherId && r.status !== "WAIVED" && r.status !== "PAID" && (
-                                                                <button type="button" title="Waive this voucher (write off what's still owed)" aria-label="Waive this voucher" onClick={() => setWaiving(r)} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
-                                                                    <Ban className="h-3.5 w-3.5" />
-                                                                </button>
-                                                            )}
-                                                            <button
-                                                                type="button"
-                                                                disabled={locked}
-                                                                title={locked ? why : "Remove this head"}
-                                                                aria-label={`Remove row ${i + 1}`}
-                                                                onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}
-                                                                className="rounded-lg p-1 text-ink-3 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-3"
-                                                            >
-                                                                <Trash2 className="h-3.5 w-3.5" />
-                                                            </button>
-                                                        </span>
                                                     </div>
-                                                    {r.feeId === 1 && pct > 0 && pct < 100 && <span className="block pr-16 tabular-nums text-[11px] text-ok">Final {fmtMoney(finalOf(r))}</span>}
-                                                </td>
-                                                {schCol && (
-                                                    <td className="border-b border-line px-1 text-right">
-                                                        {r.feeId === 1 ? (
+                                                    {hasPct && (
+                                                        <div className="relative h-7 flex items-center border-t border-fuchsia-100 mt-0.5">
+                                                            <span className="pl-5 text-[8px] font-black text-fuchsia-500 uppercase tracking-wide shrink-0">Final:</span>
+                                                            <input
+                                                                type="number"
+                                                                disabled={locked}
+                                                                step={1}
+                                                                value={Number.isFinite(finalAmount) ? finalAmount : ""}
+                                                                aria-label={`Final amount, row ${i + 1}`}
+                                                                title="Final amount after scholarship (always a whole number) — editing this back-computes the amount above"
+                                                                onChange={(e) => {
+                                                                    const enteredFinal = parseFloat(e.target.value);
+                                                                    if (Number.isNaN(enteredFinal)) return;
+                                                                    update(r.id, { amount: (Math.round(enteredFinal) / (1 - pct / 100)).toFixed(2) });
+                                                                }}
+                                                                className={`w-full h-full pl-2 pr-5 text-right font-mono font-black text-[12px] outline-none bg-transparent text-fuchsia-600 placeholder:text-zinc-200 ${locked ? "cursor-not-allowed opacity-70" : ""}`}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            {/* Scholarship % — MTF only (fee_type_id=1). */}
+                                            {schCol && (
+                                                <td className={`p-0 border-b border-zinc-100 ${aCell("scholarship") ? ring : ""}`}>
+                                                    {r.feeId === 1 ? (
+                                                        <div className="relative h-10 flex items-center">
                                                             <input
                                                                 type="number"
                                                                 min={0}
                                                                 max={100}
+                                                                step="0.01"
                                                                 data-rid={r.id}
                                                                 data-col="scholarship"
-                                                                value={r.scholarship}
+                                                                value={r.scholarship || ""}
                                                                 disabled={locked}
                                                                 placeholder="0"
                                                                 aria-label={`Scholarship percent, row ${i + 1}`}
                                                                 onChange={(e) => update(r.id, { scholarship: e.target.value })}
-                                                                className={cx(cellInput, "text-right tabular-nums")}
+                                                                onFocus={focus("scholarship")}
+                                                                className={`w-full h-full pl-5 pr-6 text-right font-mono font-medium text-[13px] outline-none bg-transparent text-violet-700 placeholder:text-zinc-200 ${locked ? "cursor-not-allowed opacity-70" : ""}`}
                                                             />
-                                                        ) : (
-                                                            <span className="pr-2 text-ink-3">—</span>
-                                                        )}
-                                                    </td>
-                                                )}
-                                            </tr>
-                                        </Fragment>
+                                                            <span className="absolute right-3 text-[10px] font-bold text-zinc-300 pointer-events-none">%</span>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="h-10 flex items-center justify-end pr-5">
+                                                            <span className="text-[10px] font-bold text-zinc-200">—</span>
+                                                        </div>
+                                                    )}
+                                                </td>
+                                            )}
+                                        </tr>
                                     );
                                 })}
                             </tbody>
@@ -641,19 +781,38 @@ export function StudentFeesPage() {
                         </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-sunken px-4 py-3">
-                        <p className="text-[13px] text-ink-2">
-                            <span className="tabular-nums font-semibold text-ink">{rows.length}</span> heads
+                    {/* Stats Summary */}
+                    <div className="bg-zinc-50 border-t border-zinc-200 px-6 py-5 flex items-center justify-between">
+                        <div className="flex gap-8">
+                            <div>
+                                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Records</p>
+                                <p className="text-lg font-bold text-zinc-700">
+                                    {rows.length} <span className="text-xs font-medium text-zinc-400 ml-1">items</span>
+                                </p>
+                            </div>
+                            <div className="w-px h-8 bg-zinc-200 mt-2" />
+                            <div>
+                                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Student</p>
+                                <p className="text-lg font-bold text-zinc-700 truncate max-w-[200px]">{student?.cc ?? "—"}</p>
+                            </div>
                             {discountTotal > 0 && (
                                 <>
-                                    {" "}
-                                    · <span className="tabular-nums">Rs {fmtMoney(discountTotal)}</span> in discounts
+                                    <div className="w-px h-8 bg-zinc-200 mt-2" />
+                                    <div>
+                                        <p className="text-[10px] font-bold text-violet-400 uppercase tracking-widest mb-1">Discounts</p>
+                                        <p className="text-lg font-bold text-violet-600">- PKR {Math.round(discountTotal).toLocaleString()}</p>
+                                    </div>
                                 </>
                             )}
-                        </p>
-                        <p className="text-[13px] text-ink-2">
-                            Total for the year <span className="ml-2 tabular-nums text-[22px] font-bold tracking-[-0.02em] text-ink">Rs {fmtMoney(grand)}</span>
-                        </p>
+                        </div>
+
+                        <div className="text-right">
+                            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Total Annual Charges</p>
+                            <div className="flex items-baseline gap-2 justify-end">
+                                <span className="text-zinc-300 font-mono text-sm">PKR</span>
+                                <span className="text-2xl font-black text-zinc-900 tracking-tight tabular-nums">{Math.round(grand).toLocaleString()}</span>
+                            </div>
+                        </div>
                     </div>
                 </Panel>
             )}

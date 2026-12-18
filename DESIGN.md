@@ -464,9 +464,16 @@ footer. One `cta` moves to the next step.
 `cta` (count of unsaved changes on it) → the record on an `InkBand` (avatar,
 name, ids, search and year on the band, facts as `InkChip`s) → tiles → one
 line of `StatusPill`s for the draft → the editable grid in a `Panel` with its
-own small toolbar in the card header, rows grouped under `sunken` group rows
-with their subtotals → related lists (discounts, plans) as `Panel`s side by
-side → rare or risky actions as small ghost buttons at the very bottom.
+own small toolbar in the card header → related lists (discounts, plans) as
+`Panel`s side by side → rare or risky actions as small ghost buttons at the
+very bottom.
+
+*Exception, by the product owner's decision:* the Student Overrides fee grid
+(the table itself and its totals footer, on the real page and the portfolio)
+keeps its original look: Actions, # and Frequency columns, status chips,
+"Rs." amount cells with a "Final" line, and the Records / Student / Total
+Annual Charges footer. Don't restyle it to the kit, and don't flag it in an
+audit. The panel around it and the rest of the page follow this file.
 
 **Home**: the day's starting point, in this order:
 1. `PageHeader`: today's date as the breadcrumb ("Friday, 18 December"), a

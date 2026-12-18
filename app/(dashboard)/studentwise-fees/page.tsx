@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, KeyboardEvent, useMemo, Suspense, Fragment, type ReactNode } from "react";
-import { Search, Loader2, AlertCircle, AlertTriangle, GraduationCap, ChevronsUpDown, X, RefreshCw, Trash2, Plus, Minus, Settings2, Calendar, LayoutGrid, CreditCard, Pencil, ClipboardList, Repeat, Ban, Undo2, Lock, Users } from "lucide-react";
+import { Search, Loader2, AlertCircle, AlertTriangle, GraduationCap, ChevronDown, ChevronsUpDown, Layers, X, RefreshCw, Trash2, Plus, Minus, Settings2, Calendar, LayoutGrid, CreditCard, Pencil, ClipboardList, Repeat, Ban, Undo2, Lock, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import api from "@/lib/api";
@@ -37,7 +37,6 @@ import {
     Avatar,
     Banner,
     Button,
-    Checkbox,
     EmptyState,
     FieldLabel,
     InkBand,
@@ -49,10 +48,8 @@ import {
     StatCard,
     Status,
     StatusPill,
-    Tag,
     cx,
     inputCls,
-    th,
     type Tone,
 } from "@/components/ui";
 
@@ -168,14 +165,18 @@ const PRINT_STATUS: Record<string, string> = {
 // (5) hold no field, so the cursor passes over them as it always has. The row
 // actions sit beside the amount; Scholarship % is last so hiding it just
 // shortens the range.
-const COLS = ["Select", "Fee head", "Month", "Fee date", "Adjustments", "Status", "Amount", "Actions", "Scholarship %"] as const;
+const COLS = ["Select", "Actions", "#", "Fee Type", "Frequency", "Month", "Fee Date", "Adjustments", "Status", "Amount", "Scholarship %"] as const;
 const COL_SELECT = 0;
-const COL_FEE_TYPE = 1;
-const COL_MONTH = 2;
-const COL_FEE_DATE = 3;
-const COL_AMOUNT = 6;
-const COL_ACTIONS = 7;
-const COL_SCHOLARSHIP = 8;
+const COL_ACTIONS = 1;
+const COL_NUM = 2;
+const COL_FEE_TYPE = 3;
+const COL_FREQ = 4;
+const COL_MONTH = 5;
+const COL_FEE_DATE = 6;
+const COL_ADJUSTMENTS = 7;
+const COL_STATUS = 8;
+const COL_AMOUNT = 9;
+const COL_SCHOLARSHIP = 10;
 
 /** What makes a row "changed" for the unsaved count: every field Save sends. */
 const rowSignature = (r: SpreadsheetRow) =>
@@ -185,15 +186,6 @@ const fmtRs = (n: number) => Math.round(n).toLocaleString();
 
 const monthNameOf = (n: number) => Object.keys(MONTH_TO_NUM).find((k) => MONTH_TO_NUM[k] === n);
 
-/** Status as a dot and a word (DESIGN.md §6). Issued heads show a lock. */
-const ROW_STATUS: Record<NonNullable<SpreadsheetRow["status"]>, { label: string; tone: Tone }> = {
-    PAID: { label: "Paid", tone: "ok" },
-    PARTIALLY_PAID: { label: "Partial", tone: "info" },
-    ISSUED: { label: "Locked", tone: "warn" },
-    NOT_ISSUED: { label: "Pending", tone: "muted" },
-    WAIVED: { label: "Waived", tone: "muted" },
-};
-
 const HEAD_STATUS: Record<string, { label: string; tone: Tone }> = {
     PAID: { label: "Paid", tone: "ok" },
     PARTIALLY_PAID: { label: "Partial", tone: "info" },
@@ -202,14 +194,6 @@ const HEAD_STATUS: Record<string, { label: string; tone: Tone }> = {
     WAIVED: { label: "Waived", tone: "muted" },
 };
 
-/** A borderless grid field: grey on hover, white with a brand ring on focus. Size and colour are set per use. */
-const cellField =
-    "rounded-lg bg-transparent transition-colors duration-100 hover:bg-fill focus:bg-canvas focus:outline-none focus:ring-2 focus:ring-brand disabled:cursor-not-allowed disabled:hover:bg-transparent";
-const cellInput = `${cellField} h-8 w-full px-2 text-[13px] text-ink disabled:text-ink-2`;
-/** The kit's header cell, right-aligned for money (th carries text-left, so it is swapped, not layered). */
-const thNum = `${th.replace("text-left", "text-right")} tabular-nums`;
-/** The scholarship row's "Final" field, under the amount. */
-const finalInput = `${cellField} h-7 w-28 px-2 text-right text-[13px] font-semibold tabular-nums text-ink disabled:text-ink-2`;
 /** The search on the ink band: a white pill with room for a spinner and a clear button. */
 const bandSearchCls =
     "h-10 w-full rounded-full border border-transparent bg-canvas pl-10 pr-16 text-[14px] text-ink placeholder:text-ink-3 transition-colors duration-100 focus:outline-none focus:ring-2 focus:ring-on-brand-2";
@@ -1880,22 +1864,7 @@ function StudentwiseFeeEditor() {
     const heldNow = heldCategories(benefits, studentCategories);
     const plansWithStandalone = installmentPlans.filter((plan) => plan.heads.some((h) => !h.is_merged));
     const studentLabel = searchQuery.split(/\s\(/)[0] || "";
-    const colCount = 7 + (showScholarshipCol ? 1 : 0);
-
-    // Rows grouped under a month header: each run of one month in sort order.
-    const groupMeta = (() => {
-        const meta: Record<number, { size: number; total: number }> = {};
-        let start = -1;
-        rows.forEach((r, i) => {
-            if (i === 0 || rows[i - 1].initialMonth !== r.initialMonth) {
-                start = i;
-                meta[i] = { size: 0, total: 0 };
-            }
-            meta[start].size += 1;
-            meta[start].total += parseFloat(r.amount || "0") || 0;
-        });
-        return meta;
-    })();
+    const isCellActive = (r: number, c: number) => activeCell?.row === r && activeCell?.col === c;
 
     // TAFSD-757: the sibling note, as one pill. Same figures as SiblingDiscountNotice.
     const siblingPill = (() => {
@@ -1966,9 +1935,6 @@ function StudentwiseFeeEditor() {
             </span>,
         );
     }
-
-    const rowActionCls =
-        "rounded-lg p-1 text-ink-3 transition-colors duration-100 hover:bg-fill hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 
     return (
         <div className="space-y-6">
@@ -2373,36 +2339,49 @@ function StudentwiseFeeEditor() {
                     )
                 ) : (
                     <>
-                        <div className="max-h-[62vh] overflow-auto" onKeyDown={handleTableKeyDown}>
-                            <table className="w-full min-w-[1040px] select-none border-collapse text-[13px]">
-                                <thead className="sticky top-0 z-10 bg-canvas">
+                        <div className="overflow-auto max-h-[60vh] custom-scrollbar" onKeyDown={handleTableKeyDown}>
+                            <table className="w-full border-collapse table-fixed select-none">
+                                <thead className="sticky top-0 z-40 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md">
                                     <tr>
-                                        <th className={cx(th, "w-10")}>
-                                            <Checkbox
-                                                label="Select every row"
-                                                checked={rows.length > 0 && rows.every((r) => selectedForBundling.includes(r.__id))}
-                                                onChange={(on) => setSelectedForBundling(on ? rows.map((r) => r.__id) : [])}
-                                            />
+                                        <th className="w-10 border-b border-r border-zinc-200 dark:border-zinc-800 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
+                                            <div className="flex items-center justify-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={rows.length > 0 && rows.every(r => selectedForBundling.includes(r.__id))}
+                                                    onChange={(e) => {
+                                                        if (e.target.checked) setSelectedForBundling(rows.map(r => r.__id));
+                                                        else setSelectedForBundling([]);
+                                                    }}
+                                                    className="h-3.5 w-3.5 rounded border-zinc-300 text-primary focus:ring-primary/20"
+                                                />
+                                            </div>
                                         </th>
-                                        <th className={cx(th, "min-w-[220px]")}>Fee head</th>
-                                        <th className={cx(th, "w-36")}>Month</th>
-                                        <th className={cx(th, "w-40")}>Fee date</th>
-                                        <th className={cx(th, "w-48")}>Adjustments</th>
-                                        <th className={cx(th, "w-28")}>Status</th>
+                                        <th className="w-20 border-b border-r border-zinc-200 dark:border-zinc-800 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest whitespace-nowrap">Actions</th>
+                                        <th className="w-10 border-b border-r border-zinc-200 dark:border-zinc-800 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">#</th>
+                                        <th className="min-w-[180px] border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Fee Description</th>
+                                        <th className="w-24 md:w-36 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Frequency</th>
+                                        <th className="w-24 md:w-32 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Month</th>
+                                        <th className="w-32 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-primary/70 uppercase tracking-widest">Fee Date</th>
+                                        <th className="w-48 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Adjustments</th>
+                                        <th className="w-36 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Status</th>
                                         <th
-                                            className={cx(thNum, "w-56")}
+                                            className="min-w-[120px] border-r border-b border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-right text-[10px] font-bold text-zinc-400 uppercase tracking-widest"
                                             title="Amount after any discount, before scholarship. For MTF rows with a scholarship, a second 'Final' field appears below showing the actual to-be-received amount."
                                         >
-                                            Amount (Rs)
+                                            Amount (Rs.)
                                         </th>
-                                        {showScholarshipCol && <th className={cx(thNum, "w-32")}>Scholarship %</th>}
+                                        {showScholarshipCol && (
+                                            <th className="w-28 border-b border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-right text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Scholarship %</th>
+                                        )}
                                     </tr>
                                 </thead>
                                 <tbody ref={tbodyRef} onMouseDown={() => recentlyAddedId && setRecentlyAddedId(null)}>
                                     {rows.map((row, rIdx) => {
+                                        const aCell = (c: number) => isCellActive(rIdx, c);
                                         const isLocked = isRowLocked(row);
                                         // Read-only for anyone without schedule.edit, on top of the
-                                        // status lock.
+                                        // status lock. Kept separate from isLocked so a view-only user
+                                        // does not see every row painted with the "issued" tint.
                                         const isReadOnly = isLocked || !canEditSchedule;
                                         // row.amount is the amount AFTER discount, BEFORE scholarship —
                                         // editing it directly is how a genuine per-row discount is set.
@@ -2419,255 +2398,251 @@ function StudentwiseFeeEditor() {
                                                 : beforeScholarshipAmount,
                                         );
                                         const isCurrentRowActive = activeCell?.row === rIdx;
+                                        const groupSeparator = row.isGroupStart && rIdx > 0 ? "border-t-2 border-zinc-100" : "";
+                                        const lockedBg = row.status === "PAID" ? "bg-emerald-50/10 dark:bg-emerald-950/20" : "bg-amber-50/20 dark:bg-amber-950/20";
                                         const isRecentlyAdded = row.__id === recentlyAddedId;
-                                        const isSelected = selectedForBundling.includes(row.__id);
-                                        const group = groupMeta[rIdx];
-                                        const rowPending = pendingBundles.filter((pb) => pb.member_ids.includes(row.__id));
-                                        const lockWhy = isLocked ? "Locked: on a voucher, paid or waived" : "You can view this schedule but not edit it";
-                                        const status = ROW_STATUS[row.status ?? "NOT_ISSUED"] ?? ROW_STATUS.NOT_ISSUED;
-                                        const waiveBusy = waiveBusyRow === row.__id;
+                                        const rowBg = isRecentlyAdded
+                                            ? "bg-amber-100/50 dark:bg-amber-900/30 animate-in fade-in zoom-in-95 duration-300 shadow-inner"
+                                            : (isLocked ? lockedBg : (isCurrentRowActive ? "bg-primary/[0.04]" : "bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-zinc-900"));
 
                                         return (
-                                            <Fragment key={row.__id}>
-                                                {group && (
-                                                    <tr className="bg-sunken">
-                                                        <td colSpan={colCount} className="border-b border-line px-3 py-2">
-                                                            <div className="flex items-center justify-between gap-3">
-                                                                <span className="text-[13px] font-semibold text-ink">
-                                                                    {row.initialMonth}{" "}
-                                                                    <span className="font-normal text-ink-3">
-                                                                        · {group.size} head{group.size === 1 ? "" : "s"}
-                                                                    </span>
-                                                                </span>
-                                                                <span className="text-[13px] font-semibold tabular-nums text-ink">Rs {fmtRs(group.total)}</span>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                                <tr className={cx("group", isRecentlyAdded ? "bg-highlight-tint" : isSelected ? "bg-brand-tint" : isCurrentRowActive ? "bg-sunken" : "hover:bg-sunken")}>
-                                                    <td data-row={rIdx} data-col={COL_SELECT} className="h-12 border-b border-line px-3">
-                                                        <Checkbox label={`Select row ${rIdx + 1}`} checked={isSelected} onChange={() => handleToggleSelectForBundling(row.__id)} />
-                                                    </td>
+                                            <tr key={row.__id} className={`${groupSeparator} ${rowBg} transition-all relative ${isRecentlyAdded ? 'ring-2 ring-inset ring-amber-400/50' : ''}`}>
+                                                <td data-row={rIdx} data-col={COL_SELECT} className={`border-r border-b border-zinc-100 text-center ${aCell(COL_SELECT) ? "ring-2 ring-inset ring-primary/30 z-10" : ""}`}>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedForBundling.includes(row.__id)}
+                                                        onChange={() => handleToggleSelectForBundling(row.__id)}
+                                                        className="h-3.5 w-3.5 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
+                                                    />
+                                                </td>
+                                                <td data-row={rIdx} data-col={COL_ACTIONS} tabIndex={0} onFocus={() => setActiveCell({ row: rIdx, col: COL_ACTIONS })}
+                                                    className={`border-r border-b border-zinc-100 text-center ${aCell(COL_ACTIONS) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950" : ""}`}
+                                                >
+                                                    <div className="flex items-center justify-center gap-1">
+                                                        <button
+                                                            onClick={() => deleteRow(rIdx)}
+                                                            disabled={isReadOnly}
+                                                            className={`p-1.5 rounded-lg transition-all active:scale-90 ${isReadOnly ? "opacity-20 cursor-not-allowed" : "hover:bg-rose-50 text-zinc-300 hover:text-rose-600"}`}
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                        </button>
+                                                        {!access.can("waive") || !row.voucherId ? null : row.status === "WAIVED" ? (
+                                                            <button
+                                                                onClick={() => handleUnwaiveRow(row)}
+                                                                disabled={waiveBusyRow === row.__id}
+                                                                title={row.waiveReason ? `Waived: ${row.waiveReason}` : "Reverse waiver"}
+                                                                className="p-1.5 rounded-lg transition-all active:scale-90 hover:bg-teal-50 text-teal-500 hover:text-teal-700 disabled:opacity-30"
+                                                            >
+                                                                {waiveBusyRow === row.__id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
+                                                            </button>
+                                                        ) : row.status !== "PAID" ? (
+                                                            <button
+                                                                onClick={() => handleWaiveRow(row)}
+                                                                disabled={waiveBusyRow === row.__id}
+                                                                title="Waive this voucher (write off what's still owed)"
+                                                                className="p-1.5 rounded-lg transition-all active:scale-90 hover:bg-amber-50 text-zinc-300 hover:text-amber-600 disabled:opacity-30"
+                                                            >
+                                                                {waiveBusyRow === row.__id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
+                                                            </button>
+                                                        ) : null}
+                                                    </div>
+                                                </td>
 
-                                                    {/* Fee head */}
-                                                    <td data-row={rIdx} data-col={COL_FEE_TYPE} className="border-b border-line px-1">
-                                                        <div className="flex items-center gap-1.5">
-                                                            <div className="relative min-w-0 flex-1">
-                                                                <select
-                                                                    data-row={rIdx}
-                                                                    data-col={COL_FEE_TYPE}
-                                                                    value={row.feeId}
-                                                                    disabled={isReadOnly}
-                                                                    aria-label={`Fee head, row ${rIdx + 1}`}
-                                                                    title={isReadOnly ? lockWhy : undefined}
-                                                                    onChange={(e) => updateRow(rIdx, "feeId", Number(e.target.value))}
-                                                                    onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_TYPE })}
-                                                                    className={cx(cellInput, "appearance-none truncate pr-6 font-medium", !isReadOnly && "cursor-pointer")}
+                                                <td className="border-r border-b border-zinc-100 text-center font-mono text-[10px] text-zinc-400">{rIdx + 1}</td>
+                                                {/* Fee Type Select */}
+                                                <td data-row={rIdx} data-col={COL_FEE_TYPE} className={`p-0 border-r border-b border-zinc-100 relative ${aCell(COL_FEE_TYPE) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
+                                                    <div className="flex flex-col">
+                                                        <div className="relative">
+                                                            <select
+                                                                data-row={rIdx} data-col={COL_FEE_TYPE}
+                                                                value={row.feeId}
+                                                                disabled={isReadOnly}
+                                                                onChange={(e) => updateRow(rIdx, "feeId", Number(e.target.value))}
+                                                                onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_TYPE })}
+                                                                className={`w-full h-10 px-5 appearance-none outline-none bg-transparent font-semibold text-zinc-800 dark:text-zinc-200 text-[13px] ${isReadOnly ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}
+                                                            >
+                                                                {feeTypes.map(ft => (
+                                                                    <option key={ft.id} value={ft.id}>
+                                                                        {ft.id === Number(row.feeId) && row.description_prefix ? `${row.description_prefix} — ` : ""}{ft.description}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                            {!isReadOnly && <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-3 w-3 text-zinc-300 pointer-events-none" />}
+                                                        </div>
+                                                    </div>
+                                                </td>
+
+                                                {/* Frequency (Read-only) */}
+                                                <td data-row={rIdx} data-col={COL_FREQ} tabIndex={0} onFocus={() => setActiveCell({ row: rIdx, col: COL_FREQ })}
+                                                    className={`p-0 border-r border-b border-zinc-100 relative ${aCell(COL_FREQ) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}
+                                                >
+                                                    <div className="relative h-10 w-full px-5 flex items-center justify-center">
+                                                        <span className={`z-10 font-bold text-[10px] uppercase tracking-wider ${row.freq === "MONTHLY" ? "text-blue-600" : "text-amber-600"}`}>
+                                                            {row.freq || "MONTHLY"}
+                                                        </span>
+                                                        <div className={`absolute inset-x-4 inset-y-2 rounded-md ${row.freq === "MONTHLY" ? "bg-blue-50" : "bg-amber-50"}`} />
+                                                    </div>
+                                                </td>
+
+                                                {/* Month (Editable) */}
+                                                <td data-row={rIdx} data-col={COL_MONTH} className={`p-0 border-r border-b border-zinc-100 relative ${aCell(COL_MONTH) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
+                                                    <select
+                                                        data-row={rIdx} data-col={COL_MONTH}
+                                                        value={row.initialMonth}
+                                                        disabled={isReadOnly}
+                                                        onChange={(e) => updateRow(rIdx, "initialMonth", e.target.value)}
+                                                        onFocus={() => setActiveCell({ row: rIdx, col: COL_MONTH })}
+                                                        className={`w-full h-10 px-5 appearance-none outline-none bg-transparent font-semibold text-zinc-500 text-[13px] ${isReadOnly ? "cursor-not-allowed" : "cursor-pointer"}`}
+                                                    >
+                                                        {MONTH_ORDER.map(m => <option key={m} value={m}>{m}</option>)}
+                                                    </select>
+                                                    {!isReadOnly && <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-300 pointer-events-none" />}
+                                                </td>
+                                                {/* Fee Date (optional, for multi-voucher-per-month) */}
+                                                <td data-row={rIdx} data-col={COL_FEE_DATE} className={`p-0 border-r border-b border-zinc-100 relative ${aCell(COL_FEE_DATE) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
+                                                    <input
+                                                        data-row={rIdx} data-col={COL_FEE_DATE}
+                                                        type="date"
+                                                        value={row.fee_date || ""}
+                                                        disabled={isReadOnly}
+                                                        onChange={(e) => updateRow(rIdx, "fee_date", e.target.value || undefined)}
+                                                        onBlur={flushFeeDateSort}
+                                                        onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_DATE })}
+                                                        className={`w-full h-10 px-3 outline-none bg-transparent text-[12px] font-mono transition-colors
+                                                            ${row.fee_date ? "text-primary font-semibold" : "text-zinc-300"}
+                                                            ${isReadOnly ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                                                    />
+                                                </td>
+
+                                                <td className={`p-0 border-r border-b border-zinc-100 relative bg-zinc-50/10`}>
+                                                    <div className="flex flex-col gap-1 px-4 py-2">
+                                                        {row.installment_id && row.installment_fee_type_id !== Number(row.feeId) && (
+                                                            <div className="flex items-center gap-1.5 p-1.5 bg-indigo-50/50 border border-indigo-100 rounded-lg">
+                                                                <CreditCard className="h-2.5 w-2.5 text-indigo-500" />
+                                                                <div className="flex flex-col">
+                                                                    <span className="text-[8px] font-black text-indigo-600 uppercase tracking-tighter">
+                                                                        {row.installment_fee_type_desc || "Merged Installment"}
+                                                                    </span>
+                                                                    {row.installment_amount && (
+                                                                        <span className="text-[9px] font-bold text-indigo-400 font-mono">
+                                                                            Added: Rs. {parseInt(row.installment_amount).toLocaleString()}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                        {row.bundle_id && (
+                                                            <div className="flex items-center gap-1.5 p-1.5 bg-primary/5 border border-primary/10 rounded-lg group/bundle">
+                                                                <Layers className="h-2.5 w-2.5 text-primary" />
+                                                                <span className="text-[8px] font-black text-primary uppercase tracking-tighter truncate max-w-[100px]">
+                                                                    Bundled: {row.bundle_name || "Pack"}
+                                                                </span>
+                                                                {access.can("bundle.manage") && (
+                                                                <button
+                                                                    onClick={(e) => { e.stopPropagation(); handleDissolveBundle(row.bundle_id!); }}
+                                                                    className="opacity-0 group-hover/bundle:opacity-100 p-0 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
+                                                                    title="Dissolve Bundle"
                                                                 >
-                                                                    {feeTypes.map((ft) => (
-                                                                        <option key={ft.id} value={ft.id}>
-                                                                            {ft.id === Number(row.feeId) && row.description_prefix ? `${row.description_prefix} — ` : ""}
-                                                                            {ft.description}
-                                                                        </option>
-                                                                    ))}
-                                                                </select>
-                                                                {!isReadOnly && (
-                                                                    <ChevronsUpDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-ink-3 opacity-0 transition-opacity duration-100 group-hover:opacity-100" aria-hidden />
+                                                                    <Trash2 className="h-2.5 w-2.5" />
+                                                                </button>
                                                                 )}
                                                             </div>
-                                                            {row.freq && row.freq !== "MONTHLY" && <Tag title="Charged once, not every month">One time</Tag>}
-                                                        </div>
-                                                    </td>
-
-                                                    {/* Month (editable) */}
-                                                    <td data-row={rIdx} data-col={COL_MONTH} className="border-b border-line px-1">
-                                                        <select
-                                                            data-row={rIdx}
-                                                            data-col={COL_MONTH}
-                                                            value={row.initialMonth}
-                                                            disabled={isReadOnly}
-                                                            aria-label={`Month, row ${rIdx + 1}`}
-                                                            onChange={(e) => updateRow(rIdx, "initialMonth", e.target.value)}
-                                                            onFocus={() => setActiveCell({ row: rIdx, col: COL_MONTH })}
-                                                            className={cx(cellInput, "appearance-none", !isReadOnly && "cursor-pointer")}
-                                                        >
-                                                            {MONTH_ORDER.map((m) => (
-                                                                <option key={m} value={m}>
-                                                                    {m}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    </td>
-
-                                                    {/* Fee date (optional, for multi-voucher-per-month) */}
-                                                    <td data-row={rIdx} data-col={COL_FEE_DATE} className="border-b border-line px-1">
-                                                        <input
-                                                            data-row={rIdx}
-                                                            data-col={COL_FEE_DATE}
-                                                            type="date"
-                                                            value={row.fee_date || ""}
-                                                            disabled={isReadOnly}
-                                                            aria-label={`Fee date, row ${rIdx + 1}`}
-                                                            onChange={(e) => updateRow(rIdx, "fee_date", e.target.value || undefined)}
-                                                            onBlur={flushFeeDateSort}
-                                                            onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_DATE })}
-                                                            className={cx(cellField, "h-8 w-full px-2 text-[12px] tabular-nums", row.fee_date ? "text-ink disabled:text-ink-2" : "text-ink-3", !isReadOnly && "cursor-pointer")}
-                                                        />
-                                                    </td>
-
-                                                    {/* Adjustments */}
-                                                    <td className="border-b border-line px-3 py-1.5">
-                                                        <div className="flex flex-wrap items-center gap-1">
-                                                            {row.installment_id && row.installment_fee_type_id !== Number(row.feeId) && (
-                                                                <Tag
-                                                                    tone="highlight"
-                                                                    title={`Merged installment${row.installment_amount ? `: Rs ${parseInt(row.installment_amount).toLocaleString()} added` : ""}`}
+                                                        )}
+                                                        {/* Pending Actions */}
+                                                        {pendingBundles.filter(pb => pb.member_ids.includes(row.__id)).map((pb, idx) => (
+                                                            <div key={idx} className="flex items-center gap-1.5 p-1.5 bg-rose-500/5 border border-rose-500/10 rounded-lg group/bundle animate-pulse">
+                                                                <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                                                                <span className="text-[8px] font-black text-rose-600 uppercase tracking-tighter">
+                                                                    {pb.bundle_name} (Pending)
+                                                                </span>
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setPendingBundles(prev => prev.filter(p => p !== pb));
+                                                                    }}
+                                                                    className="opacity-0 group-hover/bundle:opacity-100 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
+                                                                    title="Remove Pending Bundle"
                                                                 >
-                                                                    {row.installment_fee_type_desc || "Merged installment"}
-                                                                    {row.installment_amount ? ` +${parseInt(row.installment_amount).toLocaleString()}` : ""}
-                                                                </Tag>
-                                                            )}
-                                                            {row.bundle_id && (
-                                                                <span className="inline-flex items-center gap-0.5">
-                                                                    <Tag tone="brand" title="Bundled heads print as one line">
-                                                                        {row.bundle_name || "Pack"}
-                                                                    </Tag>
-                                                                    {access.can("bundle.manage") && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={(e) => {
-                                                                                e.stopPropagation();
-                                                                                handleDissolveBundle(row.bundle_id!);
-                                                                            }}
-                                                                            title="Dissolve bundle"
-                                                                            aria-label={`Dissolve ${row.bundle_name || "bundle"}`}
-                                                                            className="rounded p-0.5 text-ink-3 transition-colors duration-100 hover:text-bad"
-                                                                        >
-                                                                            <X className="h-3 w-3" />
-                                                                        </button>
-                                                                    )}
-                                                                </span>
-                                                            )}
-                                                            {/* Pending actions */}
-                                                            {rowPending.map((pb, idx) => (
-                                                                <span key={idx} className="inline-flex items-center gap-0.5">
-                                                                    <Tag tone="highlight" title="Queued; created when you save the schedule">
-                                                                        {pb.bundle_name} · unsaved
-                                                                    </Tag>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            setPendingBundles((prev) => prev.filter((p) => p !== pb));
-                                                                        }}
-                                                                        title="Remove pending bundle"
-                                                                        aria-label={`Remove pending ${pb.bundle_name}`}
-                                                                        className="rounded p-0.5 text-ink-3 transition-colors duration-100 hover:text-bad"
-                                                                    >
-                                                                        <X className="h-3 w-3" />
-                                                                    </button>
-                                                                </span>
-                                                            ))}
-                                                            {!row.installment_id && !row.bundle_id && rowPending.length === 0 && <span className="text-ink-3">—</span>}
-                                                        </div>
-                                                    </td>
+                                                                    <Trash2 className="h-2.5 w-2.5" />
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                        {!row.installment_id && !row.bundle_id && pendingBundles.filter(pb => pb.member_ids.includes(row.__id)).length === 0 && (
+                                                            <span className="text-[9px] font-bold text-zinc-300 italic">— No Adjustments</span>
+                                                        )}
+                                                    </div>
+                                                </td>
 
-                                                    {/* Status */}
-                                                    <td className="border-b border-line px-3 py-1.5">
-                                                        {row.status === "ISSUED" ? (
-                                                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-ink-2" title={row.voucherId ? `On voucher ${row.voucherId}` : undefined}>
-                                                                <Lock className="h-3 w-3 text-warn" aria-hidden /> Locked
-                                                            </span>
-                                                        ) : (
-                                                            <Status
-                                                                tone={status.tone}
-                                                                title={
-                                                                    row.status === "WAIVED"
-                                                                        ? row.waiveReason
-                                                                            ? `Waived: ${row.waiveReason}`
-                                                                            : "Waived — written off, never expected"
-                                                                        : row.voucherId
-                                                                            ? `On voucher ${row.voucherId}`
-                                                                            : undefined
-                                                                }
+                                                {/* Status Column */}
+                                                <td className={`p-0 border-r border-b border-zinc-100 relative`}>
+                                                    <div className="flex flex-wrap items-center gap-1 px-4 py-2">
+                                                        {row.status === "PAID" && (
+                                                            <div className="flex items-center gap-1 px-1.5 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-md">
+                                                                <span className="h-1 w-1 rounded-full bg-emerald-500" />
+                                                                <span className="text-[8px] font-black text-emerald-600 uppercase tracking-tighter text-nowrap">Paid</span>
+                                                            </div>
+                                                        )}
+                                                        {row.status === "PARTIALLY_PAID" && (
+                                                            <div className="flex items-center gap-1 px-1.5 py-0.5 bg-cyan-500/10 border border-cyan-500/20 rounded-md">
+                                                                <span className="h-1 w-1 rounded-full bg-cyan-500" />
+                                                                <span className="text-[8px] font-black text-cyan-600 uppercase tracking-tighter text-nowrap">Partial</span>
+                                                            </div>
+                                                        )}
+                                                        {row.status === "ISSUED" && (
+                                                            <div className="flex items-center gap-1 px-1.5 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded-md">
+                                                                <span className="h-1 w-1 rounded-full bg-amber-500" />
+                                                                <span className="text-[8px] font-black text-amber-600 uppercase tracking-tighter text-nowrap">Locked</span>
+                                                            </div>
+                                                        )}
+                                                        {(!row.status || row.status === "NOT_ISSUED") && (
+                                                            <div className="flex items-center gap-1 px-1.5 py-0.5 bg-zinc-100 border border-zinc-200 rounded-md">
+                                                                <span className="h-1 w-1 rounded-full bg-zinc-300" />
+                                                                <span className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter text-nowrap">Pending</span>
+                                                            </div>
+                                                        )}
+                                                        {row.status === "WAIVED" && (
+                                                            <div
+                                                                title={row.waiveReason ? `Waived: ${row.waiveReason}` : "Waived — written off, never expected"}
+                                                                className="flex items-center gap-1 px-1.5 py-0.5 bg-teal-500/10 border border-teal-500/20 rounded-md"
                                                             >
-                                                                {status.label}
-                                                            </Status>
+                                                                <span className="h-1 w-1 rounded-full bg-teal-500" />
+                                                                <span className="text-[8px] font-black text-teal-600 uppercase tracking-tighter text-nowrap">Waived</span>
+                                                            </div>
                                                         )}
                                                         {row.heldUnreleased && (
-                                                            <span className="mt-0.5 block text-[11px] text-warn" title="Held — covering voucher not yet released to parents">
-                                                                Unreleased
-                                                            </span>
+                                                            <div
+                                                                title="Held — covering voucher not yet released to parents"
+                                                                className="flex items-center gap-1 px-1.5 py-0.5 bg-violet-500/10 border border-violet-500/20 rounded-md"
+                                                            >
+                                                                <span className="h-1 w-1 rounded-full bg-violet-500" />
+                                                                <span className="text-[8px] font-black text-violet-600 dark:text-violet-300 uppercase tracking-tighter text-nowrap">Unreleased</span>
+                                                            </div>
                                                         )}
-                                                    </td>
-
-                                                    {/* Amount, with the row's actions beside it */}
-                                                    <td data-row={rIdx} data-col={COL_AMOUNT} className="border-b border-line px-1 py-1">
-                                                        <div className="flex items-center justify-end gap-1">
+                                                    </div>
+                                                </td>
+                                                <td data-row={rIdx} data-col={COL_AMOUNT} className={`p-0 border-r border-b border-zinc-100 ${aCell(COL_AMOUNT) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
+                                                    <div className={`flex flex-col ${hasScholarshipPct ? "py-1" : ""}`}>
+                                                        <div className="relative h-10 flex items-center">
+                                                            <span className="pl-5 text-[10px] font-bold text-zinc-300">Rs.</span>
                                                             <input
-                                                                data-row={rIdx}
-                                                                data-col={COL_AMOUNT}
+                                                                data-row={rIdx} data-col={COL_AMOUNT}
                                                                 type="number"
                                                                 value={row.amount}
                                                                 disabled={isReadOnly}
-                                                                placeholder="0"
-                                                                aria-label={`Amount in rupees, row ${rIdx + 1}`}
                                                                 onChange={(e) => updateRow(rIdx, "amount", e.target.value)}
                                                                 onFocus={() => setActiveCell({ row: rIdx, col: COL_AMOUNT })}
-                                                                title={hasScholarshipPct ? "Amount after discount, before scholarship" : isReadOnly ? lockWhy : undefined}
-                                                                className={cx(cellInput, "min-w-0 text-right tabular-nums")}
+                                                                title={hasScholarshipPct ? "Amount after discount, before scholarship" : undefined}
+                                                                className={`w-full h-full px-5 text-right font-mono font-medium text-[13px] outline-none bg-transparent text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-200 ${isReadOnly ? "cursor-not-allowed opacity-70" : ""}`}
                                                             />
-                                                            <span
-                                                                data-row={rIdx}
-                                                                data-col={COL_ACTIONS}
-                                                                tabIndex={0}
-                                                                onFocus={() => setActiveCell({ row: rIdx, col: COL_ACTIONS })}
-                                                                className="flex w-12 shrink-0 justify-end gap-0.5 rounded-lg opacity-60 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                                                            >
-                                                                {!access.can("waive") || !row.voucherId ? null : row.status === "WAIVED" ? (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleUnwaiveRow(row)}
-                                                                        disabled={waiveBusy}
-                                                                        title={row.waiveReason ? `Waived: ${row.waiveReason}. Reverse the waiver` : "Reverse waiver"}
-                                                                        aria-label="Reverse the waiver"
-                                                                        className={rowActionCls}
-                                                                    >
-                                                                        {waiveBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
-                                                                    </button>
-                                                                ) : row.status !== "PAID" ? (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleWaiveRow(row)}
-                                                                        disabled={waiveBusy}
-                                                                        title="Waive this voucher (write off what's still owed)"
-                                                                        aria-label="Waive this voucher"
-                                                                        className={rowActionCls}
-                                                                    >
-                                                                        {waiveBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
-                                                                    </button>
-                                                                ) : null}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => deleteRow(rIdx)}
-                                                                    disabled={isReadOnly}
-                                                                    title={isReadOnly ? lockWhy : "Remove this head"}
-                                                                    aria-label={`Remove row ${rIdx + 1}`}
-                                                                    className="rounded-lg p-1 text-ink-3 transition-colors duration-100 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-3"
-                                                                >
-                                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                                </button>
-                                                            </span>
                                                         </div>
                                                         {hasScholarshipPct && (
-                                                            <div className="flex items-center justify-end gap-1.5 pr-[52px]">
-                                                                <span className="text-[11px] text-ink-3">Final</span>
+                                                            <div className="relative h-7 flex items-center border-t border-fuchsia-100 dark:border-fuchsia-900/40 mt-0.5">
+                                                                <span className="pl-5 text-[8px] font-black text-fuchsia-500 uppercase tracking-wide shrink-0">Final:</span>
                                                                 <input
                                                                     type="number"
                                                                     disabled={isReadOnly}
                                                                     step={1}
                                                                     value={Number.isFinite(finalAmountNum) ? finalAmountNum : ""}
-                                                                    aria-label={`Final amount after scholarship, row ${rIdx + 1}`}
                                                                     title="Final amount after scholarship (always a whole number) — editing this back-computes the amount above"
                                                                     onChange={(e) => {
                                                                         const enteredFinal = parseFloat(e.target.value);
@@ -2675,41 +2650,40 @@ function StudentwiseFeeEditor() {
                                                                         const newBeforeScholarship = Math.round(enteredFinal) / (1 - scholarshipPctNum / 100);
                                                                         updateRow(rIdx, "amount", newBeforeScholarship.toFixed(2));
                                                                     }}
-                                                                    className={finalInput}
+                                                                    className={`w-full h-full pl-2 pr-5 text-right font-mono font-black text-[12px] outline-none bg-transparent text-fuchsia-600 dark:text-fuchsia-400 placeholder:text-zinc-200 ${isReadOnly ? "cursor-not-allowed opacity-70" : ""}`}
                                                                 />
                                                             </div>
                                                         )}
+                                                    </div>
+                                                </td>
+                                                {/* Scholarship % — MTF only (fee_type_id=1); enforced server-side too. */}
+                                                {showScholarshipCol && (
+                                                    <td data-row={rIdx} data-col={COL_SCHOLARSHIP} className={`p-0 border-b border-zinc-100 ${aCell(COL_SCHOLARSHIP) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
+                                                        {Number(row.feeId) === 1 ? (
+                                                            <div className="relative h-10 flex items-center">
+                                                                <input
+                                                                    data-row={rIdx} data-col={COL_SCHOLARSHIP}
+                                                                    type="number"
+                                                                    min={0}
+                                                                    max={100}
+                                                                    step="0.01"
+                                                                    value={row.scholarshipPercentage || ""}
+                                                                    disabled={isReadOnly}
+                                                                    placeholder="0"
+                                                                    onChange={(e) => updateRow(rIdx, "scholarshipPercentage", e.target.value)}
+                                                                    onFocus={() => setActiveCell({ row: rIdx, col: COL_SCHOLARSHIP })}
+                                                                    className={`w-full h-full pl-5 pr-6 text-right font-mono font-medium text-[13px] outline-none bg-transparent text-violet-700 dark:text-violet-300 placeholder:text-zinc-200 ${isReadOnly ? "cursor-not-allowed opacity-70" : ""}`}
+                                                                />
+                                                                <span className="absolute right-3 text-[10px] font-bold text-zinc-300 pointer-events-none">%</span>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="h-10 flex items-center justify-end pr-5">
+                                                                <span className="text-[10px] font-bold text-zinc-200">—</span>
+                                                            </div>
+                                                        )}
                                                     </td>
-
-                                                    {/* Scholarship % — MTF only (fee_type_id=1); enforced server-side too. */}
-                                                    {showScholarshipCol && (
-                                                        <td data-row={rIdx} data-col={COL_SCHOLARSHIP} className="border-b border-line px-1 text-right">
-                                                            {Number(row.feeId) === 1 ? (
-                                                                <div className="relative">
-                                                                    <input
-                                                                        data-row={rIdx}
-                                                                        data-col={COL_SCHOLARSHIP}
-                                                                        type="number"
-                                                                        min={0}
-                                                                        max={100}
-                                                                        step="0.01"
-                                                                        value={row.scholarshipPercentage || ""}
-                                                                        disabled={isReadOnly}
-                                                                        placeholder="0"
-                                                                        aria-label={`Scholarship percent, row ${rIdx + 1}`}
-                                                                        onChange={(e) => updateRow(rIdx, "scholarshipPercentage", e.target.value)}
-                                                                        onFocus={() => setActiveCell({ row: rIdx, col: COL_SCHOLARSHIP })}
-                                                                        className={cx(cellInput, "pr-6 text-right tabular-nums")}
-                                                                    />
-                                                                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-ink-3">%</span>
-                                                                </div>
-                                                            ) : (
-                                                                <span className="pr-3 text-ink-3">—</span>
-                                                            )}
-                                                        </td>
-                                                    )}
-                                                </tr>
-                                            </Fragment>
+                                                )}
+                                            </tr>
                                         );
                                     })}
                                 </tbody>
@@ -2774,20 +2748,38 @@ function StudentwiseFeeEditor() {
                             </div>
                         )}
 
-                        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-sunken px-4 py-3">
-                            <p className="text-[13px] text-ink-2">
-                                <span className="font-semibold tabular-nums text-ink">{rows.length}</span> head{rows.length === 1 ? "" : "s"}
+                        {/* Stats Summary */}
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 px-6 py-5 flex items-center justify-between">
+                            <div className="flex gap-8">
+                                <div>
+                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Records</p>
+                                    <p className="text-lg font-bold text-zinc-700 dark:text-zinc-300">{rows.length} <span className="text-xs font-medium text-zinc-400 ml-1">items</span></p>
+                                </div>
+                                <div className="w-px h-8 bg-zinc-200 mt-2" />
+                                <div>
+                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Student</p>
+                                    <p className="text-lg font-bold text-zinc-700 dark:text-zinc-300 truncate max-w-[200px]">{studentId || "—"}</p>
+                                </div>
                                 {discountRows.length > 0 && (
                                     <>
-                                        {" "}
-                                        · <span className="tabular-nums">Rs {fmtRs(discountTotal)}</span> in discounts
+                                        <div className="w-px h-8 bg-zinc-200 mt-2" />
+                                        <div>
+                                            <p className="text-[10px] font-bold text-violet-400 uppercase tracking-widest mb-1">Discounts</p>
+                                            <p className="text-lg font-bold text-violet-600">- PKR {Math.round(discountRows.reduce((s, d) => s + parseFloat(d.amount || "0"), 0)).toLocaleString()}</p>
+                                        </div>
                                     </>
                                 )}
-                            </p>
-                            <p className="text-[13px] text-ink-2">
-                                Total for the year{" "}
-                                <span className="ml-2 text-[22px] font-bold tabular-nums tracking-[-0.02em] text-ink">Rs {fmtRs(grandTotal)}</span>
-                            </p>
+                            </div>
+
+                            <div className="text-right">
+                                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Total Annual Charges</p>
+                                <div className="flex items-baseline gap-2 justify-end">
+                                    <span className="text-zinc-300 font-mono text-sm">PKR</span>
+                                    <span className="text-2xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums">
+                                        {Math.round(grandTotal).toLocaleString()}
+                                    </span>
+                                </div>
+                            </div>
                         </div>
                     </>
                 )}
