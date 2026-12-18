@@ -29,10 +29,10 @@ const initials = (name: string) =>
         .slice(0, 2)
         .toUpperCase();
 
-function useActiveModule(mode: "full" | "window", moduleId?: string) {
+/** Full screen only: reads the URL, so it must sit under a Suspense boundary. */
+function useActiveModuleFromUrl() {
     const pathname = usePathname();
     const params = useSearchParams();
-    if (mode === "window") return moduleId ?? null;
     const path = pathname.startsWith(ERP_BASE) ? pathname.slice(ERP_BASE.length) || "/" : pathname;
     if (path === "/home" || path === "/") return "home";
     if (path === "/dashboard") return params.get("module");
@@ -159,7 +159,20 @@ function Header({ active }: { active: string | null }) {
 
 /** Rail + header + scrolling page, with an overlay layer for modals and drawers. */
 export function ErpShell({ children, mode, moduleId }: { children: ReactNode; mode: "full" | "window"; moduleId?: string }) {
-    const active = useActiveModule(mode, moduleId);
+    // A case-study window is told its module, so it never reads the URL and
+    // prerenders without a Suspense boundary.
+    return mode === "full" ? <FullShell>{children}</FullShell> : <ShellFrame mode="window" active={moduleId ?? null}>{children}</ShellFrame>;
+}
+
+function FullShell({ children }: { children: ReactNode }) {
+    return (
+        <ShellFrame mode="full" active={useActiveModuleFromUrl()}>
+            {children}
+        </ShellFrame>
+    );
+}
+
+function ShellFrame({ children, mode, active }: { children: ReactNode; mode: "full" | "window"; active: string | null }) {
     const [overlay, setOverlay] = useState<HTMLElement | null>(null);
     const overlayRef = useCallback((el: HTMLDivElement | null) => setOverlay(el), []);
 
