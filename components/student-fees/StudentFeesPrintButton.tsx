@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
 import { schoolHeadingForClass } from "@/components/student-profile/school-heading";
 import { loadSchoolFont } from "@/lib/school-font";
+import { openPdfInTab, pdfFilename, reservePdfTab } from "@/lib/open-pdf";
 import type { StudentFeesLine, StudentFeesPrintData } from "./StudentFeesPDF";
 
 /**
@@ -69,7 +70,7 @@ export function StudentFeesPrintButton({
 
     const print = async () => {
         // Opened before the awaits so the browser doesn't block the new tab
-        const win = window.open("", "_blank");
+        const win = reservePdfTab();
         setBusy(true);
         try {
             const [{ data: sRes }, { pdf }, { StudentFeesPDF }] = await Promise.all([
@@ -116,10 +117,8 @@ export function StudentFeesPrintButton({
 
             await loadSchoolFont();
             const blob = await pdf(<StudentFeesPDF data={data} />).toBlob();
-            const url = URL.createObjectURL(blob);
-            if (win) win.location.href = url;
-            else window.open(url, "_blank");
-            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            // TAFSD-791: a real filename, so Save from the viewer isn't "unknown.pdf"
+            openPdfInTab(blob, pdfFilename("Studentwise-Fees", student.gr_number || `CC-${student.cc}`, academicYear), win);
         } catch (err) {
             console.error("Studentwise fees print failed:", err);
             win?.close();

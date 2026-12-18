@@ -5,11 +5,11 @@ import { FileCheck2, Info } from "lucide-react";
 import toast from "react-hot-toast";
 import {
     autoReleaseService,
-    downloadBlob,
     type AutoReleasePreview,
     type AutoReleaseResult,
     type ExamDocType,
 } from "@/lib/exam-documents.service";
+import { openPdfInTab, reservePdfTab } from "@/lib/open-pdf";
 
 const NOUN: Record<ExamDocType, string> = { STATEMENT_OF_ENTRY: "statement of entry", ADMIT_CARD: "admit card" };
 const rs = (n: number) => `Rs ${Math.round(n).toLocaleString("en-US")}`;
@@ -121,10 +121,8 @@ export async function announceAutoRelease(results: AutoReleaseResult[] | undefin
             toast.success(`${doc} issued, not sent to the app. Opening it to print.`, { duration: 6000 });
             try {
                 const { blob, filename } = await autoReleaseService.heldPdf(r.document_id);
-                const url = URL.createObjectURL(blob);
-                const w = window.open(url, "_blank");
-                if (!w) downloadBlob(blob, filename);
-                setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                // TAFSD-791: opened under its filename; saved instead if the popup is blocked
+                openPdfInTab(blob, filename, reservePdfTab());
             } catch {
                 toast.error(`${doc} was issued but its PDF could not be opened. Print it from Exam Documents.`);
             }
