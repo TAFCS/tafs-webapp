@@ -30,7 +30,7 @@ function Tile({ label, description, href, icon: Icon }: { label: string; descrip
     const live = LIVE_PATHS.has(href);
     const inner = (
         <>
-            <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-md", live ? "bg-brand-tint text-brand" : "bg-sunken text-ink-3")}>
+            <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", live ? "bg-brand-tint text-brand" : "bg-sunken text-ink-3")}>
                 <Icon className="h-[18px] w-[18px]" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
@@ -41,7 +41,7 @@ function Tile({ label, description, href, icon: Icon }: { label: string; descrip
             {live && <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-3 transition-colors duration-100 group-hover:text-brand" aria-hidden />}
         </>
     );
-    const cls = "group flex items-start gap-3 rounded-lg border border-line bg-canvas p-4 transition-colors duration-100";
+    const cls = "group flex items-start gap-3 rounded-xl border border-line bg-canvas p-4 transition-colors duration-100";
     return live ? (
         <Link href={erpLink(href)} className={cx(cls, "hover:border-brand")}>
             {inner}
@@ -77,7 +77,7 @@ export function HomePage() {
                         </div>
                         <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                             {DEVICES.map((d) => (
-                                <li key={d.name} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-[13px]">
+                                <li key={d.name} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-[13px]">
                                     <span className="flex items-center gap-2 text-ink">
                                         <span className={cx("h-1.5 w-1.5 rounded-full", d.dot)} aria-hidden />
                                         {d.name}
@@ -89,7 +89,7 @@ export function HomePage() {
                     </Panel>
 
                     <div>
-                        <p className="mb-3 text-[11px] font-medium uppercase tracking-wide text-ink-3">Quick actions</p>
+                        <p className="mb-3 text-[17px] font-semibold tracking-[-0.01em] text-ink">Quick actions</p>
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             {QUICK.map((a) => (
                                 <Tile key={a.label} label={a.label} href={a.href} icon={a.icon} />
@@ -134,7 +134,7 @@ export function HomePage() {
                                 <li key={l.id} className="border-b border-line px-4 py-2.5 last:border-0">
                                     <p className="text-[13px] text-ink">
                                         <span className="font-medium">{l.changed_by}</span> <span className="text-ink-2">{l.action.toLowerCase().replace(/_/g, " ")}</span> {l.entity_type.toLowerCase().replace(/_/g, " ")}{" "}
-                                        <span className="font-mono text-[12px] text-ink-3">#{l.entity_id}</span>
+                                        <span className="tabular-nums text-[12px] text-ink-3">#{l.entity_id}</span>
                                     </p>
                                     {l.note && <p className="truncate text-[12px] text-ink-3">{l.note}</p>}
                                 </li>
@@ -189,7 +189,7 @@ function ModuleTiles({ mod }: { mod: NavModule }) {
     return (
         <div className="space-y-7">
             <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-md bg-brand text-white">
+                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand text-white">
                     <mod.icon className="h-5 w-5" aria-hidden />
                 </span>
                 <div>
@@ -202,9 +202,9 @@ function ModuleTiles({ mod }: { mod: NavModule }) {
             {stats.length > 0 && (
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     {stats.map((s) => (
-                        <div key={s.label} className="rounded-lg border border-line bg-canvas p-4">
+                        <div key={s.label} className="rounded-xl border border-line bg-canvas p-4">
                             <p className="text-[12px] text-ink-3">{s.label}</p>
-                            <p className="mt-1 font-mono text-[22px] font-semibold tabular-nums text-ink">{s.value}</p>
+                            <p className="mt-1 tabular-nums text-[22px] font-semibold tabular-nums text-ink">{s.value}</p>
                             {s.sub && <p className="text-[12px] text-ink-3">{s.sub}</p>}
                         </div>
                     ))}
@@ -212,7 +212,7 @@ function ModuleTiles({ mod }: { mod: NavModule }) {
             )}
             {sections.map((s) => (
                 <div key={s.label}>
-                    <p className="mb-3 text-[11px] font-medium uppercase tracking-wide text-ink-3">{s.label}</p>
+                    <p className="mb-3 text-[17px] font-semibold tracking-[-0.01em] text-ink">{s.label}</p>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {[...s.items]
                             .sort((a, b) => Number(LIVE_PATHS.has(b.href)) - Number(LIVE_PATHS.has(a.href)))

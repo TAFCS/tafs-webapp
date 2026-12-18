@@ -57,8 +57,8 @@ function ActionBadge({ action }: { action: string }) {
     const a = action.toUpperCase();
     const tone = a === "CREATED" || a === "APPROVED" ? "bg-ok" : a === "DELETED" || a === "REJECTED" ? "bg-bad" : a === "UPDATED" ? "bg-warn" : "bg-brand";
     return (
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium uppercase tracking-wide text-ink-2">
-            <span className={cx("h-1.5 w-1.5 rounded-full", tone)} aria-hidden />
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium capitalize text-ink-2">
+            <span className={cx("h-2 w-2 rounded-full", tone)} aria-hidden />
             {action.replace(/_/g, " ")}
         </span>
     );
@@ -70,9 +70,9 @@ function Details({ log }: { log: AuditLog }) {
             <div>
                 <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[12px] text-ink-3">{friendly(log.field)}:</span>
-                    {log.old_value && <span className="rounded bg-bad-tint px-1.5 py-0.5 font-mono text-[12px] text-bad line-through decoration-bad/40">{log.old_value}</span>}
+                    {log.old_value && <span className="rounded bg-bad-tint px-1.5 py-0.5 tabular-nums text-[12px] text-bad line-through decoration-bad/40">{log.old_value}</span>}
                     <ArrowRight className="h-3 w-3 text-ink-3" aria-hidden />
-                    {log.new_value && <span className="rounded bg-ok-tint px-1.5 py-0.5 font-mono text-[12px] text-ok">{log.new_value}</span>}
+                    {log.new_value && <span className="rounded bg-ok-tint px-1.5 py-0.5 tabular-nums text-[12px] text-ok">{log.new_value}</span>}
                 </div>
                 {log.note && <p className="mt-0.5 text-[12px] text-ink-3">{log.note}</p>}
             </div>
@@ -85,16 +85,16 @@ function Details({ log }: { log: AuditLog }) {
 function Entity({ log, muted }: { log: AuditLog; muted?: boolean }) {
     return (
         <div className="flex flex-wrap items-center gap-1.5">
-            <span className={cx("rounded border px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide", muted ? "border-line text-ink-3" : "border-line-strong text-ink-2")}>{log.entity_type.replace(/_/g, " ")}</span>
+            <span className={cx("rounded-lg px-1.5 py-0.5 text-[11px] font-medium capitalize", muted ? "bg-sunken text-ink-3" : "bg-fill text-ink-2")}>{log.entity_type.replace(/_/g, " ")}</span>
             {log.employee_name ? (
                 <>
                     <span className="text-[13px] text-ink">{log.employee_name}</span>
-                    <span className="font-mono text-[11px] text-ink-3">{log.employee_code}</span>
+                    <span className="tabular-nums text-[11px] text-ink-3">{log.employee_code}</span>
                 </>
             ) : (
                 <>
-                    <span className="font-mono text-[12px] text-ink-3">#{log.entity_id}</span>
-                    {log.student_id && <span className="font-mono text-[11px] text-ink-3">CC {log.student_id}</span>}
+                    <span className="tabular-nums text-[12px] text-ink-3">#{log.entity_id}</span>
+                    {log.student_id && <span className="tabular-nums text-[11px] text-ink-3">CC {log.student_id}</span>}
                 </>
             )}
         </div>
@@ -164,7 +164,7 @@ export function ActivityLogsPage() {
                             className={cx("-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-[14px] font-medium transition-colors duration-100", on ? "border-brand text-ink" : "border-transparent text-ink-3 hover:text-ink")}
                         >
                             {s === "" ? "All" : SECTION_LABELS[s]}
-                            <span className="font-mono text-[12px] text-ink-3">{n}</span>
+                            <span className="tabular-nums text-[12px] text-ink-3">{n}</span>
                         </button>
                     );
                 })}
@@ -176,7 +176,7 @@ export function ActivityLogsPage() {
                         <FieldLabel htmlFor="log-q">Search everything</FieldLabel>
                         <div className="relative">
                             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-                            <input id="log-q" className={cx(inputCls, "pl-8 font-mono text-[12px]")} placeholder='voucher deleted  ·  entity:VOUCHER action:UPDATED  ·  note:"sick leave"' value={search} onChange={(e) => setSearch(e.target.value)} />
+                            <input id="log-q" className={cx(inputCls, "pl-8 tabular-nums text-[12px]")} placeholder='voucher deleted  ·  entity:VOUCHER action:UPDATED  ·  note:"sick leave"' value={search} onChange={(e) => setSearch(e.target.value)} />
                         </div>
                     </div>
                     <div>
@@ -187,13 +187,13 @@ export function ActivityLogsPage() {
                         <FieldLabel htmlFor="log-from" icon={Calendar}>
                             From
                         </FieldLabel>
-                        <input id="log-from" type="date" className={cx(inputCls, "font-mono")} value={from} onChange={(e) => setFrom(e.target.value)} />
+                        <input id="log-from" type="date" className={cx(inputCls, "tabular-nums")} value={from} onChange={(e) => setFrom(e.target.value)} />
                     </div>
                     <div>
                         <FieldLabel htmlFor="log-to" icon={Calendar}>
                             To
                         </FieldLabel>
-                        <input id="log-to" type="date" className={cx(inputCls, "font-mono")} value={to} onChange={(e) => setTo(e.target.value)} />
+                        <input id="log-to" type="date" className={cx(inputCls, "tabular-nums")} value={to} onChange={(e) => setTo(e.target.value)} />
                     </div>
                     <div className="flex items-end gap-2">
                         <Button type="submit" variant="primary">
@@ -214,15 +214,15 @@ export function ActivityLogsPage() {
                     </div>
                 </form>
                 <p className="mt-2 text-[12px] leading-5 text-ink-3">
-                    Terms narrow each other. Prefix a term with <code className="font-mono text-ink-2">entity:</code> <code className="font-mono text-ink-2">actor:</code> <code className="font-mono text-ink-2">action:</code>{" "}
-                    <code className="font-mono text-ink-2">field:</code> <code className="font-mono text-ink-2">note:</code> <code className="font-mono text-ink-2">value:</code> <code className="font-mono text-ink-2">id:</code> or{" "}
-                    <code className="font-mono text-ink-2">section:</code> to target one column. Try:{" "}
+                    Terms narrow each other. Prefix a term with <code className="tabular-nums text-ink-2">entity:</code> <code className="tabular-nums text-ink-2">actor:</code> <code className="tabular-nums text-ink-2">action:</code>{" "}
+                    <code className="tabular-nums text-ink-2">field:</code> <code className="tabular-nums text-ink-2">note:</code> <code className="tabular-nums text-ink-2">value:</code> <code className="tabular-nums text-ink-2">id:</code> or{" "}
+                    <code className="tabular-nums text-ink-2">section:</code> to target one column. Try:{" "}
                     {examples.map((ex, i) => (
                         <Fragment key={ex}>
                             {i > 0 && " · "}
                             <button
                                 type="button"
-                                className="font-mono text-brand hover:underline"
+                                className="tabular-nums text-brand hover:underline"
                                 onClick={() => {
                                     setSearch(ex);
                                     setApplied((a) => ({ ...a, search: ex }));
@@ -247,7 +247,7 @@ export function ActivityLogsPage() {
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[960px] text-[13px]">
                             <thead>
-                                <tr className="bg-sunken text-left text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                                <tr className="bg-canvas text-left text-[12px] font-medium text-ink-3">
                                     <th className="h-9 w-10 border-b border-line" />
                                     <th className="border-b border-line px-3">Date &amp; time</th>
                                     <th className="border-b border-line px-3">Actor</th>
@@ -323,7 +323,7 @@ export function ActivityLogsPage() {
                     <Button variant="ghost" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - LIMIT))}>
                         ← Newer
                     </Button>
-                    <span className="font-mono text-ink-3">
+                    <span className="tabular-nums text-ink-3">
                         {offset + 1}–{Math.min(offset + LIMIT, logs.length)} of {logs.length}
                     </span>
                     <Button variant="ghost" disabled={offset + LIMIT >= logs.length} onClick={() => setOffset((o) => o + LIMIT)}>

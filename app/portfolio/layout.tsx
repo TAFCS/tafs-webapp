@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 // Public: no session needed (middleware.ts + src/lib/public-paths.ts).
 // Nothing under /portfolio calls the API. Every number and name is a local fixture.
 export default function PortfolioRoot({ children }: { children: React.ReactNode }) {
-    return <div className="bg-canvas font-sans text-ink antialiased">{children}</div>;
+    return <div className="bg-canvas font-apple text-ink antialiased">{children}</div>;
 }

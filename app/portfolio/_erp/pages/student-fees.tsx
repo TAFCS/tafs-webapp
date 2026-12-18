@@ -24,7 +24,7 @@ import {
     Trash2,
     Undo2,
 } from "lucide-react";
-import { Button, cx, inputCls } from "../../_components/ui";
+import { Button, cx, fieldCls, inputCls } from "../../_components/ui";
 import {
     ACADEMIC_YEARS,
     AUDIT_LOGS,
@@ -48,7 +48,7 @@ import {
     type Month,
     type Student,
 } from "../fixtures";
-import { Banner, Checkbox, Drawer, FieldLabel, FilterDropdown, Modal, PageHeader, Panel, Select, StudentSearch, UnderlineTabs, toggleIn, useToast } from "../ui";
+import { Banner, Checkbox, Drawer, FieldLabel, FilterDropdown, Modal, PageHeader, Panel, Select, StudentSearch, Tabs, toggleIn, useToast } from "../ui";
 
 type Row = Omit<FeeRow, "amount" | "scholarship"> & {
     amount: string;
@@ -211,7 +211,7 @@ export function StudentFeesPage() {
                 title="Student Fees"
                 subtitle="Customize individual fee schedules."
                 aside={
-                    <span className="hidden items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-2 sm:inline-flex">
+                    <span className="hidden items-center gap-1.5 rounded-full bg-fill px-2.5 py-0.5 text-[12px] text-ink-2 sm:inline-flex">
                         <Settings2 className="h-3.5 w-3.5" aria-hidden /> Individual schedule mode
                     </span>
                 }
@@ -247,20 +247,20 @@ export function StudentFeesPage() {
                     </div>
                     <div>
                         <FieldLabel>Campus</FieldLabel>
-                        <div className={cx(inputCls, "flex items-center bg-sunken text-ink-2")} title="Set from the student's record">
+                        <div className={cx(fieldCls, "flex items-center bg-sunken text-ink-2")} title="Set from the student's record">
                             {student ? campusById(student.campus_id)?.name : "Campus…"}
                         </div>
                     </div>
                     <div>
                         <FieldLabel>Class</FieldLabel>
-                        <div className={cx(inputCls, "flex items-center justify-between gap-2 bg-sunken text-ink-2")} title="Set from the student's record">
+                        <div className={cx(fieldCls, "flex items-center justify-between gap-2 bg-sunken text-ink-2")} title="Set from the student's record">
                             <span className="truncate">{cls?.description ?? "Class"}</span>
-                            {cls && <span className="font-mono text-[11px] text-ink-3">{cls.code}</span>}
+                            {cls && <span className="tabular-nums text-[11px] text-ink-3">{cls.code}</span>}
                         </div>
                     </div>
                     <div>
                         <FieldLabel>Sec</FieldLabel>
-                        <div className={cx(inputCls, "flex items-center bg-sunken text-ink-2")} title="Set from the student's record">
+                        <div className={cx(fieldCls, "flex items-center bg-sunken text-ink-2")} title="Set from the student's record">
                             {student?.section ?? "Sec…"}
                         </div>
                     </div>
@@ -279,7 +279,7 @@ export function StudentFeesPage() {
                                 </Button>
                                 <Button variant="primary" onClick={save}>
                                     Save schedule
-                                    {changes.total > 0 && <span className="rounded bg-white/20 px-1.5 font-mono text-[11px]">{changes.total}</span>}
+                                    {changes.total > 0 && <span className="rounded bg-white/20 px-1.5 tabular-nums text-[11px]">{changes.total}</span>}
                                 </Button>
                             </>
                         )}
@@ -310,7 +310,7 @@ export function StudentFeesPage() {
                 <Panel className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
                     <div className="min-w-0">
                         <p className="text-[15px] font-semibold text-ink">{student.name}</p>
-                        <p className="font-mono text-[12px] text-ink-3">
+                        <p className="tabular-nums text-[12px] text-ink-3">
                             CC {student.cc} · GR {student.gr} · Guardian {student.guardian}
                         </p>
                     </div>
@@ -318,17 +318,17 @@ export function StudentFeesPage() {
                         <span className="text-[12px] text-ink-3">Fee configuration</span>
                         {categories.length ? (
                             categories.map((c) => (
-                                <span key={c} className="inline-flex h-6 items-center gap-1 rounded-md border border-line px-2 text-[12px] text-ink-2">
+                                <span key={c} className="inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2.5 text-[12px] text-ink-2">
                                     <Layers className="h-3 w-3" aria-hidden /> {c}
                                 </span>
                             ))
                         ) : (
-                            <span className="inline-flex h-6 items-center rounded-md border border-line px-2 text-[12px] text-ink-2">Standard</span>
+                            <span className="inline-flex h-6 items-center rounded-full bg-fill px-2.5 text-[12px] text-ink-2">Standard</span>
                         )}
-                        <span className="inline-flex h-6 items-center gap-1 rounded-md border border-line px-2 text-[12px] text-ink-2">
+                        <span className="inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2.5 text-[12px] text-ink-2">
                             <Calendar className="h-3 w-3" aria-hidden /> Start: 2024-2025
                         </span>
-                        <button type="button" onClick={() => setEditingFlags((v) => !v)} className="rounded-md p-1.5 text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Edit fee concession flags">
+                        <button type="button" onClick={() => setEditingFlags((v) => !v)} className="rounded-lg p-1.5 text-ink-3 hover:bg-fill hover:text-ink" aria-label="Edit fee concession flags">
                             <Settings2 className="h-4 w-4" />
                         </button>
                     </div>
@@ -366,7 +366,7 @@ export function StudentFeesPage() {
             {student && rows.length > 0 && cls && (
                 <Panel className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
                     <div className="flex items-center gap-3">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-md bg-highlight-tint text-highlight-ink">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-highlight-tint text-highlight-ink">
                             <Plus className="h-4 w-4" aria-hidden />
                         </span>
                         <div>
@@ -374,7 +374,7 @@ export function StudentFeesPage() {
                             <p className="text-[12px] text-ink-3">+10% on prior year · reference only</p>
                         </div>
                     </div>
-                    <dl className="flex flex-wrap gap-6 font-mono text-[13px] tabular-nums">
+                    <dl className="flex flex-wrap gap-6 tabular-nums text-[13px] tabular-nums">
                         {[
                             ["Tuition", priorMtf * 1.1],
                             ["Annual", (18000 * 1.1) / 12],
@@ -461,8 +461,8 @@ export function StudentFeesPage() {
                 <Panel className="overflow-hidden">
                     <div className="max-h-[60vh] overflow-auto">
                         <table className="w-full min-w-[1080px] border-collapse text-[13px]">
-                            <thead className="sticky top-0 z-10 bg-sunken">
-                                <tr className="text-left text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                            <thead className="sticky top-0 z-10 bg-canvas">
+                                <tr className="text-left text-[12px] font-medium text-ink-3">
                                     <th className="h-9 w-10 border-b border-line px-3">
                                         <Checkbox
                                             label="Select all rows"
@@ -510,23 +510,23 @@ export function StudentFeesPage() {
                                                         disabled={locked}
                                                         title={locked ? why : "Remove this head"}
                                                         onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}
-                                                        className="rounded p-1 text-ink-3 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-3"
+                                                        className="rounded-lg p-1 text-ink-3 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-3"
                                                     >
                                                         <Trash2 className="h-3.5 w-3.5" />
                                                     </button>
                                                     {r.voucherId && r.status === "WAIVED" && (
-                                                        <button type="button" title={`Waived: ${r.waiveReason ?? "written off"}. Reverse the waiver`} onClick={() => setRows((rs) => rs.map((x) => (x.voucherId === r.voucherId ? { ...x, status: "ISSUED", waiveReason: undefined } : x)))} className="rounded p-1 text-ink-3 hover:bg-sunken hover:text-ink">
+                                                        <button type="button" title={`Waived: ${r.waiveReason ?? "written off"}. Reverse the waiver`} onClick={() => setRows((rs) => rs.map((x) => (x.voucherId === r.voucherId ? { ...x, status: "ISSUED", waiveReason: undefined } : x)))} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
                                                             <Undo2 className="h-3.5 w-3.5" />
                                                         </button>
                                                     )}
                                                     {r.voucherId && r.status !== "WAIVED" && r.status !== "PAID" && (
-                                                        <button type="button" title="Waive this voucher (write off what's still owed)" onClick={() => setWaiving(r)} className="rounded p-1 text-ink-3 hover:bg-sunken hover:text-ink">
+                                                        <button type="button" title="Waive this voucher (write off what's still owed)" onClick={() => setWaiving(r)} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
                                                             <Ban className="h-3.5 w-3.5" />
                                                         </button>
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="border-b border-line px-2 text-right font-mono text-[12px] text-ink-3">{i + 1}</td>
+                                            <td className="border-b border-line px-2 text-right tabular-nums text-[12px] text-ink-3">{i + 1}</td>
                                             <td className="border-b border-line px-1">
                                                 <select
                                                     data-rid={r.id}
@@ -534,7 +534,7 @@ export function StudentFeesPage() {
                                                     value={r.feeId}
                                                     disabled={locked}
                                                     onChange={(e) => update(r.id, { feeId: Number(e.target.value), freq: feeTypeById(Number(e.target.value)).freq })}
-                                                    className="h-8 w-full rounded-md bg-transparent px-2 text-[13px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
+                                                    className="h-8 w-full rounded-lg bg-transparent px-2 text-[13px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
                                                 >
                                                     {FEE_TYPES.map((f) => (
                                                         <option key={f.id} value={f.id}>
@@ -543,7 +543,7 @@ export function StudentFeesPage() {
                                                     ))}
                                                 </select>
                                             </td>
-                                            <td className="border-b border-line px-3 text-[11px] font-medium uppercase tracking-wide text-ink-3">{r.freq === "MONTHLY" ? "Monthly" : "One time"}</td>
+                                            <td className="border-b border-line px-3 text-[12px] text-ink-3">{r.freq === "MONTHLY" ? "Monthly" : "One time"}</td>
                                             <td className="border-b border-line px-1">
                                                 <select
                                                     data-rid={r.id}
@@ -551,7 +551,7 @@ export function StudentFeesPage() {
                                                     value={r.month}
                                                     disabled={locked}
                                                     onChange={(e) => update(r.id, { month: e.target.value as Month, feeDate: feeDateOf(e.target.value as Month, year) })}
-                                                    className="h-8 w-full rounded-md bg-transparent px-2 text-[13px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
+                                                    className="h-8 w-full rounded-lg bg-transparent px-2 text-[13px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
                                                 >
                                                     {MONTHS.map((m) => (
                                                         <option key={m}>{m}</option>
@@ -566,7 +566,7 @@ export function StudentFeesPage() {
                                                     value={r.feeDate}
                                                     disabled={locked}
                                                     onChange={(e) => update(r.id, { feeDate: e.target.value })}
-                                                    className="h-8 w-full rounded-md bg-transparent px-2 font-mono text-[12px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
+                                                    className="h-8 w-full rounded-lg bg-transparent px-2 tabular-nums text-[12px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
                                                 />
                                             </td>
                                             <td className="border-b border-line px-3 text-[12px]">
@@ -617,9 +617,9 @@ export function StudentFeesPage() {
                                                     placeholder="0"
                                                     aria-label={`Amount in rupees, row ${i + 1}`}
                                                     onChange={(e) => update(r.id, { amount: e.target.value })}
-                                                    className="h-8 w-full rounded-md bg-transparent px-2 text-right font-mono text-[13px] tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
+                                                    className="h-8 w-full rounded-lg bg-transparent px-2 text-right tabular-nums text-[13px] tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
                                                 />
-                                                {r.feeId === 1 && pct > 0 && pct < 100 && <span className="block pr-2 font-mono text-[11px] text-ok">Final: {fmtMoney(finalOf(r))}</span>}
+                                                {r.feeId === 1 && pct > 0 && pct < 100 && <span className="block pr-2 tabular-nums text-[11px] text-ok">Final: {fmtMoney(finalOf(r))}</span>}
                                             </td>
                                             {schCol && (
                                                 <td className="border-b border-line px-1 text-right">
@@ -635,7 +635,7 @@ export function StudentFeesPage() {
                                                             placeholder="0"
                                                             aria-label={`Scholarship percent, row ${i + 1}`}
                                                             onChange={(e) => update(r.id, { scholarship: e.target.value })}
-                                                            className="h-8 w-full rounded-md bg-transparent px-2 text-right font-mono text-[13px] tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
+                                                            className="h-8 w-full rounded-lg bg-transparent px-2 text-right tabular-nums text-[13px] tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:text-ink-2"
                                                         />
                                                     ) : (
                                                         <span className="pr-2 text-ink-3">—</span>
@@ -652,7 +652,7 @@ export function StudentFeesPage() {
                     {selected.length > 0 && (
                         <div className="flex flex-wrap items-center gap-3 border-t border-line bg-brand-ink px-4 py-2.5 text-[13px] text-on-brand">
                             <span className="font-medium text-white">Bundle {selected.length} heads</span>
-                            <select value={bundleName} onChange={(e) => setBundleName(e.target.value)} aria-label="Bundle name" className="h-8 rounded-md border border-brand-line bg-brand-ink-2 px-2 text-white">
+                            <select value={bundleName} onChange={(e) => setBundleName(e.target.value)} aria-label="Bundle name" className="h-8 rounded-lg border border-brand-line bg-brand-ink-2 px-2 text-white">
                                 <option value="" disabled>
                                     Select bundle name…
                                 </option>
@@ -675,22 +675,22 @@ export function StudentFeesPage() {
                         <dl className="flex flex-wrap gap-6">
                             <div>
                                 <dt className="text-[11px] text-ink-3">Records</dt>
-                                <dd className="font-mono text-[14px] text-ink">{rows.length} items</dd>
+                                <dd className="tabular-nums text-[14px] text-ink">{rows.length} items</dd>
                             </div>
                             <div>
                                 <dt className="text-[11px] text-ink-3">Student</dt>
-                                <dd className="font-mono text-[14px] text-ink">{student ? `CC ${student.cc}` : "—"}</dd>
+                                <dd className="tabular-nums text-[14px] text-ink">{student ? `CC ${student.cc}` : "—"}</dd>
                             </div>
                             {discountTotal > 0 && (
                                 <div>
                                     <dt className="text-[11px] text-ink-3">Discounts</dt>
-                                    <dd className="font-mono text-[14px] text-ink">− PKR {fmtMoney(discountTotal)}</dd>
+                                    <dd className="tabular-nums text-[14px] text-ink">− PKR {fmtMoney(discountTotal)}</dd>
                                 </div>
                             )}
                         </dl>
                         <div className="text-right">
                             <p className="text-[11px] text-ink-3">Total annual charges</p>
-                            <p className="font-mono text-[22px] font-semibold tabular-nums text-ink">
+                            <p className="tabular-nums text-[22px] font-semibold tabular-nums text-ink">
                                 <span className="mr-1 text-[13px] font-normal text-ink-3">PKR</span>
                                 {fmtMoney(grand)}
                             </p>
@@ -713,7 +713,7 @@ export function StudentFeesPage() {
                     </div>
                     <table className="w-full text-[13px]">
                         <thead>
-                            <tr className="bg-sunken text-left text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                            <tr className="bg-canvas text-left text-[12px] font-medium text-ink-3">
                                 <th className="h-8 px-4">#</th>
                                 <th className="px-4">Discount type</th>
                                 <th className="px-4">Month</th>
@@ -724,12 +724,12 @@ export function StudentFeesPage() {
                         <tbody>
                             {discounts.map((d, i) => (
                                 <tr key={d.id} className="border-t border-line">
-                                    <td className="h-10 px-4 font-mono text-[12px] text-ink-3">{i + 1}</td>
+                                    <td className="h-10 px-4 tabular-nums text-[12px] text-ink-3">{i + 1}</td>
                                     <td className="px-4 text-ink">{d.name}</td>
                                     <td className="px-4 text-ink-2">{d.month}</td>
-                                    <td className="px-4 text-right font-mono tabular-nums text-ink">− {fmtMoney(parseFloat(d.amount || "0"))}</td>
+                                    <td className="px-4 text-right tabular-nums text-ink">− {fmtMoney(parseFloat(d.amount || "0"))}</td>
                                     <td className="px-2">
-                                        <button type="button" title="Remove discount" onClick={() => setDiscounts((l) => l.filter((x) => x.id !== d.id))} className="rounded p-1 text-ink-3 hover:bg-bad-tint hover:text-bad">
+                                        <button type="button" title="Remove discount" onClick={() => setDiscounts((l) => l.filter((x) => x.id !== d.id))} className="rounded-lg p-1 text-ink-3 hover:bg-bad-tint hover:text-bad">
                                             <Trash2 className="h-3.5 w-3.5" />
                                         </button>
                                     </td>
@@ -753,9 +753,9 @@ export function StudentFeesPage() {
                             {rows
                                 .filter((r) => r.installment)
                                 .map((r) => (
-                                    <div key={r.id} className="flex items-center justify-between rounded-md border border-line px-3 py-2 text-[13px]">
+                                    <div key={r.id} className="flex items-center justify-between rounded-xl border border-line px-3 py-2 text-[13px]">
                                         <span className="text-ink-2">{r.month}</span>
-                                        <span className="font-mono tabular-nums text-ink">{fmtMoney(r.installment!.amount)}</span>
+                                        <span className="tabular-nums text-ink">{fmtMoney(r.installment!.amount)}</span>
                                         <span className="inline-flex items-center gap-1.5 text-ink-2">
                                             <span className={cx("h-1.5 w-1.5 rounded-full", STATUS[r.status].dot)} aria-hidden />
                                             {STATUS[r.status].label}
@@ -920,7 +920,7 @@ function DiscountModal({ onClose, onAdd }: { onClose: () => void; onAdd: (d: Dis
                 </div>
                 <div>
                     <FieldLabel htmlFor="d-amt">Amount (Rs.)</FieldLabel>
-                    <input id="d-amt" type="number" className={cx(inputCls, "font-mono")} placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                    <input id="d-amt" type="number" className={cx(inputCls, "tabular-nums")} placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
                 </div>
                 <div>
                     <FieldLabel htmlFor="d-month">Month</FieldLabel>
@@ -961,7 +961,7 @@ function ScholarshipModal({ onClose, onApply }: { onClose: () => void; onApply: 
                 </div>
                 <div>
                     <FieldLabel htmlFor="s-pct">Percentage (%)</FieldLabel>
-                    <input id="s-pct" type="number" min={0} max={100} className={cx(inputCls, "font-mono")} placeholder="0" value={pct} onChange={(e) => setPct(e.target.value)} />
+                    <input id="s-pct" type="number" min={0} max={100} className={cx(inputCls, "tabular-nums")} placeholder="0" value={pct} onChange={(e) => setPct(e.target.value)} />
                 </div>
             </div>
             <p className="mt-3 text-[12px] text-ink-3">The final amount is always a whole number of rupees. Editing the final amount on a row back-computes the amount before scholarship.</p>
@@ -987,7 +987,7 @@ function AmountModal({ title, label, hint, onClose, onApply }: { title: string; 
             }
         >
             <FieldLabel htmlFor="amt">{label}</FieldLabel>
-            <input id="amt" type="number" className={cx(inputCls, "font-mono")} placeholder="Enter amount" value={v} onChange={(e) => setV(e.target.value)} />
+            <input id="amt" type="number" className={cx(inputCls, "tabular-nums")} placeholder="Enter amount" value={v} onChange={(e) => setV(e.target.value)} />
             <p className="mt-2 text-[12px] text-ink-3">{hint}</p>
         </Modal>
     );
@@ -1054,7 +1054,7 @@ function BulkDrawer({ onClose }: { onClose: () => void }) {
             title="Bulk operations"
             subtitle="Preview what a bulk add or delete would do, without running it"
             onClose={onClose}
-            tabs={<UnderlineTabs tabs={(["add single", "add range", "delete single", "delete range"] as BulkTab[]).map((t) => ({ id: t, label: t }))} value={tab} onChange={(t) => { setTab(t); setPreview(null); }} />}
+            tabs={<Tabs tabs={(["add single", "add range", "delete single", "delete range"] as BulkTab[]).map((t) => ({ id: t, label: t }))} value={tab} onChange={(t) => { setTab(t); setPreview(null); }} />}
             footer={
                 <>
                     <Button onClick={run}>Preview</Button>
@@ -1102,7 +1102,7 @@ function BulkDrawer({ onClose }: { onClose: () => void }) {
                     {adding && (
                         <div>
                             <FieldLabel htmlFor="b-amt">Amount (Rs.)</FieldLabel>
-                            <input id="b-amt" type="number" className={cx(inputCls, "font-mono")} value={amount} onChange={(e) => setAmount(e.target.value)} />
+                            <input id="b-amt" type="number" className={cx(inputCls, "tabular-nums")} value={amount} onChange={(e) => setAmount(e.target.value)} />
                         </div>
                     )}
                 </div>

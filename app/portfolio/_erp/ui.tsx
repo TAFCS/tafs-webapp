@@ -2,7 +2,8 @@
 
 // Controls the mini ERP pages share. They mirror the real app's controls
 // (FilterDropdown, the student search, the Apply / None toggles) in the
-// DESIGN.md language: flat, 1px borders, 6/8px radius.
+// DESIGN.md language: filled fields, segmented controls, menus that highlight
+// in the brand blue, sheets with 14px corners. No blur, no gradients.
 import {
     createContext,
     useCallback,
@@ -14,8 +15,8 @@ import {
     type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Loader2, Search, X, type LucideIcon } from "lucide-react";
-import { cx, inputCls } from "../_components/ui";
+import { Check, ChevronsUpDown, Loader2, Search, X, type LucideIcon } from "lucide-react";
+import { cx, fieldCls, inputCls } from "../_components/ui";
 import { searchStudents, campusById, classById, type Student, type StudentMatch, type VoucherStatus } from "./fixtures";
 
 // ─── Page anatomy ────────────────────────────────────────────────────────────
@@ -34,18 +35,18 @@ export function PageHeader({
     aside?: ReactNode;
 }) {
     return (
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pb-1">
             <div className="min-w-0">
                 <div className="flex items-center gap-3">
                     {Icon && (
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand-tint text-brand">
-                            <Icon className="h-4 w-4" aria-hidden />
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand text-white">
+                            <Icon className="h-[18px] w-[18px]" aria-hidden />
                         </span>
                     )}
-                    <h1 className="text-[22px] font-semibold leading-8 tracking-tight text-ink">{title}</h1>
+                    <h1 className="text-[28px] font-semibold leading-9 tracking-[-0.022em] text-ink">{title}</h1>
                     {aside}
                 </div>
-                {subtitle && <p className="mt-1 max-w-[720px] text-[14px] leading-5 text-ink-2">{subtitle}</p>}
+                {subtitle && <p className="mt-1.5 max-w-[720px] text-[15px] leading-[22px] text-ink-2">{subtitle}</p>}
             </div>
             {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
@@ -53,12 +54,12 @@ export function PageHeader({
 }
 
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
-    return <div className={cx("rounded-lg border border-line bg-canvas", className)}>{children}</div>;
+    return <div className={cx("rounded-xl border border-line bg-canvas", className)}>{children}</div>;
 }
 
 export function FieldLabel({ children, htmlFor, icon: Icon }: { children: ReactNode; htmlFor?: string; icon?: LucideIcon }) {
     return (
-        <label htmlFor={htmlFor} className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-ink-2">
+        <label htmlFor={htmlFor} className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-ink-2">
             {Icon && <Icon className="h-3.5 w-3.5 text-ink-3" aria-hidden />}
             {children}
         </label>
@@ -81,11 +82,11 @@ export function Banner({
     return (
         <div
             className={cx(
-                "flex items-start gap-3 rounded-lg border px-4 py-3",
-                tone === "info" && "border-brand-tint bg-brand-tint",
-                tone === "ok" && "border-ok-tint bg-ok-tint",
-                tone === "warn" && "border-warn-tint bg-warn-tint",
-                tone === "bad" && "border-bad-tint bg-bad-tint",
+                "flex items-start gap-3 rounded-xl px-4 py-3",
+                tone === "info" && "bg-brand-tint",
+                tone === "ok" && "bg-ok-tint",
+                tone === "warn" && "bg-warn-tint",
+                tone === "bad" && "bg-bad-tint",
             )}
             role={tone === "bad" ? "alert" : "status"}
         >
@@ -106,7 +107,7 @@ export function Banner({
                 {children}
             </div>
             {onClose && (
-                <button type="button" onClick={onClose} className="rounded p-0.5 text-ink-3 hover:bg-canvas hover:text-ink" aria-label="Dismiss">
+                <button type="button" onClick={onClose} className="rounded-full p-1 text-ink-3 hover:bg-canvas hover:text-ink" aria-label="Dismiss">
                     <X className="h-4 w-4" />
                 </button>
             )}
@@ -117,17 +118,21 @@ export function Banner({
 export function Stat({ label, value, icon: Icon, active, onClick, sub }: { label: string; value: ReactNode; icon?: LucideIcon; active?: boolean; onClick?: () => void; sub?: ReactNode }) {
     const body = (
         <>
-            <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-[12px] text-ink-3">{label}</p>
-                {Icon && <Icon className={cx("h-4 w-4 shrink-0", active ? "text-brand" : "text-ink-3")} aria-hidden />}
+            <div className="flex items-center gap-2">
+                {Icon && (
+                    <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors duration-100", active ? "bg-brand text-white" : "bg-fill text-ink-2")}>
+                        <Icon className="h-3.5 w-3.5" aria-hidden />
+                    </span>
+                )}
+                <p className="truncate text-[12px] font-medium text-ink-2">{label}</p>
             </div>
-            <p className="mt-1 font-mono text-[20px] font-semibold leading-7 tabular-nums text-ink">{value}</p>
-            {sub && <p className="text-[12px] text-ink-3">{sub}</p>}
+            <p className="mt-2.5 text-[26px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-ink">{value}</p>
+            {sub && <p className="mt-0.5 text-[12px] text-ink-3">{sub}</p>}
         </>
     );
     const cls = cx(
-        "min-w-0 rounded-lg border bg-canvas px-3.5 py-3 text-left transition-colors duration-100",
-        active ? "border-brand shadow-[inset_0_-2px_0_var(--color-brand)]" : "border-line",
+        "min-w-0 rounded-xl border bg-canvas px-4 py-3.5 text-left transition-colors duration-100",
+        active ? "border-brand ring-1 ring-brand" : "border-line",
         onClick && !active && "hover:border-line-strong",
     );
     return onClick ? (
@@ -173,7 +178,7 @@ export function Select({
             >
                 {children}
             </select>
-            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+            <ChevronsUpDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
         </div>
     );
 }
@@ -187,7 +192,7 @@ export function Checkbox({ checked, onChange, label, disabled, title }: { checke
             title={title}
             aria-label={label}
             onChange={(e) => onChange(e.target.checked)}
-            className="h-4 w-4 cursor-pointer rounded border-line-strong accent-[var(--color-brand)] disabled:cursor-not-allowed"
+            className="h-4 w-4 cursor-pointer rounded-[4px] border-line-strong accent-[var(--color-brand)] disabled:cursor-not-allowed"
         />
     );
 }
@@ -207,7 +212,7 @@ export function Segmented<T extends string>({
     label: string;
 }) {
     return (
-        <div role="radiogroup" aria-label={label} className={cx("flex rounded-md border border-line-strong bg-sunken p-0.5", disabled && "opacity-50")}>
+        <div role="radiogroup" aria-label={label} className={cx("flex rounded-lg bg-fill p-0.5", disabled && "opacity-50")}>
             {options.map((o) => {
                 const on = o.value === value;
                 return (
@@ -219,8 +224,8 @@ export function Segmented<T extends string>({
                         disabled={disabled}
                         onClick={() => onChange(o.value)}
                         className={cx(
-                            "h-7 flex-1 rounded-[4px] px-3 text-[13px] font-medium transition-colors duration-100 disabled:cursor-not-allowed",
-                            on ? "bg-canvas text-ink shadow-[0_0_0_1px_var(--color-line-strong)]" : "text-ink-3 hover:text-ink",
+                            "h-7 flex-1 rounded-md px-3 text-[13px] font-medium transition-colors duration-100 disabled:cursor-not-allowed",
+                            on ? "bg-canvas text-ink shadow-thumb" : "text-ink-2 hover:text-ink",
                         )}
                     >
                         {o.label}
@@ -295,16 +300,16 @@ export function FilterDropdown<T extends string | number>({
                 onClick={() => setOpen((o) => !o)}
                 aria-expanded={open}
                 className={cx(
-                    inputCls,
+                    fieldCls,
                     "flex items-center justify-between gap-2 text-left",
-                    value.length > 0 ? "border-brand text-ink" : "text-ink-3",
+                    value.length > 0 ? "bg-brand-tint font-medium text-brand" : "bg-fill text-ink-2",
                 )}
             >
                 <span className="truncate">{shown}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden />
+                <ChevronsUpDown className={cx("h-3.5 w-3.5 shrink-0", value.length > 0 ? "text-brand" : "text-ink-3")} aria-hidden />
             </button>
             {open && (
-                <div className="absolute left-0 top-full z-40 mt-1 w-full min-w-[220px] rounded-lg border border-line bg-canvas p-1 shadow-float">
+                <div className="absolute left-0 top-full z-40 mt-1.5 w-full min-w-[220px] rounded-xl bg-canvas p-1.5 shadow-float">
                     <ul role="listbox" aria-multiselectable className="max-h-64 overflow-y-auto">
                         {options.map((o) => {
                             const on = value.includes(o.id);
@@ -315,11 +320,9 @@ export function FilterDropdown<T extends string | number>({
                                         role="option"
                                         aria-selected={on}
                                         onClick={() => onToggle(o.id)}
-                                        className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-ink hover:bg-sunken"
+                                        className="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-ink hover:bg-brand hover:text-white"
                                     >
-                                        <span className={cx("flex h-4 w-4 shrink-0 items-center justify-center rounded border", on ? "border-brand bg-brand text-white" : "border-line-strong")}>
-                                            {on && <Check className="h-3 w-3" aria-hidden />}
-                                        </span>
+                                        <span className="flex w-4 shrink-0 justify-center text-brand group-hover:text-white">{on && <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />}</span>
                                         <span className="truncate">{o.label}</span>
                                     </button>
                                 </li>
@@ -328,7 +331,7 @@ export function FilterDropdown<T extends string | number>({
                     </ul>
                     {value.length > 0 && (
                         <div className="mt-1 border-t border-line pt-1">
-                            <button type="button" onClick={onClear} className="h-7 w-full rounded-md px-2 text-left text-[12px] text-ink-2 hover:bg-sunken">
+                            <button type="button" onClick={onClear} className="h-8 w-full rounded-md pl-8 pr-2 text-left text-[13px] text-ink-2 hover:bg-brand hover:text-white">
                                 Clear {label.toLowerCase()}
                             </button>
                         </div>
@@ -416,7 +419,7 @@ export function StudentSearch({
             />
             {typing && q.trim() !== "" && <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-ink-3" aria-label="Searching" />}
             {open && q.trim() !== "" && !typing && (
-                <div className="absolute left-0 right-0 top-full z-40 mt-1 rounded-lg border border-line bg-canvas p-1 shadow-float">
+                <div className="absolute left-0 right-0 top-full z-40 mt-1.5 rounded-xl bg-canvas p-1.5 shadow-float">
                     {results.length === 0 ? (
                         <p className="px-2 py-2 text-[13px] text-ink-3">No student matches “{q.trim()}”. Try a CC, GR or guardian name.</p>
                     ) : (
@@ -429,16 +432,16 @@ export function StudentSearch({
                                         aria-selected={i === cursor}
                                         onMouseEnter={() => setCursor(i)}
                                         onClick={() => pick(r.student)}
-                                        className={cx("flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left", i === cursor && "bg-sunken")}
+                                        className={cx("flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left", i === cursor && "bg-brand")}
                                     >
                                         <span className="min-w-0">
-                                            <span className="block truncate text-[13px] font-medium text-ink">{r.student.name}</span>
-                                            <span className="block truncate text-[12px] text-ink-3">
+                                            <span className={cx("block truncate text-[13px] font-medium", i === cursor ? "text-white" : "text-ink")}>{r.student.name}</span>
+                                            <span className={cx("block truncate text-[12px]", i === cursor ? "text-on-brand" : "text-ink-3")}>
                                                 GR {r.student.gr} · {classById(r.student.class_id)?.description} {r.student.section} · {campusById(r.student.campus_id)?.code}
-                                                {r.matchedOn && <span className="text-brand"> · matched {r.matchedOn}</span>}
+                                                {r.matchedOn && <span className={i === cursor ? "text-white" : "text-brand"}> · matched {r.matchedOn}</span>}
                                             </span>
                                         </span>
-                                        <span className="shrink-0 font-mono text-[12px] text-ink-3">CC {r.student.cc}</span>
+                                        <span className={cx("shrink-0 text-[12px] tabular-nums", i === cursor ? "text-on-brand" : "text-ink-3")}>CC {r.student.cc}</span>
                                     </button>
                                 </li>
                             ))}
@@ -468,7 +471,7 @@ export function VoucherStatusDot({ status }: { status: VoucherStatus }) {
     const c = VSTATUS[status];
     return (
         <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap text-[13px]", c.text ?? "text-ink-2")}>
-            <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", c.dot)} aria-hidden />
+            <span className={cx("h-2 w-2 shrink-0 rounded-full", c.dot)} aria-hidden />
             {c.label}
         </span>
     );
@@ -516,35 +519,33 @@ export function Modal({
     const titleId = useId();
     return (
         <Overlay>
-            <div className="absolute inset-0 flex items-start justify-center overflow-y-auto bg-[rgba(15,42,71,0.32)] p-4 pt-10" onMouseDown={onClose}>
+            <div className="absolute inset-0 flex items-start justify-center overflow-y-auto bg-black/25 p-4 pt-12" onMouseDown={onClose}>
                 <div
                     role="dialog"
                     aria-modal
                     aria-labelledby={titleId}
                     style={{ maxWidth: width }}
-                    className="w-full rounded-lg border border-line bg-canvas shadow-float"
+                    className="w-full overflow-hidden rounded-[14px] bg-canvas shadow-window"
                     onMouseDown={(e) => e.stopPropagation()}
                 >
-                    <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+                    <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-5">
                         <div className="flex min-w-0 items-start gap-3">
                             {Icon && (
-                                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand-tint text-brand">
-                                    <Icon className="h-4 w-4" aria-hidden />
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
+                                    <Icon className="h-[18px] w-[18px]" aria-hidden />
                                 </span>
                             )}
                             <div className="min-w-0">
-                                <h2 id={titleId} className="text-[16px] font-semibold leading-6 text-ink">
+                                <h2 id={titleId} className="text-[17px] font-semibold leading-6 tracking-[-0.01em] text-ink">
                                     {title}
                                 </h2>
-                                {subtitle && <p className="text-[13px] text-ink-3">{subtitle}</p>}
+                                {subtitle && <p className="mt-0.5 text-[13px] text-ink-2">{subtitle}</p>}
                             </div>
                         </div>
-                        <button type="button" onClick={onClose} className="rounded-md p-1 text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Close">
-                            <X className="h-4 w-4" />
-                        </button>
+                        <CloseButton onClick={onClose} />
                     </div>
-                    <div className="px-5 py-4">{children}</div>
-                    {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+                    <div className="px-6 py-4">{children}</div>
+                    {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-sunken px-6 py-3.5">{footer}</div>}
                 </div>
             </div>
         </Overlay>
@@ -572,39 +573,46 @@ export function Drawer({
     const titleId = useId();
     return (
         <Overlay>
-            <div className="absolute inset-0 flex justify-end bg-[rgba(15,42,71,0.32)]" onMouseDown={onClose}>
+            <div className="absolute inset-0 flex justify-end bg-black/25 p-2" onMouseDown={onClose}>
                 <aside
                     role="dialog"
                     aria-modal
                     aria-labelledby={titleId}
                     style={{ maxWidth: width }}
-                    className="flex h-full w-full flex-col border-l border-line bg-canvas shadow-float"
+                    className="flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-canvas shadow-window"
                     onMouseDown={(e) => e.stopPropagation()}
                 >
-                    <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-4">
+                    <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
                         <div className="min-w-0">
-                            <h2 id={titleId} className="truncate text-[16px] font-semibold leading-6 text-ink">
+                            <h2 id={titleId} className="truncate text-[20px] font-semibold leading-7 tracking-[-0.015em] text-ink">
                                 {title}
                             </h2>
-                            {subtitle && <p className="truncate text-[13px] text-ink-3">{subtitle}</p>}
+                            {subtitle && <p className="mt-0.5 truncate text-[13px] text-ink-2">{subtitle}</p>}
                         </div>
-                        <button type="button" onClick={onClose} className="rounded-md p-1 text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Close">
-                            <X className="h-4 w-4" />
-                        </button>
+                        <CloseButton onClick={onClose} />
                     </div>
-                    {tabs}
-                    <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">{children}</div>
-                    {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+                    {tabs && <div className="pb-4">{tabs}</div>}
+                    <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-6 py-5">{children}</div>
+                    {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-sunken px-6 py-3.5">{footer}</div>}
                 </aside>
             </div>
         </Overlay>
     );
 }
 
-/** Underline tabs (DESIGN.md §6). */
-export function UnderlineTabs<T extends string>({ tabs, value, onChange, className }: { tabs: Array<{ id: T; label: string; count?: number }>; value: T; onChange: (t: T) => void; className?: string }) {
+/** The round grey close control sheets and inspectors use. */
+function CloseButton({ onClick }: { onClick: () => void }) {
     return (
-        <div role="tablist" className={cx("flex gap-5 overflow-x-auto px-5", className)}>
+        <button type="button" onClick={onClick} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fill text-ink-2 transition-colors duration-100 hover:bg-fill-2 hover:text-ink" aria-label="Close">
+            <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+        </button>
+    );
+}
+
+/** Segmented tabs (DESIGN.md §6): a grey track with a raised white thumb. */
+export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: Array<{ id: T; label: string; count?: number }>; value: T; onChange: (t: T) => void; className?: string }) {
+    return (
+        <div role="tablist" className={cx("mx-6 flex w-fit max-w-[calc(100%-3rem)] gap-0.5 overflow-x-auto rounded-lg bg-fill p-0.5", className)}>
             {tabs.map((t) => {
                 const on = t.id === value;
                 return (
@@ -615,12 +623,12 @@ export function UnderlineTabs<T extends string>({ tabs, value, onChange, classNa
                         aria-selected={on}
                         onClick={() => onChange(t.id)}
                         className={cx(
-                            "-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-[14px] font-medium capitalize transition-colors duration-100",
-                            on ? "border-brand text-ink" : "border-transparent text-ink-3 hover:text-ink",
+                            "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium capitalize transition-colors duration-100",
+                            on ? "bg-canvas text-ink shadow-thumb" : "text-ink-2 hover:text-ink",
                         )}
                     >
                         {t.label}
-                        {t.count != null && <span className="font-mono text-[12px] text-ink-3">{t.count}</span>}
+                        {t.count != null && <span className="text-[12px] tabular-nums text-ink-3">{t.count}</span>}
                     </button>
                 );
             })}
@@ -646,8 +654,8 @@ export function ToastProvider({ children, fixed }: { children: ReactNode; fixed?
             {children}
             <div className={cx(fixed ? "fixed" : "absolute", "bottom-4 right-4 z-[60] flex w-[min(380px,calc(100%-2rem))] flex-col gap-2")} aria-live="polite">
                 {toasts.map((t) => (
-                    <div key={t.id} className="flex items-start gap-2.5 rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-[13px] text-ink shadow-float">
-                        <span className={cx("mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full", t.tone === "ok" ? "bg-ok" : t.tone === "bad" ? "bg-bad" : "bg-brand")} aria-hidden />
+                    <div key={t.id} className="flex items-start gap-2.5 rounded-xl bg-canvas px-4 py-3 text-[13px] text-ink shadow-float">
+                        <span className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", t.tone === "ok" ? "bg-ok" : t.tone === "bad" ? "bg-bad" : "bg-brand")} aria-hidden />
                         <span>{t.text}</span>
                     </div>
                 ))}

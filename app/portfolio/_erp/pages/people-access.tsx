@@ -6,7 +6,7 @@
 // grant; an explicit deny wins.
 import { useMemo, useState } from "react";
 import { Activity, Briefcase, Check, ChevronDown, ChevronRight, Eye, Search, Smartphone, UserCheck, UserCog, UserMinus, UserPlus, Users, X } from "lucide-react";
-import { Button, cx, inputCls } from "../../_components/ui";
+import { Button, cx, fieldCls, inputCls } from "../../_components/ui";
 import {
     CAMPUSES,
     CATALOG,
@@ -28,7 +28,7 @@ import {
     type StaffRole,
     type TileAction,
 } from "../fixtures";
-import { Checkbox, Drawer, FieldLabel, PageHeader, Panel, Select, Stat, UnderlineTabs, useToast } from "../ui";
+import { Checkbox, Drawer, FieldLabel, PageHeader, Panel, Select, Stat, Tabs, useToast } from "../ui";
 
 type Tab = "identity" | "job" | "access" | "scope";
 
@@ -50,10 +50,10 @@ function AllowDeny({ state, onAllow, onDeny, small }: { state: "allowed" | "deni
     const sz = small ? "h-6 w-6" : "h-7 w-7";
     return (
         <div className="flex shrink-0 gap-1">
-            <button type="button" title="Allow" aria-pressed={state === "allowed"} onClick={onAllow} className={cx(sz, "flex items-center justify-center rounded-md border transition-colors duration-100", state === "allowed" ? "border-ok bg-ok-tint text-ok" : "border-line text-ink-3 hover:text-ink")}>
+            <button type="button" title="Allow" aria-pressed={state === "allowed"} onClick={onAllow} className={cx(sz, "flex items-center justify-center rounded-lg border transition-colors duration-100", state === "allowed" ? "border-ok bg-ok-tint text-ok" : "border-line text-ink-3 hover:text-ink")}>
                 <Check className="h-3.5 w-3.5" />
             </button>
-            <button type="button" title="Deny" aria-pressed={state === "denied"} onClick={onDeny} className={cx(sz, "flex items-center justify-center rounded-md border transition-colors duration-100", state === "denied" ? "border-bad bg-bad-tint text-bad" : "border-line text-ink-3 hover:text-ink")}>
+            <button type="button" title="Deny" aria-pressed={state === "denied"} onClick={onDeny} className={cx(sz, "flex items-center justify-center rounded-lg border transition-colors duration-100", state === "denied" ? "border-bad bg-bad-tint text-bad" : "border-line text-ink-3 hover:text-ink")}>
                 <X className="h-3.5 w-3.5" />
             </button>
         </div>
@@ -112,13 +112,13 @@ export function PeopleAccessPage() {
                                                 </span>
                                             </span>
                                             <span className="block truncate text-[12px] text-ink-3">
-                                                <span className="font-mono">{p.username}</span>
+                                                <span className="tabular-nums">{p.username}</span>
                                                 {e && ` · ${departmentById(e.department_id)?.name} · ${campusById(e.campus_id)?.name}`}
                                                 {!p.payroll && " · not on payroll"}
                                             </span>
                                         </span>
                                     </button>
-                                    <button type="button" title="Reveal password: not available in the demo, accounts here have none" disabled className="rounded-md p-1.5 text-ink-3 opacity-40">
+                                    <button type="button" title="Reveal password: not available in the demo, accounts here have none" disabled className="rounded-lg p-1.5 text-ink-3 opacity-40">
                                         <Eye className="h-4 w-4" />
                                     </button>
                                     <button
@@ -128,7 +128,7 @@ export function PeopleAccessPage() {
                                             setPeople((l) => l.map((x) => (x.id === p.id ? { ...x, is_active: !x.is_active } : x)));
                                             toast(`${p.username} ${p.is_active ? "deactivated: they can no longer sign in" : "activated"}.`);
                                         }}
-                                        className="rounded-md p-1.5 text-ink-3 hover:bg-canvas hover:text-ink"
+                                        className="rounded-lg p-1.5 text-ink-3 hover:bg-canvas hover:text-ink"
                                     >
                                         {p.is_active ? <UserMinus className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
                                     </button>
@@ -202,7 +202,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
             subtitle={person.username}
             width={600}
             onClose={onClose}
-            tabs={<UnderlineTabs tabs={(["identity", "job", "access", "scope"] as Tab[]).map((t) => ({ id: t, label: t }))} value={tab} onChange={setTab} />}
+            tabs={<Tabs tabs={(["identity", "job", "access", "scope"] as Tab[]).map((t) => ({ id: t, label: t }))} value={tab} onChange={setTab} />}
             footer={
                 <>
                     {changed.length > 0 && <span className="mr-auto self-center text-[12px] text-ink-3">Unsaved: {changed.join(", ")}</span>}
@@ -221,7 +221,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                     </div>
                     <div>
                         <FieldLabel htmlFor="pa-user">Username</FieldLabel>
-                        <input id="pa-user" className={cx(inputCls, "font-mono")} value={draft.username} onChange={(ev) => set({ username: ev.target.value })} />
+                        <input id="pa-user" className={cx(inputCls, "tabular-nums")} value={draft.username} onChange={(ev) => set({ username: ev.target.value })} />
                     </div>
                     <div>
                         <FieldLabel htmlFor="pa-pass">New password (optional)</FieldLabel>
@@ -258,7 +258,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                             ].map(([k, v]) => (
                                 <div key={k as string}>
                                     <FieldLabel>{k}</FieldLabel>
-                                    <div className={cx(inputCls, "flex items-center bg-sunken", (k as string).includes("pay") && "font-mono")}>{v}</div>
+                                    <div className={cx(fieldCls, "flex items-center bg-sunken text-ink", (k as string).includes("pay") && "tabular-nums")}>{v}</div>
                                 </div>
                             ))}
                             <div className="sm:col-span-2">
@@ -289,7 +289,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                                         aria-pressed={on}
                                         title={p.description}
                                         onClick={() => set({ packIds: on ? draft.packIds.filter((x) => x !== p.id) : [...draft.packIds, p.id] })}
-                                        className={cx("inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] transition-colors duration-100", on ? "border-brand bg-brand-tint text-brand" : "border-line-strong text-ink-2 hover:bg-sunken")}
+                                        className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors duration-100", on ? "border-transparent bg-brand text-white" : "border-transparent bg-fill text-ink-2 hover:bg-fill-2")}
                                     >
                                         {p.app && <Smartphone className="h-3.5 w-3.5" aria-hidden />}
                                         {p.name}
@@ -300,8 +300,8 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                     </div>
                     {CATALOG.map((mod) => (
                         <div key={mod.id}>
-                            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-ink-3">{mod.id}</p>
-                            <ul className="divide-y divide-line rounded-md border border-line">
+                            <p className="mb-1.5 px-1 text-[12px] font-medium capitalize text-ink-3">{mod.id}</p>
+                            <ul className="divide-y divide-line rounded-xl border border-line">
                                 {mod.tiles.map((t) => {
                                     const st = tileState(t);
                                     const src = tileSources(t.id);
@@ -311,7 +311,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                                         <li key={t.id}>
                                             <div className="flex items-center gap-2 px-2 py-2">
                                                 {t.actions.length > 0 ? (
-                                                    <button type="button" title={expanded ? "Hide sub-permissions" : "Show sub-permissions"} onClick={() => setExpandedTiles((x) => ({ ...x, [t.id]: !expanded }))} className="rounded p-1 text-ink-3 hover:bg-sunken hover:text-ink">
+                                                    <button type="button" title={expanded ? "Hide sub-permissions" : "Show sub-permissions"} onClick={() => setExpandedTiles((x) => ({ ...x, [t.id]: !expanded }))} className="rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink">
                                                         {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                                                     </button>
                                                 ) : (
@@ -337,8 +337,8 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                                                                 <div className="min-w-0 flex-1">
                                                                     <p className="truncate text-[12px] font-medium text-ink">
                                                                         {a.label}
-                                                                        {a.default && <span className="ml-2 text-[10px] font-medium uppercase text-ink-3">default</span>}
-                                                                        {key in draft.actionGrants && <span className="ml-2 text-[10px] font-medium uppercase text-brand">override</span>}
+                                                                        {a.default && <span className="ml-2 rounded-lg bg-fill px-1.5 py-px text-[11px] font-medium text-ink-3">Default</span>}
+                                                                        {key in draft.actionGrants && <span className="ml-2 rounded-lg bg-brand-tint px-1.5 py-px text-[11px] font-medium text-brand">Override</span>}
                                                                     </p>
                                                                     {a.description && <p className="truncate text-[11px] text-ink-3">{a.description}</p>}
                                                                 </div>
@@ -354,9 +354,9 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                             </ul>
                         </div>
                     ))}
-                    <div className="rounded-md bg-brand-ink p-4 text-on-brand">
+                    <div className="rounded-lg bg-brand-ink p-4 text-on-brand">
                         <p className="text-[12px] text-on-brand-2">What the session carries after save</p>
-                        <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-5 text-white">
+                        <pre className="mt-2 overflow-x-auto tabular-nums text-[11px] leading-5 text-white">
                             {`tiles: [${effective.map((t) => `"${t.id}"`).join(", ")}]\n`}
                             {`effectiveActions["finance.vouchers"]: [${(() => {
                                 const t = CATALOG[0].tiles.find((x) => x.id === "finance.vouchers")!;
@@ -370,7 +370,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
 
             {tab === "scope" && (
                 <div className="space-y-5">
-                    <div className="rounded-md border border-line bg-sunken px-3 py-2.5">
+                    <div className="rounded-xl border border-line bg-sunken px-3 py-2.5">
                         <p className="text-[13px] font-semibold text-ink">Which records they may touch</p>
                         <p className="mt-0.5 text-[12px] text-ink-2">{scopeSummary}</p>
                         <p className="mt-1 text-[12px] text-ink-3">Leave a dimension empty for All. Once restricted, records with no value on that dimension fall outside it.</p>
@@ -400,7 +400,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                                                 type="button"
                                                 aria-pressed={on}
                                                 onClick={() => set({ scope: { ...draft.scope, [d.key]: on ? chosen.filter((x) => x !== o.id) : [...chosen, o.id] } })}
-                                                className={cx("h-7 rounded-md border px-2 text-[12px] transition-colors duration-100", on ? "border-brand bg-brand-tint text-brand" : "border-line-strong text-ink-2 hover:bg-sunken")}
+                                                className={cx("h-7 rounded-full border px-3 text-[12px] font-medium transition-colors duration-100", on ? "border-transparent bg-brand text-white" : "border-transparent bg-fill text-ink-2 hover:bg-fill-2")}
                                             >
                                                 {o.label}
                                             </button>

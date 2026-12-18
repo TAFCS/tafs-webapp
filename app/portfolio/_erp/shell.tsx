@@ -39,18 +39,15 @@ function useActiveModuleFromUrl() {
     return moduleForPath(path)?.id ?? null;
 }
 
-function RailItem({ href, label, icon: Icon, active, horizontal }: { href: string; label: string; icon: typeof Home; active: boolean; horizontal?: boolean }) {
+function RailItem({ href, label, icon: Icon, active }: { href: string; label: string; icon: typeof Home; active: boolean }) {
     return (
         <Link
             href={href}
             title={label}
             aria-current={active ? "page" : undefined}
             className={cx(
-                "flex shrink-0 flex-col items-center gap-1 rounded-md px-1 py-2.5 transition-colors duration-100",
-                horizontal ? "w-[64px]" : "w-[64px]",
-                active
-                    ? "bg-brand-ink-2 text-white shadow-[inset_2px_0_0_var(--color-highlight)]"
-                    : "text-on-brand-2 hover:bg-brand-ink-2 hover:text-white",
+                "flex w-[64px] shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2.5 transition-colors duration-100",
+                active ? "bg-brand text-white" : "text-on-brand-2 hover:bg-brand-ink-2 hover:text-white",
             )}
         >
             <Icon className="h-5 w-5" aria-hidden />
@@ -62,9 +59,9 @@ function RailItem({ href, label, icon: Icon, active, horizontal }: { href: strin
 function Rail({ active, horizontal }: { active: string | null; horizontal?: boolean }) {
     const items = (
         <>
-            <RailItem href={erpLink("/home")} label="Home" icon={Home} active={active === "home"} horizontal={horizontal} />
+            <RailItem href={erpLink("/home")} label="Home" icon={Home} active={active === "home"} />
             {MODULES.map((m) => (
-                <RailItem key={m.id} href={erpLink(`/dashboard?module=${m.id}`)} label={m.rail} icon={m.icon} active={active === m.id} horizontal={horizontal} />
+                <RailItem key={m.id} href={erpLink(`/dashboard?module=${m.id}`)} label={m.rail} icon={m.icon} active={active === m.id} />
             ))}
         </>
     );
@@ -112,12 +109,12 @@ function Header({ active }: { active: string | null }) {
     }, [open]);
 
     return (
-        <header className="flex h-14 shrink-0 items-center border-b border-line bg-canvas px-4">
+        <header className="flex h-14 shrink-0 items-center border-b border-line bg-canvas px-5">
             <div className="min-w-0 flex-1">
                 <span className="truncate text-[14px] font-semibold text-ink">{name}</span>
             </div>
             <Link href={erpLink("/home")} className="flex shrink-0 items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand text-[13px] font-semibold text-white">T</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-[13px] font-semibold text-white">T</span>
                 <span className="leading-none">
                     <span className="block text-[15px] font-semibold text-brand">TAFSync</span>
                     <span className="mt-0.5 hidden text-[10px] text-ink-3 sm:block">All-in-one portal</span>
@@ -133,14 +130,14 @@ function Header({ active }: { active: string | null }) {
                     }}
                     aria-label="View notifications"
                     aria-expanded={open}
-                    className={cx("relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100", open ? "bg-sunken text-brand" : "text-ink-2 hover:bg-sunken hover:text-ink")}
+                    className={cx("relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100", open ? "bg-fill text-brand" : "text-ink-2 hover:bg-fill hover:text-ink")}
                 >
                     <Bell className="h-[18px] w-[18px]" aria-hidden />
                     {unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full border border-canvas bg-highlight" aria-hidden />}
                 </button>
                 {open && (
-                    <div className="absolute right-0 top-full z-40 mt-2 w-[340px] max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-canvas shadow-float">
-                        <p className="border-b border-line px-4 py-2.5 text-[13px] font-semibold text-ink">Notifications</p>
+                    <div className="absolute right-0 top-full z-40 mt-2 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl bg-canvas shadow-float">
+                        <p className="border-b border-line px-4 py-3 text-[15px] font-semibold text-ink">Notifications</p>
                         <ul>
                             {NOTIFICATIONS.map((n) => (
                                 <li key={n.title} className="border-b border-line px-4 py-3 last:border-0">
@@ -185,7 +182,7 @@ function ShellFrame({ children, mode, active }: { children: ReactNode; mode: "fu
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col">
                         <Header active={active} />
-                        <main className="min-h-0 flex-1 overflow-y-auto">
+                        <main className="min-h-0 flex-1 overflow-y-auto bg-sunken">
                             <div className={cx("mx-auto max-w-[1600px]", mode === "full" ? "p-4 md:p-6 lg:p-8" : "p-4 md:p-6")}>{children}</div>
                         </main>
                         {mode === "full" && (
@@ -204,14 +201,14 @@ function ShellFrame({ children, mode, active }: { children: ReactNode; mode: "fu
 /** The ERP inside a browser-window frame, for the case-study pages. */
 export function ErpWindow({ path, moduleId, children }: { path: string; moduleId?: string; children: ReactNode }) {
     return (
-        <div className="overflow-hidden rounded-[10px] border border-line bg-canvas shadow-window">
-            <div className="flex h-10 items-center gap-3 border-b border-line bg-sunken px-3">
+        <div className="overflow-hidden rounded-xl border border-line bg-canvas shadow-window">
+            <div className="flex h-11 items-center gap-3 border-b border-line bg-sunken px-4">
                 <span className="flex w-24 gap-1.5" aria-hidden>
                     <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
                     <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
                     <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
                 </span>
-                <div className="mx-auto flex h-6 min-w-0 max-w-[380px] flex-1 items-center justify-center gap-1.5 rounded-md border border-line bg-canvas px-2 font-mono text-[11px] text-ink-3">
+                <div className="mx-auto flex h-7 min-w-0 max-w-[380px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-fill px-2.5 text-[12px] text-ink-2">
                     <Lock className="h-3 w-3 shrink-0" aria-hidden />
                     <span className="truncate">tafs.cloud{path}</span>
                 </div>

@@ -86,7 +86,7 @@ function StepCard({
         <Panel className={cx(active ? "border-line-strong" : "")}>
             <div className={cx("flex flex-wrap items-center justify-between gap-3 px-4 py-3", !!children && "border-b border-line")}>
                 <button type="button" onClick={onOpen} disabled={!onOpen} className="flex items-center gap-3 text-left disabled:cursor-default">
-                    <span className={cx("flex h-8 w-8 items-center justify-center rounded-md", active ? "bg-brand text-white" : done ? "bg-ok-tint text-ok" : "bg-sunken text-ink-3")}>
+                    <span className={cx("flex h-8 w-8 items-center justify-center rounded-lg", active ? "bg-brand text-white" : done ? "bg-ok-tint text-ok" : "bg-sunken text-ink-3")}>
                         {done && !active ? <CheckCircle2 className="h-4 w-4" aria-hidden /> : <Icon className="h-4 w-4" aria-hidden />}
                     </span>
                     <span>
@@ -225,7 +225,7 @@ export function FeeChallanPage() {
                         </div>
                     )}
                     {student && (
-                        <div className="flex items-center gap-3 rounded-md border border-line px-3 py-2.5">
+                        <div className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
                             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-tint text-[12px] font-semibold text-brand">
                                 {student.name.split(" ").map((w) => w[0]).join("").slice(0, 2)}
                             </span>
@@ -235,8 +235,8 @@ export function FeeChallanPage() {
                                     <span className="inline-flex items-center gap-1">
                                         <Building2 className="h-3 w-3" aria-hidden /> {campusById(student.campus_id)?.name}
                                     </span>
-                                    <span className="font-mono">CC: {student.cc}</span>
-                                    <span className="font-mono">GR: {student.gr}</span>
+                                    <span className="tabular-nums">CC: {student.cc}</span>
+                                    <span className="tabular-nums">GR: {student.gr}</span>
                                     <span>
                                         {classById(student.class_id)?.description} {student.section}
                                     </span>
@@ -265,11 +265,11 @@ export function FeeChallanPage() {
                                 <div className="flex flex-wrap items-end gap-3">
                                     <div>
                                         <FieldLabel htmlFor="fc-from">Start date</FieldLabel>
-                                        <input id="fc-from" type="date" className={cx(inputCls, "w-44 font-mono")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                                        <input id="fc-from" type="date" className={cx(inputCls, "w-44 tabular-nums")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
                                     </div>
                                     <div>
                                         <FieldLabel htmlFor="fc-to">End date</FieldLabel>
-                                        <input id="fc-to" type="date" className={cx(inputCls, "w-44 font-mono")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                                        <input id="fc-to" type="date" className={cx(inputCls, "w-44 tabular-nums")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
                                     </div>
                                     <Button
                                         onClick={() => {
@@ -305,7 +305,7 @@ export function FeeChallanPage() {
                                         ).map(([k, label]) => (
                                             <div key={k}>
                                                 <FieldLabel htmlFor={`fc-${k}`}>{label}</FieldLabel>
-                                                <input id={`fc-${k}`} type="date" className={cx(inputCls, "px-1.5 font-mono text-[12px]", k === "validityDate" && "text-bad")} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
+                                                <input id={`fc-${k}`} type="date" className={cx(inputCls, "px-1.5 tabular-nums text-[12px]", k === "validityDate" && "text-bad")} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
                                             </div>
                                         ))}
                                     </div>
@@ -315,7 +315,7 @@ export function FeeChallanPage() {
                                     {s.applyLateFee && (
                                         <div className="mt-2 w-40">
                                             <FieldLabel htmlFor="fc-late">Amount (PKR)</FieldLabel>
-                                            <input id="fc-late" type="number" className={cx(inputCls, "font-mono")} value={s.lateFee} onChange={(e) => set({ lateFee: e.target.value })} />
+                                            <input id="fc-late" type="number" className={cx(inputCls, "tabular-nums")} value={s.lateFee} onChange={(e) => set({ lateFee: e.target.value })} />
                                         </div>
                                     )}
                                 </Section>
@@ -336,7 +336,7 @@ export function FeeChallanPage() {
                                     </p>
                                 </Section>
                             </div>
-                            <label className="flex items-start gap-2.5 rounded-md border border-line px-3 py-2.5 text-[13px] text-ink-2">
+                            <label className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 text-[13px] text-ink-2">
                                 <span className="pt-0.5">
                                     <Checkbox checked={s.markRevised} onChange={(v) => set({ markRevised: v })} label="Mark as revised" />
                                 </span>
@@ -375,7 +375,7 @@ export function FeeChallanPage() {
                     action={
                         <div className="flex flex-wrap gap-2">
                             {s.holdForRelease ? (
-                                <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12px] text-warn">
+                                <span className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-line px-2.5 text-[12px] text-warn">
                                     <Lock className="h-3.5 w-3.5" aria-hidden /> Held, pending release
                                 </span>
                             ) : (
@@ -416,7 +416,7 @@ export function FeeChallanPage() {
                                 const rp = reprint[g.date] ?? { apply: false, amount: "100" };
                                 const total = linesOf(g.fees).reduce((a, l) => a + l.amount, 0);
                                 return (
-                                    <div key={g.date} className="rounded-md border border-line">
+                                    <div key={g.date} className="rounded-xl border border-line">
                                         <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
                                             <div className="flex items-center gap-3">
                                                 <Calendar className="h-4 w-4 text-ink-3" aria-hidden />
@@ -463,7 +463,7 @@ export function FeeChallanPage() {
                                                         <label htmlFor={`rp-${g.date}`} className="text-[12px]">
                                                             Amount (PKR)
                                                         </label>
-                                                        <input id={`rp-${g.date}`} type="number" className={cx(inputCls, "h-7 w-24 font-mono")} value={rp.amount} onChange={(e) => setReprint((x) => ({ ...x, [g.date]: { ...rp, amount: e.target.value } }))} />
+                                                        <input id={`rp-${g.date}`} type="number" className={cx(inputCls, "h-7 w-24 tabular-nums")} value={rp.amount} onChange={(e) => setReprint((x) => ({ ...x, [g.date]: { ...rp, amount: e.target.value } }))} />
                                                     </span>
                                                 )}
                                             </div>
@@ -478,7 +478,7 @@ export function FeeChallanPage() {
 
             {preview && student && (
                 <Modal title="Voucher preview" subtitle="Not yet issued · review before generating" icon={FileSearch} onClose={() => setPreview(null)} width={620}>
-                    <p className="mb-3 flex flex-wrap gap-x-4 font-mono text-[12px] text-ink-3">
+                    <p className="mb-3 flex flex-wrap gap-x-4 tabular-nums text-[12px] text-ink-3">
                         <span>GR {student.gr}</span>
                         <span>Fee date: {fmtDate(preview.date)}</span>
                         <span>Year: {CURRENT_YEAR}</span>
@@ -499,12 +499,12 @@ export function FeeChallanPage() {
                                                 {arr.map(({ voucher, outstanding }) => (
                                                     <tr key={voucher.id} className="border-b border-line">
                                                         <td className="py-1.5 text-ink">
-                                                            {voucher.months.join(", ")} <span className="font-mono text-[12px] text-ink-3">VCH-{voucher.id}</span>
+                                                            {voucher.months.join(", ")} <span className="tabular-nums text-[12px] text-ink-3">VCH-{voucher.id}</span>
                                                         </td>
                                                         <td className="py-1.5 text-ink-3">
                                                             {voucher.status === "UNPAID" ? "Unpaid, not yet due" : !s.waiveSurcharge ? "Incl. Rs 1,000 surcharge" : "Surcharge waived"}
                                                         </td>
-                                                        <td className="py-1.5 text-right font-mono tabular-nums text-ink">{fmtMoney(outstanding)}</td>
+                                                        <td className="py-1.5 text-right tabular-nums text-ink">{fmtMoney(outstanding)}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -518,15 +518,15 @@ export function FeeChallanPage() {
                                             {cur.map((l) => (
                                                 <tr key={l.label} className="border-b border-line">
                                                     <td className="py-1.5 text-ink">{l.label}</td>
-                                                    <td className="py-1.5 text-right font-mono tabular-nums text-ink">{fmtMoney(l.amount)}</td>
+                                                    <td className="py-1.5 text-right tabular-nums text-ink">{fmtMoney(l.amount)}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
                                 </div>
-                                <div className="flex items-center justify-between rounded-md bg-sunken px-3 py-2.5">
+                                <div className="flex items-center justify-between rounded-lg bg-sunken px-3 py-2.5">
                                     <span className="text-[13px] font-medium text-ink">Estimated total</span>
-                                    <span className="font-mono text-[16px] font-semibold tabular-nums text-ink">Rs {fmtMoney(total)}</span>
+                                    <span className="tabular-nums text-[16px] font-semibold tabular-nums text-ink">Rs {fmtMoney(total)}</span>
                                 </div>
                             </div>
                         );

@@ -64,7 +64,7 @@ const STUDENT_STATUSES: Array<{ id: StudentStatus; label: string }> = [
 ];
 const COLUMNS = ["ID", "Student", "Campus", "Class (at issue)", "Section (at issue)", "For the month(s) of", "Fee date", "Issue date", "Due date", "Validity", "Original", "Net", "Status", "Bank", "Actions"];
 
-const iconBtn = "rounded-md p-1.5 text-ink-3 hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
+const iconBtn = "rounded-lg p-1.5 text-ink-3 hover:bg-fill hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function VouchersPage() {
     const toast = useToast();
@@ -171,7 +171,7 @@ export function VouchersPage() {
                     <>
                         <Button onClick={() => setShowFilters((f) => !f)} className={showFilters ? "border-brand text-brand" : ""} aria-pressed={showFilters}>
                             <SlidersHorizontal className="h-4 w-4" aria-hidden /> Filters
-                            {activeFilterCount > 0 && <span className="rounded bg-brand px-1.5 font-mono text-[11px] text-white">{activeFilterCount}</span>}
+                            {activeFilterCount > 0 && <span className="rounded bg-brand px-1.5 tabular-nums text-[11px] text-white">{activeFilterCount}</span>}
                         </Button>
                         <Button onClick={() => toast("Vouchers refreshed.", "info")}>
                             <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
@@ -214,7 +214,7 @@ export function VouchersPage() {
                             {student ? (
                                 <div className={cx(inputCls, "flex items-center justify-between border-brand")}>
                                     <span className="truncate">
-                                        {student.name} <span className="font-mono text-[12px] text-ink-3">CC {student.cc}</span>
+                                        {student.name} <span className="tabular-nums text-[12px] text-ink-3">CC {student.cc}</span>
                                     </span>
                                     <button type="button" onClick={() => setStudent(null)} className="text-ink-3 hover:text-ink" aria-label="Clear student">
                                         <X className="h-3.5 w-3.5" />
@@ -245,8 +245,8 @@ export function VouchersPage() {
                                                 setPage(1);
                                             }}
                                             className={cx(
-                                                "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] transition-colors duration-100",
-                                                on ? "border-brand bg-brand-tint text-brand" : "border-line-strong text-ink-2 hover:bg-sunken",
+                                                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors duration-100",
+                                                on ? "border-transparent bg-brand text-white" : "border-transparent bg-fill text-ink-2 hover:bg-fill-2",
                                             )}
                                         >
                                             <o.icon className="h-3.5 w-3.5" aria-hidden /> {o.label}
@@ -282,13 +282,13 @@ export function VouchersPage() {
                                     <FieldLabel htmlFor="v-from" icon={Calendar}>
                                         Fee date from
                                     </FieldLabel>
-                                    <input id="v-from" type="date" className={cx(inputCls, "font-mono")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                                    <input id="v-from" type="date" className={cx(inputCls, "tabular-nums")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
                                 </div>
                                 <div>
                                     <FieldLabel htmlFor="v-to" icon={Calendar}>
                                         Fee date to
                                     </FieldLabel>
-                                    <input id="v-to" type="date" className={cx(inputCls, "font-mono")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                                    <input id="v-to" type="date" className={cx(inputCls, "tabular-nums")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
                                 </div>
                             </div>
                         </div>
@@ -305,7 +305,7 @@ export function VouchersPage() {
             <Panel className="overflow-hidden">
                 <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
                     <p className="text-[13px] text-ink-2">
-                        <span className="font-mono text-ink">{rows.length}</span> vouchers
+                        <span className="tabular-nums text-ink">{rows.length}</span> vouchers
                     </p>
                     <label className="flex items-center gap-2 text-[12px] text-ink-2">
                         Per page
@@ -330,7 +330,7 @@ export function VouchersPage() {
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[1500px] text-[13px]">
                             <thead>
-                                <tr className="bg-sunken text-left text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                                <tr className="bg-canvas text-left text-[12px] font-medium text-ink-3">
                                     <th className="h-9 w-10 border-b border-line px-3">
                                         <Checkbox label="Select all on this page" checked={shown.length > 0 && shown.every((v) => selected.includes(v.id))} onChange={(on) => setSelected(on ? [...new Set([...selected, ...shown.map((v) => v.id)])] : selected.filter((id) => !shown.some((v) => v.id === id)))} />
                                     </th>
@@ -352,7 +352,7 @@ export function VouchersPage() {
                                             <td className="h-11 px-3">
                                                 <Checkbox label={`Select VCH-${v.id}`} checked={sel} onChange={() => setSelected((l) => toggleIn(l, v.id))} />
                                             </td>
-                                            <td className="whitespace-nowrap px-3 font-mono text-[12px] text-ink">
+                                            <td className="whitespace-nowrap px-3 tabular-nums text-[12px] text-ink">
                                                 VCH-{v.id}
                                                 {v.held && (
                                                     <span className="ml-1.5 inline-flex items-center gap-0.5 font-sans text-[11px] text-warn" title="Held: parents cannot see it until it is released">
@@ -363,7 +363,7 @@ export function VouchersPage() {
                                             <td className="whitespace-nowrap px-3">
                                                 <button type="button" onClick={() => { setStudent(st); setPage(1); }} className="text-left hover:text-brand" title="Show only this student's vouchers">
                                                     <span className="block font-medium text-ink">{st.name}</span>
-                                                    <span className="block font-mono text-[11px] text-ink-3">CC {st.cc} · GR {st.gr}</span>
+                                                    <span className="block tabular-nums text-[11px] text-ink-3">CC {st.cc} · GR {st.gr}</span>
                                                 </button>
                                             </td>
                                             <td className="whitespace-nowrap px-3 text-ink-2">{campusById(v.campus_id)?.name}</td>
@@ -374,11 +374,11 @@ export function VouchersPage() {
                                             <td className="whitespace-nowrap px-3 text-ink-2">{fmtDate(v.issue_date)}</td>
                                             <td className="whitespace-nowrap px-3 text-ink-2">{fmtDate(v.due_date)}</td>
                                             <td className="whitespace-nowrap px-3 text-ink-2">{fmtDate(v.validity)}</td>
-                                            <td className="px-3 text-right font-mono tabular-nums text-ink-3">{fmtMoney(v.original)}</td>
-                                            <td className="px-3 text-right font-mono tabular-nums text-ink">{fmtMoney(v.net)}</td>
+                                            <td className="px-3 text-right tabular-nums text-ink-3">{fmtMoney(v.original)}</td>
+                                            <td className="px-3 text-right tabular-nums text-ink">{fmtMoney(v.net)}</td>
                                             <td className="px-3">
                                                 <VoucherStatusDot status={v.status} />
-                                                {v.status === "PARTIALLY_PAID" && <span className="block font-mono text-[11px] text-ink-3">Rs {fmtMoney(balanceOf(v))} due</span>}
+                                                {v.status === "PARTIALLY_PAID" && <span className="block tabular-nums text-[11px] text-ink-3">Rs {fmtMoney(balanceOf(v))} due</span>}
                                             </td>
                                             <td className="whitespace-nowrap px-3 text-ink-2">{BANKS.find((b) => b.id === v.bank_id)?.bank_name}</td>
                                             <td className="px-3">
@@ -389,7 +389,7 @@ export function VouchersPage() {
                                                         </button>
                                                     )}
                                                     {v.status === "PARTIALLY_PAID" && (
-                                                        <button type="button" onClick={() => setSplitting(v)} title="View breakdown and create new unpaid voucher" className="inline-flex h-7 items-center gap-1 rounded-md border border-line-strong px-2 text-[12px] font-medium text-ink hover:bg-sunken">
+                                                        <button type="button" onClick={() => setSplitting(v)} title="View breakdown and create new unpaid voucher" className="inline-flex h-7 items-center gap-1 rounded-lg bg-canvas px-2.5 text-[12px] font-medium text-ink shadow-thumb hover:bg-sunken">
                                                             <Split className="h-3.5 w-3.5" aria-hidden /> Split
                                                         </button>
                                                     )}
@@ -435,7 +435,7 @@ export function VouchersPage() {
                                 Previous
                             </Button>
                             {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
-                                <button key={p} type="button" onClick={() => setPage(p)} aria-current={p === page ? "page" : undefined} className={cx("h-7 min-w-7 rounded-md px-2 font-mono text-[12px]", p === Math.min(page, pages) ? "bg-brand text-white" : "text-ink-2 hover:bg-sunken")}>
+                                <button key={p} type="button" onClick={() => setPage(p)} aria-current={p === page ? "page" : undefined} className={cx("h-7 min-w-7 rounded-lg px-2 tabular-nums text-[12px]", p === Math.min(page, pages) ? "bg-brand text-white" : "text-ink-2 hover:bg-sunken")}>
                                     {p}
                                 </button>
                             ))}
@@ -492,7 +492,7 @@ export function VouchersPage() {
                     }
                 >
                     <p className="text-[14px] text-ink-2">
-                        {studentByCc(deleting.cc)?.name}&apos;s {deleting.months.join(", ")} voucher is removed and its {deleting.heads.length} fee heads go back to <span className="font-mono text-[13px]">NOT_ISSUED</span>, ready for the next voucher. The previous voucher becomes the newest.
+                        {studentByCc(deleting.cc)?.name}&apos;s {deleting.months.join(", ")} voucher is removed and its {deleting.heads.length} fee heads go back to <span className="tabular-nums text-[13px]">NOT_ISSUED</span>, ready for the next voucher. The previous voucher becomes the newest.
                     </p>
                 </Modal>
             )}
@@ -525,7 +525,7 @@ export function VouchersPage() {
                         }
                     >
                         <p className="text-[14px] text-ink-2">
-                            You selected {selected.length} voucher{selected.length === 1 ? "" : "s"}. Paid and partially paid vouchers are skipped automatically{skip ? ` (${skip} here)` : ""}. Deleted vouchers have their fee heads reset to <span className="font-mono text-[13px]">NOT_ISSUED</span>.
+                            You selected {selected.length} voucher{selected.length === 1 ? "" : "s"}. Paid and partially paid vouchers are skipped automatically{skip ? ` (${skip} here)` : ""}. Deleted vouchers have their fee heads reset to <span className="tabular-nums text-[13px]">NOT_ISSUED</span>.
                         </p>
                     </Modal>
                 );
@@ -584,25 +584,25 @@ function SplitModal({ voucher, onClose, onSplit }: { voucher: Voucher; onClose: 
             }
         >
             <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-md border border-ok-tint bg-ok-tint px-4 py-3">
+                <div className="rounded-lg border border-ok-tint bg-ok-tint px-4 py-3">
                     <p className="text-[12px] text-ink-2">Already deposited</p>
-                    <p className="font-mono text-[20px] font-semibold tabular-nums text-ok">{fmtMoney(paidTotal)}</p>
+                    <p className="tabular-nums text-[20px] font-semibold tabular-nums text-ok">{fmtMoney(paidTotal)}</p>
                     <p className="text-[12px] text-ink-3">
                         {paid.length} head{paid.length === 1 ? "" : "s"} → stays on VCH-{voucher.id}, marked paid
                     </p>
                 </div>
-                <div className="rounded-md border border-warn-tint bg-warn-tint px-4 py-3">
+                <div className="rounded-lg border border-warn-tint bg-warn-tint px-4 py-3">
                     <p className="text-[12px] text-ink-2">Outstanding balance</p>
-                    <p className="font-mono text-[20px] font-semibold tabular-nums text-warn">{fmtMoney(unpaidTotal)}</p>
+                    <p className="tabular-nums text-[20px] font-semibold tabular-nums text-warn">{fmtMoney(unpaidTotal)}</p>
                     <p className="text-[12px] text-ink-3">
                         {unpaid.length} head{unpaid.length === 1 ? "" : "s"} → new unpaid voucher
                     </p>
                 </div>
             </div>
-            <div className="mt-4 overflow-x-auto rounded-md border border-line">
+            <div className="mt-4 overflow-x-auto rounded-xl border border-line">
                 <table className="w-full min-w-[520px] text-[13px]">
                     <thead>
-                        <tr className="bg-sunken text-left text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                        <tr className="bg-canvas text-left text-[12px] font-medium text-ink-3">
                             {["Fee head", "Net amount", "Deposited", "Balance", "Goes to"].map((h, i) => (
                                 <th key={h} className={cx("h-8 px-3", i > 0 && i < 4 && "text-right")}>
                                     {h}
@@ -622,9 +622,9 @@ function SplitModal({ voucher, onClose, onSplit }: { voucher: Voucher; onClose: 
                                             {h.installment ? " · Installment" : ""}
                                         </span>
                                     </td>
-                                    <td className="px-3 text-right font-mono tabular-nums">{fmtMoney(h.net)}</td>
-                                    <td className="px-3 text-right font-mono tabular-nums text-ok">{fmtMoney(h.deposited)}</td>
-                                    <td className="px-3 text-right font-mono tabular-nums text-warn">{fmtMoney(bal)}</td>
+                                    <td className="px-3 text-right tabular-nums">{fmtMoney(h.net)}</td>
+                                    <td className="px-3 text-right tabular-nums text-ok">{fmtMoney(h.deposited)}</td>
+                                    <td className="px-3 text-right tabular-nums text-warn">{fmtMoney(bal)}</td>
                                     <td className="px-3 text-[12px] text-ink-2">{bal > 0 && h.deposited > 0 ? "Both" : bal > 0 ? "New voucher" : "Paid voucher"}</td>
                                 </tr>
                             );

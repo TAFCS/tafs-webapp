@@ -16,8 +16,12 @@ like a well-made instrument, not a landing page: quiet, dense where the work is
 dense, obvious where the work is risky. Hierarchy comes from **type, spacing and
 alignment**. Never from colour, effects or decoration.
 
-Ask of every element: *would a careful human designer at Stripe, Linear or
-GitHub have put this here?* If it is only there to look "modern", delete it.
+The look is Apple's, minus the translucency: a light grey ground, white
+rounded surfaces, the system font, filled controls, segmented tabs, menus that
+highlight in the accent. Flat and opaque, always.
+
+Ask of every element: *would a careful human designer at Apple, Stripe or
+Linear have put this here?* If it is only there to look "modern", delete it.
 
 ---
 
@@ -28,18 +32,18 @@ None of these ship. No exceptions for "just this one hero".
 | Banned | Do instead |
 |---|---|
 | Gradients of any kind: backgrounds, text, buttons, borders, icons | One flat colour from the palette |
-| Glows, coloured shadows, `shadow-*-500/30`, neon rings | 1px border. Shadow only on floating layers (§4) |
-| Glassmorphism: `backdrop-blur`, translucent cards over colour | Opaque surface + border |
+| Glows, coloured shadows, `shadow-*-500/30`, neon rings | 1px border. Shadow only on floating layers and raised controls (§4) |
+| Glassmorphism: `backdrop-blur`, translucent cards over colour, "vibrancy" sidebars | Opaque surface + border. Apple-style never means blur here |
 | Indigo / violet / fuchsia as a theme colour | The brand blue and orange (§2b) |
 | Rainbow status colours (a different hue per category) | Neutral by default; colour only for status that needs action |
 | Cards inside cards inside cards | One container level. Group with spacing and a divider |
 | Every block in a rounded card with a shadow | Most content sits on the page. Borders only where they separate |
 | Hero sections, big icon-in-a-circle feature grids, "✨" | Plain heading + one sentence saying what the page does |
-| `font-black`, `uppercase tracking-[0.2em]` on everything | Weight 600 max for headings; uppercase only for 11px column labels |
+| `font-black`, `uppercase tracking-[0.2em]` on everything | Weight 600 max for headings; sentence case everywhere, column labels included |
 | Emoji as icons; icons on every label and button | Lucide icon only when it adds meaning or saves space |
-| Pill badges with filled saturated backgrounds | Small text + 6px dot, or a 1px-bordered tag |
+| Pill badges with filled saturated backgrounds as status labels | Small text + 8px dot, or a flat tinted tag. Only a selected filter capsule fills with the accent |
 | Entrance animations, staggered fades, bouncing, `animate-pulse` decoration | Instant render. 120ms colour/opacity transitions on interaction only |
-| Big rounded corners (`rounded-2xl`, `rounded-3xl`) | 6px controls, 8px containers |
+| Big rounded corners (`rounded-2xl`, `rounded-3xl`) | 8px controls, 12px containers, 14px sheets |
 | Centered everything | Left-aligned text; numbers right-aligned |
 | Stock copy ("Seamlessly manage…", "Unlock insights") | Say what the thing does, in the words staff use |
 | Fake data that looks fake ("John Doe", "Lorem ipsum", 123-456) | Realistic, plausible fixtures |
@@ -56,13 +60,15 @@ Tokens live in `app/globals.css` under `@theme`.
 
 | Token | Value | Use |
 |---|---|---|
-| `--color-canvas` | `#FFFFFF` | Page background |
-| `--color-sunken` | `#F7F7F6` | Table headers, code, read-only fields, sidebars |
-| `--color-line` | `#E7E7E4` | All borders and dividers |
-| `--color-line-strong` | `#D4D4D0` | Input borders, hovered borders |
-| `--color-ink` | `#1A1A19` | Primary text, headings |
-| `--color-ink-2` | `#55554F` | Secondary text, descriptions |
-| `--color-ink-3` | `#78786F` | Labels, metadata, placeholders (still ≥ 4.5:1 on white) |
+| `--color-canvas` | `#FFFFFF` | Surfaces: cards, sheets, menus |
+| `--color-sunken` | `#F5F5F7` | The app ground behind cards; sheet footers; read-only fields |
+| `--color-fill` | `#EFEFF2` | Filled inputs, segmented tracks, neutral capsules, ghost hover |
+| `--color-fill-2` | `#E5E5EA` | Hover on `fill`; switch track when off |
+| `--color-line` | `#E5E5EA` | All borders and dividers (hairlines) |
+| `--color-line-strong` | `#D2D2D7` | Hovered borders, group separators in dense tables |
+| `--color-ink` | `#1D1D1F` | Primary text, headings |
+| `--color-ink-2` | `#48484D` | Secondary text, descriptions |
+| `--color-ink-3` | `#6E6E73` | Labels, metadata, placeholders (still ≥ 4.5:1 on white) |
 | `--color-accent` | `#255A94` | Links, primary button, focus ring, selected state |
 | `--color-accent-soft` | `#EEF3F9` | Selected row / selected tab background |
 | `--color-ok` | `#1F7A45` | Paid, done, active |
@@ -102,7 +108,7 @@ confidence, but flat: solid fills, never gradients, never glows.
 | `--color-highlight-tint` | `#FCEEE7` | Background behind an orange marker or step number |
 
 - **Orange is a highlight, not a status.** One orange thing per region: the
-  active tab underline, a step number, the current month. Never on a status
+  unread dot, a step number, the current month. Never on a status
   badge (that is `warn`), never on a button.
 - Orange text never sits on `brand` blue (1.9:1). On blue, orange is a shape
   (a bar, a dot), and text is white or `on-brand`.
@@ -113,24 +119,26 @@ confidence, but flat: solid fills, never gradients, never glows.
 
 ## 3. Type
 
-Geist Sans for UI, Geist Mono for IDs, codes, money in tables and anything a
-person compares digit by digit. Always `tabular-nums` on numbers that line up.
+The system font: `font-apple` (SF Pro on Apple devices, Geist Sans elsewhere).
+IDs, codes and money use the same face with `tabular-nums`, so digits line up
+without a typewriter look. Mono is for code only.
 
 | Role | Size / line | Weight | Notes |
 |---|---|---|---|
 | Display (showcase only) | 48–64 / 1.05 | 600 | Hero headline. `tracking-[-0.02em]` |
-| Page title | 24 / 32 | 600 | One per page. `tracking-tight` |
-| Section title | 16 / 24 | 600 | |
+| Page title | 28 / 36 | 600 | One per page. `tracking-[-0.022em]` |
+| Sheet / drawer title | 17–20 / 24–28 | 600 | |
+| Section title | 15–17 / 24 | 600 | |
 | Body | 14 / 20 | 400 | App default |
 | Prose (long reading) | 15 / 24 | 400 | Max width 65ch |
 | Small / meta | 13 / 18 | 400 | `ink-2` or `ink-3` |
-| Column label | 11 / 16 | 500 | Uppercase, `tracking-wide`, `ink-3`. The only uppercase |
+| Column label | 12 / 16 | 500 | Sentence case, `ink-3`. Uppercase only for showcase eyebrows (§9) |
 
 - Hierarchy is size **and** colour together: a title is `ink` 600; its
   description is `ink-2` 400. Never two bold lines stacked.
 - Never use weight 700+ in the app. Never `font-black`.
 - Never set `font-family` on `body` to Arial (the current `globals.css` does;
-  new layouts set `font-sans` explicitly until it is removed).
+  new layouts set `font-apple` explicitly until it is removed).
 
 ---
 
@@ -138,13 +146,19 @@ person compares digit by digit. Always `tabular-nums` on numbers that line up.
 
 - **4px grid.** Use 4, 8, 12, 16, 24, 32, 48, 64. Nothing in between.
 - Inside a component: 8–12. Between related blocks: 16–24. Between sections: 48.
-- Radius: `6px` controls (button, input, tag), `8px` containers (panel, modal).
-  `rounded-full` only for avatars and status dots.
-- Borders: 1px `line`. Inputs `line-strong`.
-- Shadow: exactly one, for things that float above the page (menu, popover,
-  modal, drawer): `shadow-float`. Nothing in the page flow has a shadow. The
-  only other shadow is `shadow-window`, for an app window laid over a hero band
-  on a showcase page (§9). Shadows are neutral black, never tinted.
+- Radius: `8px` controls (button, input, tag, menu row), `12px` containers
+  (card, stat, menu, popover), `14px` sheets (modal, drawer). `rounded-full`
+  for avatars, status dots, switches, close buttons and filter capsules.
+- Surfaces: content sits in white `rounded-xl` cards with a 1px `line` border
+  on the `sunken` ground. One level of card; never a card inside a card.
+- Borders: 1px `line`. Inputs have no border at rest (they are filled).
+- Shadows, all neutral black, never tinted:
+  - `shadow-thumb`: raised controls only: buttons, the segmented thumb, the
+    switch knob.
+  - `shadow-float`: menus, popovers, toasts.
+  - `shadow-window`: sheets and drawers, and the app window on a showcase page
+    (§9).
+  Cards in the page flow have no shadow.
 
 ---
 
@@ -155,7 +169,7 @@ Every page in the app has the same skeleton, in this order:
 ```
 ┌──────────────────────────────────────────────────────────┐
 │ Breadcrumb (13px, ink-3)                                  │
-│ Page title (24/600)                      [Primary action] │
+│ Page title (28/600)                      [Primary action] │
 │ One sentence: what this page is for (ink-2)               │
 ├──────────────────────────────────────────────────────────┤
 │ Toolbar: [Search……………] [Filter ▾][Filter ▾]  Clear   n rows│
@@ -171,45 +185,56 @@ Every page in the app has the same skeleton, in this order:
   lives in the row / toolbar.
 - Content max width: 1200px for tables, 720px for forms, 65ch for prose.
 - Page padding: 32px desktop, 16px mobile.
-- Detail views open in a right-hand drawer (480–640px) so the list keeps its
-  context. Modals are only for confirmations and short single-purpose forms.
-- Tabs sit under the page header, underline style (§6), and change the URL.
+- Detail views open in a right-hand drawer (480–640px), floating 8px in from
+  the frame, so the list keeps its context. Modals are only for confirmations
+  and short single-purpose forms.
+- Tabs sit under the page header, segmented style (§6), and change the URL.
 
 ---
 
 ## 6. Components
 
-**Button**: 32px tall (28px in dense tables), 12px horizontal padding, 6px radius,
+**Button**: 32px tall (28px in dense tables), 14px horizontal padding, 8px radius,
 13–14px / 500.
-- Primary: `bg-accent text-white`, hover darkens 8%. One per view.
-- Secondary: white, 1px `line-strong`, `ink` text.
-- Ghost: no border, `ink-2`, hover `sunken`.
+- Primary: `bg-accent text-white shadow-thumb`, hover darkens 8%. One per view.
+- Secondary: white with `shadow-thumb` (the macOS push button), `ink` text.
+- Ghost: no fill, `ink-2`, hover `fill`.
 - Destructive confirm: `bg-bad text-white`, only inside a confirmation.
 - Disabled: 50% opacity **and** a `title` saying why.
 
-**Input / select**: 32px, 1px `line-strong`, 6px radius, white. Focus: 2px
-`accent` ring, no glow. Label above, 13px/500 `ink`; help text below, 12px
+**Input / select**: 32px, 8px radius, filled `fill`, no border. Focus turns it
+white with a 1px `accent` border and a 3px `accent` ring at 20% (the system
+focus ring; solid, never blurred). Selects show the ⇅ chevrons. Label above, 13px/500 `ink`; help text below, 12px
 `ink-3`. Every input has a visible label and its unit (see memory rule).
 
-**Filter (multi-select, per CLAUDE.md Rule 1)**: a secondary button showing
-`Label` or `Label · 2`; opens a checklist popover. Empty means all. A single
+**Filter (multi-select, per CLAUDE.md Rule 1)**: a filled pop-up button showing
+`All campuses`, one name or `2 selected`; it turns `accent-soft` with accent
+text when set. It opens a menu: rows highlight in the accent with white text,
+and a checkmark marks each chosen value. Status filters can be capsules
+instead: `fill` at rest, accent with white text when on. Empty means all. A single
 "Clear" ghost button appears when any filter is set. State round-trips through
 the URL.
 
 **Table**: the workhorse.
-- Header row `sunken`, 11px uppercase column labels, 1px bottom border.
-- Rows 40px (36px dense), 1px `line` divider, hover `sunken`. No zebra stripes.
-- Text left, numbers right in mono `tabular-nums`, dates in one format
+- Inside a white card. Header row white, 12px sentence-case labels in `ink-3`,
+  1px bottom border.
+- Rows 48px (40px dense), 1px `line` divider, hover `sunken`. No zebra stripes.
+- Text left, numbers right in `tabular-nums`, dates in one format
   (`12 Mar 2026`).
 - Selected row: `accent-soft` background and a 2px accent bar on the left.
 - Row actions are ghost icon buttons revealed on hover, plus always reachable
   from a `…` menu for touch.
 
-**Status**: `● Paid` — 6px dot in the status colour, label in `ink-2`. When a
+**Status**: `● Paid` — 8px dot in the status colour, label in `ink-2`. When a
 status needs action, the label itself takes the colour.
 
-**Tabs**: text tabs, 14px/500, `ink-3` → `ink` when active, 2px accent
-underline on the active one. No pill tabs, no boxed tabs.
+**Tabs**: a segmented control. A `fill` track with 2px padding; the active
+segment is a white 6px-radius thumb with `shadow-thumb` and `ink` text, the
+rest `ink-2`. 13px/500, sentence case.
+
+**Sheets (modal, drawer)**: 14px radius, `shadow-window`, backdrop black at
+25% with no blur. Title 17px (modal) or 20px (drawer); a round grey close
+button top right; actions in a footer on `sunken`, primary on the right.
 
 **Empty state**: one line saying what is missing and one action. Distinguish
 "nothing matches your filters" (offer Clear) from "nothing here yet" (offer
@@ -218,7 +243,8 @@ Create) from "still typing / loading".
 **Loading**: skeleton rows the shape of the content, static grey, no shimmer.
 Buttons that submit show a spinner and keep their width.
 
-**Toasts**: bottom-right, neutral, one line. Errors say what to do next.
+**Toasts**: bottom-right, white 12px-radius card with `shadow-float`, one line
+and a status dot. Errors say what to do next.
 
 ---
 
