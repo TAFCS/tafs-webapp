@@ -23,7 +23,8 @@ import {
     Button,
     CheckList,
     Checkbox,
-    ChoicePills,
+    CheckGrid,
+    MultiSelect,
     DateField,
     EmptyState,
     FilterChips,
@@ -80,21 +81,6 @@ const APPLY_DELAY_MS = 250;
 type ClassWithSegment = ClassItem & { segments?: { name?: string | null } | null };
 
 type ListKey = "statuses" | "campusIds" | "classIds" | "sectionIds" | "studentStatuses" | "graduatedFromClassIds" | "graduatedYears" | "feeDateShapes";
-
-/** Small pills under a heading per group, for classes in the filters panel. */
-function GroupedPills<T extends string | number>({ options, value, onToggle }: { options: Array<FilterOption<T>>; value: T[]; onToggle: (id: T) => void }) {
-    const groups = [...new Set(options.map((o) => o.group ?? ""))];
-    return (
-        <div className="space-y-3">
-            {groups.map((g) => (
-                <div key={g || "all"}>
-                    {g && <p className="mb-1.5 text-[12px] font-medium text-ink-3">{g}</p>}
-                    <ChoicePills options={options.filter((o) => (o.group ?? "") === g)} value={value} onToggle={onToggle} />
-                </div>
-            ))}
-        </div>
-    );
-}
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
@@ -384,11 +370,11 @@ function Vouchers() {
             <FilterGroup label="Campus" empty="Any campus" set={f.campusIds.length > 0}>
                 {campusesLoading && campusOptions.length === 0 ? <p className="text-[13px] text-ink-3">Loading…</p> : <ToggleTiles options={campusOptions} value={f.campusIds} onToggle={toggler("campusIds")} />}
             </FilterGroup>
-            <FilterGroup label="Class" empty="Any class" set={f.classIds.length > 0}>
-                {classesLoading && classOptions.length === 0 ? <p className="text-[13px] text-ink-3">Loading…</p> : <GroupedPills options={classOptions} value={f.classIds} onToggle={toggler("classIds")} />}
+            <FilterGroup label="Class">
+                <MultiSelect label="Class" placeholder="Any class" options={classOptions} value={f.classIds} onToggle={toggler("classIds")} onClear={() => update({ classIds: [] })} loading={classesLoading && classOptions.length === 0} />
             </FilterGroup>
             <FilterGroup label="Section" empty="Any section" set={f.sectionIds.length > 0}>
-                {sectionsLoading && sectionOptions.length === 0 ? <p className="text-[13px] text-ink-3">Loading…</p> : <ChoicePills options={sectionOptions} value={f.sectionIds} onToggle={toggler("sectionIds")} />}
+                {sectionsLoading && sectionOptions.length === 0 ? <p className="text-[13px] text-ink-3">Loading…</p> : <CheckGrid columns={3} options={sectionOptions} value={f.sectionIds} onToggle={toggler("sectionIds")} />}
             </FilterGroup>
             {/* Placement scope — governs Campus, Class and Section above. A
                 voucher freezes the student's campus/class/section at generation
@@ -408,14 +394,14 @@ function Vouchers() {
                     {f.classScope === "current" ? "Where the student sits today, older vouchers included." : "Where the voucher was billed when it was generated."}
                 </p>
             </FilterGroup>
-            <FilterGroup label="Student status today" empty="Any" set={f.studentStatuses.length > 0}>
-                <ChoicePills options={STUDENT_STATUSES} value={f.studentStatuses} onToggle={toggler("studentStatuses")} />
+            <FilterGroup label="Student status today">
+                <MultiSelect label="Student status" placeholder="Any status" options={STUDENT_STATUSES} value={f.studentStatuses} onToggle={toggler("studentStatuses")} onClear={() => update({ studentStatuses: [] })} />
             </FilterGroup>
-            <FilterGroup label="Graduated from" empty="Any class" set={f.graduatedFromClassIds.length > 0}>
-                {classesLoading && classOptions.length === 0 ? <p className="text-[13px] text-ink-3">Loading…</p> : <GroupedPills options={classOptions} value={f.graduatedFromClassIds} onToggle={toggler("graduatedFromClassIds")} />}
+            <FilterGroup label="Graduated from">
+                <MultiSelect label="Class" placeholder="Any class" options={classOptions} value={f.graduatedFromClassIds} onToggle={toggler("graduatedFromClassIds")} onClear={() => update({ graduatedFromClassIds: [] })} loading={classesLoading && classOptions.length === 0} />
             </FilterGroup>
-            <FilterGroup label="Graduation year" empty="Any year" set={f.graduatedYears.length > 0}>
-                <ChoicePills options={graduationYearOptions} value={f.graduatedYears} onToggle={toggler("graduatedYears")} />
+            <FilterGroup label="Graduation year">
+                <MultiSelect label="Year" placeholder="Any year" options={graduationYearOptions} value={f.graduatedYears} onToggle={toggler("graduatedYears")} onClear={() => update({ graduatedYears: [] })} />
             </FilterGroup>
             <FilterGroup label="Fee date" empty="Any date" set={Boolean(f.dateFrom || f.dateTo)}>
                 <div className="flex gap-2">
@@ -424,7 +410,7 @@ function Vouchers() {
                 </div>
             </FilterGroup>
             <FilterGroup label="Fee dates on the voucher" empty="Any" set={f.feeDateShapes.length > 0}>
-                <ChoicePills options={FEE_DATE_SHAPES} value={f.feeDateShapes} onToggle={toggler("feeDateShapes")} />
+                <CheckList options={FEE_DATE_SHAPES} value={f.feeDateShapes} onToggle={toggler("feeDateShapes")} />
             </FilterGroup>
         </FiltersPanel>
     );

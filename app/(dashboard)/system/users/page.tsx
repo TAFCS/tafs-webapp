@@ -20,7 +20,7 @@ import { campusesService, type Campus } from "@/lib/campuses.service";
 import { confirmDeactivationRoutingImpact } from "@/lib/ticket-routing.service";
 import { useAuth } from "@/context/AuthContext";
 import {
-  AllFiltersButton, Avatar, Banner, Button, CheckList, Checkbox, ChoicePills, Drawer, EmptyState,
+  AllFiltersButton, Avatar, Banner, Button, CheckList, Checkbox, Drawer, MultiSelect, EmptyState,
   FieldLabel, FilterChips, FilterGroup, FilterLayout, FilterPill, FiltersPanel, IconButton, Modal,
   PageHeader, Panel, SearchPill, Select, StatCard, Status, Tabs, Tag, ToggleTiles, buttonCls, cx, fieldCls,
   inputCls, rowCls, td, th, useFiltersPanel, type FilterChip, type FilterOption,
@@ -961,12 +961,12 @@ function PeopleAccess() {
           <CheckList options={campusOpts} value={filters.campusIds} onToggle={(id) => toggleFilter("campusIds", id)} />
         )}
       </FilterGroup>
-      <FilterGroup label="Department" empty="Any department" set={filters.departmentIds.length > 0}>
-        <CheckList options={departmentOpts} value={filters.departmentIds} onToggle={(id) => toggleFilter("departmentIds", id)} />
+      <FilterGroup label="Department">
+        <MultiSelect label="Department" placeholder="Any department" options={departmentOpts} value={filters.departmentIds} onToggle={(id) => toggleFilter("departmentIds", id)} onClear={() => setFilter("departmentIds", [])} />
       </FilterGroup>
       {canSeePay && (
         <FilterGroup label="Payroll" empty="Either" set={payrollFilter.length > 0}>
-          <ChoicePills options={payrollOpts} value={payrollFilter} onToggle={(p) => toggleFilter("payroll", p)} />
+          <CheckList options={payrollOpts} value={payrollFilter} onToggle={(p) => toggleFilter("payroll", p)} />
         </FilterGroup>
       )}
     </FiltersPanel>

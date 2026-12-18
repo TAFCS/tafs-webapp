@@ -269,8 +269,17 @@ every filter at once. Its toolbar is one row:
   300px, docked as the app panel's right sidebar (full height, 12px in from
   its edges, scrolling on its own while the page scrolls beside it), holding
   every filter, the quick ones included, in `FilterGroup` blocks. Short lists are checklists with counts (`CheckList`); two or three
-  important values are big toggles (`ToggleTiles`); longer value sets are
-  small pills (`ChoicePills`); dates are labelled fields. Changes apply as they
+  important values are big toggles (`ToggleTiles`); a short set of short
+  labels (sections) is checkboxes in columns (`CheckGrid`); a long or
+  secondary list (classes, departments, years, student status) is a
+  dropdown field (`MultiSelect`): white, 36px, "Any class" when empty and the
+  picks when set, opening the same checklist as the toolbar's filter pills,
+  so it still takes several values. Mix them so the panel reads as a short
+  form: the filters people use most stay visible, the long lists fold into
+  dropdowns. Dates are labelled fields. No pills inside the panel: they read
+  as a wall of buttons. Pills belong to the toolbar's quick filters and to
+  tabs. A group with a dropdown drops `FilterGroup`'s "Any …" note, since
+  the field already says it. Changes apply as they
   are made; there is no Apply button. The panel is closed until opened, is
   remembered per page, and slides over the page when there is no room beside
   the table.
@@ -427,7 +436,7 @@ page, so the next page gets it too.
 | Nothing to show | `EmptyState` (icon, line, action) |
 | Tables | `th` (`thNum` for money and counts), `td`, `num`, `rowCls` class constants inside a `Panel` |
 | Toolbar | `SearchPill`, `FilterPill`, `AllFiltersButton`, `FilterChips` |
-| Every filter | `FilterLayout`, `FiltersPanel`, `FilterGroup`, `CheckList`, `ToggleTiles`, `ChoicePills`, `DateField`, `useFiltersPanel`, `toggleIn` |
+| Every filter | `FilterLayout`, `FiltersPanel`, `FilterGroup`, `CheckList`, `CheckGrid`, `MultiSelect`, `ToggleTiles`, `DateField`, `useFiltersPanel`, `toggleIn` (`ChoicePills` only outside the panel) |
 | Tabs | `Tabs` (pills, with counts) |
 | Sheets | `Modal` (confirmations, short forms), `Drawer` (details, long forms), `CloseButton` |
 

@@ -32,7 +32,8 @@ import {
     Banner,
     CheckList,
     Checkbox,
-    ChoicePills,
+    CheckGrid,
+    MultiSelect,
     DateField,
     FieldLabel,
     FilterChips,
@@ -206,14 +207,14 @@ export function VouchersPage() {
             <FilterGroup label="Campus" empty="Any campus" set={campusIds.length > 0}>
                 <ToggleTiles options={campusOpts} value={campusIds} onToggle={toggler(setCampusIds)} unit="vouchers" />
             </FilterGroup>
-            <FilterGroup label="Class" empty="Any class" set={classIds.length > 0}>
-                <ChoicePills options={classOpts} value={classIds} onToggle={toggler(setClassIds)} />
+            <FilterGroup label="Class">
+                <MultiSelect label="Class" placeholder="Any class" options={classOpts} value={classIds} onToggle={toggler(setClassIds)} onClear={() => { setClassIds([]); setPage(1); }} />
             </FilterGroup>
             <FilterGroup label="Section" empty="Any section" set={sections.length > 0}>
-                <ChoicePills options={sectionOpts} value={sections} onToggle={toggler(setSections)} />
+                <CheckGrid columns={3} options={sectionOpts} value={sections} onToggle={toggler(setSections)} />
             </FilterGroup>
-            <FilterGroup label="Student status" empty="Any status" set={studentStatuses.length > 0}>
-                <ChoicePills options={studentStatusOpts} value={studentStatuses} onToggle={toggler(setStudentStatuses)} />
+            <FilterGroup label="Student status">
+                <MultiSelect label="Student status" placeholder="Any status" options={studentStatusOpts} value={studentStatuses} onToggle={toggler(setStudentStatuses)} onClear={() => { setStudentStatuses([]); setPage(1); }} />
             </FilterGroup>
             <FilterGroup label="Fee date" empty="Any date" set={Boolean(dateFrom || dateTo)}>
                 <div className="flex gap-2">

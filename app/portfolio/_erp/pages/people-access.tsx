@@ -31,8 +31,8 @@ import {
 import {
     AllFiltersButton,
     CheckList,
+    MultiSelect,
     Checkbox,
-    ChoicePills,
     Drawer,
     FieldLabel,
     FilterChips,
@@ -161,11 +161,11 @@ export function PeopleAccessPage() {
             <FilterGroup label="Campus" empty="Any campus" set={campusIds.length > 0}>
                 <ToggleTiles options={campusOpts} value={campusIds} onToggle={toggler(setCampusIds)} unit="people" />
             </FilterGroup>
-            <FilterGroup label="Department" empty="Any department" set={departmentIds.length > 0}>
-                <ChoicePills options={departmentOpts} value={departmentIds} onToggle={toggler(setDepartmentIds)} />
+            <FilterGroup label="Department">
+                <MultiSelect label="Department" placeholder="Any department" options={departmentOpts} value={departmentIds} onToggle={toggler(setDepartmentIds)} onClear={() => setDepartmentIds([])} />
             </FilterGroup>
             <FilterGroup label="Payroll" empty="Either" set={payroll.length > 0}>
-                <ChoicePills options={payrollOpts} value={payroll} onToggle={toggler(setPayroll)} />
+                <CheckList options={payrollOpts} value={payroll} onToggle={toggler(setPayroll)} />
             </FilterGroup>
         </FiltersPanel>
     );

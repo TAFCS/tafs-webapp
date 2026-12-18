@@ -7,7 +7,7 @@
 // the toolbar. The page owns the state and keeps it in the URL.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronsUpDown, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { Button, cx, inputBox, inputCls, pillCls, searchCls } from "./primitives";
 
 export type FilterOption<T> = { id: T; label: string; count?: number; group?: string };
@@ -63,16 +63,11 @@ export function FilterPill<T extends string | number>({
     loading?: boolean;
 }) {
     const [open, setOpen] = useState(false);
-    const [q, setQ] = useState("");
     const ref = useRef<HTMLDivElement>(null);
     const close = useCallback(() => setOpen(false), []);
     useDismiss(open, close, ref);
     const first = options.find((o) => o.id === value[0])?.label;
     const shown = value.length === 0 ? label : value.length === 1 && first ? `${label}: ${first}` : `${label} · ${value.length}`;
-    const find = searchable ?? options.length > 8;
-    const list = q.trim() ? options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase())) : options;
-    const groups = [...new Set(list.map((o) => o.group ?? ""))].map((g) => ({ name: g, items: list.filter((o) => (o.group ?? "") === g) }));
-
     return (
         <div ref={ref} className="relative min-w-0">
             <button type="button" title={value.length === 0 ? placeholder : undefined} onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cx(pillCls(value.length > 0), "max-w-full", open && value.length === 0 && "bg-fill-2")}>
@@ -81,52 +76,141 @@ export function FilterPill<T extends string | number>({
                 <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
             </button>
             {open && (
-                <div role="dialog" aria-label={label} className="absolute left-0 top-full z-40 mt-1.5 w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float">
-                    {find && (
-                        <div className="px-2.5 pt-2.5">
-                            <label className="relative block">
-                                <span className="sr-only">Find a {label.toLowerCase()}</span>
-                                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-                                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Find a ${label.toLowerCase()}`} className={cx(inputBox, "h-8 w-full pl-8 pr-3")} />
-                            </label>
-                        </div>
-                    )}
-                    <div className="max-h-72 overflow-y-auto p-1.5">
-                        {loading && <p className="px-2.5 py-2 text-[13px] text-ink-3">Loading…</p>}
-                        {!loading && list.length === 0 && <p className="px-2.5 py-2 text-[13px] text-ink-3">{q.trim() ? `Nothing matches “${q.trim()}”.` : "Nothing to pick yet."}</p>}
-                        {groups.map((g) => {
-                            const allOn = g.items.every((o) => value.includes(o.id));
-                            return (
-                                <div key={g.name || "all"}>
-                                    {g.name && (
-                                        <p className="flex items-center justify-between px-2.5 pb-1 pt-2 text-[12px] font-medium text-ink-3">
-                                            {g.name}
-                                            <button type="button" onClick={() => g.items.filter((o) => value.includes(o.id) === allOn).forEach((o) => onToggle(o.id))} className="font-semibold text-brand hover:underline">
-                                                {allOn ? "Clear" : "Select all"}
-                                            </button>
-                                        </p>
-                                    )}
-                                    {g.items.map((o) => (
-                                        <label key={String(o.id)} className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-ink hover:bg-sunken">
-                                            <input type="checkbox" checked={value.includes(o.id)} onChange={() => onToggle(o.id)} className={checkCls} />
-                                            <span className="truncate">{o.label}</span>
-                                            {o.count != null && <span className="ml-auto pl-2 text-[12px] tabular-nums text-ink-3">{o.count}</span>}
-                                        </label>
-                                    ))}
-                                </div>
-                            );
-                        })}
-                    </div>
-                    <div className="flex items-center justify-between border-t border-line bg-sunken px-3 py-2">
-                        <button type="button" onClick={onClear} disabled={value.length === 0} title={value.length === 0 ? `Nothing picked: showing ${placeholder.toLowerCase()}` : undefined} className="text-[13px] font-semibold text-ink-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50">
-                            Clear
-                        </button>
-                        <Button size="sm" variant="primary" onClick={close}>
-                            Done
-                        </Button>
-                    </div>
+                <OptionsMenu label={label} value={value} options={options} placeholder={placeholder} onToggle={onToggle} onClear={onClear} searchable={searchable} loading={loading} onDone={close} className="left-0 w-[280px]" />
+            )}
+        </div>
+    );
+}
+
+/**
+ * The checklist a filter dropdown opens: a find box once the list is long,
+ * options grouped under headings with "Select all", and Clear / Done.
+ */
+function OptionsMenu<T extends string | number>({
+    label,
+    value,
+    options,
+    placeholder,
+    onToggle,
+    onClear,
+    searchable,
+    loading,
+    onDone,
+    className,
+}: {
+    label: string;
+    value: T[];
+    options: Array<FilterOption<T>>;
+    placeholder: string;
+    onToggle: (id: T) => void;
+    onClear: () => void;
+    searchable?: boolean;
+    loading?: boolean;
+    onDone: () => void;
+    className?: string;
+}) {
+    const [q, setQ] = useState("");
+    const find = searchable ?? options.length > 8;
+    const list = q.trim() ? options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase())) : options;
+    const groups = [...new Set(list.map((o) => o.group ?? ""))].map((g) => ({ name: g, items: list.filter((o) => (o.group ?? "") === g) }));
+    return (
+        <div role="dialog" aria-label={label} className={cx("absolute top-full z-40 mt-1.5 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float", className)}>
+            {find && (
+                <div className="px-2.5 pt-2.5">
+                    <label className="relative block">
+                        <span className="sr-only">Find a {label.toLowerCase()}</span>
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+                        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Find a ${label.toLowerCase()}`} className={cx(inputBox, "h-8 w-full pl-8 pr-3")} />
+                    </label>
                 </div>
             )}
+            <div className="max-h-72 overflow-y-auto p-1.5">
+                {loading && <p className="px-2.5 py-2 text-[13px] text-ink-3">Loading…</p>}
+                {!loading && list.length === 0 && <p className="px-2.5 py-2 text-[13px] text-ink-3">{q.trim() ? `Nothing matches “${q.trim()}”.` : "Nothing to pick yet."}</p>}
+                {groups.map((g) => {
+                    const allOn = g.items.every((o) => value.includes(o.id));
+                    return (
+                        <div key={g.name || "all"}>
+                            {g.name && (
+                                <p className="flex items-center justify-between px-2.5 pb-1 pt-2 text-[12px] font-medium text-ink-3">
+                                    {g.name}
+                                    <button type="button" onClick={() => g.items.filter((o) => value.includes(o.id) === allOn).forEach((o) => onToggle(o.id))} className="font-semibold text-brand hover:underline">
+                                        {allOn ? "Clear" : "Select all"}
+                                    </button>
+                                </p>
+                            )}
+                            {g.items.map((o) => (
+                                <label key={String(o.id)} className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-ink hover:bg-sunken">
+                                    <input type="checkbox" checked={value.includes(o.id)} onChange={() => onToggle(o.id)} className={checkCls} />
+                                    <span className="truncate">{o.label}</span>
+                                    {o.count != null && <span className="ml-auto pl-2 text-[12px] tabular-nums text-ink-3">{o.count}</span>}
+                                </label>
+                            ))}
+                        </div>
+                    );
+                })}
+            </div>
+            <div className="flex items-center justify-between border-t border-line bg-sunken px-3 py-2">
+                <button type="button" onClick={onClear} disabled={value.length === 0} title={value.length === 0 ? `Nothing picked: showing ${placeholder.toLowerCase()}` : undefined} className="text-[13px] font-semibold text-ink-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50">
+                    Clear
+                </button>
+                <Button size="sm" variant="primary" onClick={onDone}>
+                    Done
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+/**
+ * A dropdown field for the filters panel: white, 36px, reading "Any class"
+ * when empty and the picks when set. It opens the same checklist as the
+ * toolbar's filter pills, so it still takes several values (CLAUDE.md Rule 1).
+ * For long lists (classes, departments, years); short ones stay a CheckList.
+ */
+export function MultiSelect<T extends string | number>({
+    label,
+    value,
+    options,
+    placeholder,
+    onToggle,
+    onClear,
+    searchable,
+    loading,
+}: {
+    /** Names the list for screen readers and the find box, e.g. "Class". */
+    label: string;
+    value: T[];
+    options: Array<FilterOption<T>>;
+    /** What an empty filter means, e.g. "Any class". */
+    placeholder: string;
+    onToggle: (id: T) => void;
+    onClear: () => void;
+    searchable?: boolean;
+    loading?: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    const close = useCallback(() => setOpen(false), []);
+    useDismiss(open, close, ref);
+    const picked = value.map((id) => options.find((o) => o.id === id)?.label ?? String(id));
+    const summary = picked.length === 0 ? placeholder : picked.length <= 2 ? picked.join(", ") : `${picked.slice(0, 2).join(", ")} and ${picked.length - 2} more`;
+    return (
+        <div ref={ref} className="relative">
+            <button
+                type="button"
+                aria-label={`${label}: ${summary}`}
+                aria-expanded={open}
+                onClick={() => setOpen((o) => !o)}
+                className={cx(inputBox, "flex h-9 w-full items-center gap-2 pl-3 pr-2.5 text-left", open && "border-brand ring-[3px] ring-brand/20")}
+            >
+                <span className={cx("min-w-0 flex-1 truncate", picked.length === 0 ? "text-ink-3" : "text-ink")} title={picked.length > 2 ? picked.join(", ") : undefined}>
+                    {summary}
+                </span>
+                {picked.length > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-tint px-1.5 text-[12px] font-semibold tabular-nums text-brand">{picked.length}</span>}
+                <ChevronDown className={cx("h-4 w-4 shrink-0 text-ink-3 transition-transform duration-100", open && "rotate-180")} aria-hidden />
+            </button>
+            {open && <OptionsMenu label={label} value={value} options={options} placeholder={placeholder} onToggle={onToggle} onClear={onClear} searchable={searchable} loading={loading} onDone={close} className="left-0 right-0" />}
         </div>
     );
 }
@@ -335,7 +419,36 @@ export function CheckList<T extends string | number>({ options, value, onToggle 
     );
 }
 
-/** Small pills you tap on and off: white at rest, ink when chosen. */
+/**
+ * Checkboxes in columns, for longer sets of short labels (classes, sections,
+ * years) in the filters panel, where pills would read as a wall of buttons.
+ * Options with a `group` sit under a small heading per group.
+ */
+export function CheckGrid<T extends string | number>({ options, value, onToggle, columns = 2 }: { options: Array<FilterOption<T>>; value: T[]; onToggle: (id: T) => void; columns?: 2 | 3 }) {
+    const groups = [...new Set(options.map((o) => o.group ?? ""))];
+    return (
+        <div className="space-y-2.5">
+            {groups.map((g) => (
+                <div key={g || "all"}>
+                    {g && <p className="mb-1 px-1 text-[12px] font-medium text-ink-3">{g}</p>}
+                    <div className={cx("grid gap-x-1 rounded-[10px] bg-canvas p-1", columns === 3 ? "grid-cols-3" : "grid-cols-2")}>
+                        {options
+                            .filter((o) => (o.group ?? "") === g)
+                            .map((o) => (
+                                <label key={String(o.id)} title={o.label} className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] text-ink hover:bg-sunken">
+                                    <input type="checkbox" checked={value.includes(o.id)} onChange={() => onToggle(o.id)} className={checkCls} />
+                                    <span className="truncate">{o.label}</span>
+                                    {o.count != null && <span className="ml-auto pl-1 text-[12px] tabular-nums text-ink-3">{o.count}</span>}
+                                </label>
+                            ))}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/** Small pills you tap on and off: white at rest, ink when chosen. Not for the filters panel (use CheckList or CheckGrid there). */
 export function ChoicePills<T extends string | number>({ options, value, onToggle }: { options: Array<FilterOption<T>>; value: T[]; onToggle: (id: T) => void }) {
     return (
         <div className="flex flex-wrap gap-1.5">
