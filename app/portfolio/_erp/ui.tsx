@@ -18,7 +18,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Bell, ChevronsUpDown, Loader2, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
-import { Button, cx, inputCls, searchCls } from "../_components/ui";
+import { Button, cx, inputBox, inputCls, searchCls } from "../_components/ui";
 import { searchStudents, campusById, classById, type Student, type StudentMatch, type VoucherStatus } from "./fixtures";
 
 // ─── Page anatomy ────────────────────────────────────────────────────────────
@@ -306,7 +306,7 @@ export function Select({
                 title={title}
                 aria-label={ariaLabel}
                 onChange={(e) => onChange(e.target.value)}
-                className={cx(inputCls, "appearance-none pr-8")}
+                className={cx(inputBox, "h-8 w-full appearance-none pl-3 pr-8")}
             >
                 {children}
             </select>
@@ -455,7 +455,7 @@ export function FilterDropdown<T extends string | number>({
                             <label className="relative block">
                                 <span className="sr-only">Find a {label.toLowerCase()}</span>
                                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-                                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Find a ${label.toLowerCase()}`} className={cx(inputCls, "pl-8")} />
+                                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Find a ${label.toLowerCase()}`} className={cx(inputBox, "h-8 w-full pl-8 pr-3")} />
                             </label>
                         </div>
                     )}

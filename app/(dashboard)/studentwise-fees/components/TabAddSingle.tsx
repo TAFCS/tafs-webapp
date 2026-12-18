@@ -1,18 +1,16 @@
 "use client";
 import { useState, useCallback } from "react";
 import { useAppSelector } from "@/store/hooks";
-import { ChevronDown, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Loader2, CheckCircle2 } from "lucide-react";
 import { ScopeBlock, ScopeValue } from "./ScopeBlock";
+import { PreviewTable, Req, freqLabel, ptd, pth } from "./bulk-shared";
 import { getAcademicYears, getCurrentAcademicYear, MONTHS, MONTH_TO_NUM } from "@/lib/fee-utils";
+import { Banner, Button, Checkbox, FieldLabel, Select, Status, cx, inputCls } from "@/components/ui";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 
 const ACADEMIC_YEARS = getAcademicYears(1, 2);
 const MONTH_NAMES = MONTHS;
-
-const sel = "w-full h-10 px-3 appearance-none bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all cursor-pointer";
-const inp = "w-full h-10 px-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all";
-const label = "block text-[10px] font-bold text-zinc-500 mb-1.5";
 
 export function TabAddSingle() {
     const feeTypes = useAppSelector((s: any) => s.feeTypes.items);
@@ -99,146 +97,114 @@ export function TabAddSingle() {
         setCheckedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
     const willAddRows = previewData?.students?.filter((s: any) => s.status === "will_add") ?? [];
-    const existsRows = previewData?.students?.filter((s: any) => s.status === "already_exists") ?? [];
+    const canPreview = !!scope.campusId && !!feeTypeId && !!feeDate && !!month && !!amount;
 
     return (
         <div className="space-y-6">
             <ScopeBlock value={scope} onChange={(v) => { setScope(v); setPreviewData(null); setFeeTypeId(""); }} />
 
-            <div className="grid grid-cols-2 gap-4">
-                {/* Academic Year */}
+            <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label className={label}>Academic Year <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                        <select value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className={sel}>
-                            {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                    <FieldLabel htmlFor="bas-year">Academic year <Req /></FieldLabel>
+                    <Select id="bas-year" value={academicYear} onChange={setAcademicYear}>
+                        {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+                    </Select>
                 </div>
 
-                {/* Fee Type */}
                 <div>
-                    <label className={label}>Fee Type <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                        <select value={feeTypeId} onChange={(e) => handleFeeTypeChange(e.target.value)} className={sel}>
-                            <option value="">Select fee type...</option>
-                            {feeTypes.map((ft: any) => (
-                                <option key={ft.id} value={ft.id}>{ft.description} — {ft.freq}</option>
-                            ))}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                    <FieldLabel htmlFor="bas-fee">Fee head <Req /></FieldLabel>
+                    <Select id="bas-fee" value={feeTypeId} onChange={(v) => handleFeeTypeChange(v)}>
+                        <option value="">Select fee head…</option>
+                        {feeTypes.map((ft: any) => (
+                            <option key={ft.id} value={ft.id}>{ft.description}{freqLabel(ft.freq) ? ` · ${freqLabel(ft.freq)}` : ""}</option>
+                        ))}
+                    </Select>
                 </div>
 
-                {/* Month */}
                 <div>
-                    <label className={label}>Month (billing period) <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                        <select value={month} onChange={(e) => setMonth(e.target.value)} className={sel}>
-                            <option value="">Select month...</option>
-                            {MONTH_NAMES.map(m => <option key={m} value={m}>{m}</option>)}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                    <FieldLabel htmlFor="bas-month">Month billed <Req /></FieldLabel>
+                    <Select id="bas-month" value={month} onChange={setMonth}>
+                        <option value="">Select month…</option>
+                        {MONTH_NAMES.map(m => <option key={m} value={m}>{m}</option>)}
+                    </Select>
                 </div>
 
-                {/* Fee Date */}
                 <div>
-                    <label className={label}>Fee Date <span className="text-rose-500">*</span></label>
-                    <input type="date" value={feeDate} onChange={(e) => setFeeDate(e.target.value)} className={inp} />
+                    <FieldLabel htmlFor="bas-date">Fee date <Req /></FieldLabel>
+                    <input id="bas-date" type="date" value={feeDate} onChange={(e) => setFeeDate(e.target.value)} className={cx(inputCls, "tabular-nums")} />
                 </div>
 
-                {/* Amount */}
-                <div className="col-span-2">
-                    <label className={label}>Amount <span className="text-rose-500">*</span></label>
-                    <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Enter amount..." className={inp} />
-                    {amount && <p className="text-[10px] text-zinc-400 mt-1 ml-1">PKR {Number(amount).toLocaleString()}</p>}
+                <div className="sm:col-span-2">
+                    <FieldLabel htmlFor="bas-amount">Amount (Rs) <Req /></FieldLabel>
+                    <input id="bas-amount" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={cx(inputCls, "tabular-nums sm:max-w-[240px]")} />
                 </div>
             </div>
 
-            <button
+            <Button
+                className="w-full"
                 onClick={handlePreview}
-                disabled={isPreviewing || !scope.campusId || !feeTypeId || !feeDate || !month || !amount}
-                className="w-full h-10 bg-zinc-900 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-zinc-700 transition-all"
+                disabled={isPreviewing || !canPreview}
+                title={!canPreview ? "Fill campus, fee head, month, fee date and amount first" : undefined}
             >
-                {isPreviewing ? <><Loader2 className="h-4 w-4 animate-spin" /> Fetching students...</> : "Preview Students"}
-            </button>
+                {isPreviewing ? <><Loader2 className="h-4 w-4 animate-spin" /> Finding students…</> : "Preview students"}
+            </Button>
 
-            {/* Preview Table */}
             {previewData && (
                 <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                        <p className="text-[11px] text-zinc-500 font-semibold">
-                            <span className="text-emerald-600 font-black">{previewData.will_add} will be added</span>
-                            {previewData.already_exists > 0 && <span className="text-zinc-400">, {previewData.already_exists} already exist (skipped)</span>}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-2">
+                        <p>
+                            <span className="font-semibold tabular-nums text-ink">{previewData.will_add}</span> will get this head
+                            {previewData.already_exists > 0 && <> · <span className="tabular-nums">{previewData.already_exists}</span> already have it</>}
                         </p>
-                        <p className="text-[10px] text-zinc-400">{checkedIds.length} selected</p>
+                        <p className="tabular-nums text-ink-3">{checkedIds.length} selected</p>
                     </div>
 
-                    <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
-                        <table className="w-full text-xs">
-                            <thead className="bg-zinc-50 dark:bg-zinc-900 sticky top-0">
-                                <tr>
-                                    <th className="p-2 text-left font-bold text-zinc-500 w-8">
-                                        <input 
-                                            type="checkbox" 
-                                            className="accent-primary"
-                                            checked={willAddRows.length > 0 && checkedIds.length === willAddRows.length}
-                                            onChange={(e) => {
-                                                if (e.target.checked) {
-                                                    setCheckedIds(willAddRows.map((s: any) => s.student_id));
-                                                } else {
-                                                    setCheckedIds([]);
-                                                }
-                                            }}
-                                        />
-                                    </th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Student</th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">GR#</th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Class</th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Status</th>
+                    <PreviewTable>
+                        <thead>
+                            <tr>
+                                <th className={cx(pth, "w-10")}>
+                                    <Checkbox
+                                        label="Select every student who will get this head"
+                                        checked={willAddRows.length > 0 && checkedIds.length === willAddRows.length}
+                                        onChange={(on) => setCheckedIds(on ? willAddRows.map((s: any) => s.student_id) : [])}
+                                    />
+                                </th>
+                                <th className={pth}>Student</th>
+                                <th className={pth}>GR</th>
+                                <th className={pth}>Class</th>
+                                <th className={pth}>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {previewData.students.map((s: any) => (
+                                <tr key={s.student_id} className={s.status === "already_exists" ? "text-ink-3" : "hover:bg-sunken"}>
+                                    <td className={ptd}>
+                                        {s.status === "will_add" && (
+                                            <Checkbox label={`Select ${s.full_name}`} checked={checkedIds.includes(s.student_id)} onChange={() => toggleCheck(s.student_id)} />
+                                        )}
+                                    </td>
+                                    <td className={cx(ptd, "font-medium")}>{s.full_name}</td>
+                                    <td className={cx(ptd, "tabular-nums text-ink-2")}>{s.gr_number}</td>
+                                    <td className={cx(ptd, "text-ink-2")}>{s.class} {s.section}</td>
+                                    <td className={ptd}>
+                                        {s.status === "will_add" ? <Status tone="ok">Will add</Status> : <Status tone="muted">Has it</Status>}
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                {previewData.students.map((s: any) => (
-                                    <tr key={s.student_id} className={`border-t border-zinc-100 dark:border-zinc-800 ${s.status === "already_exists" ? "opacity-40" : ""}`}>
-                                        <td className="p-2">
-                                            {s.status === "will_add" && (
-                                                <input type="checkbox" checked={checkedIds.includes(s.student_id)} onChange={() => toggleCheck(s.student_id)} className="accent-primary" />
-                                            )}
-                                        </td>
-                                        <td className="p-2 font-semibold text-zinc-800 dark:text-zinc-200">{s.full_name}</td>
-                                        <td className="p-2 text-zinc-500">{s.gr_number}</td>
-                                        <td className="p-2 text-zinc-500">{s.class} {s.section}</td>
-                                        <td className="p-2">
-                                            {s.status === "will_add"
-                                                ? <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded-md font-bold text-[9px] uppercase">Will Add</span>
-                                                : <span className="px-1.5 py-0.5 bg-zinc-100 text-zinc-400 rounded-md font-bold text-[9px] uppercase">Exists</span>
-                                            }
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                            ))}
+                        </tbody>
+                    </PreviewTable>
 
-                    <button
-                        onClick={handleConfirm}
-                        disabled={isConfirming || checkedIds.length === 0}
-                        className="w-full h-10 bg-emerald-600 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-emerald-700 transition-all"
-                    >
+                    <Button variant="primary" className="w-full" onClick={handleConfirm} disabled={isConfirming || checkedIds.length === 0} title={checkedIds.length === 0 ? "Tick at least one student" : undefined}>
                         {isConfirming ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                         Add {checkedIds.length} heads
-                    </button>
+                    </Button>
                 </div>
             )}
 
             {result && (
-                <div className="flex items-center gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-xl">
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                    <p className="text-sm text-emerald-800 font-semibold">{result.added} heads added. {result.skipped} skipped (already existed).</p>
-                </div>
+                <Banner tone="ok" icon={CheckCircle2}>
+                    {result.added} heads added. {result.skipped} skipped (already existed).
+                </Banner>
             )}
         </div>
     );

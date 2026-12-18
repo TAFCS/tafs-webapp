@@ -1,16 +1,15 @@
 "use client";
 import { useState } from "react";
 import { useAppSelector } from "@/store/hooks";
-import { ChevronDown, Loader2, Trash2, AlertTriangle } from "lucide-react";
+import { Loader2, Trash2, AlertTriangle } from "lucide-react";
 import { ScopeBlock, ScopeValue } from "./ScopeBlock";
+import { Optional, PreviewTable, Req, ptd, pth, pthNum } from "./bulk-shared";
+import { Banner, Button, Checkbox, FieldLabel, Select, Status, cx, inputCls } from "@/components/ui";
 import { getAcademicYears, getCurrentAcademicYear } from "@/lib/fee-utils";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 
 const ACADEMIC_YEARS = getAcademicYears(1, 2);
-const sel = "w-full h-10 px-3 appearance-none bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all cursor-pointer";
-const inp = "w-full h-10 px-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all";
-const label = "block text-[10px] font-bold text-zinc-500 mb-1.5";
 
 export function TabDeleteSingle() {
     const feeTypes = useAppSelector((s: any) => s.feeTypes.items);
@@ -71,138 +70,115 @@ export function TabDeleteSingle() {
         setCheckedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
     const canDeleteRows = previewData?.rows?.filter((r: any) => r.status === "can_delete") ?? [];
-    const blockedRows = previewData?.rows?.filter((r: any) => r.status === "blocked") ?? [];
 
     return (
         <div className="space-y-6">
             <ScopeBlock value={scope} onChange={(v) => { setScope(v); setPreviewData(null); }} />
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label className={label}>Academic Year <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                        <select value={academicYear} onChange={e => setAcademicYear(e.target.value)} className={sel}>
-                            {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                    <FieldLabel htmlFor="bds-year">Academic year <Req /></FieldLabel>
+                    <Select id="bds-year" value={academicYear} onChange={setAcademicYear}>
+                        {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+                    </Select>
                 </div>
 
                 <div>
-                    <label className={label}>Fee Date <span className="text-rose-500">*</span></label>
-                    <input type="date" value={feeDate} onChange={e => { setFeeDate(e.target.value); setPreviewData(null); }} className={inp} />
+                    <FieldLabel htmlFor="bds-date">Fee date <Req /></FieldLabel>
+                    <input id="bds-date" type="date" value={feeDate} onChange={e => { setFeeDate(e.target.value); setPreviewData(null); }} className={cx(inputCls, "tabular-nums")} />
                 </div>
 
-                <div className="col-span-2">
-                    <label className={label}>Fee Type Filter <span className="text-zinc-300">(optional — leave blank to target all types on this date)</span></label>
-                    <div className="relative">
-                        <select value={feeTypeId} onChange={e => setFeeTypeId(e.target.value)} className={sel}>
-                            <option value="">All fee types</option>
-                            {feeTypes.map((ft: any) => <option key={ft.id} value={ft.id}>{ft.description}</option>)}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                <div className="sm:col-span-2">
+                    <FieldLabel htmlFor="bds-fee">Fee head <Optional /></FieldLabel>
+                    <Select id="bds-fee" value={feeTypeId} onChange={setFeeTypeId}>
+                        <option value="">Every fee head on this date</option>
+                        {feeTypes.map((ft: any) => <option key={ft.id} value={ft.id}>{ft.description}</option>)}
+                    </Select>
                 </div>
             </div>
 
-            <button
+            <Button
+                className="w-full"
                 onClick={handlePreview}
                 disabled={isPreviewing || !scope.campusId || !feeDate}
-                className="w-full h-10 bg-zinc-900 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-zinc-700 transition-all"
+                title={!scope.campusId || !feeDate ? "Pick a campus and a fee date first" : undefined}
             >
-                {isPreviewing ? <><Loader2 className="h-4 w-4 animate-spin" /> Fetching...</> : "Preview Matches"}
-            </button>
+                {isPreviewing ? <><Loader2 className="h-4 w-4 animate-spin" /> Finding heads…</> : "Preview matches"}
+            </Button>
 
             {previewData && (
                 <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                        <p className="text-[11px] text-zinc-500 font-semibold">
-                            <span className="text-rose-600 font-black">{previewData.can_delete} will be deleted</span>
-                            {previewData.blocked > 0 && <span className="text-zinc-400"> · {previewData.blocked} blocked (vouchers exist)</span>}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-2">
+                        <p>
+                            <span className="font-semibold tabular-nums text-ink">{previewData.can_delete}</span> can be deleted
+                            {previewData.blocked > 0 && <> · <span className="tabular-nums">{previewData.blocked}</span> on a voucher, kept</>}
                         </p>
-                        <p className="text-[10px] text-zinc-400">{checkedIds.length} selected</p>
+                        <p className="tabular-nums text-ink-3">{checkedIds.length} selected</p>
                     </div>
 
                     {previewData.total === 0 && (
-                        <div className="py-6 text-center text-zinc-400 text-sm">No matching fee heads found for this date and scope.</div>
+                        <p className="py-6 text-center text-[13px] text-ink-3">No fee heads on this date in this scope.</p>
                     )}
 
                     {previewData.total > 0 && canDeleteRows.length === 0 && (
-                        <div className="flex items-center gap-3 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl">
-                            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
-                            <p className="text-sm text-amber-800 font-semibold">Nothing to delete. All matched heads are attached to existing vouchers.</p>
-                        </div>
+                        <Banner tone="warn" icon={AlertTriangle}>Nothing to delete. Every matching head is on a voucher.</Banner>
                     )}
 
                     {previewData.total > 0 && (
-                        <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
-                            <table className="w-full text-xs">
-                                <thead className="bg-zinc-50 dark:bg-zinc-900 sticky top-0">
-                                    <tr>
-                                        <th className="p-2 w-8 text-left">
-                                            <input 
-                                                type="checkbox" 
-                                                className="accent-rose-500"
-                                                checked={canDeleteRows.length > 0 && checkedIds.length === canDeleteRows.length}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) {
-                                                        setCheckedIds(canDeleteRows.map((r: any) => r.id));
-                                                    } else {
-                                                        setCheckedIds([]);
-                                                    }
-                                                }}
-                                            />
-                                        </th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Student</th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">GR#</th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Fee Type</th>
-                                        <th className="p-2 text-right font-bold text-zinc-500">Amount</th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Status</th>
+                        <PreviewTable>
+                            <thead>
+                                <tr>
+                                    <th className={cx(pth, "w-10")}>
+                                        <Checkbox
+                                            label="Select every head that can be deleted"
+                                            checked={canDeleteRows.length > 0 && checkedIds.length === canDeleteRows.length}
+                                            onChange={(on) => setCheckedIds(on ? canDeleteRows.map((r: any) => r.id) : [])}
+                                        />
+                                    </th>
+                                    <th className={pth}>Student</th>
+                                    <th className={pth}>GR</th>
+                                    <th className={pth}>Fee head</th>
+                                    <th className={pthNum}>Amount (Rs)</th>
+                                    <th className={pth}>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {previewData.rows.map((r: any) => (
+                                    <tr key={r.id} className={r.status === "blocked" ? "text-ink-3" : "hover:bg-sunken"}>
+                                        <td className={ptd}>
+                                            {r.status === "can_delete" && (
+                                                <Checkbox label={`Select ${r.student_name}`} checked={checkedIds.includes(r.id)} onChange={() => toggleCheck(r.id)} />
+                                            )}
+                                        </td>
+                                        <td className={cx(ptd, "font-medium")}>{r.student_name}</td>
+                                        <td className={cx(ptd, "tabular-nums text-ink-2")}>{r.gr_number}</td>
+                                        <td className={cx(ptd, "text-ink-2")}>{r.fee_type}</td>
+                                        <td className={cx(ptd, "text-right tabular-nums")}>{Number(r.amount).toLocaleString()}</td>
+                                        <td className={ptd}>
+                                            {r.status === "can_delete"
+                                                ? <Status tone="ok">Can delete</Status>
+                                                : <Status tone="muted">On a voucher</Status>
+                                            }
+                                        </td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    {previewData.rows.map((r: any) => (
-                                        <tr key={r.id} className={`border-t border-zinc-100 dark:border-zinc-800 ${r.status === "blocked" ? "opacity-50" : ""}`}>
-                                            <td className="p-2">
-                                                {r.status === "can_delete" && (
-                                                    <input type="checkbox" checked={checkedIds.includes(r.id)} onChange={() => toggleCheck(r.id)} className="accent-rose-500" />
-                                                )}
-                                            </td>
-                                            <td className="p-2 font-semibold text-zinc-800 dark:text-zinc-200">{r.student_name}</td>
-                                            <td className="p-2 text-zinc-500">{r.gr_number}</td>
-                                            <td className="p-2 text-zinc-500">{r.fee_type}</td>
-                                            <td className="p-2 text-right font-mono text-zinc-700">PKR {Number(r.amount).toLocaleString()}</td>
-                                            <td className="p-2">
-                                                {r.status === "can_delete"
-                                                    ? <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded font-bold text-[9px] uppercase">Can Delete</span>
-                                                    : <span className="px-1.5 py-0.5 bg-rose-50 text-rose-600 rounded font-bold text-[9px] uppercase">Blocked · Voucher</span>
-                                                }
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                ))}
+                            </tbody>
+                        </PreviewTable>
                     )}
 
                     {canDeleteRows.length > 0 && (
-                        <button
-                            onClick={handleConfirm}
-                            disabled={isConfirming || checkedIds.length === 0}
-                            className="w-full h-10 bg-rose-600 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-rose-700 transition-all"
-                        >
+                        <Button variant="danger" className="w-full" onClick={handleConfirm} disabled={isConfirming || checkedIds.length === 0} title={checkedIds.length === 0 ? "Tick at least one head" : undefined}>
                             {isConfirming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                             Delete {checkedIds.length} heads
-                        </button>
+                        </Button>
                     )}
                 </div>
             )}
 
             {result && (
-                <div className="flex items-center gap-3 px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl">
-                    <Trash2 className="h-5 w-5 text-rose-600 shrink-0" />
-                    <p className="text-sm text-rose-800 font-semibold">{result.deleted} heads deleted. {result.blocked} blocked (vouchers still exist).</p>
-                </div>
+                <Banner tone="info" icon={Trash2}>
+                    {result.deleted} heads deleted. {result.blocked} kept because a voucher still holds them.
+                </Banner>
             )}
         </div>
     );

@@ -9,6 +9,7 @@ import { schoolHeadingForClass } from "@/components/student-profile/school-headi
 import { loadSchoolFont } from "@/lib/school-font";
 import { openPdfInTab, pdfFilename, reservePdfTab } from "@/lib/open-pdf";
 import type { StudentFeesLine, StudentFeesPrintData } from "./StudentFeesPDF";
+import { buttonCls, cx } from "@/components/ui";
 
 /**
  * TAFSD-755: Print button for Studentwise Fees. The fee lines are the rows the
@@ -57,6 +58,7 @@ export function StudentFeesPrintButton({
     disabled,
     disabledReason,
     className,
+    iconOnly = false,
 }: {
     cc: number;
     academicYear: string;
@@ -64,6 +66,8 @@ export function StudentFeesPrintButton({
     disabled?: boolean;
     disabledReason?: string;
     className?: string;
+    /** A small round icon button, for a card's toolbar. */
+    iconOnly?: boolean;
 }) {
     const { user } = useAuthState();
     const [busy, setBusy] = useState(false);
@@ -128,15 +132,36 @@ export function StudentFeesPrintButton({
         }
     };
 
+    const title = disabled && disabledReason ? disabledReason : "Print this student's fee schedule on A4";
+
+    if (iconOnly) {
+        return (
+            <button
+                type="button"
+                onClick={print}
+                disabled={busy || disabled}
+                title={busy ? "Preparing the print…" : title}
+                aria-label={busy ? "Preparing the print" : "Print A4"}
+                className={cx(
+                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors duration-100 hover:bg-fill hover:text-ink",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent",
+                    className,
+                )}
+            >
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Printer className="h-3.5 w-3.5" aria-hidden />}
+            </button>
+        );
+    }
+
     return (
         <button
             type="button"
             onClick={print}
             disabled={busy || disabled}
-            title={disabled && disabledReason ? disabledReason : "Print this student's fee schedule on A4"}
-            className={className ?? "inline-flex items-center gap-2 px-6 h-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-600 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all active:scale-95 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"}
+            title={title}
+            className={className ?? buttonCls("secondary", "sm")}
         >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5 text-primary" />}
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Printer className="h-3.5 w-3.5" aria-hidden />}
             {busy ? "Preparing…" : "Print A4"}
         </button>
     );

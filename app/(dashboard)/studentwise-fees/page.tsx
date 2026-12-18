@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, KeyboardEvent, useMemo, Suspense } from "react";
-import { Search, Loader2, AlertCircle, GraduationCap, ChevronDown, X, RefreshCw, Trash2, Plus, Minus, Users2, Settings2, UserSearch, Calendar, LayoutGrid, Info, CreditCard, ArrowRight, Layers, Pencil, ClipboardList, Repeat, Ban, Undo2 } from "lucide-react";
+import { useState, useEffect, useRef, useCallback, KeyboardEvent, useMemo, Suspense, Fragment, type ReactNode } from "react";
+import { Search, Loader2, AlertCircle, AlertTriangle, GraduationCap, ChevronsUpDown, X, RefreshCw, Trash2, Plus, Minus, Settings2, Calendar, LayoutGrid, CreditCard, Pencil, ClipboardList, Repeat, Ban, Undo2, Lock, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import api from "@/lib/api";
@@ -20,7 +20,7 @@ import { BulkOperationsDrawer } from "./components/BulkOperationsDrawer";
 import { FinanceAuditDrawer } from "./components/FinanceAuditDrawer";
 import { TransferHeadsModal } from "./components/TransferHeadsModal";
 import { useStudentFeesAccess } from "@/hooks/use-student-fees-access";
-import { FeeBenefitsEditor, benefitChipClass } from "@/components/students/FeeBenefitsEditor";
+import { FeeBenefitsEditor } from "@/components/students/FeeBenefitsEditor";
 import {
     benefitMissing,
     benefitsFromStudent,
@@ -30,11 +30,31 @@ import {
     useStudentCategories,
     type BenefitsState,
 } from "@/lib/student-benefits";
-import { useUserScope } from "@/hooks/use-tile-access";
 import { StudentFeesPrintButton } from "@/components/student-fees/StudentFeesPrintButton";
-import { SiblingDiscountNotice } from "@/components/student-fees/SiblingDiscountNotice";
-import { getSiblingDiscountForStudent, type SiblingDiscount } from "@/lib/sibling-discount.service";
+import { getSiblingDiscountForStudent, ordinal, SIBLING_TIER_LABELS, type SiblingDiscount } from "@/lib/sibling-discount.service";
 import type { StudentFeesLine } from "@/components/student-fees/StudentFeesPDF";
+import {
+    Avatar,
+    Banner,
+    Button,
+    Checkbox,
+    EmptyState,
+    FieldLabel,
+    InkBand,
+    InkChip,
+    Modal,
+    PageHeader,
+    Panel,
+    Select,
+    StatCard,
+    Status,
+    StatusPill,
+    Tag,
+    cx,
+    inputCls,
+    th,
+    type Tone,
+} from "@/components/ui";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -144,22 +164,55 @@ const PRINT_STATUS: Record<string, string> = {
     WAIVED: "WAIVED",
 };
 
-function calendarYear(academicYearStart: number, monthNum: number): number {
-    return monthNum >= 8 ? academicYearStart : academicYearStart + 1;
-}
-
-const COLS = ["Select", "Actions", "#", "Fee Type", "Frequency", "Month", "Fee Date", "Adjustments", "Status", "Amount", "Scholarship %"] as const;
+// Keyboard navigation walks these in screen order. Adjustments (4) and Status
+// (5) hold no field, so the cursor passes over them as it always has. The row
+// actions sit beside the amount; Scholarship % is last so hiding it just
+// shortens the range.
+const COLS = ["Select", "Fee head", "Month", "Fee date", "Adjustments", "Status", "Amount", "Actions", "Scholarship %"] as const;
 const COL_SELECT = 0;
-const COL_ACTIONS = 1;
-const COL_NUM = 2;
-const COL_FEE_TYPE = 3;
-const COL_FREQ = 4;
-const COL_MONTH = 5;
-const COL_FEE_DATE = 6;
-const COL_ADJUSTMENTS = 7;
-const COL_STATUS = 8;
-const COL_AMOUNT = 9;
-const COL_SCHOLARSHIP = 10;
+const COL_FEE_TYPE = 1;
+const COL_MONTH = 2;
+const COL_FEE_DATE = 3;
+const COL_AMOUNT = 6;
+const COL_ACTIONS = 7;
+const COL_SCHOLARSHIP = 8;
+
+/** What makes a row "changed" for the unsaved count: every field Save sends. */
+const rowSignature = (r: SpreadsheetRow) =>
+    [r.feeId, r.initialMonth, r.month, r.target_month, r.amount, r.originalAmount, r.fee_date ?? "", r.scholarshipPercentage ?? ""].join("|");
+
+const fmtRs = (n: number) => Math.round(n).toLocaleString();
+
+const monthNameOf = (n: number) => Object.keys(MONTH_TO_NUM).find((k) => MONTH_TO_NUM[k] === n);
+
+/** Status as a dot and a word (DESIGN.md §6). Issued heads show a lock. */
+const ROW_STATUS: Record<NonNullable<SpreadsheetRow["status"]>, { label: string; tone: Tone }> = {
+    PAID: { label: "Paid", tone: "ok" },
+    PARTIALLY_PAID: { label: "Partial", tone: "info" },
+    ISSUED: { label: "Locked", tone: "warn" },
+    NOT_ISSUED: { label: "Pending", tone: "muted" },
+    WAIVED: { label: "Waived", tone: "muted" },
+};
+
+const HEAD_STATUS: Record<string, { label: string; tone: Tone }> = {
+    PAID: { label: "Paid", tone: "ok" },
+    PARTIALLY_PAID: { label: "Partial", tone: "info" },
+    ISSUED: { label: "Issued", tone: "warn" },
+    NOT_ISSUED: { label: "Pending", tone: "muted" },
+    WAIVED: { label: "Waived", tone: "muted" },
+};
+
+/** A borderless grid field: grey on hover, white with a brand ring on focus. Size and colour are set per use. */
+const cellField =
+    "rounded-lg bg-transparent transition-colors duration-100 hover:bg-fill focus:bg-canvas focus:outline-none focus:ring-2 focus:ring-brand disabled:cursor-not-allowed disabled:hover:bg-transparent";
+const cellInput = `${cellField} h-8 w-full px-2 text-[13px] text-ink disabled:text-ink-2`;
+/** The kit's header cell, right-aligned for money (th carries text-left, so it is swapped, not layered). */
+const thNum = `${th.replace("text-left", "text-right")} tabular-nums`;
+/** The scholarship row's "Final" field, under the amount. */
+const finalInput = `${cellField} h-7 w-28 px-2 text-right text-[13px] font-semibold tabular-nums text-ink disabled:text-ink-2`;
+/** The search on the ink band: a white pill with room for a spinner and a clear button. */
+const bandSearchCls =
+    "h-10 w-full rounded-full border border-transparent bg-canvas pl-10 pr-16 text-[14px] text-ink placeholder:text-ink-3 transition-colors duration-100 focus:outline-none focus:ring-2 focus:ring-on-brand-2";
 
 function sortMonths(months: unknown): string[] {
     let arr = months;
@@ -226,6 +279,16 @@ function sortSpreadsheetRows(rows: SpreadsheetRow[], termStartMonth?: number | n
     }));
 }
 
+/** The facts the ink band shows, from a /v1/students/:cc record. */
+function cardOf(s: { student_full_name?: string | null; full_name?: string | null; cc_number?: number | string | null; cc?: number | string | null; gr_number?: string | null; father_name?: string | null; primary_guardian_name?: string | null }) {
+    return {
+        name: s.student_full_name || s.full_name || "",
+        cc: String(s.cc_number || s.cc || ""),
+        gr: s.gr_number || "",
+        guardian: s.father_name || s.primary_guardian_name || "",
+    };
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 function StudentwiseFeeEditor() {
@@ -234,13 +297,9 @@ function StudentwiseFeeEditor() {
     const router = useRouter();
 
     const classes = useAppSelector((s) => s.classes.items);
-    const classesLoading = useAppSelector((s) => s.classes.isLoading);
     const feeTypes = useAppSelector((s) => s.feeTypes.items);
-    const feeTypesLoading = useAppSelector((s) => s.feeTypes.isLoading);
     const campuses = useAppSelector((s) => s.campuses.items);
-    const campusesLoading = useAppSelector((s) => s.campuses.isLoading);
     const sections = useAppSelector((s) => s.sections.items);
-    const sectionsLoading = useAppSelector((s) => s.sections.isLoading);
 
     const [selectedCampusId, setSelectedCampusId] = useState<number | "">("");
     const [selectedClassId, setSelectedClassId] = useState<number | "">("");
@@ -287,19 +346,9 @@ function StudentwiseFeeEditor() {
     const [showSearchDropdown, setShowSearchDropdown] = useState(false);
     const searchDropdownRef = useRef<HTMLDivElement>(null);
 
-    const [classSearch, setClassSearch] = useState("");
-    const [showClassDropdown, setShowClassDropdown] = useState(false);
-    const classDropdownRef = useRef<HTMLDivElement>(null);
-
-    const [campusSearch, setCampusSearch] = useState("");
-    const [showCampusDropdown, setShowCampusDropdown] = useState(false);
-    const campusDropdownRef = useRef<HTMLDivElement>(null);
-
-    const [sectionSearch, setSectionSearch] = useState("");
-    const [showSectionDropdown, setShowSectionDropdown] = useState(false);
-    const sectionDropdownRef = useRef<HTMLDivElement>(null);
-
     const [studentId, setStudentId] = useState("");
+    // Who is on the ink band: read from the same profile fetch that fills the scope.
+    const [studentCard, setStudentCard] = useState<{ name: string; cc: string; gr: string; guardian: string } | null>(null);
 
     const [projections, setProjections] = useState<{
         newTuitionMonthly: number;
@@ -382,6 +431,8 @@ function StudentwiseFeeEditor() {
     const [isSavingScholarship, setIsSavingScholarship] = useState(false);
     const [feeToAmountMap, setFeeToAmountMap] = useState<Record<number, string>>({});
     const [isLoading, setIsLoading] = useState(false);
+    // The grid as it stood when it last loaded, by row id, for the unsaved count.
+    const [baseline, setBaseline] = useState<Map<string, string>>(() => new Map());
     const [isSaving, setIsSaving] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [saveStatus, setSaveStatus] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -428,6 +479,16 @@ function StudentwiseFeeEditor() {
         member_ids: string[]; // __id
     }[]>([]);
 
+    // Take a fresh baseline each time a load finishes. A schedule that is still
+    // the class template has nothing saved, so every row in it counts as unsaved.
+    const wasLoadingRef = useRef(false);
+    useEffect(() => {
+        if (wasLoadingRef.current && !isLoading) {
+            setBaseline(isTemplate ? new Map() : new Map(rows.map((r) => [r.__id, rowSignature(r)])));
+        }
+        wasLoadingRef.current = isLoading;
+    }, [isLoading, rows, isTemplate]);
+
     // Track rows to see if we need to fix focus after a sort
     useEffect(() => {
         if (pendingFocusId.current) {
@@ -445,7 +506,6 @@ function StudentwiseFeeEditor() {
     // only — the boundary is @RequireAction on every route behind this page.
     const access = useStudentFeesAccess();
     const canEditSchedule = access.can("schedule.edit");
-    const { filterOptions } = useUserScope();
 
     // The danger zone stays pinned to the two accounts it was always pinned to,
     // AND now needs the action as well, so a denial can take it away. Widening
@@ -535,6 +595,7 @@ function StudentwiseFeeEditor() {
                             if (fullStudent.section_id) setSelectedSectionId(fullStudent.section_id);
                             setSkipSearch(true);
                             setSearchQuery(`${fullStudent.student_full_name || fullStudent.full_name} (${fullStudent.cc_number || fullStudent.cc})`);
+                            setStudentCard(cardOf(fullStudent));
                         }
                     } catch (e) {
                         console.error("Auto-filling student profile failed:", e);
@@ -551,9 +612,6 @@ function StudentwiseFeeEditor() {
 
     useEffect(() => {
         const h = (e: MouseEvent) => {
-            if (classDropdownRef.current && !classDropdownRef.current.contains(e.target as Node)) setShowClassDropdown(false);
-            if (campusDropdownRef.current && !campusDropdownRef.current.contains(e.target as Node)) setShowCampusDropdown(false);
-            if (sectionDropdownRef.current && !sectionDropdownRef.current.contains(e.target as Node)) setShowSectionDropdown(false);
             if (searchDropdownRef.current && !searchDropdownRef.current.contains(e.target as Node)) setShowSearchDropdown(false);
         };
         document.addEventListener("mousedown", h);
@@ -814,6 +872,7 @@ function StudentwiseFeeEditor() {
         } else {
             setRows([]);
             setDiscountRows([]);
+            setBaseline(new Map());
         }
         return () => controller.abort();
     }, [urlHydrationReady, selectedClassId, selectedCampusId, studentId, selectedYear, fetchFeeSchedule]);
@@ -844,6 +903,7 @@ function StudentwiseFeeEditor() {
 
                 setSkipSearch(true);
                 setSearchQuery(`${fullStudent.student_full_name || fullStudent.full_name} (${ccStr})`);
+                setStudentCard(cardOf(fullStudent));
 
                 setShowSearchDropdown(false);
                 toast.success(`Loaded profile for ${fullStudent.student_full_name || fullStudent.full_name}`);
@@ -879,6 +939,8 @@ function StudentwiseFeeEditor() {
         setBenefits(emptyBenefits());
         setFeeStartTerm("");
         setIsEditingFlags(false);
+        setStudentCard(null);
+        setBaseline(new Map());
     };
 
     // ── Discount presets fetch ─────────────────────────────────────────────
@@ -1752,1504 +1814,1317 @@ function StudentwiseFeeEditor() {
     const selectedRowsForBundling = rows.filter(r => selectedForBundling.includes(r.__id));
     const distinctDates = Array.from(new Set(selectedRowsForBundling.map(r => r.fee_date || "none")));
 
-    // Pickers offer only what the user's universal scope allows. filterOptions
-    // is a no-op on an unrestricted dimension, so an unscoped user sees the
-    // same lists as before.
-    const filteredClasses = filterOptions("classes", classes, (c) => c.id).filter((c) =>
-        c.description.toLowerCase().includes(classSearch.toLowerCase()) ||
-        c.class_code.toLowerCase().includes(classSearch.toLowerCase())
-    );
-
+    // Campus, class and section come from the student's record; the page shows
+    // them, it does not pick them.
     const selectedCampus = campuses.find((c) => c.id === Number(selectedCampusId));
-    const filteredCampuses = filterOptions("campuses", campuses, (c: { id: number }) => c.id).filter((c) =>
-        c.campus_name.toLowerCase().includes(campusSearch.toLowerCase()) ||
-        c.campus_code.toLowerCase().includes(campusSearch.toLowerCase())
-    );
-
     const selectedSection = sections.find((s) => s.id === Number(selectedSectionId));
-    const filteredSections = filterOptions("sections", sections, (s: { id: number }) => s.id).filter((s) =>
-        s.description.toLowerCase().includes(sectionSearch.toLowerCase())
-    );
 
-    const isCellActive = (r: number, c: number) => activeCell?.row === r && activeCell?.col === c;
+    // ── Concessions (special categories) ────────────────────────────────
+    const handleSaveFlags = async () => {
+        const missing = benefitMissing(benefits, studentCategories);
+        if (missing) {
+            toast.error(`${missing.label} requires a reason and until date.`);
+            return;
+        }
+        setPatchingFlags(true);
+        try {
+            const numericMatch = studentId.match(/\d+$/);
+            const ccVal = numericMatch ? parseInt(numericMatch[0]) : 0;
+            await api.patch(`/v1/staff-editing/students/${ccVal}`, {
+                ...benefitsPayload(benefits),
+                fee_start_term: selectedYear
+            });
+            setFeeStartTerm(selectedYear);
+            toast.success("Student configuration updated.");
+            setIsEditingFlags(false);
+        } catch (err: any) {
+            toast.error(
+                err?.response?.data?.message
+                || "Failed to update student configuration.",
+            );
+        } finally {
+            setPatchingFlags(false);
+        }
+    };
+
+    // ── Unsaved changes ─────────────────────────────────────────────────
+    const unsavedCount = useMemo(() => {
+        // A load empties the rows before it refills them and resets the
+        // baseline when it lands; counting in between would report the whole
+        // previous schedule as deleted.
+        if (!studentId || isLoading) return 0;
+        const ids = new Set(rows.map((r) => r.__id));
+        let n = 0;
+        for (const r of rows) if (baseline.get(r.__id) !== rowSignature(r)) n++;
+        for (const id of baseline.keys()) if (!ids.has(id)) n++;
+        return n + pendingBundles.length;
+    }, [studentId, isLoading, rows, baseline, pendingBundles]);
+
+    // Drop every unsaved edit and queued bundle, and reload what is saved.
+    const handleDiscard = () => {
+        if (isLoading) return;
+        if (!window.confirm(`Discard ${unsavedCount} unsaved change${unsavedCount === 1 ? "" : "s"}? The schedule reloads from what is saved.`)) return;
+        setPendingBundles([]);
+        setSelectedForBundling([]);
+        setBundleNameInput("");
+        setSaveStatus(null);
+        refreshStudentFeeData();
+    };
+
+    // ── Figures for the tiles, the grid and its footer ──────────────────
+    const discountTotal = discountRows.reduce((s, d) => s + parseFloat(d.amount || "0"), 0);
+    const paidHeadsTotal = rows.filter((r) => r.status === "PAID").reduce((s, r) => s + (parseFloat(r.amount || "0") || 0), 0);
+    const openRows = rows.filter((r) => !isRowLocked(r));
+    const openTotal = openRows.reduce((s, r) => s + (parseFloat(r.amount || "0") || 0), 0);
+    const lockedCount = rows.length - openRows.length;
+    const heldNow = heldCategories(benefits, studentCategories);
+    const plansWithStandalone = installmentPlans.filter((plan) => plan.heads.some((h) => !h.is_merged));
+    const studentLabel = searchQuery.split(/\s\(/)[0] || "";
+    const colCount = 7 + (showScholarshipCol ? 1 : 0);
+
+    // Rows grouped under a month header: each run of one month in sort order.
+    const groupMeta = (() => {
+        const meta: Record<number, { size: number; total: number }> = {};
+        let start = -1;
+        rows.forEach((r, i) => {
+            if (i === 0 || rows[i - 1].initialMonth !== r.initialMonth) {
+                start = i;
+                meta[i] = { size: 0, total: 0 };
+            }
+            meta[start].size += 1;
+            meta[start].total += parseFloat(r.amount || "0") || 0;
+        });
+        return meta;
+    })();
+
+    // TAFSD-757: the sibling note, as one pill. Same figures as SiblingDiscountNotice.
+    const siblingPill = (() => {
+        if (!studentId || isGraduated) return null;
+        if (siblingLoading) return { text: "Checking siblings…", title: undefined as string | undefined };
+        const d = siblingDiscount;
+        if (!d || d.child_number <= 1) return null;
+        const tierLabel = d.tier ? SIBLING_TIER_LABELS[d.tier] : `${ordinal(d.child_number)} child`;
+        const pct = d.discount_percentage;
+        const already = `Already studying: ${d.siblings.map((x) => `${x.full_name} (CC ${x.cc}${x.class_name ? `, ${x.class_name}` : ""}${x.campus_name ? `, ${x.campus_name}` : ""})`).join(", ")}.`;
+        if (pct == null) {
+            return {
+                text: `${ordinal(d.child_number)} child · sibling discount not set`,
+                title: `${already} The sibling discount for the ${tierLabel} hasn't been set yet. A Discount Presets editor can enter it there.`,
+            };
+        }
+        const mtfOff = siblingMtfMonthly != null && siblingMtfMonthly > 0 ? Math.round((siblingMtfMonthly * pct) / 100) : null;
+        return {
+            text: `${ordinal(d.child_number)} child · sibling discount ${pct}% of MTF${mtfOff != null ? `, Rs ${mtfOff.toLocaleString("en-PK", { maximumFractionDigits: 0 })} a month` : ""}`,
+            title: `${already} Shown only. Nothing is taken off the fee; add a discount if it is given.`,
+        };
+    })();
+
+    // Where the draft stands, as one line of pills (DESIGN.md §12, record page).
+    const statusPills: ReactNode[] = [];
+    if (saveStatus?.type === "success") {
+        statusPills.push(
+            <StatusPill key="saved" tone="ok" onClose={() => setSaveStatus(null)}>
+                {saveStatus.message}
+            </StatusPill>,
+        );
+    }
+    if (unsavedCount > 0 && canEditSchedule) {
+        statusPills.push(
+            <StatusPill key="unsaved" tone="highlight">
+                <span className="font-semibold">
+                    {unsavedCount} unsaved change{unsavedCount === 1 ? "" : "s"}
+                </span>
+                <button type="button" onClick={handleDiscard} className="font-semibold text-highlight-ink hover:underline">
+                    Discard
+                </button>
+            </StatusPill>,
+        );
+    }
+    if (studentId && lockedCount > 0) {
+        statusPills.push(
+            <span key="locked" title="Heads on a voucher, paid, part paid or waived can't be edited here">
+                <StatusPill icon={Lock}>{lockedCount} locked by vouchers</StatusPill>
+            </span>,
+        );
+    }
+    if (studentId && !canEditSchedule) {
+        statusPills.push(
+            <span key="view-only" title="You can see this schedule but not change it">
+                <StatusPill icon={Lock}>View only</StatusPill>
+            </span>,
+        );
+    }
+    if (isTemplate && rows.length > 0) {
+        statusPills.push(
+            <StatusPill key="template">{studentId ? "Class template, nothing saved for this student yet" : "Class template"}</StatusPill>,
+        );
+    }
+    if (siblingPill) {
+        statusPills.push(
+            <span key="sibling" title={siblingPill.title}>
+                <StatusPill icon={Users}>{siblingPill.text}</StatusPill>
+            </span>,
+        );
+    }
+
+    const rowActionCls =
+        "rounded-lg p-1 text-ink-3 transition-colors duration-100 hover:bg-fill hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
 
     return (
-        <div className="space-y-6 pb-20">
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-6">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Student Fees</h1>
-                        <p className="text-zinc-500 dark:text-zinc-400 mt-0.5 text-sm italic font-medium">Customize individual fee schedules.</p>
-                    </div>
-
-                    <div className="flex bg-zinc-100 dark:bg-zinc-800 px-4 py-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-inner translate-y-0.5">
-                        <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
-                            <Settings2 className="h-4 w-4" /> Individual Schedule Mode
-                        </span>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                    {/* Finance Audit Log — only shown when a student is loaded */}
-                    {studentId && access.can("audit.view") && (
-                        <button
-                            onClick={() => setShowAuditDrawer(true)}
-                            className="group relative flex items-center gap-2 px-4 py-2 bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-400 text-sm font-bold rounded-xl border border-violet-200 dark:border-violet-800 hover:bg-violet-100 dark:hover:bg-violet-950/50 transition-all active:scale-95 shadow-sm"
-                        >
-                            <ClipboardList className="h-4 w-4" />
-                            Finance Audit
-                        </button>
-                    )}
-
-                    {studentId && canEditSchedule && (
-                        <button
-                            onClick={() => setShowTuitionModal(true)}
-                            className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 text-sm font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200 transition-all active:scale-95"
-                        >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Bulk Update Tuition
-                        </button>
-                    )}
-
-                    {access.can("bulk_ops.view") && (
-                    <button
-                        onClick={() => setShowBulkDrawer(true)}
-                        className="group flex items-center gap-2 px-4 py-2 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-bold rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all active:scale-95 shadow-sm"
-                    >
-                        <LayoutGrid className="h-4 w-4 text-primary" />
-                        Bulk Operations
-                    </button>
-                    )}
-                </div>
-            </div>
-
-            {/* Config Bar */}
-            <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[32px] shadow-sm p-4 md:p-6 lg:px-8 lg:py-5">
-                <div className="flex flex-wrap items-end gap-3 animate-in slide-in-from-right-4 duration-300">
-                    {/* Academic Year Select */}
-                    <div className="w-full sm:w-auto xl:w-32 shrink-0">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Year</label>
-                        <div className="relative">
-                            <select
-                                value={selectedYear}
-                                onChange={(e) => setSelectedYear(e.target.value)}
-                                className="w-full h-11 px-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[13px] font-bold text-primary appearance-none outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all cursor-pointer shadow-sm"
+        <div className="space-y-6">
+            <PageHeader
+                title="Student Overrides"
+                subtitle="One student's fee schedule for a year. Grid edits stay a draft until you save."
+                actions={
+                    <>
+                        {studentId && access.can("audit.view") && (
+                            <Button onClick={() => setShowAuditDrawer(true)}>
+                                <ClipboardList className="h-4 w-4" aria-hidden /> Finance audit
+                            </Button>
+                        )}
+                        {access.can("bulk_ops.view") && (
+                            <Button onClick={() => setShowBulkDrawer(true)}>
+                                <LayoutGrid className="h-4 w-4" aria-hidden /> Bulk operations
+                            </Button>
+                        )}
+                        {studentId.trim() !== "" && canEditSchedule && (
+                            <Button
+                                variant="cta"
+                                onClick={handleSave}
+                                disabled={isSaving || !studentId.trim()}
+                                title={unsavedCount > 0 ? `${unsavedCount} unsaved change${unsavedCount === 1 ? "" : "s"}` : "Save the schedule as it stands"}
                             >
-                                {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                            </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                        </div>
-                    </div>
-
-                    {/* Campus Select */}
-                    <div className="w-full sm:w-auto xl:w-44 shrink-0">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Campus</label>
-                        <div className="relative" ref={campusDropdownRef}>
-                            <button type="button" disabled
-                                className="w-full h-11 flex items-center justify-between px-4 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70"
-                            >
-                                <span className={selectedCampus ? "text-zinc-800 dark:text-zinc-200 font-semibold truncate mr-2" : "text-zinc-400"}>
-                                    {selectedCampus ? selectedCampus.campus_name : "Campus..."}
-                                </span>
-                                <ChevronDown className="h-3.5 w-3.5 text-zinc-300" />
-                            </button>
-                            {showCampusDropdown && (
-                                <div className="absolute z-50 top-full mt-2 w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                                    <div className="p-3 border-b border-zinc-100 bg-zinc-50 dark:bg-zinc-900/50">
-                                        <div className="relative">
-                                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-                                            <input autoFocus type="text" placeholder="Filter campuses..." value={campusSearch} onChange={(e) => setCampusSearch(e.target.value)}
-                                                className="w-full pl-10 pr-4 h-9 text-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-primary"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="max-h-64 overflow-y-auto p-1">
-                                        {campusesLoading ? <div className="p-4 text-xs text-zinc-400 text-center"><Loader2 className="h-4 w-4 animate-spin mx-auto mb-1" />Loading...</div>
-                                            : filteredCampuses.map((c) => (
-                                                <button key={c.id} type="button" onClick={() => { setSelectedCampusId(c.id); setShowCampusDropdown(false); }}
-                                                    className={`w-full flex items-center px-4 h-10 text-sm rounded-lg ${selectedCampusId === c.id ? "bg-primary text-white font-semibold" : "hover:bg-zinc-100 dark:hover:bg-zinc-800 dark:bg-zinc-800"}`}
-                                                >
-                                                    {c.campus_name}
-                                                </button>
-                                            ))}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="w-full sm:w-auto xl:w-44 shrink-0">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Class</label>
-                        <div className="relative" ref={classDropdownRef}>
-                            <button type="button" disabled
-                                className={`w-full h-11 flex items-center justify-between px-4 border rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70 ${isGraduated ? "bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800" : "bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800"}`}
-                            >
-                                {isGraduated ? (
-                                    <span className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-semibold truncate mr-2">
-                                        <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                                        {graduatedFromClass
-                                            ? `Graduated from ${graduatedFromClass.description}`
-                                            : "Graduated"}
-                                    </span>
-                                ) : selectedClass ? (
-                                    <span className="text-zinc-800 dark:text-zinc-200 font-semibold truncate mr-2">{selectedClass.description}</span>
+                                {isSaving ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Saving…
+                                    </>
                                 ) : (
-                                    <span className="text-zinc-400">Class</span>
+                                    <>
+                                        Save schedule
+                                        {unsavedCount > 0 && (
+                                            <span className="rounded-full bg-canvas px-1.5 text-[11px] font-semibold tabular-nums text-highlight-ink">{unsavedCount}</span>
+                                        )}
+                                    </>
                                 )}
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    {!isGraduated && selectedClass && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-zinc-200 text-zinc-600 dark:text-zinc-400 rounded-md">{selectedClass.class_code}</span>}
-                                    {isGraduated && graduatedFromClass && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-indigo-100 text-indigo-600 dark:bg-indigo-900 dark:text-indigo-300 rounded-md">{graduatedFromClass.class_code}</span>}
-                                    <ChevronDown className="h-3.5 w-3.5 text-zinc-300" />
-                                </div>
-                            </button>
-                            {showClassDropdown && (
-                                <div className="absolute z-50 top-full mt-2 w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                                    <div className="p-3 border-b border-zinc-100 bg-zinc-50 dark:bg-zinc-900/50">
-                                        <div className="relative">
-                                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-                                            <input autoFocus type="text" placeholder="Filter classes..." value={classSearch} onChange={(e) => setClassSearch(e.target.value)}
-                                                className="w-full pl-10 pr-4 h-9 text-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-primary"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="max-h-64 overflow-y-auto p-1 space-y-1">
-                                        {classesLoading ? <div className="p-6 text-sm text-zinc-400 text-center flex items-center justify-center gap-3"><Loader2 className="h-5 w-5 animate-spin" /> Loading...</div>
-                                            : filteredClasses.length === 0 ? <div className="p-6 text-sm text-zinc-400 text-center">No results</div>
-                                                : filteredClasses.map((c) => (
-                                                    <button key={c.id} type="button" onClick={() => { setSelectedClassId(c.id); setShowClassDropdown(false); }}
-                                                        className={`w-full flex items-center justify-between px-4 h-10 text-sm rounded-lg transition-all ${selectedClassId === c.id ? "bg-primary text-white font-semibold" : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 dark:bg-zinc-800"}`}
-                                                    >
-                                                        <span>{c.description}</span>
-                                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${selectedClassId === c.id ? "bg-white dark:bg-zinc-950/20" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"}`}>{c.class_code}</span>
-                                                    </button>
-                                                ))}
-                                    </div>
-                                </div>
-                            )}
+                            </Button>
+                        )}
+                    </>
+                }
+            />
+
+            {/* The student this page is about, on the ink band */}
+            <InkBand>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3.5">
+                        {studentId ? (
+                            <Avatar name={studentCard?.name || studentLabel || "?"} size={48} tone="highlight" />
+                        ) : (
+                            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-ink-2 text-on-brand-2" aria-hidden>
+                                <Search className="h-5 w-5" />
+                            </span>
+                        )}
+                        <div className="min-w-0">
+                            <p className="truncate text-[20px] font-bold tracking-[-0.01em] text-white">
+                                {studentId ? studentCard?.name || studentLabel || `CC ${studentId}` : "No student picked"}
+                            </p>
+                            <p className="truncate text-[13px] tabular-nums text-on-brand-2">
+                                {studentId
+                                    ? [`CC ${studentCard?.cc || studentId.replace(/^CC-/, "")}`, studentCard?.gr && `GR ${studentCard.gr}`, studentCard?.guardian].filter(Boolean).join(" · ")
+                                    : "Search by name, CC, GR, phone or guardian"}
+                            </p>
                         </div>
                     </div>
-
-                    {/* Section Select */}
-                    <div className="w-full sm:w-auto xl:w-24 shrink-0">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Sec</label>
-                        <div className="relative" ref={sectionDropdownRef}>
-                            <button type="button" disabled
-                                className="w-full h-11 flex items-center justify-between px-4 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70"
-                            >
-                                <span className={selectedSection ? "text-zinc-800 dark:text-zinc-200 font-semibold" : "text-zinc-400"}>
-                                    {selectedSection ? selectedSection.description : "Sec..."}
-                                </span>
-                                <ChevronDown className="h-3.5 w-3.5 text-zinc-300" />
-                            </button>
-                            {showSectionDropdown && (
-                                <div className="absolute z-50 top-full mt-2 w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                                    <div className="max-h-64 overflow-y-auto p-1">
-                                        {sectionsLoading ? <div className="p-4 text-xs text-zinc-400 text-center">Loading...</div>
-                                            : filteredSections.map((s) => (
-                                                <button key={s.id} type="button" onClick={() => { setSelectedSectionId(s.id); setShowSectionDropdown(false); }}
-                                                    className={`w-full flex items-center px-4 h-10 text-sm rounded-lg ${selectedSectionId === s.id ? "bg-primary text-white font-semibold" : "hover:bg-zinc-100 dark:hover:bg-zinc-800 dark:bg-zinc-800"}`}
-                                                >
-                                                    {s.description}
-                                                </button>
-                                            ))}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="w-full sm:w-auto xl:w-72 relative shrink-0" ref={searchDropdownRef}>
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Search Student</label>
-                        <div className="relative">
-                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                    <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
+                        <div ref={searchDropdownRef} className="relative w-full md:w-[340px]">
+                            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
                             <input
                                 type="text"
+                                aria-label="Search student"
                                 placeholder={STUDENT_SEARCH_PLACEHOLDER}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full h-11 pl-11 pr-20 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 font-bold transition-all shadow-sm"
+                                className={bandSearchCls}
                             />
+                            {isSearching && (
+                                <Loader2 className="pointer-events-none absolute right-10 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-ink-3" aria-label="Loading the student" />
+                            )}
                             {searchQuery && (
                                 <button
+                                    type="button"
                                     onClick={handleClearSearch}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-600 transition-colors"
                                     title="Clear search"
+                                    aria-label="Clear search"
+                                    className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 transition-colors duration-100 hover:bg-fill hover:text-ink"
                                 >
                                     <X className="h-4 w-4" />
                                 </button>
                             )}
-                            {isSearching && (
-                                <div className="absolute right-10 top-1/2 -translate-y-1/2 pointer-events-none">
-                                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                            {showSearchDropdown && searchQuery.trim() !== "" && (
+                                <div className="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-80 overflow-y-auto rounded-xl bg-canvas p-1.5 text-ink shadow-float">
+                                    {searchResults.length === 0 ? (
+                                        <p className="px-2.5 py-2 text-[13px] text-ink-3">No student matches “{searchQuery.trim()}”. Try a CC, GR or guardian name.</p>
+                                    ) : (
+                                        <ul aria-label="Matching students">
+                                            {searchResults.map((s) => (
+                                                <li key={s.cc}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleSelectStudent(s)}
+                                                        className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors duration-100 hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-none"
+                                                    >
+                                                        <span className="min-w-0">
+                                                            <span className="block truncate text-[13px] font-medium text-ink">{s.full_name}</span>
+                                                            <span className="block truncate text-[12px] tabular-nums text-ink-3">GR {s.gr_number || "—"}</span>
+                                                            <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
+                                                        </span>
+                                                        <span className="shrink-0 text-[12px] tabular-nums text-ink-3">CC {s.cc}</span>
+                                                    </button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
                                 </div>
                             )}
                         </div>
-
-                        {showSearchDropdown && searchResults.length > 0 && (
-                            <div className="absolute z-50 top-full mt-2 w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                                <div className="max-h-80 overflow-y-auto p-2">
-                                    {searchResults.map((s) => (
-                                        <button
-                                            key={s.cc}
-                                            type="button"
-                                            onClick={() => handleSelectStudent(s)}
-                                            className="w-full flex items-center justify-between gap-3 px-4 min-h-14 py-2 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900 dark:bg-zinc-900 transition-all border border-transparent hover:border-zinc-100 group"
-                                        >
-                                            <div className="flex min-w-0 flex-col items-start text-left">
-                                                <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{s.full_name}</span>
-                                                <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">GR: {s.gr_number || "N/A"}</span>
-                                                <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
-                                            </div>
-                                            <span className="text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full group-hover:bg-primary group-hover:text-white transition-all">{s.cc}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="flex gap-3">
-                        {selectedClassId !== "" && (
-                            <button onClick={() => refreshStudentFeeData()} disabled={isLoading} title="Refresh/Reload"
-                                className="inline-flex items-center gap-2 h-11 px-4 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-sm font-medium text-zinc-700 dark:text-zinc-300 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900 dark:bg-zinc-900 transition-all shadow-sm disabled:opacity-50"
+                        <label className="relative inline-flex h-10 shrink-0 items-center rounded-full bg-brand-ink-2 pl-4 text-[13px] text-on-brand-2 focus-within:ring-2 focus-within:ring-on-brand-2">
+                            Year
+                            <select
+                                value={selectedYear}
+                                onChange={(e) => setSelectedYear(e.target.value)}
+                                className="ml-1.5 cursor-pointer appearance-none bg-transparent pr-8 font-semibold tabular-nums text-white outline-none [&>option]:text-ink"
                             >
-                                <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} /> Refresh
-                            </button>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 ml-auto">
-                        {studentId.trim() !== "" && (
-                            <>
-                                {access.can("installment.manage") && (
-                                <button
-                                    onClick={() => setIsInstallmentModalOpen(true)}
-                                    className="inline-flex items-center gap-2 h-11 px-4 bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 text-xs font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200 transition-all active:scale-95"
-                                >
-                                    <CreditCard className="h-3.5 w-3.5" />
-                                    Installment
-                                </button>
-                                )}
-                                {canEditSchedule && (
-                                <button onClick={handleSave} disabled={isSaving || !studentId.trim()}
-                                    className="inline-flex items-center gap-2 h-11 px-6 bg-primary text-white text-xs font-bold rounded-xl hover:shadow-lg hover:shadow-primary/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
-                                >
-                                    {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save Schedule"}
-                                </button>
-                                )}
-                            </>
-                        )}
+                                {ACADEMIC_YEARS.map((y) => (
+                                    <option key={y} value={y}>
+                                        {y}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronsUpDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-on-brand-2" aria-hidden />
+                        </label>
                     </div>
                 </div>
-            </div>
 
-            {/* Banner Notifications & Disclaimers */}
-            <div className="space-y-4">
-                {saveStatus && (
-                    <div className={`p-4 rounded-2xl border flex items-center gap-4 animate-in slide-in-from-top-4 duration-300 ${saveStatus.type === "success" ? "bg-emerald-50 border-emerald-100 text-emerald-800" : "bg-rose-50 border-rose-100 text-rose-800"}`}>
-                        <div className={`h-7 w-7 rounded-full flex items-center justify-center font-bold text-xs ${saveStatus.type === "success" ? "bg-emerald-500 text-white" : "bg-rose-500 text-white"}`}>
-                            {saveStatus.type === "success" ? "✓" : "!"}
-                        </div>
-                        <span className="text-sm font-semibold">{saveStatus.message}</span>
-                        <button onClick={() => setSaveStatus(null)} className="ml-auto p-1.5 hover:bg-black/5 rounded-lg transition-colors"><X className="h-4 w-4 opacity-40" /></button>
-                    </div>
-                )}
-
-                {studentId && !saveStatus && rows.length > 0 && (
-                    <div className="p-4 rounded-[20px] border border-amber-100 bg-amber-50/30 flex items-center gap-4 animate-in slide-in-from-top-2 duration-500 shadow-sm border-dashed">
-                        <div className="h-8 w-8 rounded-full bg-amber-100 flex items-center justify-center text-amber-600">
-                            <Info className="h-4 w-4" />
-                        </div>
-                        <div className="flex flex-col">
-                            <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest leading-none mb-1">Editing Mode Active</span>
-                            <span className="text-[13px] font-bold text-amber-900/70 tracking-tight">
-                                Reminder: Any changes to amounts, additions, or deletions must be <span className="text-primary underline underline-offset-4 decoration-primary/30">persisted by clicking "Save Schedule"</span>.
-                            </span>
-                            {rows.some(r => isRowLocked(r)) && (
-                                <div className="mt-2.5 pt-2.5 border-t border-amber-200/50 flex items-center gap-2">
-                                    <div className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                                    <span className="text-[11px] font-bold text-amber-800/60 uppercase tracking-wider">Some rows are locked due to existing vouchers or bundling</span>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                )}
-
-                {isTemplate && rows.length > 0 && (
-                    <div className="p-4 rounded-[20px] border border-blue-100 bg-blue-50/30 flex items-center gap-4 animate-in slide-in-from-top-2 duration-500 shadow-sm border-dashed">
-                        <div className="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-                            <Info className="h-4 w-4" />
-                        </div>
-                        <div className="flex flex-col">
-                            <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-none mb-1">Template Data</span>
-                            <span className="text-[13px] font-bold text-blue-900/70 tracking-tight">
-                                This schedule is showing the class template. {studentId ? "No individual customizations have been saved for this student yet." : "Select a student to view or customize their fee schedule."}
-                            </span>
-                        </div>
-                    </div>
-                )}
-
-                {isGraduated && studentId && (
-                    <div className="p-4 rounded-[20px] border border-indigo-200 bg-indigo-50/60 dark:bg-indigo-950/20 dark:border-indigo-800 flex items-center gap-4 animate-in slide-in-from-top-2 duration-500 shadow-sm">
-                        <div className="h-10 w-10 rounded-2xl bg-indigo-100 dark:bg-indigo-900/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                            <GraduationCap className="h-5 w-5" />
-                        </div>
-                        <div className="flex flex-col">
-                            <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest leading-none mb-1">Graduated Student</span>
-                            <span className="text-[13px] font-bold text-indigo-900/80 dark:text-indigo-200/70 tracking-tight">
-                                {graduatedFromClass
-                                    ? <>This student has graduated from <span className="text-indigo-700 dark:text-indigo-300 font-black">{graduatedFromClass.description}</span>.</>
-                                    : "This student has graduated."}
-                                {" "}Fee records are shown below. You can view, edit, and add fees for this student.
-                            </span>
-                        </div>
-                    </div>
-                )}
-
-                {studentId && (
-                    <div className="p-1 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex flex-wrap items-center gap-2 shadow-sm">
-                        <div className="flex items-center gap-2 px-4 py-2 bg-zinc-50 dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800">
-                            <Settings2 className="h-4 w-4 text-zinc-400" />
-                            <span className="text-[11px] font-black uppercase tracking-widest text-zinc-400">Fee Configuration</span>
-                        </div>
-
-                        <div className="flex items-center gap-2 p-1">
-                            {heldCategories(benefits, studentCategories).length ? (
-                                heldCategories(benefits, studentCategories).map((b) => (
-                                    <div key={b.key} className={`px-3 py-1.5 border rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 ${benefitChipClass(b)}`}>
-                                        <Layers className="h-3 w-3" />
+                {(studentId || selectedClassId !== "") && (
+                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-brand-line pt-4">
+                        <InkChip label="Campus" title="From the student's record">
+                            {selectedCampus?.campus_name ?? "—"}
+                        </InkChip>
+                        <InkChip label="Class" title={(isGraduated ? graduatedFromClass?.class_code : selectedClass?.class_code) || undefined}>
+                            {isGraduated
+                                ? graduatedFromClass
+                                    ? `Graduated from ${graduatedFromClass.description}`
+                                    : "Graduated"
+                                : selectedClass
+                                    ? `${selectedClass.description}${selectedSection ? ` · ${selectedSection.description}` : ""}`
+                                    : "—"}
+                        </InkChip>
+                        {feeStartTerm && <InkChip label="Start session">{feeStartTerm}</InkChip>}
+                        {studentId &&
+                            (heldNow.length > 0 ? (
+                                heldNow.map((b) => (
+                                    <span key={b.key} title={b.description ?? undefined} className="inline-flex h-9 items-center gap-2 rounded-full bg-brand-ink-2 px-4 text-[13px] font-semibold text-white">
+                                        <span className="h-2 w-2 rounded-full bg-highlight" aria-hidden />
                                         {b.label}
-                                        {benefits[b.key].until ? ` · until ${benefits[b.key].until}` : ""}
-                                    </div>
+                                        {benefits[b.key]?.until ? <span className="font-normal text-on-brand">· until {benefits[b.key].until}</span> : null}
+                                    </span>
                                 ))
                             ) : (
-                                <div className="px-3 py-1.5 bg-zinc-50 text-zinc-400 border border-zinc-100 rounded-xl text-[10px] font-black uppercase tracking-widest">
-                                    Standard
-                                </div>
-                            )}
-
-                            {feeStartTerm && (
-                                <div className="px-3 py-1.5 bg-blue-50 text-blue-600 border border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5">
-                                    <Calendar className="h-3 w-3" />
-                                    Start: {feeStartTerm}
-                                </div>
-                            )}
-
-                            {access.can("flags.edit") && (
-                            <button
-                                onClick={() => setIsEditingFlags(!isEditingFlags)}
-                                className={`ml-2 h-8 w-8 rounded-xl flex items-center justify-center transition-all ${isEditingFlags ? "bg-primary text-white" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"}`}
-                            >
-                                <Settings2 className="h-3.5 w-3.5" />
-                            </button>
-                            )}
-                        </div>
-
-                        {isEditingFlags && access.can("flags.edit") && (
-                            <div className="w-full mt-1 p-4 border-t border-zinc-100 dark:border-zinc-800 space-y-4 animate-in fade-in slide-in-from-top-1">
-                                <FeeBenefitsEditor value={benefits} onChange={setBenefits} />
-
-                                <div className="flex justify-end">
-                                    <button
-                                        disabled={patchingFlags}
-                                        onClick={async () => {
-                                            const missing = benefitMissing(benefits, studentCategories);
-                                            if (missing) {
-                                                toast.error(`${missing.label} requires a reason and until date.`);
-                                                return;
-                                            }
-                                            setPatchingFlags(true);
-                                            try {
-                                                const numericMatch = studentId.match(/\d+$/);
-                                                const ccVal = numericMatch ? parseInt(numericMatch[0]) : 0;
-                                                await api.patch(`/v1/staff-editing/students/${ccVal}`, {
-                                                    ...benefitsPayload(benefits),
-                                                    fee_start_term: selectedYear
-                                                });
-                                                setFeeStartTerm(selectedYear);
-                                                toast.success("Student configuration updated.");
-                                                setIsEditingFlags(false);
-                                            } catch (err: any) {
-                                                toast.error(
-                                                    err?.response?.data?.message
-                                                    || "Failed to update student configuration.",
-                                                );
-                                            } finally {
-                                                setPatchingFlags(false);
-                                            }
-                                        }}
-                                        className="h-8 px-4 bg-primary text-white text-[10px] font-black uppercase tracking-widest rounded-lg shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50"
-                                    >
-                                        {patchingFlags ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save Config"}
-                                    </button>
-                                </div>
-                            </div>
+                                <span className="inline-flex h-9 items-center gap-2 rounded-full bg-brand-ink-2 px-4 text-[13px] font-semibold text-white">
+                                    <span className="h-2 w-2 rounded-full bg-on-brand-2" aria-hidden />
+                                    Standard fees
+                                </span>
+                            ))}
+                        {studentId && access.can("flags.edit") && (
+                            <Button variant="onInk" onClick={() => setIsEditingFlags(!isEditingFlags)} aria-expanded={isEditingFlags}>
+                                <Settings2 className="h-3.5 w-3.5" aria-hidden /> Concessions
+                            </Button>
                         )}
                     </div>
                 )}
-            </div>
 
-            {/* Error States */}
-            {loadError && (
-                <div className="flex items-center gap-3 bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">
-                    <AlertCircle className="h-5 w-5 text-red-400 shrink-0" /><span>{loadError}</span>
-                    <button onClick={() => setLoadError(null)} className="ml-auto p-1 hover:bg-black/5 rounded-lg"><X className="h-4 w-4 opacity-40" /></button>
-                </div>
-            )}
-
-            {/* TAFSD-757: sibling discount by child number (shown only) */}
-            {studentId && !isGraduated && (
-                <SiblingDiscountNotice
-                    discount={siblingDiscount}
-                    loading={siblingLoading}
-                    mtfMonthly={siblingMtfMonthly}
-                    hideWhenFirstChild
-                />
-            )}
-
-            {/* Annual Fee & Tuition Projection Stats */}
-            {studentId && !projections?.isLoading && projections && (
-                <div className="animate-in fade-in slide-in-from-top-4 duration-500">
-                    <div className="bg-zinc-50/70 dark:bg-zinc-900/40 border border-zinc-100 dark:border-zinc-800/60 rounded-2xl p-5 flex flex-col md:flex-row items-center gap-6">
-                        <div className="flex items-center gap-3 shrink-0">
-                            <div className="h-8 w-8 bg-zinc-200/70 dark:bg-zinc-800 rounded-xl flex items-center justify-center">
-                                <Plus className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
-                            </div>
-                            <div>
-                                <p className="text-[11px] font-black text-zinc-500 dark:text-zinc-400 uppercase tracking-[0.15em]">Term Increment Projection</p>
-                                <p className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-600">+10% on prior year · reference only</p>
-                            </div>
+                {studentId && isEditingFlags && access.can("flags.edit") && (
+                    <div className="mt-3 rounded-xl bg-canvas p-4 text-ink">
+                        <FeeBenefitsEditor value={benefits} onChange={setBenefits} />
+                        <div className="mt-4 flex justify-end">
+                            <Button variant="primary" size="sm" disabled={patchingFlags} onClick={handleSaveFlags} title={`Also sets the start session to ${selectedYear}`}>
+                                {patchingFlags && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+                                Save concessions
+                            </Button>
                         </div>
+                    </div>
+                )}
+            </InkBand>
 
-                        {projections.hasPriorYear ? (
-                            <div className="flex-1 flex flex-wrap items-center gap-x-8 gap-y-2 w-full">
-                                <div className="flex items-baseline gap-2">
-                                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Tuition</span>
-                                    <span className="text-sm font-black text-zinc-700 dark:text-zinc-300">PKR {Math.round(projections.newTuitionMonthly).toLocaleString()}</span>
-                                </div>
-                                <div className="flex items-baseline gap-2">
-                                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Annual</span>
-                                    <span className="text-sm font-black text-zinc-700 dark:text-zinc-300">PKR {Math.round(projections.newAnnualMonthly).toLocaleString()}</span>
-                                </div>
-                                <div className="flex items-baseline gap-2 border-l border-zinc-200 dark:border-zinc-700 pl-8">
-                                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Combined</span>
-                                    <span className="text-sm font-black text-primary">PKR {Math.round(projections.newTuitionMonthly + projections.newAnnualMonthly).toLocaleString()}</span>
-                                    <span className="text-[10px] text-zinc-400">/mo</span>
-                                </div>
-                            </div>
-                        ) : (
-                            <p className="text-xs text-zinc-400 flex-1">No prior year records — projections unavailable for newly admitted students.</p>
-                        )}
+            {/* The year's figures */}
+            {studentId && (
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <StatCard
+                        tone="peach"
+                        label="Annual charges"
+                        value={`Rs ${fmtRs(grandTotal)}`}
+                        progress={grandTotal > 0 ? paidHeadsTotal / grandTotal : 0}
+                        sub={`Rs ${fmtRs(paidHeadsTotal)} on paid heads`}
+                        loading={isLoading}
+                    />
+                    <StatCard
+                        tone="blue"
+                        label="Not yet on a voucher"
+                        value={`Rs ${fmtRs(openTotal)}`}
+                        sub={`${openRows.length} head${openRows.length === 1 ? "" : "s"} not issued`}
+                        loading={isLoading}
+                    />
+                    <StatCard label="Discounts" value={`Rs ${fmtRs(discountTotal)}`} sub={`${discountRows.length} on this schedule`} loading={isLoading} />
+                    <div className="grid" title="+10% on the prior year's tuition and annual charges. For reference only; nothing is applied.">
+                        <StatCard
+                            label="Tuition projection"
+                            value={projections?.hasPriorYear ? `Rs ${fmtRs(projections.newTuitionMonthly)}` : "—"}
+                            sub={
+                                projections?.hasPriorYear
+                                    ? `A month, +10% · with annual Rs ${fmtRs(projections.newTuitionMonthly + projections.newAnnualMonthly)}`
+                                    : projections
+                                        ? "No prior year to project from"
+                                        : "Not available"
+                            }
+                            loading={!!projections?.isLoading}
+                        />
                     </div>
                 </div>
             )}
 
-            {/* Main Table Actions */}
-            {rows.length > 0 && (
-                <div className="flex items-center justify-between mt-2 mb-4 px-1">
-                    <div className="flex items-center gap-3">
-                        {canEditSchedule && (
-                        <button
-                            onClick={addRow}
-                            className="inline-flex items-center gap-2 px-6 h-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-600 hover:bg-zinc-50 transition-all active:scale-95 shadow-sm"
-                        >
-                            <Plus className="h-3.5 w-3.5 text-primary" />
-                            Add Row
-                        </button>
+            {/* Where the draft stands, in a line */}
+            {statusPills.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2" role="status">
+                    {statusPills}
+                </div>
+            )}
+
+            {saveStatus?.type === "error" && (
+                <Banner tone="bad" icon={AlertCircle} onClose={() => setSaveStatus(null)}>
+                    {saveStatus.message}
+                </Banner>
+            )}
+            {loadError && rows.length > 0 && (
+                <Banner tone="bad" icon={AlertCircle} onClose={() => setLoadError(null)}>
+                    {loadError}
+                </Banner>
+            )}
+
+            {/* The schedule */}
+            <Panel className="overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+                    <h2 className="text-[15px] font-semibold text-ink" title="Arrow keys, Tab and Enter move between cells. Edits stay a draft until you save the schedule.">
+                        Fee schedule <span className="ml-1 text-[13px] font-semibold tabular-nums text-highlight-ink">{selectedYear}</span>
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {rows.length > 0 && canEditSchedule && (
+                            <Button size="sm" onClick={addRow} title="Add a fee head row">
+                                <Plus className="h-3.5 w-3.5" aria-hidden /> Head
+                            </Button>
                         )}
-                        {studentId && access.can("discount.manage") && (
-                            <button
-                                onClick={() => setShowDiscountModal(true)}
-                                className="inline-flex items-center gap-2 px-6 h-10 bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-800 rounded-xl text-xs font-black uppercase tracking-widest text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all active:scale-95 shadow-sm"
-                            >
-                                <Minus className="h-3.5 w-3.5 text-violet-500" />
-                                Add Discount
-                            </button>
+                        {rows.length > 0 && studentId && access.can("discount.manage") && (
+                            <Button size="sm" onClick={() => setShowDiscountModal(true)} title="Add a discount. It saves straight away.">
+                                <Minus className="h-3.5 w-3.5" aria-hidden /> Discount
+                            </Button>
                         )}
-                        {studentId && access.can("scholarship.manage") && (
-                            <button
-                                onClick={() => setShowScholarshipModal(true)}
-                                title="Sets one percentage on every existing MTF (Monthly Tuition Fee) row for this student and academic year"
-                                className="inline-flex items-center gap-2 px-6 h-10 bg-white dark:bg-zinc-900 border border-fuchsia-200 dark:border-fuchsia-800 rounded-xl text-xs font-black uppercase tracking-widest text-fuchsia-600 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950/30 transition-all active:scale-95 shadow-sm"
-                            >
-                                <GraduationCap className="h-3.5 w-3.5 text-fuchsia-500" />
-                                Set Scholarship (All MTF)
-                            </button>
+                        {rows.length > 0 && studentId && access.can("scholarship.manage") && (
+                            <Button size="sm" onClick={() => setShowScholarshipModal(true)} title="Sets one percentage on every existing MTF (Monthly Tuition Fee) row for this student and academic year">
+                                <GraduationCap className="h-3.5 w-3.5" aria-hidden /> Scholarship
+                            </Button>
                         )}
-                        {studentId && access.canAny("scholarship.manage", "schedule.edit") && !hasAnyScholarship && !scholarshipColRequested && (
-                            <button
+                        {studentId && canEditSchedule && (
+                            <Button size="sm" onClick={() => setShowTuitionModal(true)} title="New monthly tuition on every unlocked MTF row">
+                                <Pencil className="h-3.5 w-3.5" aria-hidden /> Tuition
+                            </Button>
+                        )}
+                        {studentId && access.can("installment.manage") && (
+                            <Button size="sm" onClick={() => setIsInstallmentModalOpen(true)} title="Split a fee head into installments">
+                                <CreditCard className="h-3.5 w-3.5" aria-hidden /> Installment
+                            </Button>
+                        )}
+                        {rows.length > 0 && studentId && access.canAny("scholarship.manage", "schedule.edit") && !hasAnyScholarship && !scholarshipColRequested && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
                                 onClick={() => setScholarshipColRequested(true)}
                                 title="This student has no scholarship, so the column is hidden. Show it to set a percentage on one row."
-                                className="inline-flex items-center gap-2 px-5 h-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all active:scale-95 shadow-sm"
                             >
-                                <Plus className="h-3.5 w-3.5 text-zinc-400" />
-                                Scholarship Column
+                                <Plus className="h-3.5 w-3.5" aria-hidden /> Scholarship column
+                            </Button>
+                        )}
+                        {(selectedClassId !== "" || (rows.length > 0 && printCc != null)) && <span className="mx-1 h-5 w-px bg-line" aria-hidden />}
+                        {selectedClassId !== "" && (
+                            <button
+                                type="button"
+                                onClick={() => refreshStudentFeeData()}
+                                disabled={isLoading}
+                                title="Reload the saved schedule"
+                                aria-label="Reload the schedule"
+                                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-2 transition-colors duration-100 hover:bg-fill hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <RefreshCw className={cx("h-3.5 w-3.5", isLoading && "animate-spin")} aria-hidden />
                             </button>
                         )}
-                    </div>
-                    {printCc != null && (
-                        <StudentFeesPrintButton
-                            cc={printCc}
-                            academicYear={selectedYear}
-                            lines={printLines}
-                            disabled={isTemplate}
-                            disabledReason="Nothing is saved for this student and year yet. Save the schedule first."
-                        />
-                    )}
-                </div>
-            )}
-
-            {/* Main Table */}
-            {isLoading ? (
-                <div className="flex flex-col items-center justify-center py-40 gap-4">
-                    <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-                    <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Crunching Data...</p>
-                </div>
-            ) : rows.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-32 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[28px] gap-4 animate-in fade-in zoom-in-95 duration-500">
-                    <div className="p-6 bg-white dark:bg-zinc-800 rounded-3xl border border-zinc-100 dark:border-zinc-800 shadow-xl shadow-zinc-200/20">
-                        {isGraduated ? (
-                            <GraduationCap className="h-8 w-8 text-indigo-400/60" />
-                        ) : isTemplatePending ? (
-                            <GraduationCap className="h-8 w-8 text-blue-500/50" />
-                        ) : studentId ? (
-                            <Trash2 className="h-8 w-8 text-rose-500/50" />
-                        ) : (
-                            <GraduationCap className="h-8 w-8 text-zinc-300" />
+                        {rows.length > 0 && printCc != null && (
+                            <StudentFeesPrintButton
+                                iconOnly
+                                cc={printCc}
+                                academicYear={selectedYear}
+                                lines={printLines}
+                                disabled={isTemplate}
+                                disabledReason="Nothing is saved for this student and year yet. Save the schedule first."
+                            />
                         )}
                     </div>
-
-                    <div className="text-center space-y-2 max-w-md px-6">
-                        <p className="font-black text-zinc-900 dark:text-zinc-100 tracking-tight text-lg">
-                            {isGraduated
-                                ? "No Fee Records Found"
-                                : isTemplatePending
-                                    ? "Template Available"
-                                    : studentId
-                                        ? "Individual Schedule Cleared"
-                                        : "Workspace Empty"}
-                        </p>
-                        <p className="text-sm text-zinc-500 dark:text-zinc-400 font-medium leading-relaxed">
-                            {isGraduated
-                                ? `No fee records exist for this graduated student in ${selectedYear}.`
-                                : isTemplatePending
-                                    ? `No customized schedule found for this student. Use the standard ${selectedClass?.description || "class"} template or start with manual entry.`
-                                    : (studentId
-                                        ? `You have removed all individual fee heads. Saving now will effectively reset this student to follow the standard ${selectedClass?.description || "class"} fee template.`
-                                        : "Select a campus and class to load a template, or search for a student using their computer code to begin customizing.")}
-                        </p>
-                    </div>
-
-                    {studentId && (
-                        <div className="flex gap-3 mt-4">
-                            {isTemplatePending ? (
-                                <>
-                                    {canEditSchedule && (
-                                    <button
-                                        onClick={() => { setRows(pendingTemplateRows); setIsTemplatePending(false); toast.success("Template loaded - Click Save to persist."); }}
-                                        className="px-8 py-3 bg-primary text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-primary/90 transition-all shadow-xl shadow-primary/20 active:scale-95 flex items-center gap-2"
-                                    >
-                                        <GraduationCap className="h-4 w-4" /> Load Class Template
-                                    </button>
-                                    )}
-                                    {canEditSchedule && (
-                                    <button
-                                        onClick={() => { setIsTemplatePending(false); addRow(); }}
-                                        className="px-8 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-xs font-black uppercase tracking-widest text-zinc-600 hover:bg-zinc-50 transition-all active:scale-95 flex items-center gap-2"
-                                    >
-                                        <Plus className="h-4 w-4 text-primary" /> Add New Row
-                                    </button>
-                                    )}
-                                    {access.can("discount.manage") && (
-                                    <button
-                                        onClick={() => setShowDiscountModal(true)}
-                                        className="px-8 py-3 bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-800 rounded-2xl text-xs font-black uppercase tracking-widest text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all active:scale-95 flex items-center gap-2"
-                                    >
-                                        <Minus className="h-4 w-4 text-violet-500" /> Add Discount
-                                    </button>
-                                    )}
-                                </>
-                            ) : (
-                                <>
-                                    {canEditSchedule && (
-                                    <button
-                                        onClick={() => refreshStudentFeeData(true)}
-                                        className="px-6 py-2.5 bg-zinc-900 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-zinc-800 transition-all shadow-lg active:scale-95 flex items-center gap-2"
-                                    >
-                                        <RefreshCw className="h-3.5 w-3.5" />
-                                        Restore Template
-                                    </button>
-                                    )}
-                                    {canEditSchedule && (
-                                    <button
-                                        onClick={addRow}
-                                        className="px-6 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-600 hover:bg-zinc-50 transition-all active:scale-95 flex items-center gap-2"
-                                    >
-                                        <Plus className="h-3.5 w-3.5 text-primary" />
-                                        Add Row
-                                    </button>
-                                    )}
-                                    {access.can("discount.manage") && (
-                                    <button
-                                        onClick={() => setShowDiscountModal(true)}
-                                        className="px-6 py-2.5 bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-800 rounded-xl text-xs font-black uppercase tracking-widest text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all active:scale-95 flex items-center gap-2"
-                                    >
-                                        <Minus className="h-3.5 w-3.5 text-violet-500" />
-                                        Add Discount
-                                    </button>
-                                    )}
-                                </>
-                            )}
-                        </div>
-                    )}
                 </div>
-            ) : (
-                <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden flex flex-col">
-                    <div className="overflow-auto max-h-[60vh] custom-scrollbar" onKeyDown={handleTableKeyDown}>
-                        <table className="w-full border-collapse table-fixed select-none">
-                            <thead className="sticky top-0 z-40 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md">
-                                <tr>
-                                    <th className="w-10 border-b border-r border-zinc-200 dark:border-zinc-800 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-                                        <div className="flex items-center justify-center">
-                                            <input
-                                                type="checkbox"
-                                                checked={rows.length > 0 && rows.every(r => selectedForBundling.includes(r.__id))}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) setSelectedForBundling(rows.map(r => r.__id));
-                                                    else setSelectedForBundling([]);
-                                                }}
-                                                className="h-3.5 w-3.5 rounded border-zinc-300 text-primary focus:ring-primary/20"
+
+                {isLoading ? (
+                    <div aria-label="Loading the schedule" className="divide-y divide-line">
+                        {Array.from({ length: 6 }).map((_, i) => (
+                            <div key={i} className="flex items-center gap-6 px-4 py-4">
+                                <span className="h-3 w-4 rounded bg-fill" />
+                                <span className="h-3 w-48 rounded bg-fill" />
+                                <span className="h-3 w-24 rounded bg-fill" />
+                                <span className="h-3 w-24 rounded bg-fill" />
+                                <span className="ml-auto h-3 w-20 rounded bg-fill" />
+                            </div>
+                        ))}
+                    </div>
+                ) : rows.length === 0 ? (
+                    loadError ? (
+                        <EmptyState
+                            icon={AlertCircle}
+                            title="The schedule didn't load"
+                            action={
+                                selectedClassId !== "" ? (
+                                    <Button onClick={() => refreshStudentFeeData()}>
+                                        <RefreshCw className="h-4 w-4" aria-hidden /> Try again
+                                    </Button>
+                                ) : undefined
+                            }
+                        >
+                            {loadError}
+                        </EmptyState>
+                    ) : (
+                        <EmptyState
+                            icon={!studentId ? Search : isGraduated || isTemplatePending ? GraduationCap : Trash2}
+                            title={isGraduated ? "No fee records" : isTemplatePending ? `No custom schedule for ${selectedYear}` : studentId ? "Every head removed" : "Pick a student to begin"}
+                            action={
+                                studentId ? (
+                                    isTemplatePending ? (
+                                        <>
+                                            {canEditSchedule && (
+                                                <Button
+                                                    variant="primary"
+                                                    onClick={() => {
+                                                        setRows(pendingTemplateRows);
+                                                        setIsTemplatePending(false);
+                                                        toast.success("Template loaded - Click Save to persist.");
+                                                    }}
+                                                >
+                                                    <GraduationCap className="h-4 w-4" aria-hidden /> Load class template
+                                                </Button>
+                                            )}
+                                            {canEditSchedule && (
+                                                <Button
+                                                    onClick={() => {
+                                                        setIsTemplatePending(false);
+                                                        addRow();
+                                                    }}
+                                                >
+                                                    <Plus className="h-4 w-4" aria-hidden /> Add a head
+                                                </Button>
+                                            )}
+                                            {access.can("discount.manage") && (
+                                                <Button onClick={() => setShowDiscountModal(true)}>
+                                                    <Minus className="h-4 w-4" aria-hidden /> Add discount
+                                                </Button>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <>
+                                            {canEditSchedule && (
+                                                <Button variant="primary" onClick={() => refreshStudentFeeData(true)}>
+                                                    <RefreshCw className="h-4 w-4" aria-hidden /> Restore template
+                                                </Button>
+                                            )}
+                                            {canEditSchedule && (
+                                                <Button onClick={addRow}>
+                                                    <Plus className="h-4 w-4" aria-hidden /> Add a head
+                                                </Button>
+                                            )}
+                                            {access.can("discount.manage") && (
+                                                <Button onClick={() => setShowDiscountModal(true)}>
+                                                    <Minus className="h-4 w-4" aria-hidden /> Add discount
+                                                </Button>
+                                            )}
+                                        </>
+                                    )
+                                ) : undefined
+                            }
+                        >
+                            {isGraduated
+                                ? `This graduated student has no fee records in ${selectedYear}.`
+                                : isTemplatePending
+                                    ? `Start from the ${selectedClass?.description || "class"} template, or add heads by hand.`
+                                    : studentId
+                                        ? `Saving now puts this student back on the ${selectedClass?.description || "class"} template.`
+                                        : "Their fee schedule for the year shows here."}
+                        </EmptyState>
+                    )
+                ) : (
+                    <>
+                        <div className="max-h-[62vh] overflow-auto" onKeyDown={handleTableKeyDown}>
+                            <table className="w-full min-w-[1040px] select-none border-collapse text-[13px]">
+                                <thead className="sticky top-0 z-10 bg-canvas">
+                                    <tr>
+                                        <th className={cx(th, "w-10")}>
+                                            <Checkbox
+                                                label="Select every row"
+                                                checked={rows.length > 0 && rows.every((r) => selectedForBundling.includes(r.__id))}
+                                                onChange={(on) => setSelectedForBundling(on ? rows.map((r) => r.__id) : [])}
                                             />
-                                        </div>
-                                    </th>
-                                    <th className="w-20 border-b border-r border-zinc-200 dark:border-zinc-800 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest whitespace-nowrap">Actions</th>
-                                    <th className="w-10 border-b border-r border-zinc-200 dark:border-zinc-800 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">#</th>
-                                    <th className="min-w-[180px] border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Fee Description</th>
-                                    <th className="w-24 md:w-36 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Frequency</th>
-                                    <th className="w-24 md:w-32 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Month</th>
-                                    <th className="w-32 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-primary/70 uppercase tracking-widest">Fee Date</th>
-                                    <th className="w-48 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Adjustments</th>
-                                    <th className="w-36 border-b border-r border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Status</th>
-                                    <th
-                                        className="min-w-[120px] border-r border-b border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-right text-[10px] font-bold text-zinc-400 uppercase tracking-widest"
-                                        title="Amount after any discount, before scholarship. For MTF rows with a scholarship, a second 'Final' field appears below showing the actual to-be-received amount."
-                                    >
-                                        Amount (Rs.)
-                                    </th>
-                                    {showScholarshipCol && (
-                                        <th className="w-28 border-b border-zinc-200 dark:border-zinc-800 px-5 py-3.5 text-right text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Scholarship %</th>
-                                    )}
-                                </tr>
-                            </thead>
-                            <tbody ref={tbodyRef} onMouseDown={() => recentlyAddedId && setRecentlyAddedId(null)}>
-                                {rows.map((row, rIdx) => {
-                                    const aCell = (c: number) => isCellActive(rIdx, c);
-                                    const isLocked = isRowLocked(row);
-                                    // Read-only for anyone without schedule.edit, on top of the
-                                    // status lock. Kept separate from isLocked so a view-only user
-                                    // does not see every row painted with the "issued" tint.
-                                    const isReadOnly = isLocked || !canEditSchedule;
-                                    // row.amount is the amount AFTER discount, BEFORE scholarship —
-                                    // editing it directly is how a genuine per-row discount is set.
-                                    // The FINAL (to-be-received) amount is derived forward from it.
-                                    const scholarshipPctNum = Number(row.feeId) === 1 ? parseFloat(row.scholarshipPercentage || "0") : 0;
-                                    const hasScholarshipPct = scholarshipPctNum > 0 && scholarshipPctNum < 100;
-                                    const beforeScholarshipAmount = parseFloat(row.amount || "0");
-                                    // `amount` is the final receivable and is always stored as a
-                                    // whole number (enforced by the DB trigger) — round here too so
-                                    // the grid shows exactly what will be charged.
-                                    const finalAmountNum = Math.round(
-                                        hasScholarshipPct
-                                            ? beforeScholarshipAmount * (1 - scholarshipPctNum / 100)
-                                            : beforeScholarshipAmount,
-                                    );
-                                    const isCurrentRowActive = activeCell?.row === rIdx;
-                                    const groupSeparator = row.isGroupStart && rIdx > 0 ? "border-t-2 border-zinc-100" : "";
-                                    const lockedBg = row.status === "PAID" ? "bg-emerald-50/10 dark:bg-emerald-950/20" : "bg-amber-50/20 dark:bg-amber-950/20";
-                                    const isRecentlyAdded = row.__id === recentlyAddedId;
-                                    const rowBg = isRecentlyAdded
-                                        ? "bg-amber-100/50 dark:bg-amber-900/30 animate-in fade-in zoom-in-95 duration-300 shadow-inner"
-                                        : (isLocked ? lockedBg : (isCurrentRowActive ? "bg-primary/[0.04]" : "bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-zinc-900"));
+                                        </th>
+                                        <th className={cx(th, "min-w-[220px]")}>Fee head</th>
+                                        <th className={cx(th, "w-36")}>Month</th>
+                                        <th className={cx(th, "w-40")}>Fee date</th>
+                                        <th className={cx(th, "w-48")}>Adjustments</th>
+                                        <th className={cx(th, "w-28")}>Status</th>
+                                        <th
+                                            className={cx(thNum, "w-56")}
+                                            title="Amount after any discount, before scholarship. For MTF rows with a scholarship, a second 'Final' field appears below showing the actual to-be-received amount."
+                                        >
+                                            Amount (Rs)
+                                        </th>
+                                        {showScholarshipCol && <th className={cx(thNum, "w-32")}>Scholarship %</th>}
+                                    </tr>
+                                </thead>
+                                <tbody ref={tbodyRef} onMouseDown={() => recentlyAddedId && setRecentlyAddedId(null)}>
+                                    {rows.map((row, rIdx) => {
+                                        const isLocked = isRowLocked(row);
+                                        // Read-only for anyone without schedule.edit, on top of the
+                                        // status lock.
+                                        const isReadOnly = isLocked || !canEditSchedule;
+                                        // row.amount is the amount AFTER discount, BEFORE scholarship —
+                                        // editing it directly is how a genuine per-row discount is set.
+                                        // The FINAL (to-be-received) amount is derived forward from it.
+                                        const scholarshipPctNum = Number(row.feeId) === 1 ? parseFloat(row.scholarshipPercentage || "0") : 0;
+                                        const hasScholarshipPct = scholarshipPctNum > 0 && scholarshipPctNum < 100;
+                                        const beforeScholarshipAmount = parseFloat(row.amount || "0");
+                                        // `amount` is the final receivable and is always stored as a
+                                        // whole number (enforced by the DB trigger) — round here too so
+                                        // the grid shows exactly what will be charged.
+                                        const finalAmountNum = Math.round(
+                                            hasScholarshipPct
+                                                ? beforeScholarshipAmount * (1 - scholarshipPctNum / 100)
+                                                : beforeScholarshipAmount,
+                                        );
+                                        const isCurrentRowActive = activeCell?.row === rIdx;
+                                        const isRecentlyAdded = row.__id === recentlyAddedId;
+                                        const isSelected = selectedForBundling.includes(row.__id);
+                                        const group = groupMeta[rIdx];
+                                        const rowPending = pendingBundles.filter((pb) => pb.member_ids.includes(row.__id));
+                                        const lockWhy = isLocked ? "Locked: on a voucher, paid or waived" : "You can view this schedule but not edit it";
+                                        const status = ROW_STATUS[row.status ?? "NOT_ISSUED"] ?? ROW_STATUS.NOT_ISSUED;
+                                        const waiveBusy = waiveBusyRow === row.__id;
 
-                                    return (
-                                        <tr key={row.__id} className={`${groupSeparator} ${rowBg} transition-all relative ${isRecentlyAdded ? 'ring-2 ring-inset ring-amber-400/50' : ''}`}>
-                                            <td data-row={rIdx} data-col={COL_SELECT} className={`border-r border-b border-zinc-100 text-center ${aCell(COL_SELECT) ? "ring-2 ring-inset ring-primary/30 z-10" : ""}`}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selectedForBundling.includes(row.__id)}
-                                                    onChange={() => handleToggleSelectForBundling(row.__id)}
-                                                    className="h-3.5 w-3.5 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
-                                                />
-                                            </td>
-                                            <td data-row={rIdx} data-col={COL_ACTIONS} tabIndex={0} onFocus={() => setActiveCell({ row: rIdx, col: COL_ACTIONS })}
-                                                className={`border-r border-b border-zinc-100 text-center ${aCell(COL_ACTIONS) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950" : ""}`}
-                                            >
-                                                <div className="flex items-center justify-center gap-1">
-                                                    <button
-                                                        onClick={() => deleteRow(rIdx)}
-                                                        disabled={isReadOnly}
-                                                        className={`p-1.5 rounded-lg transition-all active:scale-90 ${isReadOnly ? "opacity-20 cursor-not-allowed" : "hover:bg-rose-50 text-zinc-300 hover:text-rose-600"}`}
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </button>
-                                                    {!access.can("waive") || !row.voucherId ? null : row.status === "WAIVED" ? (
-                                                        <button
-                                                            onClick={() => handleUnwaiveRow(row)}
-                                                            disabled={waiveBusyRow === row.__id}
-                                                            title={row.waiveReason ? `Waived: ${row.waiveReason}` : "Reverse waiver"}
-                                                            className="p-1.5 rounded-lg transition-all active:scale-90 hover:bg-teal-50 text-teal-500 hover:text-teal-700 disabled:opacity-30"
-                                                        >
-                                                            {waiveBusyRow === row.__id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
-                                                        </button>
-                                                    ) : row.status !== "PAID" ? (
-                                                        <button
-                                                            onClick={() => handleWaiveRow(row)}
-                                                            disabled={waiveBusyRow === row.__id}
-                                                            title="Waive this voucher (write off what's still owed)"
-                                                            className="p-1.5 rounded-lg transition-all active:scale-90 hover:bg-amber-50 text-zinc-300 hover:text-amber-600 disabled:opacity-30"
-                                                        >
-                                                            {waiveBusyRow === row.__id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
-                                                        </button>
-                                                    ) : null}
-                                                </div>
-                                            </td>
+                                        return (
+                                            <Fragment key={row.__id}>
+                                                {group && (
+                                                    <tr className="bg-sunken">
+                                                        <td colSpan={colCount} className="border-b border-line px-3 py-2">
+                                                            <div className="flex items-center justify-between gap-3">
+                                                                <span className="text-[13px] font-semibold text-ink">
+                                                                    {row.initialMonth}{" "}
+                                                                    <span className="font-normal text-ink-3">
+                                                                        · {group.size} head{group.size === 1 ? "" : "s"}
+                                                                    </span>
+                                                                </span>
+                                                                <span className="text-[13px] font-semibold tabular-nums text-ink">Rs {fmtRs(group.total)}</span>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                                <tr className={cx("group", isRecentlyAdded ? "bg-highlight-tint" : isSelected ? "bg-brand-tint" : isCurrentRowActive ? "bg-sunken" : "hover:bg-sunken")}>
+                                                    <td data-row={rIdx} data-col={COL_SELECT} className="h-12 border-b border-line px-3">
+                                                        <Checkbox label={`Select row ${rIdx + 1}`} checked={isSelected} onChange={() => handleToggleSelectForBundling(row.__id)} />
+                                                    </td>
 
-                                            <td className="border-r border-b border-zinc-100 text-center font-mono text-[10px] text-zinc-400">{rIdx + 1}</td>
-                                            {/* Fee Type Select */}
-                                            <td data-row={rIdx} data-col={COL_FEE_TYPE} className={`p-0 border-r border-b border-zinc-100 relative ${aCell(COL_FEE_TYPE) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
-                                                <div className="flex flex-col">
-                                                    <div className="relative">
+                                                    {/* Fee head */}
+                                                    <td data-row={rIdx} data-col={COL_FEE_TYPE} className="border-b border-line px-1">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <div className="relative min-w-0 flex-1">
+                                                                <select
+                                                                    data-row={rIdx}
+                                                                    data-col={COL_FEE_TYPE}
+                                                                    value={row.feeId}
+                                                                    disabled={isReadOnly}
+                                                                    aria-label={`Fee head, row ${rIdx + 1}`}
+                                                                    title={isReadOnly ? lockWhy : undefined}
+                                                                    onChange={(e) => updateRow(rIdx, "feeId", Number(e.target.value))}
+                                                                    onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_TYPE })}
+                                                                    className={cx(cellInput, "appearance-none truncate pr-6 font-medium", !isReadOnly && "cursor-pointer")}
+                                                                >
+                                                                    {feeTypes.map((ft) => (
+                                                                        <option key={ft.id} value={ft.id}>
+                                                                            {ft.id === Number(row.feeId) && row.description_prefix ? `${row.description_prefix} — ` : ""}
+                                                                            {ft.description}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                                {!isReadOnly && (
+                                                                    <ChevronsUpDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-ink-3 opacity-0 transition-opacity duration-100 group-hover:opacity-100" aria-hidden />
+                                                                )}
+                                                            </div>
+                                                            {row.freq && row.freq !== "MONTHLY" && <Tag title="Charged once, not every month">One time</Tag>}
+                                                        </div>
+                                                    </td>
+
+                                                    {/* Month (editable) */}
+                                                    <td data-row={rIdx} data-col={COL_MONTH} className="border-b border-line px-1">
                                                         <select
-                                                            data-row={rIdx} data-col={COL_FEE_TYPE}
-                                                            value={row.feeId}
+                                                            data-row={rIdx}
+                                                            data-col={COL_MONTH}
+                                                            value={row.initialMonth}
                                                             disabled={isReadOnly}
-                                                            onChange={(e) => updateRow(rIdx, "feeId", Number(e.target.value))}
-                                                            onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_TYPE })}
-                                                            className={`w-full h-10 px-5 appearance-none outline-none bg-transparent font-semibold text-zinc-800 dark:text-zinc-200 text-[13px] ${isReadOnly ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}
+                                                            aria-label={`Month, row ${rIdx + 1}`}
+                                                            onChange={(e) => updateRow(rIdx, "initialMonth", e.target.value)}
+                                                            onFocus={() => setActiveCell({ row: rIdx, col: COL_MONTH })}
+                                                            className={cx(cellInput, "appearance-none", !isReadOnly && "cursor-pointer")}
                                                         >
-                                                            {feeTypes.map(ft => (
-                                                                <option key={ft.id} value={ft.id}>
-                                                                    {ft.id === Number(row.feeId) && row.description_prefix ? `${row.description_prefix} — ` : ""}{ft.description}
+                                                            {MONTH_ORDER.map((m) => (
+                                                                <option key={m} value={m}>
+                                                                    {m}
                                                                 </option>
                                                             ))}
                                                         </select>
-                                                        {!isReadOnly && <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-3 w-3 text-zinc-300 pointer-events-none" />}
-                                                    </div>
-                                                </div>
-                                            </td>
+                                                    </td>
 
-                                            {/* Frequency (Read-only) */}
-                                            <td data-row={rIdx} data-col={COL_FREQ} tabIndex={0} onFocus={() => setActiveCell({ row: rIdx, col: COL_FREQ })}
-                                                className={`p-0 border-r border-b border-zinc-100 relative ${aCell(COL_FREQ) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}
-                                            >
-                                                <div className="relative h-10 w-full px-5 flex items-center justify-center">
-                                                    <span className={`z-10 font-bold text-[10px] uppercase tracking-wider ${row.freq === "MONTHLY" ? "text-blue-600" : "text-amber-600"}`}>
-                                                        {row.freq || "MONTHLY"}
-                                                    </span>
-                                                    <div className={`absolute inset-x-4 inset-y-2 rounded-md ${row.freq === "MONTHLY" ? "bg-blue-50" : "bg-amber-50"}`} />
-                                                </div>
-                                            </td>
-
-                                            {/* Month (Editable) */}
-                                            <td data-row={rIdx} data-col={COL_MONTH} className={`p-0 border-r border-b border-zinc-100 relative ${aCell(COL_MONTH) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
-                                                <select
-                                                    data-row={rIdx} data-col={COL_MONTH}
-                                                    value={row.initialMonth}
-                                                    disabled={isReadOnly}
-                                                    onChange={(e) => updateRow(rIdx, "initialMonth", e.target.value)}
-                                                    onFocus={() => setActiveCell({ row: rIdx, col: COL_MONTH })}
-                                                    className={`w-full h-10 px-5 appearance-none outline-none bg-transparent font-semibold text-zinc-500 text-[13px] ${isReadOnly ? "cursor-not-allowed" : "cursor-pointer"}`}
-                                                >
-                                                    {MONTH_ORDER.map(m => <option key={m} value={m}>{m}</option>)}
-                                                </select>
-                                                {!isReadOnly && <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-300 pointer-events-none" />}
-                                            </td>
-                                            {/* Fee Date (optional, for multi-voucher-per-month) */}
-                                            <td data-row={rIdx} data-col={COL_FEE_DATE} className={`p-0 border-r border-b border-zinc-100 relative ${aCell(COL_FEE_DATE) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
-                                                <input
-                                                    data-row={rIdx} data-col={COL_FEE_DATE}
-                                                    type="date"
-                                                    value={row.fee_date || ""}
-                                                    disabled={isReadOnly}
-                                                    onChange={(e) => updateRow(rIdx, "fee_date", e.target.value || undefined)}
-                                                    onBlur={flushFeeDateSort}
-                                                    onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_DATE })}
-                                                    className={`w-full h-10 px-3 outline-none bg-transparent text-[12px] font-mono transition-colors
-                                                        ${row.fee_date ? "text-primary font-semibold" : "text-zinc-300"}
-                                                        ${isReadOnly ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
-                                                />
-                                            </td>
-
-                                            <td className={`p-0 border-r border-b border-zinc-100 relative bg-zinc-50/10`}>
-                                                <div className="flex flex-col gap-1 px-4 py-2">
-                                                    {row.installment_id && row.installment_fee_type_id !== Number(row.feeId) && (
-                                                        <div className="flex items-center gap-1.5 p-1.5 bg-indigo-50/50 border border-indigo-100 rounded-lg">
-                                                            <CreditCard className="h-2.5 w-2.5 text-indigo-500" />
-                                                            <div className="flex flex-col">
-                                                                <span className="text-[8px] font-black text-indigo-600 uppercase tracking-tighter">
-                                                                    {row.installment_fee_type_desc || "Merged Installment"}
-                                                                </span>
-                                                                {row.installment_amount && (
-                                                                    <span className="text-[9px] font-bold text-indigo-400 font-mono">
-                                                                        Added: Rs. {parseInt(row.installment_amount).toLocaleString()}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                    {row.bundle_id && (
-                                                        <div className="flex items-center gap-1.5 p-1.5 bg-primary/5 border border-primary/10 rounded-lg group/bundle">
-                                                            <Layers className="h-2.5 w-2.5 text-primary" />
-                                                            <span className="text-[8px] font-black text-primary uppercase tracking-tighter truncate max-w-[100px]">
-                                                                Bundled: {row.bundle_name || "Pack"}
-                                                            </span>
-                                                            {access.can("bundle.manage") && (
-                                                            <button
-                                                                onClick={(e) => { e.stopPropagation(); handleDissolveBundle(row.bundle_id!); }}
-                                                                className="opacity-0 group-hover/bundle:opacity-100 p-0 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
-                                                                title="Dissolve Bundle"
-                                                            >
-                                                                <Trash2 className="h-2.5 w-2.5" />
-                                                            </button>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                    {/* Pending Actions */}
-                                                    {pendingBundles.filter(pb => pb.member_ids.includes(row.__id)).map((pb, idx) => (
-                                                        <div key={idx} className="flex items-center gap-1.5 p-1.5 bg-rose-500/5 border border-rose-500/10 rounded-lg group/bundle animate-pulse">
-                                                            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                                                            <span className="text-[8px] font-black text-rose-600 uppercase tracking-tighter">
-                                                                {pb.bundle_name} (Pending)
-                                                            </span>
-                                                            <button
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setPendingBundles(prev => prev.filter(p => p !== pb));
-                                                                }}
-                                                                className="opacity-0 group-hover/bundle:opacity-100 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
-                                                                title="Remove Pending Bundle"
-                                                            >
-                                                                <Trash2 className="h-2.5 w-2.5" />
-                                                            </button>
-                                                        </div>
-                                                    ))}
-                                                    {!row.installment_id && !row.bundle_id && pendingBundles.filter(pb => pb.member_ids.includes(row.__id)).length === 0 && (
-                                                        <span className="text-[9px] font-bold text-zinc-300 italic">— No Adjustments</span>
-                                                    )}
-                                                </div>
-                                            </td>
-
-                                            {/* Status Column */}
-                                            <td className={`p-0 border-r border-b border-zinc-100 relative`}>
-                                                <div className="flex flex-wrap items-center gap-1 px-4 py-2">
-                                                    {row.status === "PAID" && (
-                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded-md">
-                                                            <span className="h-1 w-1 rounded-full bg-emerald-500" />
-                                                            <span className="text-[8px] font-black text-emerald-600 uppercase tracking-tighter text-nowrap">Paid</span>
-                                                        </div>
-                                                    )}
-                                                    {row.status === "PARTIALLY_PAID" && (
-                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-cyan-500/10 border border-cyan-500/20 rounded-md">
-                                                            <span className="h-1 w-1 rounded-full bg-cyan-500" />
-                                                            <span className="text-[8px] font-black text-cyan-600 uppercase tracking-tighter text-nowrap">Partial</span>
-                                                        </div>
-                                                    )}
-                                                    {row.status === "ISSUED" && (
-                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded-md">
-                                                            <span className="h-1 w-1 rounded-full bg-amber-500" />
-                                                            <span className="text-[8px] font-black text-amber-600 uppercase tracking-tighter text-nowrap">Locked</span>
-                                                        </div>
-                                                    )}
-                                                    {(!row.status || row.status === "NOT_ISSUED") && (
-                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-zinc-100 border border-zinc-200 rounded-md">
-                                                            <span className="h-1 w-1 rounded-full bg-zinc-300" />
-                                                            <span className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter text-nowrap">Pending</span>
-                                                        </div>
-                                                    )}
-                                                    {row.status === "WAIVED" && (
-                                                        <div
-                                                            title={row.waiveReason ? `Waived: ${row.waiveReason}` : "Waived — written off, never expected"}
-                                                            className="flex items-center gap-1 px-1.5 py-0.5 bg-teal-500/10 border border-teal-500/20 rounded-md"
-                                                        >
-                                                            <span className="h-1 w-1 rounded-full bg-teal-500" />
-                                                            <span className="text-[8px] font-black text-teal-600 uppercase tracking-tighter text-nowrap">Waived</span>
-                                                        </div>
-                                                    )}
-                                                    {row.heldUnreleased && (
-                                                        <div
-                                                            title="Held — covering voucher not yet released to parents"
-                                                            className="flex items-center gap-1 px-1.5 py-0.5 bg-violet-500/10 border border-violet-500/20 rounded-md"
-                                                        >
-                                                            <span className="h-1 w-1 rounded-full bg-violet-500" />
-                                                            <span className="text-[8px] font-black text-violet-600 dark:text-violet-300 uppercase tracking-tighter text-nowrap">Unreleased</span>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td data-row={rIdx} data-col={COL_AMOUNT} className={`p-0 border-r border-b border-zinc-100 ${aCell(COL_AMOUNT) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
-                                                <div className={`flex flex-col ${hasScholarshipPct ? "py-1" : ""}`}>
-                                                    <div className="relative h-10 flex items-center">
-                                                        <span className="pl-5 text-[10px] font-bold text-zinc-300">Rs.</span>
+                                                    {/* Fee date (optional, for multi-voucher-per-month) */}
+                                                    <td data-row={rIdx} data-col={COL_FEE_DATE} className="border-b border-line px-1">
                                                         <input
-                                                            data-row={rIdx} data-col={COL_AMOUNT}
-                                                            type="number"
-                                                            value={row.amount}
+                                                            data-row={rIdx}
+                                                            data-col={COL_FEE_DATE}
+                                                            type="date"
+                                                            value={row.fee_date || ""}
                                                             disabled={isReadOnly}
-                                                            onChange={(e) => updateRow(rIdx, "amount", e.target.value)}
-                                                            onFocus={() => setActiveCell({ row: rIdx, col: COL_AMOUNT })}
-                                                            title={hasScholarshipPct ? "Amount after discount, before scholarship" : undefined}
-                                                            className={`w-full h-full px-5 text-right font-mono font-medium text-[13px] outline-none bg-transparent text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-200 ${isReadOnly ? "cursor-not-allowed opacity-70" : ""}`}
+                                                            aria-label={`Fee date, row ${rIdx + 1}`}
+                                                            onChange={(e) => updateRow(rIdx, "fee_date", e.target.value || undefined)}
+                                                            onBlur={flushFeeDateSort}
+                                                            onFocus={() => setActiveCell({ row: rIdx, col: COL_FEE_DATE })}
+                                                            className={cx(cellField, "h-8 w-full px-2 text-[12px] tabular-nums", row.fee_date ? "text-ink disabled:text-ink-2" : "text-ink-3", !isReadOnly && "cursor-pointer")}
                                                         />
-                                                    </div>
-                                                    {hasScholarshipPct && (
-                                                        <div className="relative h-7 flex items-center border-t border-fuchsia-100 dark:border-fuchsia-900/40 mt-0.5">
-                                                            <span className="pl-5 text-[8px] font-black text-fuchsia-500 uppercase tracking-wide shrink-0">Final:</span>
-                                                            <input
-                                                                type="number"
-                                                                disabled={isReadOnly}
-                                                                step={1}
-                                                                value={Number.isFinite(finalAmountNum) ? finalAmountNum : ""}
-                                                                title="Final amount after scholarship (always a whole number) — editing this back-computes the amount above"
-                                                                onChange={(e) => {
-                                                                    const enteredFinal = parseFloat(e.target.value);
-                                                                    if (Number.isNaN(enteredFinal)) return;
-                                                                    const newBeforeScholarship = Math.round(enteredFinal) / (1 - scholarshipPctNum / 100);
-                                                                    updateRow(rIdx, "amount", newBeforeScholarship.toFixed(2));
-                                                                }}
-                                                                className={`w-full h-full pl-2 pr-5 text-right font-mono font-black text-[12px] outline-none bg-transparent text-fuchsia-600 dark:text-fuchsia-400 placeholder:text-zinc-200 ${isReadOnly ? "cursor-not-allowed opacity-70" : ""}`}
-                                                            />
+                                                    </td>
+
+                                                    {/* Adjustments */}
+                                                    <td className="border-b border-line px-3 py-1.5">
+                                                        <div className="flex flex-wrap items-center gap-1">
+                                                            {row.installment_id && row.installment_fee_type_id !== Number(row.feeId) && (
+                                                                <Tag
+                                                                    tone="highlight"
+                                                                    title={`Merged installment${row.installment_amount ? `: Rs ${parseInt(row.installment_amount).toLocaleString()} added` : ""}`}
+                                                                >
+                                                                    {row.installment_fee_type_desc || "Merged installment"}
+                                                                    {row.installment_amount ? ` +${parseInt(row.installment_amount).toLocaleString()}` : ""}
+                                                                </Tag>
+                                                            )}
+                                                            {row.bundle_id && (
+                                                                <span className="inline-flex items-center gap-0.5">
+                                                                    <Tag tone="brand" title="Bundled heads print as one line">
+                                                                        {row.bundle_name || "Pack"}
+                                                                    </Tag>
+                                                                    {access.can("bundle.manage") && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                handleDissolveBundle(row.bundle_id!);
+                                                                            }}
+                                                                            title="Dissolve bundle"
+                                                                            aria-label={`Dissolve ${row.bundle_name || "bundle"}`}
+                                                                            className="rounded p-0.5 text-ink-3 transition-colors duration-100 hover:text-bad"
+                                                                        >
+                                                                            <X className="h-3 w-3" />
+                                                                        </button>
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                            {/* Pending actions */}
+                                                            {rowPending.map((pb, idx) => (
+                                                                <span key={idx} className="inline-flex items-center gap-0.5">
+                                                                    <Tag tone="highlight" title="Queued; created when you save the schedule">
+                                                                        {pb.bundle_name} · unsaved
+                                                                    </Tag>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            setPendingBundles((prev) => prev.filter((p) => p !== pb));
+                                                                        }}
+                                                                        title="Remove pending bundle"
+                                                                        aria-label={`Remove pending ${pb.bundle_name}`}
+                                                                        className="rounded p-0.5 text-ink-3 transition-colors duration-100 hover:text-bad"
+                                                                    >
+                                                                        <X className="h-3 w-3" />
+                                                                    </button>
+                                                                </span>
+                                                            ))}
+                                                            {!row.installment_id && !row.bundle_id && rowPending.length === 0 && <span className="text-ink-3">—</span>}
                                                         </div>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            {/* Scholarship % — MTF only (fee_type_id=1); enforced server-side too. */}
-                                            {showScholarshipCol && (
-                                                <td data-row={rIdx} data-col={COL_SCHOLARSHIP} className={`p-0 border-b border-zinc-100 ${aCell(COL_SCHOLARSHIP) ? "ring-2 ring-inset ring-primary/30 z-10 bg-white dark:bg-zinc-950 shadow-inner" : ""}`}>
-                                                    {Number(row.feeId) === 1 ? (
-                                                        <div className="relative h-10 flex items-center">
+                                                    </td>
+
+                                                    {/* Status */}
+                                                    <td className="border-b border-line px-3 py-1.5">
+                                                        {row.status === "ISSUED" ? (
+                                                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-ink-2" title={row.voucherId ? `On voucher ${row.voucherId}` : undefined}>
+                                                                <Lock className="h-3 w-3 text-warn" aria-hidden /> Locked
+                                                            </span>
+                                                        ) : (
+                                                            <Status
+                                                                tone={status.tone}
+                                                                title={
+                                                                    row.status === "WAIVED"
+                                                                        ? row.waiveReason
+                                                                            ? `Waived: ${row.waiveReason}`
+                                                                            : "Waived — written off, never expected"
+                                                                        : row.voucherId
+                                                                            ? `On voucher ${row.voucherId}`
+                                                                            : undefined
+                                                                }
+                                                            >
+                                                                {status.label}
+                                                            </Status>
+                                                        )}
+                                                        {row.heldUnreleased && (
+                                                            <span className="mt-0.5 block text-[11px] text-warn" title="Held — covering voucher not yet released to parents">
+                                                                Unreleased
+                                                            </span>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Amount, with the row's actions beside it */}
+                                                    <td data-row={rIdx} data-col={COL_AMOUNT} className="border-b border-line px-1 py-1">
+                                                        <div className="flex items-center justify-end gap-1">
                                                             <input
-                                                                data-row={rIdx} data-col={COL_SCHOLARSHIP}
+                                                                data-row={rIdx}
+                                                                data-col={COL_AMOUNT}
                                                                 type="number"
-                                                                min={0}
-                                                                max={100}
-                                                                step="0.01"
-                                                                value={row.scholarshipPercentage || ""}
+                                                                value={row.amount}
                                                                 disabled={isReadOnly}
                                                                 placeholder="0"
-                                                                onChange={(e) => updateRow(rIdx, "scholarshipPercentage", e.target.value)}
-                                                                onFocus={() => setActiveCell({ row: rIdx, col: COL_SCHOLARSHIP })}
-                                                                className={`w-full h-full pl-5 pr-6 text-right font-mono font-medium text-[13px] outline-none bg-transparent text-violet-700 dark:text-violet-300 placeholder:text-zinc-200 ${isReadOnly ? "cursor-not-allowed opacity-70" : ""}`}
+                                                                aria-label={`Amount in rupees, row ${rIdx + 1}`}
+                                                                onChange={(e) => updateRow(rIdx, "amount", e.target.value)}
+                                                                onFocus={() => setActiveCell({ row: rIdx, col: COL_AMOUNT })}
+                                                                title={hasScholarshipPct ? "Amount after discount, before scholarship" : isReadOnly ? lockWhy : undefined}
+                                                                className={cx(cellInput, "min-w-0 text-right tabular-nums")}
                                                             />
-                                                            <span className="absolute right-3 text-[10px] font-bold text-zinc-300 pointer-events-none">%</span>
+                                                            <span
+                                                                data-row={rIdx}
+                                                                data-col={COL_ACTIONS}
+                                                                tabIndex={0}
+                                                                onFocus={() => setActiveCell({ row: rIdx, col: COL_ACTIONS })}
+                                                                className="flex w-12 shrink-0 justify-end gap-0.5 rounded-lg opacity-60 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                                                            >
+                                                                {!access.can("waive") || !row.voucherId ? null : row.status === "WAIVED" ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleUnwaiveRow(row)}
+                                                                        disabled={waiveBusy}
+                                                                        title={row.waiveReason ? `Waived: ${row.waiveReason}. Reverse the waiver` : "Reverse waiver"}
+                                                                        aria-label="Reverse the waiver"
+                                                                        className={rowActionCls}
+                                                                    >
+                                                                        {waiveBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
+                                                                    </button>
+                                                                ) : row.status !== "PAID" ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleWaiveRow(row)}
+                                                                        disabled={waiveBusy}
+                                                                        title="Waive this voucher (write off what's still owed)"
+                                                                        aria-label="Waive this voucher"
+                                                                        className={rowActionCls}
+                                                                    >
+                                                                        {waiveBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
+                                                                    </button>
+                                                                ) : null}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => deleteRow(rIdx)}
+                                                                    disabled={isReadOnly}
+                                                                    title={isReadOnly ? lockWhy : "Remove this head"}
+                                                                    aria-label={`Remove row ${rIdx + 1}`}
+                                                                    className="rounded-lg p-1 text-ink-3 transition-colors duration-100 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-3"
+                                                                >
+                                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                                </button>
+                                                            </span>
                                                         </div>
-                                                    ) : (
-                                                        <div className="h-10 flex items-center justify-end pr-5">
-                                                            <span className="text-[10px] font-bold text-zinc-200">—</span>
-                                                        </div>
+                                                        {hasScholarshipPct && (
+                                                            <div className="flex items-center justify-end gap-1.5 pr-[52px]">
+                                                                <span className="text-[11px] text-ink-3">Final</span>
+                                                                <input
+                                                                    type="number"
+                                                                    disabled={isReadOnly}
+                                                                    step={1}
+                                                                    value={Number.isFinite(finalAmountNum) ? finalAmountNum : ""}
+                                                                    aria-label={`Final amount after scholarship, row ${rIdx + 1}`}
+                                                                    title="Final amount after scholarship (always a whole number) — editing this back-computes the amount above"
+                                                                    onChange={(e) => {
+                                                                        const enteredFinal = parseFloat(e.target.value);
+                                                                        if (Number.isNaN(enteredFinal)) return;
+                                                                        const newBeforeScholarship = Math.round(enteredFinal) / (1 - scholarshipPctNum / 100);
+                                                                        updateRow(rIdx, "amount", newBeforeScholarship.toFixed(2));
+                                                                    }}
+                                                                    className={finalInput}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Scholarship % — MTF only (fee_type_id=1); enforced server-side too. */}
+                                                    {showScholarshipCol && (
+                                                        <td data-row={rIdx} data-col={COL_SCHOLARSHIP} className="border-b border-line px-1 text-right">
+                                                            {Number(row.feeId) === 1 ? (
+                                                                <div className="relative">
+                                                                    <input
+                                                                        data-row={rIdx}
+                                                                        data-col={COL_SCHOLARSHIP}
+                                                                        type="number"
+                                                                        min={0}
+                                                                        max={100}
+                                                                        step="0.01"
+                                                                        value={row.scholarshipPercentage || ""}
+                                                                        disabled={isReadOnly}
+                                                                        placeholder="0"
+                                                                        aria-label={`Scholarship percent, row ${rIdx + 1}`}
+                                                                        onChange={(e) => updateRow(rIdx, "scholarshipPercentage", e.target.value)}
+                                                                        onFocus={() => setActiveCell({ row: rIdx, col: COL_SCHOLARSHIP })}
+                                                                        className={cx(cellInput, "pr-6 text-right tabular-nums")}
+                                                                    />
+                                                                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-ink-3">%</span>
+                                                                </div>
+                                                            ) : (
+                                                                <span className="pr-3 text-ink-3">—</span>
+                                                            )}
+                                                        </td>
                                                     )}
-                                                </td>
-                                            )}
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {/* Stats Summary */}
-                    <div className="bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 px-6 py-5 flex items-center justify-between">
-                        <div className="flex gap-8">
-                            <div>
-                                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Records</p>
-                                <p className="text-lg font-bold text-zinc-700 dark:text-zinc-300">{rows.length} <span className="text-xs font-medium text-zinc-400 ml-1">items</span></p>
-                            </div>
-                            <div className="w-px h-8 bg-zinc-200 mt-2" />
-                            <div>
-                                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Student</p>
-                                <p className="text-lg font-bold text-zinc-700 dark:text-zinc-300 truncate max-w-[200px]">{studentId || "—"}</p>
-                            </div>
-                            {discountRows.length > 0 && (
-                                <>
-                                    <div className="w-px h-8 bg-zinc-200 mt-2" />
-                                    <div>
-                                        <p className="text-[10px] font-bold text-violet-400 uppercase tracking-widest mb-1">Discounts</p>
-                                        <p className="text-lg font-bold text-violet-600">- PKR {Math.round(discountRows.reduce((s, d) => s + parseFloat(d.amount || "0"), 0)).toLocaleString()}</p>
-                                    </div>
-                                </>
-                            )}
+                                                </tr>
+                                            </Fragment>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                         </div>
 
-                        <div className="text-right">
-                            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Total Annual Charges</p>
-                            <div className="flex items-baseline gap-2 justify-end">
-                                <span className="text-zinc-300 font-mono text-sm">PKR</span>
-                                <span className="text-2xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums">
-                                    {Math.round(grandTotal).toLocaleString()}
-                                </span>
+                        {/* Bundle the selected heads */}
+                        {selectedForBundling.length >= 2 && access.can("bundle.manage") && (
+                            <div className="flex flex-wrap items-center gap-3 border-t border-line bg-brand-ink px-4 py-2.5 text-[13px] text-on-brand">
+                                <span className="font-semibold text-white">Bundle {selectedForBundling.length} heads</span>
+                                <select
+                                    value={bundleNameInput}
+                                    onChange={(e) => setBundleNameInput(e.target.value)}
+                                    aria-label="Bundle name"
+                                    className="h-8 cursor-pointer rounded-lg border border-brand-line bg-brand-ink-2 px-2 text-white focus:outline-none focus:ring-2 focus:ring-on-brand-2 [&>option]:text-ink"
+                                >
+                                    <option value="" disabled>
+                                        Pick a bundle name…
+                                    </option>
+                                    {bundleNames.map((bn) => (
+                                        <option key={bn.id} value={bn.name}>
+                                            {bn.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                {distinctDates.length > 1 ? (
+                                    <span className="inline-flex items-center gap-1.5 text-[12px] text-white">
+                                        <AlertCircle className="h-3.5 w-3.5" aria-hidden /> Fee dates differ; bundled heads must share one
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1.5 text-[12px] tabular-nums">
+                                        <Calendar className="h-3.5 w-3.5" aria-hidden />
+                                        {distinctDates[0] !== "none" ? distinctDates[0] : "No fee date set"}
+                                    </span>
+                                )}
+                                {(user?.role === "SUPER_ADMIN" || user?.role === "CAMPUS_ADMIN") && (
+                                    <Link href="/fee-types/bundle-names" className="text-[12px] underline-offset-2 hover:text-white hover:underline">
+                                        Manage bundle names
+                                    </Link>
+                                )}
+                                <div className="ml-auto flex items-center gap-2">
+                                    <Button
+                                        variant="onInk"
+                                        size="sm"
+                                        onClick={() => {
+                                            setSelectedForBundling([]);
+                                            setBundleNameInput("");
+                                        }}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        onClick={handleCreateBundle}
+                                        disabled={isCreatingBundle || distinctDates.length > 1}
+                                        title={distinctDates.length > 1 ? "Bundled heads must share a fee date" : undefined}
+                                    >
+                                        {isCreatingBundle && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+                                        Create bundle
+                                    </Button>
+                                </div>
                             </div>
-                        </div>
-                    </div>
-                </div>
-            )}
+                        )}
 
-            {/* Caution Fee Refund CTA — class_id 14 (O-3) students carry a REFUNDABLE/ADJUSTABLE
+                        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-sunken px-4 py-3">
+                            <p className="text-[13px] text-ink-2">
+                                <span className="font-semibold tabular-nums text-ink">{rows.length}</span> head{rows.length === 1 ? "" : "s"}
+                                {discountRows.length > 0 && (
+                                    <>
+                                        {" "}
+                                        · <span className="tabular-nums">Rs {fmtRs(discountTotal)}</span> in discounts
+                                    </>
+                                )}
+                            </p>
+                            <p className="text-[13px] text-ink-2">
+                                Total for the year{" "}
+                                <span className="ml-2 text-[22px] font-bold tabular-nums tracking-[-0.02em] text-ink">Rs {fmtRs(grandTotal)}</span>
+                            </p>
+                        </div>
+                    </>
+                )}
+            </Panel>
+
+            {/* Caution Fee Refund — class_id 14 (O-3) students carry a REFUNDABLE/ADJUSTABLE
                 CAUTION FEE from admission that only surfaces here, since it lives under an old
                 academic_year and won't show in the current schedule fetch. */}
             {cautionFeeHistory.length > 0 && (
-                <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-[24px] shadow-sm overflow-hidden px-6 py-5 flex items-center justify-between gap-4">
-                    <div className="flex items-start gap-3">
-                        <div className="h-8 w-8 shrink-0 bg-amber-100 dark:bg-amber-900 rounded-xl flex items-center justify-center mt-0.5">
-                            <AlertCircle className="h-4 w-4 text-amber-600" />
-                        </div>
-                        <div>
-                            <p className="text-sm font-black text-zinc-800 dark:text-zinc-200">
-                                Refundable Caution Fee — PKR {Math.round(parseFloat(cautionFeeHistory[0].amount_paid || cautionFeeHistory[0].amount || "0")).toLocaleString()} paid {cautionFeeHistory[0].fee_date ? new Date(cautionFeeHistory[0].fee_date).toLocaleDateString() : "at admission"} (AY {cautionFeeHistory[0].academic_year})
-                            </p>
-                            <p className="text-xs text-zinc-500 mt-1">
-                                Clear every other due except the last month first, then add the caution fee refund against that last month.
-                            </p>
-                        </div>
-                    </div>
+                <div className="flex flex-wrap items-center gap-3 rounded-xl bg-warn-tint px-4 py-3" role="status">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-warn" aria-hidden />
+                    <p className="min-w-0 flex-1 text-[13px] text-ink">
+                        <span className="font-semibold">
+                            Refundable caution fee: Rs {fmtRs(parseFloat(cautionFeeHistory[0].amount_paid || cautionFeeHistory[0].amount || "0"))}
+                        </span>
+                        <span className="text-ink-2">
+                            {" "}
+                            paid {cautionFeeHistory[0].fee_date ? new Date(cautionFeeHistory[0].fee_date).toLocaleDateString() : "at admission"} (AY {cautionFeeHistory[0].academic_year}).
+                            Clear every other due except the last month, then refund it against that month.
+                        </span>
+                    </p>
                     {access.can("discount.manage") && (
-                    <button
-                        onClick={handleAddCautionRefund}
-                        disabled={isAddingCautionRefund}
-                        className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
-                    >
-                        {isAddingCautionRefund ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />}
-                        Add Caution Fee Refund
-                    </button>
+                        <Button size="sm" onClick={handleAddCautionRefund} disabled={isAddingCautionRefund}>
+                            {isAddingCautionRefund && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+                            Add caution fee refund
+                        </Button>
                     )}
                 </div>
             )}
 
-            {/* Discount Rows Section */}
-            {discountRows.length > 0 && (
-                <div className="bg-white dark:bg-zinc-950 border border-violet-200 dark:border-violet-900 rounded-[24px] shadow-sm overflow-hidden">
-                    <div className="px-6 py-4 border-b border-violet-100 dark:border-violet-900 flex items-center gap-3">
-                        <div className="h-7 w-7 bg-violet-100 dark:bg-violet-900 rounded-xl flex items-center justify-center">
-                            <Minus className="h-3.5 w-3.5 text-violet-600" />
-                        </div>
-                        <div>
-                            <p className="text-sm font-black text-zinc-800 dark:text-zinc-200">Custom Discounts</p>
-                            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Applied to this student's annual charges</p>
-                        </div>
-                    </div>
-                    <table className="w-full border-collapse">
-                        <thead>
-                            <tr className="bg-violet-50/50 dark:bg-violet-950/20">
-                                <th className="px-6 py-3 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">#</th>
-                                <th className="px-6 py-3 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">Discount Type</th>
-                                <th className="px-6 py-3 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">Month</th>
-                                <th className="px-6 py-3 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">Fee Date</th>
-                                <th className="px-6 py-3 text-right text-[10px] font-bold text-violet-500 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">Amount (Rs.)</th>
-                                <th className="px-6 py-3 border-b border-violet-100 dark:border-violet-900 w-16" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {discountRows.map((dr, idx) => {
-                                const monthName = Object.keys(MONTH_TO_NUM).find(k => MONTH_TO_NUM[k] === dr.target_month) || "—";
-                                return (
-                                    <tr key={dr.id} className="bg-violet-50/30 dark:bg-violet-950/10 hover:bg-violet-50/60 dark:hover:bg-violet-950/20 transition-colors">
-                                        <td className="px-6 py-3 text-[10px] font-mono text-zinc-400 border-b border-violet-100 dark:border-violet-900">{idx + 1}</td>
-                                        <td className="px-6 py-3 border-b border-violet-100 dark:border-violet-900">
-                                            <div className="flex items-center gap-2">
-                                                <span className="inline-flex items-center px-1.5 py-0.5 bg-violet-100 dark:bg-violet-900 text-violet-700 dark:text-violet-300 text-[8px] font-black uppercase tracking-wider rounded">DISC</span>
-                                                <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">{dr.title}</span>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-3 text-sm text-zinc-500 border-b border-violet-100 dark:border-violet-900">{monthName}</td>
-                                        <td className="px-6 py-3 text-sm font-mono text-zinc-500 border-b border-violet-100 dark:border-violet-900">{dr.fee_date || "—"}</td>
-                                        <td className="px-6 py-3 text-right font-mono font-bold text-violet-700 dark:text-violet-400 border-b border-violet-100 dark:border-violet-900">
-                                            – {Math.round(parseFloat(dr.amount)).toLocaleString()}
-                                        </td>
-                                        <td className="px-6 py-3 border-b border-violet-100 dark:border-violet-900 text-center">
-                                            {access.can("discount.manage") && (
+            {/* Discounts and installment plans, side by side. Merged installment
+                heads already show in the grid, so only plans with a standalone
+                head are listed here. */}
+            {(discountRows.length > 0 || plansWithStandalone.length > 0) && (
+                <div className="grid items-start gap-4 lg:grid-cols-2">
+                    {discountRows.length > 0 && (
+                        <Panel className="overflow-hidden">
+                            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                                <h2 className="text-[15px] font-semibold text-ink">Discounts</h2>
+                                <span className="text-[13px] font-semibold tabular-nums text-ink">− Rs {fmtRs(discountTotal)}</span>
+                            </div>
+                            <ul>
+                                {discountRows.map((dr) => (
+                                    <li key={dr.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-0">
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate text-[13px] font-medium text-ink">{dr.title}</span>
+                                            <span className="block text-[12px] tabular-nums text-ink-3">
+                                                {monthNameOf(dr.target_month) || "—"}
+                                                {dr.fee_date ? ` · ${dr.fee_date}` : ""}
+                                            </span>
+                                        </span>
+                                        <span className="text-[13px] tabular-nums text-ink">− {Math.round(parseFloat(dr.amount)).toLocaleString()}</span>
+                                        {access.can("discount.manage") && (
                                             <button
+                                                type="button"
                                                 onClick={() => handleDeleteDiscount(dr.id)}
                                                 disabled={isDeletingDiscountId === dr.id}
-                                                className="p-1.5 rounded-lg hover:bg-rose-50 text-zinc-300 hover:text-rose-500 transition-all disabled:opacity-40"
+                                                title="Remove this discount"
+                                                aria-label={`Remove ${dr.title}`}
+                                                className="rounded-lg p-1 text-ink-3 transition-colors duration-100 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40"
                                             >
                                                 {isDeletingDiscountId === dr.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                                             </button>
-                                            )}
-                                        </td>
-                                    </tr>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        </Panel>
+                    )}
+
+                    {plansWithStandalone.length > 0 && (
+                        <Panel className="overflow-hidden">
+                            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                                <h2 className="text-[15px] font-semibold text-ink">Installment plans</h2>
+                                <span className="text-[12px] tabular-nums text-ink-3">
+                                    {plansWithStandalone.length} plan{plansWithStandalone.length === 1 ? "" : "s"} · {selectedYear}
+                                </span>
+                            </div>
+                            {plansWithStandalone.map((plan) => {
+                                const standaloneHeads = plan.heads.filter((h) => !h.is_merged);
+                                const paidCount = standaloneHeads.filter((h) => h.status === "PAID" || h.status === "PARTIALLY_PAID").length;
+                                const issuedCount = standaloneHeads.filter((h) => h.status === "ISSUED").length;
+                                const pendingCount = standaloneHeads.filter((h) => h.status === "NOT_ISSUED").length;
+                                const waivedCount = standaloneHeads.filter((h) => h.status === "WAIVED").length;
+                                // Deleting the plan operates on every head (merged ones included), so the
+                                // disable check must consider the whole plan, not just the standalone rows shown here.
+                                const anyPaidInPlan = plan.heads.some((h) => h.status === "PAID" || h.status === "PARTIALLY_PAID");
+                                const isDeleting = isDeletingPlanId === plan.id;
+                                const counts = [
+                                    paidCount > 0 && `${paidCount} paid`,
+                                    issuedCount > 0 && `${issuedCount} issued`,
+                                    pendingCount > 0 && `${pendingCount} pending`,
+                                    waivedCount > 0 && `${waivedCount} waived`,
+                                ]
+                                    .filter(Boolean)
+                                    .join(" · ");
+                                return (
+                                    <section key={plan.id} className="border-b border-line px-4 py-3 last:border-0">
+                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="text-[13px] font-semibold text-ink">{plan.fee_type_desc}</p>
+                                                <p className="text-[12px] tabular-nums text-ink-3">
+                                                    {standaloneHeads.length} heads · Rs {fmtRs(plan.total_amount)} total{counts ? ` · ${counts}` : ""}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-1">
+                                                {access.can("installment.manage") && (
+                                                    <Button size="sm" variant="ghost" onClick={() => handleOpenEditPlan(plan)}>
+                                                        <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+                                                    </Button>
+                                                )}
+                                                {access.can("installment.manage") && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => handleDeletePlan(plan.id)}
+                                                        disabled={isDeleting || anyPaidInPlan}
+                                                        title={anyPaidInPlan ? "Cannot delete: some heads are already paid" : "Delete entire plan"}
+                                                    >
+                                                        {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Trash2 className="h-3.5 w-3.5" aria-hidden />}
+                                                        Delete plan
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                                            {standaloneHeads.map((head) => {
+                                                const st = HEAD_STATUS[head.status] ?? { label: head.status, tone: "muted" as Tone };
+                                                return (
+                                                    <div key={head.id} className="rounded-lg bg-sunken px-3 py-2.5">
+                                                        <p className="text-[12px] tabular-nums text-ink-3">
+                                                            {monthNameOf(head.target_month) || "—"}
+                                                            {head.fee_date ? ` · ${String(head.fee_date).slice(0, 10)}` : ""}
+                                                        </p>
+                                                        <p className="text-[15px] font-bold tabular-nums text-ink">{Math.round(head.amount).toLocaleString()}</p>
+                                                        <Status tone={st.tone}>{st.label}</Status>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </section>
                                 );
                             })}
-                        </tbody>
-                    </table>
+                        </Panel>
+                    )}
                 </div>
             )}
 
-            {/* Installment Plans Section */}
-            {/* Merged heads already appear inline in the main fee grid above (with the
-                "Merged Installment" badge), so only plans that still have at least one
-                standalone head are listed here — otherwise the plan would show twice. */}
-            {installmentPlans.filter(plan => plan.heads.some(h => !h.is_merged)).length > 0 && (
-                <div className="space-y-4">
-                    <div className="flex items-center gap-3">
-                        <div className="h-7 w-7 bg-indigo-100 dark:bg-indigo-900 rounded-xl flex items-center justify-center">
-                            <CreditCard className="h-3.5 w-3.5 text-indigo-600" />
-                        </div>
-                        <div>
-                            <p className="text-sm font-black text-zinc-800 dark:text-zinc-200">Installment Plans</p>
-                            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">{installmentPlans.filter(plan => plan.heads.some(h => !h.is_merged)).length} plan{installmentPlans.length !== 1 ? "s" : ""} · {selectedYear}</p>
-                        </div>
-                    </div>
-                    {installmentPlans.filter(plan => plan.heads.some(h => !h.is_merged)).map((plan) => {
-                        const standaloneHeads = plan.heads.filter(h => !h.is_merged);
-                        const paidCount = standaloneHeads.filter(h => h.status === 'PAID' || h.status === 'PARTIALLY_PAID').length;
-                        const issuedCount = standaloneHeads.filter(h => h.status === 'ISSUED').length;
-                        const pendingCount = standaloneHeads.filter(h => h.status === 'NOT_ISSUED').length;
-                        const waivedCount = standaloneHeads.filter(h => h.status === 'WAIVED').length;
-                        // Deleting the plan operates on every head (merged ones included), so the
-                        // disable check must consider the whole plan, not just the standalone rows shown here.
-                        const anyPaidInPlan = plan.heads.some(h => h.status === 'PAID' || h.status === 'PARTIALLY_PAID');
-                        const isDeleting = isDeletingPlanId === plan.id;
-                        return (
-                            <div key={plan.id} className="bg-white dark:bg-zinc-950 border border-indigo-200 dark:border-indigo-900 rounded-[24px] shadow-sm overflow-hidden">
-                                <div className="px-6 py-4 border-b border-indigo-100 dark:border-indigo-900 flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <span className="inline-flex items-center px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 text-[8px] font-black uppercase tracking-wider rounded-lg">INSTL</span>
-                                        <div>
-                                            <p className="text-sm font-black text-zinc-800 dark:text-zinc-200">{plan.fee_type_desc}</p>
-                                            <p className="text-[10px] font-bold text-zinc-400">
-                                                {standaloneHeads.length} heads · PKR {Math.round(plan.total_amount).toLocaleString()} total
-                                                {paidCount > 0 && <span className="ml-2 text-emerald-600">{paidCount} paid</span>}
-                                                {issuedCount > 0 && <span className="ml-2 text-amber-600">{issuedCount} issued</span>}
-                                                {pendingCount > 0 && <span className="ml-2 text-zinc-400">{pendingCount} pending</span>}
-                                                {waivedCount > 0 && <span className="ml-2 text-teal-600">{waivedCount} waived</span>}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        {access.can("installment.manage") && (
-                                        <button
-                                            onClick={() => handleOpenEditPlan(plan)}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 transition-all"
-                                        >
-                                            <Pencil className="h-3 w-3" /> Edit
-                                        </button>
-                                        )}
-                                        {access.can("installment.manage") && (
-                                        <button
-                                            onClick={() => handleDeletePlan(plan.id)}
-                                            disabled={isDeleting || anyPaidInPlan}
-                                            title={anyPaidInPlan ? "Cannot delete: some heads are already paid" : "Delete entire plan"}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black text-rose-500 bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/20 dark:hover:bg-rose-900/40 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                                        >
-                                            {isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
-                                            Delete Plan
-                                        </button>
-                                        )}
-                                    </div>
-                                </div>
-                                <table className="w-full border-collapse">
-                                    <thead>
-                                        <tr className="bg-indigo-50/50 dark:bg-indigo-950/20">
-                                            {["#", "Month", "Fee Date", "Amount", "Status"].map(h => (
-                                                <th key={h} className={`px-6 py-3 text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-indigo-100 dark:border-indigo-900 ${h === "Amount" ? "text-right" : "text-left"}`}>{h}</th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {standaloneHeads.map((head, idx) => {
-                                            const monthName = Object.keys(MONTH_TO_NUM).find(k => MONTH_TO_NUM[k] === head.target_month) || "—";
-                                            const isPaid = head.status === 'PAID' || head.status === 'PARTIALLY_PAID';
-                                            const isIssued = head.status === 'ISSUED';
-                                            const isWaived = head.status === 'WAIVED';
-                                            return (
-                                                <tr key={head.id} className={`transition-colors ${isPaid ? "bg-emerald-50/20 dark:bg-emerald-950/10" : isWaived ? "bg-teal-50/20 dark:bg-teal-950/10" : isIssued ? "bg-amber-50/20 dark:bg-amber-950/10" : "bg-indigo-50/10 hover:bg-indigo-50/30 dark:bg-indigo-950/5 dark:hover:bg-indigo-950/20"}`}>
-                                                    <td className="px-6 py-3 text-[10px] font-mono text-zinc-400 border-b border-indigo-100 dark:border-indigo-900">{idx + 1}</td>
-                                                    <td className="px-6 py-3 text-sm text-zinc-600 dark:text-zinc-300 border-b border-indigo-100 dark:border-indigo-900">{monthName}</td>
-                                                    <td className="px-6 py-3 text-sm font-mono text-zinc-500 border-b border-indigo-100 dark:border-indigo-900">{head.fee_date || "—"}</td>
-                                                    <td className="px-6 py-3 text-right font-mono font-bold text-indigo-700 dark:text-indigo-400 border-b border-indigo-100 dark:border-indigo-900">{Math.round(head.amount).toLocaleString()}</td>
-                                                    <td className="px-6 py-3 border-b border-indigo-100 dark:border-indigo-900">
-                                                        {isPaid && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase tracking-wider rounded">Paid</span>}
-                                                        {isIssued && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[8px] font-black uppercase tracking-wider rounded">Issued</span>}
-                                                        {head.status === 'NOT_ISSUED' && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-zinc-100 text-zinc-500 text-[8px] font-black uppercase tracking-wider rounded">Pending</span>}
-                                                        {isWaived && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-teal-100 text-teal-700 text-[8px] font-black uppercase tracking-wider rounded">Waived</span>}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        );
-                    })}
+            {/* Rare and risky: kept out of the way */}
+            {studentId && (canResetAllHeads || canTransferHeads) && (
+                <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
+                    {canTransferHeads && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setShowTransferModal(true)}
+                            title="Danger zone: move fee heads into a different academic year (for students who changed term systems)"
+                        >
+                            <Repeat className="h-3.5 w-3.5" aria-hidden /> Transfer heads to another year
+                        </Button>
+                    )}
+                    {canResetAllHeads && (
+                        <Button variant="ghost" size="sm" onClick={() => setShowResetModal(true)} title="Danger zone: reset all fee heads">
+                            <AlertTriangle className="h-3.5 w-3.5" aria-hidden /> Reset all heads
+                        </Button>
+                    )}
                 </div>
             )}
 
-            {/* Add Discount Modal */}
+            {/* ── Sheets ── */}
+
+            {/* Add Discount */}
             {showDiscountModal && access.can("discount.manage") && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-md mx-4 animate-in zoom-in-95 duration-200">
-                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
-                            <div className="flex items-center gap-3">
-                                <div className="h-9 w-9 bg-violet-100 dark:bg-violet-900 rounded-2xl flex items-center justify-center">
-                                    <Minus className="h-4 w-4 text-violet-600" />
-                                </div>
-                                <div>
-                                    <p className="font-black text-zinc-900 dark:text-zinc-100">Add Discount</p>
-                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Custom discount for this student</p>
-                                </div>
-                            </div>
-                            <button onClick={() => setShowDiscountModal(false)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 transition-all">
-                                <X className="h-4 w-4" />
-                            </button>
+                <Modal
+                    title="Add discount"
+                    subtitle={`Saved as soon as you add it · ${selectedYear}`}
+                    icon={Minus}
+                    onClose={() => setShowDiscountModal(false)}
+                    footer={
+                        <>
+                            <Button onClick={() => setShowDiscountModal(false)}>Done</Button>
+                            <Button variant="primary" onClick={handleAddDiscount} disabled={isSavingDiscount}>
+                                {isSavingDiscount ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
+                                Add discount
+                            </Button>
+                        </>
+                    }
+                >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                            <FieldLabel htmlFor="disc-preset">Discount preset</FieldLabel>
+                            <Select
+                                id="disc-preset"
+                                value={discountForm.discount_type_id}
+                                onChange={(v) => setDiscountForm((f) => ({ ...f, discount_type_id: v === "" ? "" : Number(v), custom_title: "" }))}
+                            >
+                                <option value="">Custom, no preset</option>
+                                {discountPresets.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.title}
+                                    </option>
+                                ))}
+                            </Select>
                         </div>
-                        <div className="p-6 space-y-4">
-                            {/* Preset or Custom */}
-                            <div>
-                                <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Discount Preset</label>
-                                <select
-                                    value={discountForm.discount_type_id}
-                                    onChange={e => setDiscountForm(f => ({ ...f, discount_type_id: e.target.value === "" ? "" : Number(e.target.value), custom_title: "" }))}
-                                    className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30"
-                                >
-                                    <option value="">— Custom / No Preset —</option>
-                                    {discountPresets.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
-                                </select>
-                            </div>
-                            {discountForm.discount_type_id === "" && (
-                                <div>
-                                    <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Custom Title</label>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. Staff Sibling Discount"
-                                        value={discountForm.custom_title}
-                                        onChange={e => setDiscountForm(f => ({ ...f, custom_title: e.target.value.toUpperCase() }))}
-                                        className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30 uppercase"
-                                    />
-                                </div>
-                            )}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Amount (Rs.)</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        placeholder="0"
-                                        value={discountForm.amount}
-                                        onChange={e => setDiscountForm(f => ({ ...f, amount: e.target.value }))}
-                                        className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-mono font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Month</label>
-                                    <select
-                                        value={discountForm.target_month}
-                                        onChange={e => setDiscountForm(f => ({ ...f, target_month: Number(e.target.value) }))}
-                                        className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30"
-                                    >
-                                        {MONTH_ORDER.map(m => <option key={m} value={MONTH_TO_NUM[m]}>{m}</option>)}
-                                    </select>
-                                </div>
-                            </div>
-                            <div>
-                                <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Fee Date (Optional)</label>
+                        {discountForm.discount_type_id === "" && (
+                            <div className="sm:col-span-2">
+                                <FieldLabel htmlFor="disc-title">Custom title</FieldLabel>
                                 <input
-                                    type="date"
-                                    value={discountForm.fee_date}
-                                    onChange={e => setDiscountForm(f => ({ ...f, fee_date: e.target.value }))}
-                                    className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-mono text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30"
+                                    id="disc-title"
+                                    type="text"
+                                    placeholder="e.g. STAFF SIBLING DISCOUNT"
+                                    value={discountForm.custom_title}
+                                    onChange={(e) => setDiscountForm((f) => ({ ...f, custom_title: e.target.value.toUpperCase() }))}
+                                    className={cx(inputCls, "uppercase")}
                                 />
                             </div>
+                        )}
+                        <div>
+                            <FieldLabel htmlFor="disc-amount">Amount (Rs)</FieldLabel>
+                            <input
+                                id="disc-amount"
+                                type="number"
+                                min="0"
+                                placeholder="0"
+                                value={discountForm.amount}
+                                onChange={(e) => setDiscountForm((f) => ({ ...f, amount: e.target.value }))}
+                                className={cx(inputCls, "tabular-nums")}
+                            />
                         </div>
-                        <div className="px-6 pb-6 flex items-center gap-3">
-                            <button
-                                onClick={handleAddDiscount}
-                                disabled={isSavingDiscount}
-                                className="flex-1 h-10 bg-violet-600 hover:bg-violet-700 text-white text-xs font-black uppercase tracking-widest rounded-xl shadow-lg shadow-violet-500/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
-                            >
-                                {isSavingDiscount ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Plus className="h-3.5 w-3.5" /> Add Discount</>}
-                            </button>
-                            <button
-                                onClick={() => setShowDiscountModal(false)}
-                                className="h-10 px-5 bg-zinc-100 dark:bg-zinc-900 text-zinc-600 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-zinc-200 transition-all active:scale-95"
-                            >
-                                Done
-                            </button>
+                        <div>
+                            <FieldLabel htmlFor="disc-month">Month</FieldLabel>
+                            <Select id="disc-month" value={discountForm.target_month} onChange={(v) => setDiscountForm((f) => ({ ...f, target_month: Number(v) }))}>
+                                {MONTH_ORDER.map((m) => (
+                                    <option key={m} value={MONTH_TO_NUM[m]}>
+                                        {m}
+                                    </option>
+                                ))}
+                            </Select>
+                        </div>
+                        <div className="sm:col-span-2">
+                            <FieldLabel htmlFor="disc-date">Fee date (optional)</FieldLabel>
+                            <input
+                                id="disc-date"
+                                type="date"
+                                value={discountForm.fee_date}
+                                onChange={(e) => setDiscountForm((f) => ({ ...f, fee_date: e.target.value }))}
+                                className={cx(inputCls, "tabular-nums sm:max-w-[240px]")}
+                            />
                         </div>
                     </div>
-                </div>
+                </Modal>
             )}
 
-            {/* Universal Scholarship Modal — sets one percentage on every existing MTF row */}
+            {/* Universal Scholarship — sets one percentage on every existing MTF row */}
             {showScholarshipModal && access.can("scholarship.manage") && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-md mx-4 animate-in zoom-in-95 duration-200">
-                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
-                            <div className="flex items-center gap-3">
-                                <div className="h-9 w-9 bg-fuchsia-100 dark:bg-fuchsia-900 rounded-2xl flex items-center justify-center">
-                                    <GraduationCap className="h-4 w-4 text-fuchsia-600" />
-                                </div>
-                                <div>
-                                    <p className="font-black text-zinc-900 dark:text-zinc-100">Set Scholarship</p>
-                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Applies to unissued MTF months · {selectedYear}</p>
-                                </div>
-                            </div>
-                            <button onClick={() => setShowScholarshipModal(false)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 transition-all">
-                                <X className="h-4 w-4" />
-                            </button>
-                        </div>
-                        <div className="p-6 space-y-4">
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                                Writes this percentage onto this student's Monthly Tuition Fee months in {selectedYear} that have not been issued yet — a one-time bulk update. Fee heads added later in the year won't inherit it automatically; re-run this if needed.
-                            </p>
-                            {scholarshipLockedRows.length > 0 && (
-                                <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-                                    <span className="font-bold">
-                                        {scholarshipOpenCount} month(s) will change. {scholarshipLockedRows.length} already issued, paid or waived month(s) will not:
-                                    </span>{" "}
-                                    {scholarshipLockedRows
-                                        .map(r => `${MONTHS.find(m => MONTH_TO_NUM[m] === r.target_month)?.slice(0, 3) ?? r.target_month} (${(r.status ?? "").toLowerCase().replace("_", " ")})`)
-                                        .join(", ")}
-                                    . To include one, cancel its voucher first.
-                                </div>
-                            )}
-                            <div>
-                                <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Scholarship Preset</label>
-                                <select
-                                    value={scholarshipForm.scholarship_type_id}
-                                    onChange={e => setScholarshipForm(f => ({ ...f, scholarship_type_id: e.target.value === "" ? "" : Number(e.target.value), custom_title: "" }))}
-                                    className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-fuchsia-400/30"
-                                >
-                                    <option value="">— Custom / No Preset —</option>
-                                    {scholarshipPresets.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
-                                </select>
-                            </div>
-                            {scholarshipForm.scholarship_type_id === "" && (
-                                <div>
-                                    <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Custom Title</label>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. Merit Scholarship"
-                                        value={scholarshipForm.custom_title}
-                                        onChange={e => setScholarshipForm(f => ({ ...f, custom_title: e.target.value.toUpperCase() }))}
-                                        className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-fuchsia-400/30 uppercase"
-                                    />
-                                </div>
-                            )}
-                            <div>
-                                <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Scholarship Percentage</label>
-                                <div className="relative">
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        max={100}
-                                        step="0.01"
-                                        placeholder="0"
-                                        value={scholarshipForm.scholarship_percentage}
-                                        onChange={e => setScholarshipForm(f => ({ ...f, scholarship_percentage: e.target.value }))}
-                                        className="w-full h-10 pl-4 pr-9 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-mono font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-fuchsia-400/30"
-                                    />
-                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[11px] font-bold text-zinc-300">%</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="px-6 pb-6 flex items-center gap-3">
-                            <button
-                                onClick={handleApplyScholarship}
-                                disabled={isSavingScholarship}
-                                className="flex-1 h-10 bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-black uppercase tracking-widest rounded-xl shadow-lg shadow-fuchsia-500/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                <Modal
+                    title="Set scholarship"
+                    subtitle={`Unissued MTF months · ${selectedYear}`}
+                    icon={GraduationCap}
+                    onClose={() => setShowScholarshipModal(false)}
+                    footer={
+                        <>
+                            <Button onClick={() => setShowScholarshipModal(false)}>Cancel</Button>
+                            <Button variant="primary" onClick={handleApplyScholarship} disabled={isSavingScholarship}>
+                                {isSavingScholarship ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GraduationCap className="h-4 w-4" aria-hidden />}
+                                Apply to all MTF
+                            </Button>
+                        </>
+                    }
+                >
+                    <div className="space-y-4">
+                        <p
+                            className="text-[13px] text-ink-2"
+                            title="A one-time bulk update. Fee heads added later in the year won't inherit it automatically; run this again if needed."
+                        >
+                            Saves this percentage now on every MTF month in {selectedYear} that isn&apos;t issued yet.
+                        </p>
+                        {scholarshipLockedRows.length > 0 && (
+                            <Banner tone="warn" icon={AlertTriangle}>
+                                <span className="font-semibold text-ink">
+                                    {scholarshipOpenCount} month(s) will change. {scholarshipLockedRows.length} already issued, paid or waived month(s) won&apos;t:
+                                </span>{" "}
+                                {scholarshipLockedRows
+                                    .map((r) => `${MONTHS.find((m) => MONTH_TO_NUM[m] === r.target_month)?.slice(0, 3) ?? r.target_month} (${(r.status ?? "").toLowerCase().replace("_", " ")})`)
+                                    .join(", ")}
+                                . To include one, cancel its voucher first.
+                            </Banner>
+                        )}
+                        <div>
+                            <FieldLabel htmlFor="sch-preset">Scholarship preset</FieldLabel>
+                            <Select
+                                id="sch-preset"
+                                value={scholarshipForm.scholarship_type_id}
+                                onChange={(v) => setScholarshipForm((f) => ({ ...f, scholarship_type_id: v === "" ? "" : Number(v), custom_title: "" }))}
                             >
-                                {isSavingScholarship ? <Loader2 className="h-4 w-4 animate-spin" /> : <><GraduationCap className="h-3.5 w-3.5" /> Apply to All MTF</>}
-                            </button>
-                            <button
-                                onClick={() => setShowScholarshipModal(false)}
-                                className="h-10 px-5 bg-zinc-100 dark:bg-zinc-900 text-zinc-600 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-zinc-200 transition-all active:scale-95"
-                            >
-                                Cancel
-                            </button>
+                                <option value="">Custom, no preset</option>
+                                {scholarshipPresets.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.title}
+                                    </option>
+                                ))}
+                            </Select>
+                        </div>
+                        {scholarshipForm.scholarship_type_id === "" && (
+                            <div>
+                                <FieldLabel htmlFor="sch-title">Custom title</FieldLabel>
+                                <input
+                                    id="sch-title"
+                                    type="text"
+                                    placeholder="e.g. MERIT SCHOLARSHIP"
+                                    value={scholarshipForm.custom_title}
+                                    onChange={(e) => setScholarshipForm((f) => ({ ...f, custom_title: e.target.value.toUpperCase() }))}
+                                    className={cx(inputCls, "uppercase")}
+                                />
+                            </div>
+                        )}
+                        <div>
+                            <FieldLabel htmlFor="sch-pct">Scholarship (%)</FieldLabel>
+                            <div className="relative sm:max-w-[200px]">
+                                <input
+                                    id="sch-pct"
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step="0.01"
+                                    placeholder="0"
+                                    value={scholarshipForm.scholarship_percentage}
+                                    onChange={(e) => setScholarshipForm((f) => ({ ...f, scholarship_percentage: e.target.value }))}
+                                    className={cx(inputCls, "pr-8 tabular-nums")}
+                                />
+                                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-ink-3">%</span>
+                            </div>
                         </div>
                     </div>
-                </div>
+                </Modal>
             )}
 
-            {/* Floating Editor Indicator */}
-            <div className="fixed bottom-6 left-6 flex items-center gap-4 px-5 py-2.5 bg-zinc-900 text-white rounded-full shadow-2xl z-50">
-                <div className="flex items-center gap-2 pr-4 border-r border-white/20">
-                    <div className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-[9px] font-bold uppercase tracking-widest">Editor Active</span>
-                </div>
-                <div className="flex items-center gap-4 text-[9px] font-medium text-white/50 uppercase tracking-widest">
-                    <span>Arrows/Tab: Move</span>
-                    <span>•</span>
-                    <span>Enter: Commit</span>
-                    <span>•</span>
-                    <span className="text-emerald-400 font-black">Save: Persist Changes</span>
-                </div>
-            </div>
-
-            {/* Floating Bundling Toolbar */}
-            {selectedForBundling.length >= 2 && access.can("bundle.manage") && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-4 px-6 py-4 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] z-[60] animate-in slide-in-from-bottom-8 duration-500">
-                    <div className="h-10 w-10 bg-primary/10 rounded-2xl flex items-center justify-center text-primary">
-                        <Plus className="h-5 w-5" />
-                    </div>
-                    <div className="flex-1">
-                        <div className="flex items-center justify-between mb-1.5 ml-1">
-                            <p className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">Bundle {selectedForBundling.length} Heads</p>
-                            {(user?.role === 'SUPER_ADMIN' || user?.role === 'CAMPUS_ADMIN') && (
-                                <Link href="/fee-types/bundle-names" className="text-[9px] font-black text-primary hover:underline uppercase tracking-widest flex items-center gap-1">
-                                    <Plus className="h-2 w-2" />
-                                    Manage bundle names
-                                </Link>
-                            )}
-                        </div>
-                        <div className="flex gap-2">
-                            <div className="relative">
-                                <select
-                                    value={bundleNameInput}
-                                    onChange={(e) => setBundleNameInput(e.target.value)}
-                                    className="w-64 h-10 pl-4 pr-10 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-bold focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
-                                >
-                                    <option value="" disabled>Select Bundle Name...</option>
-                                    {bundleNames.map(bn => (
-                                        <option key={bn.id} value={bn.name}>{bn.name}</option>
-                                    ))}
-                                </select>
-                                <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
-                            </div>
-                            {distinctDates.length > 1 ? (
-                                <div className="h-10 px-4 flex items-center gap-2 bg-rose-50 border border-rose-100 rounded-xl text-rose-600 animate-pulse">
-                                    <AlertCircle className="h-4 w-4" />
-                                    <span className="text-[10px] font-black uppercase tracking-widest">Date Mismatch</span>
-                                </div>
-                            ) : (
-                                <div className="h-10 px-4 flex items-center gap-2 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                                    <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-                                    <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest">
-                                        {distinctDates[0] !== "none" ? (
-                                            <span className="text-primary">{distinctDates[0]}</span>
-                                        ) : (
-                                            "No Date Set"
-                                        )}
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                    <div className="flex gap-2">
-                        <button
-                            onClick={() => { setSelectedForBundling([]); setBundleNameInput(""); }}
-                            className="h-10 px-4 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded-xl text-xs font-bold hover:bg-zinc-200 transition-all"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            onClick={handleCreateBundle}
-                            disabled={isCreatingBundle || distinctDates.length > 1}
-                            className={`h-10 px-6 rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg flex items-center gap-2
-                                ${distinctDates.length > 1 ? "bg-zinc-200 text-zinc-400 cursor-not-allowed shadow-none" : "bg-primary text-white hover:bg-primary/90 shadow-primary/20"}`}
-                        >
-                            {isCreatingBundle ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Create Bundle"}
-                        </button>
-                    </div>
-                </div>
-            )}
             {/* Bulk Operations Drawer */}
             <BulkOperationsDrawer
                 isOpen={showBulkDrawer && access.can("bulk_ops.view")}
@@ -3263,122 +3138,84 @@ function StudentwiseFeeEditor() {
                 studentId={studentId ? (Number(studentId.match(/\d+$/)?.[0]) || null) : null}
                 studentName={searchQuery.split(/\s\(/)[0] || ""}
             />
-            {/* Edit Installment Plan Modal */}
+
+            {/* Edit Installment Plan */}
             {editingPlan && access.can("installment.manage") && (
-                <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-in fade-in duration-200 p-4">
-                    <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col animate-in zoom-in-95 duration-200">
-                        {/* Header */}
-                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
-                            <div className="flex items-center gap-3">
-                                <div className="h-9 w-9 bg-indigo-100 dark:bg-indigo-900 rounded-2xl flex items-center justify-center">
-                                    <Pencil className="h-4 w-4 text-indigo-600" />
-                                </div>
-                                <div>
-                                    <p className="font-black text-zinc-900 dark:text-zinc-100">Edit Installment Plan</p>
-                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">{editingPlan.fee_type_desc} · PKR {Math.round(editingPlan.total_amount).toLocaleString()}</p>
-                                </div>
-                            </div>
-                            <button onClick={() => setEditingPlan(null)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 transition-all">
-                                <X className="h-4 w-4" />
-                            </button>
-                        </div>
-                        {/* Body */}
-                        <div className="flex-1 overflow-y-auto p-6 space-y-3">
-                            <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-4">Only pending (not-yet-issued) heads can be edited.</p>
-                            {editPlanHeads.map((head, idx) => {
-                                const monthName = Object.keys(MONTH_TO_NUM).find(k => MONTH_TO_NUM[k] === head.target_month) || `Month ${head.target_month}`;
-                                const isEditable = head.status === 'NOT_ISSUED';
-                                const isPaid = head.status === 'PAID' || head.status === 'PARTIALLY_PAID';
-                                const isIssued = head.status === 'ISSUED';
-                                const isWaived = head.status === 'WAIVED';
-                                return (
-                                    <div key={head.id} className={`p-4 rounded-2xl border ${isEditable ? "border-indigo-100 dark:border-indigo-800 bg-indigo-50/20 dark:bg-indigo-950/10" : isWaived ? "border-teal-100 dark:border-teal-900 bg-teal-50/20 dark:bg-teal-950/10" : isPaid ? "border-emerald-100 dark:border-emerald-900 bg-emerald-50/20 dark:bg-emerald-950/10" : "border-amber-100 dark:border-amber-900 bg-amber-50/20 dark:bg-amber-950/10"}`}>
-                                        <div className="flex items-center justify-between mb-3">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">#{idx + 1} · {monthName}</span>
-                                                {isPaid && <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase tracking-wider rounded">Paid</span>}
-                                                {isIssued && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[8px] font-black uppercase tracking-wider rounded">Issued</span>}
-                                                {isWaived && <span className="px-1.5 py-0.5 bg-teal-100 text-teal-700 text-[8px] font-black uppercase tracking-wider rounded">Waived</span>}
-                                                {isEditable && <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase tracking-wider rounded">Editable</span>}
-                                            </div>
-                                            {isEditable && (
-                                                <button
-                                                    onClick={() => handleDeleteHead(head.id)}
-                                                    disabled={isDeletingHeadId === head.id}
-                                                    title="Remove this installment head"
-                                                    className="h-7 w-7 rounded-lg flex items-center justify-center text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-all disabled:opacity-50"
-                                                >
-                                                    {isDeletingHeadId === head.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                                                </button>
-                                            )}
+                <Modal
+                    title="Edit installment plan"
+                    subtitle={`${editingPlan.fee_type_desc} · Rs ${fmtRs(editingPlan.total_amount)}`}
+                    icon={Pencil}
+                    width={640}
+                    onClose={() => setEditingPlan(null)}
+                    footer={
+                        <>
+                            <Button onClick={() => setEditingPlan(null)}>Cancel</Button>
+                            <Button variant="primary" onClick={handleSavePlanEdit} disabled={isSavingPlan}>
+                                {isSavingPlan && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                                Save changes
+                            </Button>
+                        </>
+                    }
+                >
+                    <p className="mb-3 text-[13px] text-ink-3">Only pending heads can be edited.</p>
+                    <ul className="divide-y divide-line rounded-xl border border-line">
+                        {editPlanHeads.map((head, idx) => {
+                            const monthName = monthNameOf(head.target_month) || `Month ${head.target_month}`;
+                            const isEditable = head.status === "NOT_ISSUED";
+                            const st = HEAD_STATUS[head.status] ?? { label: head.status, tone: "muted" as Tone };
+                            return (
+                                <li key={head.id} className="px-4 py-3">
+                                    <div className="mb-2 flex items-center justify-between gap-2">
+                                        <span className="flex items-center gap-3 text-[13px]">
+                                            <span className="font-semibold text-ink">
+                                                #{idx + 1} · {monthName}
+                                            </span>
+                                            {isEditable ? <Status tone="info">Editable</Status> : <Status tone={st.tone}>{st.label}</Status>}
+                                        </span>
+                                        {isEditable && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteHead(head.id)}
+                                                disabled={isDeletingHeadId === head.id}
+                                                title="Remove this installment head"
+                                                aria-label={`Remove the ${monthName} installment head`}
+                                                className="rounded-lg p-1 text-ink-3 transition-colors duration-100 hover:bg-bad-tint hover:text-bad disabled:cursor-not-allowed disabled:opacity-40"
+                                            >
+                                                {isDeletingHeadId === head.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <FieldLabel htmlFor={`plan-head-${head.id}-date`}>Fee date</FieldLabel>
+                                            <input
+                                                id={`plan-head-${head.id}-date`}
+                                                type="date"
+                                                value={head.fee_date}
+                                                disabled={!isEditable}
+                                                title={!isEditable ? "Only pending heads can be edited" : undefined}
+                                                onChange={(e) => setEditPlanHeads((prev) => prev.map((h, i) => (i === idx ? { ...h, fee_date: e.target.value } : h)))}
+                                                className={cx(inputCls, "tabular-nums")}
+                                            />
                                         </div>
-                                        <div className="grid grid-cols-2 gap-3">
-                                            <div>
-                                                <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1">Fee Date</label>
-                                                <input
-                                                    type="date"
-                                                    value={head.fee_date}
-                                                    disabled={!isEditable}
-                                                    onChange={e => setEditPlanHeads(prev => prev.map((h, i) => i === idx ? { ...h, fee_date: e.target.value } : h))}
-                                                    className={`w-full h-10 px-3 rounded-xl border text-sm font-mono outline-none transition-all ${isEditable ? "border-indigo-200 dark:border-indigo-800 focus:ring-2 focus:ring-indigo-400/30 bg-white dark:bg-zinc-900" : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 opacity-50 cursor-not-allowed"}`}
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1">Amount (Rs.)</label>
-                                                <input
-                                                    type="number"
-                                                    value={head.amount}
-                                                    disabled={!isEditable}
-                                                    onChange={e => setEditPlanHeads(prev => prev.map((h, i) => i === idx ? { ...h, amount: e.target.value } : h))}
-                                                    className={`w-full h-10 px-3 rounded-xl border text-sm font-mono outline-none transition-all ${isEditable ? "border-indigo-200 dark:border-indigo-800 focus:ring-2 focus:ring-indigo-400/30 bg-white dark:bg-zinc-900" : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 opacity-50 cursor-not-allowed"}`}
-                                                />
-                                            </div>
+                                        <div>
+                                            <FieldLabel htmlFor={`plan-head-${head.id}-amount`}>Amount (Rs)</FieldLabel>
+                                            <input
+                                                id={`plan-head-${head.id}-amount`}
+                                                type="number"
+                                                value={head.amount}
+                                                disabled={!isEditable}
+                                                title={!isEditable ? "Only pending heads can be edited" : undefined}
+                                                onChange={(e) => setEditPlanHeads((prev) => prev.map((h, i) => (i === idx ? { ...h, amount: e.target.value } : h)))}
+                                                className={cx(inputCls, "tabular-nums")}
+                                            />
                                         </div>
                                     </div>
-                                );
-                            })}
-                        </div>
-                        {/* Footer */}
-                        <div className="flex items-center justify-end gap-3 px-6 py-5 border-t border-zinc-100 dark:border-zinc-800">
-                            <button onClick={() => setEditingPlan(null)} className="h-10 px-6 rounded-2xl text-sm font-black text-zinc-600 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-all">
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleSavePlanEdit}
-                                disabled={isSavingPlan}
-                                className="h-10 px-8 rounded-2xl text-sm font-black text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-600/20 transition-all disabled:opacity-50 flex items-center gap-2"
-                            >
-                                {isSavingPlan ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                                Save Changes
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-            {/* Bottom Admin Actions */}
-            {studentId && (canResetAllHeads || canTransferHeads) && (
-                <div className="flex justify-end items-center gap-1 mt-8 mb-4">
-                    {canTransferHeads && (
-                    <button
-                        onClick={() => setShowTransferModal(true)}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-amber-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 rounded-lg transition-all"
-                        title="Danger Zone: move fee heads into a different academic year (for students who changed term systems)"
-                    >
-                        <Repeat className="h-3 w-3" />
-                        Transfer Heads
-                    </button>
-                    )}
-                    {canResetAllHeads && (
-                    <button
-                        onClick={() => setShowResetModal(true)}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-rose-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-all"
-                        title="Danger Zone: Reset All Fee Heads"
-                    >
-                        <Trash2 className="h-3 w-3" />
-                        Reset All Heads
-                    </button>
-                    )}
-                </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </Modal>
             )}
 
             {/* Transfer Fee Heads to Another Year */}
@@ -3405,116 +3242,81 @@ function StudentwiseFeeEditor() {
                 currentClassTermStartMonth={selectedClass?.term_start_month ?? 8}
             />
 
-            {/* Bulk Update Tuition Modal */}
+            {/* Bulk Update Tuition */}
             {showTuitionModal && canEditSchedule && (
-                <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 p-4">
-                    <div className="bg-white dark:bg-zinc-950 border border-emerald-200 dark:border-emerald-900 rounded-3xl shadow-2xl w-full max-w-sm animate-in zoom-in-95 duration-200">
-                        <div className="flex items-start gap-4 p-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
-                            <div className="h-10 w-10 bg-emerald-100 dark:bg-emerald-950/50 rounded-2xl flex items-center justify-center shrink-0 mt-0.5">
-                                <Pencil className="h-5 w-5 text-emerald-600" />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-100">Update Tuition</h3>
-                                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-0.5">Change all unlocked tuition fees</p>
-                            </div>
-                        </div>
-                        <div className="p-6">
-                            <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">New Amount (Rs.)</label>
-                            <input
-                                type="number"
-                                min="0"
-                                placeholder="Enter amount"
-                                value={tuitionAmount}
-                                onChange={e => setTuitionAmount(e.target.value)}
-                                className="w-full h-11 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-mono font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-emerald-400/30"
-                                autoFocus
-                            />
-                        </div>
-                        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-zinc-100 dark:border-zinc-800">
-                            <button
-                                onClick={() => setShowTuitionModal(false)}
-                                className="h-10 px-5 rounded-2xl text-sm font-black text-zinc-600 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-all"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleBulkUpdateTuition}
-                                disabled={!tuitionAmount}
-                                className="h-10 px-6 rounded-2xl text-sm font-black text-white bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50 flex items-center gap-2"
-                            >
-                                Apply Changes
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <Modal
+                    title="Update tuition"
+                    subtitle="Every MTF row that isn't issued, paid or waived"
+                    icon={Pencil}
+                    width={440}
+                    onClose={() => setShowTuitionModal(false)}
+                    footer={
+                        <>
+                            <Button onClick={() => setShowTuitionModal(false)}>Cancel</Button>
+                            <Button variant="primary" onClick={handleBulkUpdateTuition} disabled={!tuitionAmount} title={!tuitionAmount ? "Enter an amount" : undefined}>
+                                Apply changes
+                            </Button>
+                        </>
+                    }
+                >
+                    <FieldLabel htmlFor="tuition-amount">New monthly tuition (Rs)</FieldLabel>
+                    <input
+                        id="tuition-amount"
+                        type="number"
+                        min="0"
+                        placeholder="0"
+                        value={tuitionAmount}
+                        onChange={(e) => setTuitionAmount(e.target.value)}
+                        className={cx(inputCls, "tabular-nums")}
+                        autoFocus
+                    />
+                    <p className="mt-1.5 text-[12px] text-ink-3">Changes the grid; save the schedule to keep it.</p>
+                </Modal>
             )}
 
-            {/* Reset All Heads Confirmation Modal */}
+            {/* Reset All Heads confirmation */}
             {showResetModal && canResetAllHeads && (
-                <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 p-4">
-                    <div className="bg-white dark:bg-zinc-950 border border-rose-200 dark:border-rose-900 rounded-3xl shadow-2xl w-full max-w-lg animate-in zoom-in-95 duration-200">
-                        {/* Header */}
-                        <div className="flex items-start gap-4 p-7 pb-5">
-                            <div className="h-12 w-12 bg-rose-100 dark:bg-rose-950/50 rounded-2xl flex items-center justify-center shrink-0 mt-0.5">
-                                <Trash2 className="h-6 w-6 text-rose-600" />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-100">Reset All Fee Heads</h3>
-                                <p className="text-[11px] font-bold text-rose-500 uppercase tracking-widest mt-0.5">Destructive — cannot be undone</p>
-                            </div>
-                        </div>
-
-                        {/* Body */}
-                        <div className="px-7 pb-6 space-y-4">
-                            <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                                This will permanently perform the following actions for <span className="font-black text-zinc-900 dark:text-zinc-100">{searchQuery.split(/\s\(/)[0] || `Student CC ${studentId}`}</span>:
-                            </p>
-                            <ul className="space-y-2.5">
-                                {[
-                                    { label: "Delete all deposits", detail: "Payment records and deposit allocations will be permanently erased" },
-                                    { label: "Delete all vouchers", detail: "Voucher heads and arrear surcharge records will be removed" },
-                                    { label: "Reset all fee heads to NOT_ISSUED", detail: "Clears issue date, due date, validity date, and amount paid on every fee row" },
-                                ].map((item, i) => (
-                                    <li key={i} className="flex items-start gap-3 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900">
-                                        <div className="h-5 w-5 rounded-full bg-rose-500 text-white flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5">{i + 1}</div>
-                                        <div>
-                                            <p className="text-[12px] font-black text-rose-700 dark:text-rose-300">{item.label}</p>
-                                            <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-0.5">{item.detail}</p>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 flex items-start gap-3">
-                                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                                <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
-                                    The fee schedule rows themselves are preserved — only payment and voucher history is erased.
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Footer */}
-                        <div className="flex items-center justify-end gap-3 px-7 py-5 border-t border-zinc-100 dark:border-zinc-800">
-                            <button
-                                onClick={() => setShowResetModal(false)}
-                                disabled={isResetting}
-                                className="h-11 px-6 rounded-2xl text-sm font-black text-zinc-600 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-all disabled:opacity-50"
-                            >
+                <Modal
+                    title="Reset all fee heads?"
+                    subtitle="Destructive. This cannot be undone."
+                    icon={AlertTriangle}
+                    onClose={() => {
+                        if (!isResetting) setShowResetModal(false);
+                    }}
+                    footer={
+                        <>
+                            <Button onClick={() => setShowResetModal(false)} disabled={isResetting}>
                                 Cancel
-                            </button>
-                            <button
-                                onClick={handleResetAllHeads}
-                                disabled={isResetting}
-                                className="h-11 px-8 rounded-2xl text-sm font-black text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-600/20 transition-all disabled:opacity-50 flex items-center gap-2"
-                            >
-                                {isResetting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                                Yes, Reset Everything
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                            </Button>
+                            <Button variant="danger" onClick={handleResetAllHeads} disabled={isResetting}>
+                                {isResetting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Trash2 className="h-4 w-4" aria-hidden />}
+                                Reset everything
+                            </Button>
+                        </>
+                    }
+                >
+                    <p className="text-[14px] text-ink-2">
+                        For <span className="font-semibold text-ink">{searchQuery.split(/\s\(/)[0] || `Student CC ${studentId}`}</span>, this permanently:
+                    </p>
+                    <ul className="mt-3 space-y-2">
+                        {[
+                            { label: "Deletes all deposits", detail: "Payment records and deposit allocations are erased" },
+                            { label: "Deletes all vouchers", detail: "Voucher heads and arrear surcharge records are removed" },
+                            { label: "Resets every fee head to Not issued", detail: "Clears issue date, due date, validity date and amount paid on every row" },
+                        ].map((item) => (
+                            <li key={item.label} className="flex items-start gap-2.5 text-[13px]">
+                                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-bad" aria-hidden />
+                                <span>
+                                    <span className="font-semibold text-ink">{item.label}.</span> <span className="text-ink-2">{item.detail}.</span>
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-3 text-[13px] text-ink-3">The fee schedule rows stay; only payment and voucher history is erased.</p>
+                </Modal>
             )}
 
-            {/* Modal */}
+            {/* Installment plan wizard */}
             <InstallmentModal
                 isOpen={isInstallmentModalOpen && access.can("installment.manage")}
                 onClose={() => setIsInstallmentModalOpen(false)}
@@ -3530,12 +3332,13 @@ function StudentwiseFeeEditor() {
 
 export default function StudentwiseFeePage() {
     return (
-        <Suspense fallback={
-            <div className="flex flex-col items-center justify-center py-40 gap-4">
-                <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Initializing...</p>
-            </div>
-        }>
+        <Suspense
+            fallback={
+                <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-ink-3">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…
+                </div>
+            }
+        >
             <StudentwiseFeeEditor />
         </Suspense>
     );

@@ -32,7 +32,9 @@
  * ============================================================================
  */
 
-import { Bell, Building2, Calendar, FileText, Info, Lock, AlertCircle, Printer } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { Building2, FileText, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Block, FieldLabel, Segmented, Select, SettingRow, Switch, cx, inputCls } from "@/components/ui";
 import type { BankAccount } from "@/lib/bank-accounts.service";
 import { todayPk } from "@/lib/report-url-params";
 
@@ -103,32 +105,81 @@ export function applyDisposition(
     };
 }
 
+// Short hint on the tile; the full consequence is in its tooltip.
 const DISPOSITION_OPTIONS: {
     value: BalanceDisposition;
     label: string;
     hint: string;
+    detail: string;
 }[] = [
     {
         value: "ISSUE_AND_NOTIFY",
-        label: "Generate & notify parents",
-        hint: "Balance voucher is created, visible to parents, and an app notification is sent now.",
+        label: "Generate and notify parents",
+        hint: "Visible now, app notification sent",
+        detail: "Balance voucher is created, visible to parents, and an app notification is sent now.",
     },
     {
         value: "ISSUE_AND_RELEASE",
         label: "Generate, don't notify",
-        hint: "Balance voucher is created and visible to parents, but no notification is sent. Due / overdue reminders still go out on schedule.",
+        hint: "Visible now, no notification",
+        detail: "Balance voucher is created and visible to parents, but no notification is sent. Due / overdue reminders still go out on schedule.",
     },
     {
         value: "ISSUE_AND_HOLD",
         label: "Generate, hold for release",
-        hint: "Balance voucher is created but stays invisible & silent until an admin releases it from the Pending Release page. The issued notification fires then.",
+        hint: "Hidden until released from Pending Release",
+        detail: "Balance voucher is created but stays invisible & silent until an admin releases it from the Pending Release page. The issued notification fires then.",
     },
     {
         value: "DO_NOT_ISSUE",
         label: "Don't issue the balance",
-        hint: "The split still runs (paid receipt, fee split, original voided), but no balance voucher is created. The unpaid amount is left un-issued for a later voucher run.",
+        hint: "Split runs, balance waits for a later run",
+        detail: "The split still runs (paid receipt, fee split, original voided), but no balance voucher is created. The unpaid amount is left un-issued for a later voucher run.",
     },
 ];
+
+const DATE_FIELDS = [
+    { key: "issueDate", label: "Issued", dot: "bg-brand" },
+    { key: "dueDate", label: "Due", dot: "bg-highlight" },
+    { key: "validityDate", label: "Valid till", dot: "bg-bad" },
+] as const;
+
+/**
+ * One group of settings. On a page ("full") it is a Block card; inside a
+ * modal ("compact") the caller already supplies the box, so it is a plain
+ * titled section.
+ */
+function Group({ full, icon: Icon, title, children }: { full: boolean; icon: LucideIcon; title: string; children: ReactNode }) {
+    if (full) {
+        return (
+            <Block icon={Icon} title={title}>
+                {children}
+            </Block>
+        );
+    }
+    return (
+        <section>
+            <h3 className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-ink">
+                <Icon className="h-4 w-4 text-ink-3" aria-hidden />
+                {title}
+            </h3>
+            {children}
+        </section>
+    );
+}
+
+/** An inline amount next to a switch: visible label and unit. */
+function AmountField({ label, value, onChange, placeholder }: { label: string; value: number; onChange: (n: number) => void; placeholder?: string }) {
+    return (
+        <label className="flex items-center gap-2 text-[12px] text-ink-2">
+            {label}
+            {/* Width on a wrapper: inputCls is w-full, and a w-* beside it loses in the stylesheet. */}
+            <span className="block w-24">
+                <input type="number" value={value} placeholder={placeholder} onChange={(e) => onChange(Number(e.target.value))} className={cx(inputCls, "text-right tabular-nums")} />
+            </span>
+        </label>
+    );
+}
 
 interface Props {
     value: VoucherSettings;
@@ -164,6 +215,7 @@ export default function VoucherSettingsPanel({
     datesNote,
     children,
 }: Props) {
+    const uid = useId();
     const set = (patch: Partial<VoucherSettings>) => onChange({ ...value, ...patch });
 
     const doNotIssue =
@@ -173,318 +225,176 @@ export default function VoucherSettingsPanel({
     // notify / hold toggles — hide those to avoid a contradictory UI.
     const showNotifyHoldToggles = !showBalanceDisposition;
 
-    const sectionTitle = (icon: React.ReactNode, text: string) => (
-        <div className="flex items-center gap-3">
-            {icon}
-            <h3 className="text-[12px] font-black text-zinc-900 dark:text-zinc-100 uppercase tracking-widest">
-                {text}
-            </h3>
-        </div>
-    );
+    const full = variant === "full";
 
-    const gridClass =
-        variant === "full"
-            ? "grid grid-cols-1 xl:grid-cols-2 gap-10"
-            : "grid grid-cols-1 gap-6";
+    const dateLockReason = (key: (typeof DATE_FIELDS)[number]["key"]) =>
+        doNotIssue
+            ? "No balance voucher is issued, so this date is unused"
+            : lockDates && key !== "issueDate"
+              ? "Set by the PAY IMMEDIATELY rule; use your own dates below to change it"
+              : undefined;
 
     return (
-        <div
-            className={`space-y-8 ${disabled ? "opacity-50 pointer-events-none" : ""}`}
-        >
+        <div className={cx(full ? "space-y-4" : "space-y-6", disabled && "pointer-events-none opacity-50")} aria-disabled={disabled || undefined}>
             {showBalanceDisposition && (
-                <div className="space-y-3">
-                    {sectionTitle(
-                        <FileText className="h-4 w-4 text-primary" />,
-                        "Balance Voucher",
-                    )}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <Group full={full} icon={FileText} title="Balance voucher">
+                    <div role="radiogroup" aria-label="Balance voucher" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {DISPOSITION_OPTIONS.map((opt) => {
                             const active = value.balanceDisposition === opt.value;
                             return (
                                 <button
                                     key={opt.value}
                                     type="button"
+                                    role="radio"
+                                    aria-checked={active}
+                                    title={opt.detail}
                                     onClick={() => onChange(applyDisposition(value, opt.value))}
-                                    className={`text-left p-3.5 rounded-2xl border transition-all ${
-                                        active
-                                            ? "border-primary bg-primary/5 ring-2 ring-primary/15"
-                                            : "border-zinc-200 dark:border-zinc-800 hover:border-primary/40"
-                                    }`}
+                                    className={cx(
+                                        "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors duration-100",
+                                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
+                                        active ? "border-brand bg-brand-tint" : "border-line bg-canvas hover:border-line-strong",
+                                    )}
                                 >
-                                    <span
-                                        className={`block text-[12px] font-black uppercase tracking-wide ${
-                                            active ? "text-primary" : "text-zinc-700 dark:text-zinc-300"
-                                        }`}
-                                    >
-                                        {opt.label}
+                                    <span className={cx("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border", active ? "border-brand bg-brand" : "border-line-strong bg-canvas")} aria-hidden>
+                                        {active && <span className="h-1.5 w-1.5 rounded-full bg-canvas" />}
                                     </span>
-                                    <span className="block text-[11px] font-medium text-zinc-500 mt-1 leading-snug">
-                                        {opt.hint}
+                                    <span className="min-w-0">
+                                        <span className="block text-[13px] font-semibold text-ink">{opt.label}</span>
+                                        <span className="block text-[12px] text-ink-3">{opt.hint}</span>
                                     </span>
                                 </button>
                             );
                         })}
                     </div>
-                </div>
+                </Group>
             )}
 
-            <div className={gridClass}>
-                {/* Collection bank */}
-                <div className="space-y-3">
-                    {sectionTitle(
-                        <Building2 className="h-4 w-4 text-primary" />,
-                        "Collection Bank",
-                    )}
-                    <select
-                        value={value.bankAccountId ?? ""}
-                        onChange={(e) =>
-                            set({ bankAccountId: e.target.value ? Number(e.target.value) : null })
-                        }
-                        className="w-full h-12 px-4 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-[13px] font-bold focus:outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all"
-                    >
-                        <option value="">Select bank account…</option>
-                        {banks.map((b) => (
-                            <option key={b.id} value={b.id}>
-                                {b.bank_name} — {b.account_title} ({b.account_number})
-                            </option>
-                        ))}
-                    </select>
-                </div>
+            <Group full={full} icon={Building2} title="Bank and dates">
+                <FieldLabel htmlFor={`${uid}-bank`}>Collection bank</FieldLabel>
+                <Select
+                    id={`${uid}-bank`}
+                    value={value.bankAccountId ?? ""}
+                    onChange={(v) => set({ bankAccountId: v ? Number(v) : null })}
+                >
+                    <option value="">Pick a bank account…</option>
+                    {banks.map((b) => (
+                        <option key={b.id} value={b.id}>
+                            {b.bank_name} · {b.account_title} ({b.account_number})
+                        </option>
+                    ))}
+                </Select>
 
-                {/* Timeline */}
-                <div className="space-y-3">
-                    {sectionTitle(
-                        <Calendar className="h-4 w-4 text-primary" />,
-                        "Voucher Timeline",
-                    )}
-                    <div className="grid grid-cols-3 gap-3">
-                        {[
-                            { key: "issueDate" as const, label: "Issue" },
-                            { key: "dueDate" as const, label: "Due" },
-                            { key: "validityDate" as const, label: "Valid Till" },
-                        ].map((f) => (
-                            <div key={f.key} className="space-y-1.5">
-                                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-0.5">
-                                    {f.label}
-                                </label>
+                {/* Issued → Due → Valid till, as a small dotted timeline. */}
+                <div className="mt-5 grid grid-cols-3 gap-3">
+                    {DATE_FIELDS.map((f, i) => {
+                        const reason = dateLockReason(f.key);
+                        return (
+                            <div key={f.key} className="min-w-0">
+                                <div className="mb-2 flex items-center gap-2" aria-hidden>
+                                    <span className={cx("h-2.5 w-2.5 shrink-0 rounded-full", f.dot)} />
+                                    {i < DATE_FIELDS.length - 1 && <span className="flex-1 border-t-2 border-dotted border-line-strong" />}
+                                </div>
+                                <FieldLabel htmlFor={`${uid}-${f.key}`}>{f.label}</FieldLabel>
                                 <input
+                                    id={`${uid}-${f.key}`}
                                     type="date"
                                     value={value[f.key]}
-                                    disabled={doNotIssue || (lockDates && f.key !== "issueDate")}
+                                    disabled={!!reason}
+                                    title={reason}
                                     onChange={(e) => set({ [f.key]: e.target.value } as Partial<VoucherSettings>)}
-                                    className={`w-full h-11 px-3 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[12px] font-black focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all disabled:opacity-40 ${
-                                        f.key === "validityDate" ? "text-rose-600" : ""
-                                    }`}
+                                    className={cx(inputCls, "tabular-nums")}
                                 />
                             </div>
-                        ))}
-                    </div>
-                    {doNotIssue && (
-                        <p className="text-[11px] font-medium text-zinc-500 ml-0.5">
-                            No balance voucher is issued, so these dates are unused.
-                        </p>
-                    )}
-                    {!doNotIssue && datesNote}
+                        );
+                    })}
                 </div>
+                {doNotIssue ? (
+                    <p className="mt-2 text-[12px] text-ink-3">No balance voucher is issued, so these dates are unused.</p>
+                ) : (
+                    datesNote && <div className="mt-3 space-y-2">{datesNote}</div>
+                )}
+            </Group>
 
-                {/* Late surcharge */}
-                <div className="space-y-3">
-                    {sectionTitle(
-                        <AlertCircle className="h-4 w-4 text-rose-500" />,
-                        "Due-Date Late Fee",
-                    )}
-                    <div className="flex items-center gap-3 bg-zinc-100/50 dark:bg-zinc-900/50 p-1.5 rounded-[18px] border border-zinc-200/50">
-                        <button
-                            type="button"
-                            onClick={() => set({ applyLateFee: true })}
-                            className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                value.applyLateFee ? "bg-white dark:bg-zinc-800 text-rose-600 shadow" : "text-zinc-400"
-                            }`}
-                        >
-                            Apply
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => set({ applyLateFee: false })}
-                            className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                !value.applyLateFee ? "bg-white dark:bg-zinc-800 text-zinc-500 shadow" : "text-zinc-400"
-                            }`}
-                        >
-                            None
-                        </button>
-                    </div>
+            <Group full={full} icon={SlidersHorizontal} title="Rules">
+                <SettingRow title="Late fee after the due date" hint={value.applyLateFee ? "Added if paid after the due date" : "No late fee on this voucher"}>
                     {value.applyLateFee && (
-                        <div className="space-y-1.5">
-                            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-0.5">
-                                Amount (PKR)
-                            </label>
-                            <input
-                                type="number"
-                                value={value.lateFeeAmount}
-                                onChange={(e) => set({ lateFeeAmount: Number(e.target.value) })}
-                                className="w-full h-11 px-4 bg-rose-50/50 dark:bg-rose-950/20 border-2 border-rose-100 dark:border-rose-900/40 rounded-xl text-[13px] font-black text-rose-600"
-                            />
-                        </div>
+                        <AmountField label="Amount (Rs)" value={value.lateFeeAmount} onChange={(n) => set({ lateFeeAmount: n })} />
                     )}
-                </div>
+                    <Switch label="Late fee after the due date" checked={value.applyLateFee} onChange={(v) => set({ applyLateFee: v })} />
+                </SettingRow>
 
-                {/* Waive arrear surcharge */}
-                <div className="space-y-3">
-                    {sectionTitle(
-                        <Info className="h-4 w-4 text-emerald-500" />,
-                        "Arrear Late-Payment Surcharge",
-                    )}
-                    <div className="flex items-center gap-3 bg-zinc-100/50 dark:bg-zinc-900/50 p-1.5 rounded-[18px] border border-zinc-200/50">
-                        <button
-                            type="button"
-                            onClick={() => set({ waiveSurcharge: false })}
-                            className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                !value.waiveSurcharge ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow" : "text-zinc-400"
-                            }`}
-                        >
-                            Charge
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => set({ waiveSurcharge: true })}
-                            className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                value.waiveSurcharge ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow" : "text-zinc-400"
-                            }`}
-                        >
-                            Waive
-                        </button>
+                <SettingRow
+                    title="Arrear surcharge"
+                    hint={value.waiveSurcharge ? "Rs 1,000 per arrear month is forgiven" : "Rs 1,000 on each unpaid past month"}
+                >
+                    <div className="w-40">
+                        <Segmented
+                            label="Arrear surcharge"
+                            value={value.waiveSurcharge ? "waive" : "charge"}
+                            onChange={(v) => set({ waiveSurcharge: v === "waive" })}
+                            options={[
+                                { value: "charge", label: "Charge" },
+                                { value: "waive", label: "Waive" },
+                            ]}
+                        />
                     </div>
-                    <p className="text-[11px] font-medium text-zinc-500 ml-0.5">
-                        {value.waiveSurcharge
-                            ? "Every Rs. 1,000 late-payment surcharge on the arrears is forgiven on this voucher."
-                            : "Arrear months keep their Rs. 1,000 late-payment surcharge."}
-                    </p>
-                </div>
+                </SettingRow>
 
                 {showNotifyHoldToggles && (
                     <>
-                        <div className="space-y-3">
-                            {sectionTitle(
-                                <Bell className="h-4 w-4 text-primary" />,
-                                "Parent Notification",
-                            )}
-                            <div
-                                className={`flex items-center gap-3 bg-zinc-100/50 dark:bg-zinc-900/50 p-1.5 rounded-[18px] border border-zinc-200/50 ${
-                                    value.holdForRelease ? "opacity-40 pointer-events-none" : ""
-                                }`}
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => set({ sendNotification: true })}
-                                    className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                        value.sendNotification ? "bg-white dark:bg-zinc-800 text-primary shadow" : "text-zinc-400"
-                                    }`}
-                                >
-                                    Notify Now
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => set({ sendNotification: false })}
-                                    className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                        !value.sendNotification ? "bg-white dark:bg-zinc-800 text-zinc-500 shadow" : "text-zinc-400"
-                                    }`}
-                                >
-                                    Don&apos;t Notify
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="space-y-3">
-                            {sectionTitle(
-                                <Lock className="h-4 w-4 text-amber-500" />,
-                                "Hold for Release",
-                            )}
-                            <div className="flex items-center gap-3 bg-zinc-100/50 dark:bg-zinc-900/50 p-1.5 rounded-[18px] border border-zinc-200/50">
-                                <button
-                                    type="button"
-                                    onClick={() => set({ holdForRelease: false })}
-                                    className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                        !value.holdForRelease ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow" : "text-zinc-400"
-                                    }`}
-                                >
-                                    Release Now
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => set({ holdForRelease: true })}
-                                    className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                        value.holdForRelease ? "bg-white dark:bg-zinc-800 text-amber-600 shadow" : "text-zinc-400"
-                                    }`}
-                                >
-                                    Hold
-                                </button>
-                            </div>
-                            <p className="text-[11px] font-medium text-zinc-500 ml-0.5">
-                                {value.holdForRelease
-                                    ? "Created in the system but invisible to parents until an admin releases it."
-                                    : "Visible to parents immediately after generation."}
-                            </p>
-                        </div>
+                        <SettingRow
+                            title="Hold until released"
+                            hint={value.holdForRelease ? "Hidden from parents until an admin releases it" : "Parents see it as soon as it is issued"}
+                        >
+                            <Switch label="Hold until released" checked={value.holdForRelease} onChange={(v) => set({ holdForRelease: v })} />
+                        </SettingRow>
+                        <SettingRow
+                            title="Notify parents"
+                            hint={
+                                value.holdForRelease
+                                    ? "Held vouchers notify parents on release"
+                                    : value.sendNotification
+                                      ? "In the parent app, the moment it is issued"
+                                      : "No push now; due reminders still go out"
+                            }
+                        >
+                            <span title={value.holdForRelease ? "Held vouchers notify parents when they are released" : undefined}>
+                                <Switch label="Notify parents" checked={value.sendNotification} disabled={value.holdForRelease} onChange={(v) => set({ sendNotification: v })} />
+                            </span>
+                        </SettingRow>
                     </>
                 )}
 
                 {!doNotIssue && (
-                    <label className="flex items-start gap-3 rounded-[18px] border border-zinc-200/50 dark:border-zinc-800 bg-zinc-100/50 dark:bg-zinc-900/50 p-3 cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
-                            checked={value.markRevised}
-                            onChange={(e) => set({ markRevised: e.target.checked })}
-                            disabled={disabled}
-                        />
-                        <span className="text-[12px] leading-snug text-zinc-600 dark:text-zinc-300">
-                            <span className="font-black text-zinc-900 dark:text-zinc-100">Mark as REVISED.</span>{" "}
-                            Prints a diagonal REVISED stamp on this voucher and every reprint, to show it replaces an earlier one.
-                            {showBalanceDisposition && " A balance voucher that is PAY IMMEDIATELY always gets it."}
-                        </span>
-                    </label>
+                    <SettingRow
+                        title="Stamp as REVISED"
+                        hint={showBalanceDisposition ? "Always on a PAY IMMEDIATELY balance voucher" : "On this voucher and every reprint"}
+                    >
+                        <Switch label="Stamp as REVISED" checked={value.markRevised} disabled={disabled} onChange={(v) => set({ markRevised: v })} />
+                    </SettingRow>
                 )}
 
                 {showReprintFee && (
-                    <div className="space-y-3">
-                        {sectionTitle(
-                            <Printer className="h-4 w-4 text-zinc-500" />,
-                            "Reprint Fee",
+                    <SettingRow title="Reprint fee" hint={doNotIssue ? "No balance voucher is issued" : "Charged on this voucher"}>
+                        {value.applyReprintFee && !doNotIssue && (
+                            <AmountField label="Amount (Rs)" value={value.reprintFeeAmount} placeholder="100" onChange={(n) => set({ reprintFeeAmount: n })} />
                         )}
-                        <label className="flex items-center gap-2 cursor-pointer select-none">
-                            <input
-                                type="checkbox"
+                        <span title={doNotIssue ? "No balance voucher is issued" : undefined}>
+                            <Switch
+                                label="Reprint fee"
                                 checked={value.applyReprintFee}
                                 disabled={doNotIssue}
-                                onChange={(e) =>
+                                onChange={(v) =>
                                     set({
-                                        applyReprintFee: e.target.checked,
+                                        applyReprintFee: v,
                                         reprintFeeAmount: value.reprintFeeAmount || 100,
                                     })
                                 }
-                                className="h-4 w-4 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
                             />
-                            <span className="text-[11px] font-black text-zinc-600 dark:text-zinc-400 uppercase tracking-widest">
-                                Add reprint fee
-                            </span>
-                        </label>
-                        {value.applyReprintFee && !doNotIssue && (
-                            <div className="space-y-1.5">
-                                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-0.5">
-                                    Amount (PKR)
-                                </label>
-                                <input
-                                    type="number"
-                                    value={value.reprintFeeAmount}
-                                    onChange={(e) => set({ reprintFeeAmount: Number(e.target.value) })}
-                                    className="w-40 h-11 px-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[13px] font-black text-zinc-700 dark:text-zinc-300"
-                                    placeholder="100"
-                                />
-                            </div>
-                        )}
-                    </div>
+                        </span>
+                    </SettingRow>
                 )}
-            </div>
+            </Group>
 
             {children}
         </div>

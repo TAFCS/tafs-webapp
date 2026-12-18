@@ -1,9 +1,10 @@
 "use client";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { useAppSelector } from "@/store/hooks";
-import { ChevronDown } from "lucide-react";
 import type { CampusClass } from "@/store/slices/campusesSlice";
 import { useUserScope } from "@/hooks/use-tile-access";
+import { FieldLabel, Select, cx } from "@/components/ui";
+import { Optional, Req } from "./bulk-shared";
 
 /** The shape of a campus row this picker actually reads. */
 type CampusOption = {
@@ -35,6 +36,8 @@ interface Props {
     hideCampusSelect?: boolean;
 }
 
+// The scope of one bulk write: the campus it runs on, and optionally one class
+// and section in it. It names what a write touches, so it stays one value each.
 export function ScopeBlock({
     value,
     onChange,
@@ -45,6 +48,7 @@ export function ScopeBlock({
     requireClass = false,
     hideCampusSelect = false,
 }: Props) {
+    const uid = useId();
     const classRequired = requireClassAndSection || requireClass;
     // Offer only what the user's universal scope allows. The API asserts the
     // same thing (ScopeService.assertCampus/Class/Section on every bulk route);
@@ -77,100 +81,83 @@ export function ScopeBlock({
         (sec: { id: number }) => sec.id,
     );
 
-    const sel =
-        "w-full h-10 px-3 appearance-none bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all cursor-pointer";
-
     return (
-        <div className="space-y-3">
-            <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Scope</p>
-            <div className={`grid gap-3 ${hideCampusSelect ? "grid-cols-2" : "grid-cols-3"}`}>
+        <fieldset className="min-w-0">
+            <legend className="mb-3 text-[15px] font-semibold text-ink">Scope</legend>
+            <div className={cx("grid gap-3", hideCampusSelect ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
                 {/* Campus */}
                 {!hideCampusSelect && (
-                    <div className="relative">
-                        <label className="block text-[10px] font-bold text-zinc-500 mb-1.5">Campus <span className="text-rose-500">*</span></label>
-                        <div className="relative">
-                            <select
-                                value={value.campusId}
-                                onChange={(e) => onChange({ campusId: e.target.value, classId: "", sectionId: "" })}
-                                disabled={lockCampusId != null}
-                                className={`${sel} disabled:opacity-60 disabled:cursor-not-allowed`}
-                            >
-                                <option value="">Select campus...</option>
-                                {campuses.map((c: { id: number; campus_name: string }) => (
-                                    <option key={c.id} value={String(c.id)}>{c.campus_name}</option>
-                                ))}
-                            </select>
-                            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                        </div>
+                    <div className="min-w-0">
+                        <FieldLabel htmlFor={`${uid}-campus`}>
+                            Campus <Req />
+                        </FieldLabel>
+                        <Select
+                            id={`${uid}-campus`}
+                            value={value.campusId}
+                            onChange={(v) => onChange({ campusId: v, classId: "", sectionId: "" })}
+                            disabled={lockCampusId != null}
+                            title={lockCampusId != null ? "Your access is limited to this campus" : undefined}
+                        >
+                            <option value="">Select campus…</option>
+                            {campuses.map((c: { id: number; campus_name: string }) => (
+                                <option key={c.id} value={String(c.id)}>{c.campus_name}</option>
+                            ))}
+                        </Select>
                     </div>
                 )}
 
                 {/* Class */}
-                <div className="relative">
-                    <label className="block text-[10px] font-bold text-zinc-500 mb-1.5">
-                        Class{" "}
-                        {classRequired ? (
-                            <span className="text-rose-500">*</span>
-                        ) : (
-                            <span className="text-zinc-300">(optional)</span>
-                        )}
-                    </label>
-                    <div className="relative">
-                        <select
-                            value={value.classId}
-                            onChange={(e) => onChange({ ...value, classId: e.target.value, sectionId: "" })}
-                            disabled={!value.campusId}
-                            className={`${sel} disabled:opacity-40 disabled:cursor-not-allowed`}
-                        >
-                            <option value="">
-                                {classRequired ? "Select class..." : "All classes"}
-                            </option>
-                            {availableClasses.map((c) => {
-                                const code = c.class_code?.trim();
-                                const desc = c.description?.trim() || code || `Class ${c.id}`;
-                                const label =
-                                    code && desc.toLowerCase() !== code.toLowerCase() && !desc.includes(code)
-                                        ? `${desc} (${code})`
-                                        : desc;
-                                return (
-                                    <option key={c.id} value={String(c.id)}>
-                                        {label}
-                                    </option>
-                                );
-                            })}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                <div className="min-w-0">
+                    <FieldLabel htmlFor={`${uid}-class`}>
+                        Class {classRequired ? <Req /> : <Optional />}
+                    </FieldLabel>
+                    <Select
+                        id={`${uid}-class`}
+                        value={value.classId}
+                        onChange={(v) => onChange({ ...value, classId: v, sectionId: "" })}
+                        disabled={!value.campusId}
+                        title={!value.campusId ? "Pick a campus first" : undefined}
+                    >
+                        <option value="">
+                            {classRequired ? "Select class…" : "All classes"}
+                        </option>
+                        {availableClasses.map((c) => {
+                            const code = c.class_code?.trim();
+                            const desc = c.description?.trim() || code || `Class ${c.id}`;
+                            const label =
+                                code && desc.toLowerCase() !== code.toLowerCase() && !desc.includes(code)
+                                    ? `${desc} (${code})`
+                                    : desc;
+                            return (
+                                <option key={c.id} value={String(c.id)}>
+                                    {label}
+                                </option>
+                            );
+                        })}
+                    </Select>
                 </div>
 
                 {/* Section */}
-                <div className="relative">
-                    <label className="block text-[10px] font-bold text-zinc-500 mb-1.5">
-                        Section{" "}
-                        {requireClassAndSection ? (
-                            <span className="text-rose-500">*</span>
-                        ) : (
-                            <span className="text-zinc-300">(optional)</span>
-                        )}
-                    </label>
-                    <div className="relative">
-                        <select
-                            value={value.sectionId}
-                            onChange={(e) => onChange({ ...value, sectionId: e.target.value })}
-                            disabled={!value.classId}
-                            className={`${sel} disabled:opacity-40 disabled:cursor-not-allowed`}
-                        >
-                            <option value="">
-                                {requireClassAndSection ? "Select section..." : "All sections"}
-                            </option>
-                            {availableSections.map((s) => (
-                                <option key={s.id} value={String(s.id)}>{s.description}</option>
-                            ))}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                <div className="min-w-0">
+                    <FieldLabel htmlFor={`${uid}-section`}>
+                        Section {requireClassAndSection ? <Req /> : <Optional />}
+                    </FieldLabel>
+                    <Select
+                        id={`${uid}-section`}
+                        value={value.sectionId}
+                        onChange={(v) => onChange({ ...value, sectionId: v })}
+                        disabled={!value.classId}
+                        title={!value.classId ? "Pick a class first" : undefined}
+                    >
+                        <option value="">
+                            {requireClassAndSection ? "Select section…" : "All sections"}
+                        </option>
+                        {availableSections.map((s) => (
+                            <option key={s.id} value={String(s.id)}>{s.description}</option>
+                        ))}
+                    </Select>
                 </div>
             </div>
-        </div>
+        </fieldset>
     );
 }

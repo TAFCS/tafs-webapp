@@ -1,0 +1,120 @@
+"use client";
+
+// A page's opening (DESIGN.md §5): where it sits, a bold title, one sentence,
+// the actions on the right, and an optional row of stat tiles under it.
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { NAV_MODULES } from "@/lib/nav-config";
+import { cx } from "./primitives";
+
+/** "Finance / Academic Fees" for a page in the nav, from its path. */
+export function crumbForPath(pathname: string): string {
+    for (const m of NAV_MODULES) {
+        const item = m.items.find((i) => i.href === pathname);
+        if (item) return item.group ? `${m.name} / ${item.group}` : m.name;
+    }
+    return "";
+}
+
+export function PageHeader({
+    eyebrow,
+    title,
+    subtitle,
+    actions,
+    aside,
+    tiles,
+}: {
+    /** Overrides the breadcrumb worked out from the path. */
+    eyebrow?: string;
+    title: string;
+    /** One sentence on what the page is for. Not a paragraph. */
+    subtitle?: ReactNode;
+    /** Buttons on the right. At most one is variant "cta". */
+    actions?: ReactNode;
+    /** Beside the title, e.g. a mode tag. */
+    aside?: ReactNode;
+    /** StatCard tiles, in a row under the header. */
+    tiles?: ReactNode;
+}) {
+    const pathname = usePathname();
+    const trail = eyebrow ?? crumbForPath(pathname ?? "");
+    return (
+        <div className="space-y-6">
+            <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+                <div className="min-w-0">
+                    {trail && <p className="text-[13px] text-ink-3">{trail}</p>}
+                    <div className={cx("flex flex-wrap items-center gap-3", trail && "mt-1.5")}>
+                        <h1 className="text-[30px] font-bold leading-9 tracking-[-0.025em] text-ink">{title}</h1>
+                        {aside}
+                    </div>
+                    {subtitle && <p className="mt-1 max-w-[680px] text-[14px] leading-5 text-ink-2">{subtitle}</p>}
+                </div>
+                {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+            </header>
+            {tiles && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">{tiles}</div>}
+        </div>
+    );
+}
+
+const TILE_TONES = { peach: "bg-highlight-tint", blue: "bg-brand-tint", green: "bg-ok-tint", neutral: "bg-sunken" } as const;
+export type TileTone = keyof typeof TILE_TONES;
+
+/**
+ * A flat tinted stat tile: label, a bold figure, an optional bar and note.
+ * The page's headline figure is peach, the next blue, the rest neutral; green
+ * only for good news. A clickable tile filters the page and gets an ink ring
+ * when chosen.
+ */
+export function StatCard({
+    label,
+    value,
+    sub,
+    tone = "neutral",
+    valueTone,
+    progress,
+    active,
+    onClick,
+    loading,
+    title,
+}: {
+    /** A tooltip: what the figure counts, or the detail behind it. */
+    title?: string;
+    label: string;
+    value: ReactNode;
+    sub?: ReactNode;
+    tone?: TileTone;
+    /** Colour the figure when it needs action. */
+    valueTone?: "bad";
+    /** 0–1: draws an orange bar under the figure. */
+    progress?: number;
+    active?: boolean;
+    onClick?: () => void;
+    loading?: boolean;
+}) {
+    const body = (
+        <>
+            <span className="block text-[13px] font-medium text-ink-2">{label}</span>
+            {loading ? (
+                <span className="mt-2 block h-8 w-24 animate-pulse rounded-md bg-canvas" aria-label="Loading" />
+            ) : (
+                <span className={cx("mt-2 block truncate text-[26px] font-bold leading-8 tracking-[-0.02em] tabular-nums", valueTone === "bad" ? "text-bad" : "text-ink")}>{value}</span>
+            )}
+            {progress != null && (
+                <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-canvas" aria-hidden>
+                    <span className="block h-full rounded-full bg-highlight" style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }} />
+                </span>
+            )}
+            {sub && <span className="mt-auto block pt-2 text-[12px] text-ink-2">{sub}</span>}
+        </>
+    );
+    const cls = cx("flex min-w-0 flex-col rounded-xl px-5 py-4 text-left", TILE_TONES[tone], active && "ring-2 ring-inset ring-brand-ink");
+    return onClick ? (
+        <button type="button" title={title} onClick={onClick} aria-pressed={active} className={cx(cls, !active && "hover:ring-1 hover:ring-inset hover:ring-line-strong")}>
+            {body}
+        </button>
+    ) : (
+        <div title={title} className={cls}>
+            {body}
+        </div>
+    );
+}

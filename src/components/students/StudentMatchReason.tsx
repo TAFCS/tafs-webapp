@@ -13,7 +13,7 @@ export function StudentMatchReason({ matchedOn, className = "" }: { matchedOn?: 
     if (!matchedOn || OBVIOUS.has(matchedOn)) return null;
     return (
         <span
-            className={`block truncate text-[10px] font-medium text-primary/80 ${className}`}
+            className={`block truncate text-[11px] font-medium text-brand ${className}`}
             title={`Matched on ${matchedOn}`}
         >
             Matched: {matchedOn}

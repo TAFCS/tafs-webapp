@@ -1,8 +1,10 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useAppSelector } from "@/store/hooks";
-import { ChevronDown, Loader2, CheckCircle2, ChevronRight } from "lucide-react";
+import { Loader2, CheckCircle2, ChevronRight } from "lucide-react";
 import { ScopeBlock, ScopeValue } from "./ScopeBlock";
+import { PreviewTable, Req, freqLabel, ptd, pth } from "./bulk-shared";
+import { Button, FieldLabel, Select, Status, cx, inputCls } from "@/components/ui";
 import { getAcademicYears, getCurrentAcademicYear, MONTHS, MONTH_TO_NUM } from "@/lib/fee-utils";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
@@ -11,9 +13,6 @@ const ACADEMIC_YEARS = getAcademicYears(1, 2);
 const MONTH_NAMES = MONTHS;
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-const sel = "w-full h-10 px-3 appearance-none bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all cursor-pointer";
-const inp = "w-full h-10 px-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all";
-const label = "block text-[10px] font-bold text-zinc-500 mb-1.5";
 
 function getCalYear(academicYear: string, month: number) {
     const start = parseInt(academicYear.split("-")[0]);
@@ -168,147 +167,142 @@ export function TabAddRange() {
         <div className="space-y-6">
             <ScopeBlock value={scope} onChange={(v) => { setScope(v); setConflictData(null); }} />
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label className={label}>Academic Year <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                        <select value={academicYear} onChange={e => setAcademicYear(e.target.value)} className={sel}>
-                            {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                    <FieldLabel htmlFor="bar-year">Academic year <Req /></FieldLabel>
+                    <Select id="bar-year" value={academicYear} onChange={setAcademicYear}>
+                        {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+                    </Select>
                 </div>
 
                 <div>
-                    <label className={label}>Fee Type <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                        <select value={feeTypeId} onChange={e => setFeeTypeId(e.target.value)} className={sel}>
-                            <option value="">Select fee type...</option>
-                            {feeTypes.map((ft: any) => <option key={ft.id} value={ft.id}>{ft.description} — {ft.freq}</option>)}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                    <FieldLabel htmlFor="bar-fee">Fee head <Req /></FieldLabel>
+                    <Select id="bar-fee" value={feeTypeId} onChange={setFeeTypeId}>
+                        <option value="">Select fee head…</option>
+                        {feeTypes.map((ft: any) => <option key={ft.id} value={ft.id}>{ft.description}{freqLabel(ft.freq) ? ` · ${freqLabel(ft.freq)}` : ""}</option>)}
+                    </Select>
                 </div>
 
                 <div>
-                    <label className={label}>Start Month <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                        <select value={startMonth} onChange={e => { setStartMonth(e.target.value); setConflictData(null); }} className={sel}>
-                            <option value="">Select...</option>
-                            {MONTH_NAMES.map((m) => (
-                                <option key={m} value={MONTH_TO_NUM[m]}>{m}</option>
-                            ))}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
+                    <FieldLabel htmlFor="bar-start">Start month <Req /></FieldLabel>
+                    <Select id="bar-start" value={startMonth} onChange={(v) => { setStartMonth(v); setConflictData(null); }}>
+                        <option value="">Select…</option>
+                        {MONTH_NAMES.map((m) => (
+                            <option key={m} value={MONTH_TO_NUM[m]}>{m}</option>
+                        ))}
+                    </Select>
                 </div>
 
                 <div>
-                    <label className={label}>End Month <span className="text-rose-500">*</span></label>
-                    <div className="relative">
-                        <select value={endMonth} onChange={e => { setEndMonth(e.target.value); setConflictData(null); }} className={`${sel} ${rangeError ? "border-rose-400" : ""}`}>
-                            <option value="">Select...</option>
-                            {MONTH_NAMES.map((m) => (
-                                <option key={m} value={MONTH_TO_NUM[m]}>{m}</option>
-                            ))}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
-                    </div>
-                    {rangeError && <p className="text-[10px] text-rose-500 mt-1 ml-1">{rangeError}</p>}
+                    <FieldLabel htmlFor="bar-end">End month <Req /></FieldLabel>
+                    <Select id="bar-end" value={endMonth} onChange={(v) => { setEndMonth(v); setConflictData(null); }}>
+                        <option value="">Select…</option>
+                        {MONTH_NAMES.map((m) => (
+                            <option key={m} value={MONTH_TO_NUM[m]}>{m}</option>
+                        ))}
+                    </Select>
+                    {rangeError && <p className="mt-1 text-[12px] text-bad" role="alert">{rangeError}</p>}
                 </div>
 
                 <div>
-                    <label className={label}>Day of Month <span className="text-rose-500">*</span></label>
-                    <input type="number" min={1} max={31} value={day} onChange={e => { setDay(e.target.value); setConflictData(null); }} placeholder="1–31" className={inp} />
+                    <FieldLabel htmlFor="bar-day">Day of the month <Req /></FieldLabel>
+                    <input id="bar-day" type="number" min={1} max={31} value={day} onChange={e => { setDay(e.target.value); setConflictData(null); }} placeholder="1–31" className={cx(inputCls, "tabular-nums")} />
                 </div>
 
                 <div>
-                    <label className={label}>Amount <span className="text-rose-500">*</span></label>
-                    <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter amount..." className={inp} />
+                    <FieldLabel htmlFor="bar-amount">Amount (Rs) <Req /></FieldLabel>
+                    <input id="bar-amount" type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" className={cx(inputCls, "tabular-nums")} />
                 </div>
             </div>
 
-            {/* Local Month Validity Table */}
+            {/* Local month validity preview */}
             {localMonths.length > 0 && (
                 <div className="space-y-2">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Month Preview</p>
-                    <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
-                        <table className="w-full text-xs">
-                            <thead className="bg-zinc-50 dark:bg-zinc-900">
-                                <tr>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Month</th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Date</th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {localMonths.map(m => {
-                                    const conflict = conflictData?.months?.find((c: any) => c.month === m.month && c.valid);
-                                    return (
-                                        <tr key={m.month} className={`border-t border-zinc-100 dark:border-zinc-800 ${!m.valid ? "opacity-40" : ""}`}>
-                                            <td className="p-2 font-semibold text-zinc-700 dark:text-zinc-300">{m.label} {m.calYear}</td>
-                                            <td className="p-2 font-mono text-zinc-500">{m.dateStr ?? "—"}</td>
-                                            <td className="p-2">
-                                                {!m.valid
-                                                    ? <span className="px-1.5 py-0.5 bg-zinc-100 text-zinc-400 rounded font-bold text-[9px] uppercase">Skipped — {m.reason}</span>
-                                                    : conflict
-                                                        ? <span className="text-[10px] text-zinc-600">Will add <b className="text-emerald-600">{conflict.will_add}</b>, skip <b>{conflict.existing}</b> (exist)</span>
-                                                        : <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded font-bold text-[9px] uppercase">Valid</span>
-                                                }
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
+                    <p className="text-[13px] font-semibold text-ink">Months</p>
+                    <PreviewTable scroll={false}>
+                        <thead>
+                            <tr>
+                                <th className={pth}>Month</th>
+                                <th className={pth}>Fee date</th>
+                                <th className={pth}>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {localMonths.map(m => {
+                                const conflict = conflictData?.months?.find((c: any) => c.month === m.month && c.valid);
+                                return (
+                                    <tr key={m.month} className={!m.valid ? "text-ink-3" : undefined}>
+                                        <td className={cx(ptd, "font-medium")}>{m.label} {m.calYear}</td>
+                                        <td className={cx(ptd, "tabular-nums text-ink-2")}>{m.dateStr ?? "—"}</td>
+                                        <td className={ptd}>
+                                            {!m.valid
+                                                ? <Status tone="muted">Skipped: {m.reason}</Status>
+                                                : conflict
+                                                    ? <span className="text-ink-2">Adds <b className="font-semibold tabular-nums text-ink">{conflict.will_add}</b>, skips <b className="font-semibold tabular-nums text-ink">{conflict.existing}</b> that exist</span>
+                                                    : <Status tone="ok">Valid</Status>
+                                            }
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </PreviewTable>
                 </div>
             )}
 
-            <div className="flex gap-3">
-                <button
+            <div className="flex flex-wrap gap-2">
+                <Button
+                    className="flex-1"
                     onClick={handleCheckConflicts}
                     disabled={isCheckingConflicts || !canCheckConflicts || !!rangeError}
-                    className="flex-1 h-10 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-zinc-200 transition-all"
+                    title={!canCheckConflicts ? "Pick a campus, fee head and a valid month range first" : undefined}
                 >
-                    {isCheckingConflicts ? <Loader2 className="h-4 w-4 animate-spin" /> : "Check Conflicts"}
-                </button>
-                <button
+                    {isCheckingConflicts ? <Loader2 className="h-4 w-4 animate-spin" /> : "Check conflicts"}
+                </Button>
+                <Button
+                    variant="primary"
+                    className="flex-[2]"
                     onClick={handleConfirmWithStudents}
                     disabled={isConfirming || !canConfirm || !!rangeError}
-                    className="flex-[2] h-10 bg-emerald-600 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-emerald-700 transition-all"
+                    title={!canConfirm ? "Fill every required field first" : undefined}
                 >
-                    {isConfirming ? <Loader2 className="h-4 w-4 animate-spin" /> : <><CheckCircle2 className="h-4 w-4" /> Generate heads across {validCount} months</>}
-                </button>
+                    {isConfirming ? <Loader2 className="h-4 w-4 animate-spin" /> : <><CheckCircle2 className="h-4 w-4" /> Add heads across {validCount} months</>}
+                </Button>
             </div>
 
             {result && (
                 <div className="space-y-2">
-                    <button onClick={() => setShowBreakdown(p => !p)} className="w-full flex items-center justify-between px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-xl">
-                        <span className="text-sm text-emerald-800 font-semibold">{result.total_added} heads added. {result.total_skipped} skipped.</span>
-                        <ChevronRight className={`h-4 w-4 text-emerald-600 transition-transform ${showBreakdown ? "rotate-90" : ""}`} />
+                    <button
+                        type="button"
+                        onClick={() => setShowBreakdown(p => !p)}
+                        aria-expanded={showBreakdown}
+                        className="flex w-full items-center justify-between rounded-xl bg-ok-tint px-4 py-3 text-left text-[13px] text-ink"
+                    >
+                        <span className="inline-flex items-center gap-2">
+                            <CheckCircle2 className="h-4 w-4 text-ok" aria-hidden />
+                            {result.total_added} heads added. {result.total_skipped} skipped.
+                        </span>
+                        <ChevronRight className={cx("h-4 w-4 text-ink-3 transition-transform duration-100", showBreakdown && "rotate-90")} aria-hidden />
                     </button>
                     {showBreakdown && (
-                        <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
-                            <table className="w-full text-xs">
-                                <thead className="bg-zinc-50 dark:bg-zinc-900">
-                                    <tr>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Month</th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Added</th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Skipped</th>
+                        <PreviewTable scroll={false}>
+                            <thead>
+                                <tr>
+                                    <th className={pth}>Month</th>
+                                    <th className={pth}>Added</th>
+                                    <th className={pth}>Skipped</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {result.summary?.map((s: any) => (
+                                    <tr key={s.month}>
+                                        <td className={cx(ptd, "font-medium")}>{MONTH_LABELS[(s.month ?? 1) - 1]}</td>
+                                        <td className={cx(ptd, "tabular-nums")}>{s.added ?? "—"}</td>
+                                        <td className={cx(ptd, "text-ink-3")}>{s.skipped ?? (s.skipped_reason ? `Skipped (${s.skipped_reason})` : "—")}</td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    {result.summary?.map((s: any) => (
-                                        <tr key={s.month} className="border-t border-zinc-100">
-                                            <td className="p-2 font-semibold text-zinc-700">{MONTH_LABELS[(s.month ?? 1) - 1]}</td>
-                                            <td className="p-2 text-emerald-600 font-bold">{s.added ?? "—"}</td>
-                                            <td className="p-2 text-zinc-400">{s.skipped ?? (s.skipped_reason ? `Skipped (${s.skipped_reason})` : "—")}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                ))}
+                            </tbody>
+                        </PreviewTable>
                     )}
                 </div>
             )}

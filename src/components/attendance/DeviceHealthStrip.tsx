@@ -1,18 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { attendanceService, DeviceHealth, DeviceHealthState } from "@/lib/attendance.service";
+import { Panel, Status, type Tone } from "@/components/ui";
+import { attendanceService, type DeviceHealth, type DeviceHealthState } from "@/lib/attendance.service";
 import { formatServerTime } from "@/lib/zk-time";
 
 const REFRESH_MS = 60_000;
 
-const STATE_STYLE: Record<DeviceHealthState, { chip: string; dot: string; label: string }> = {
-    ok: { chip: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400", dot: "bg-emerald-500", label: "Healthy" },
-    warn: { chip: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400", dot: "bg-amber-500", label: "Quiet" },
-    alert: { chip: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400", dot: "bg-orange-500", label: "Concerning" },
-    critical: { chip: "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400", dot: "bg-rose-500", label: "Offline" },
-    off_hours: { chip: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400", dot: "bg-zinc-400", label: "Not expected" },
-    never: { chip: "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400", dot: "bg-rose-500", label: "Never seen" },
+const STATE_META: Record<DeviceHealthState, { tone: Tone; label: string }> = {
+    ok: { tone: "ok", label: "Healthy" },
+    warn: { tone: "warn", label: "Quiet" },
+    alert: { tone: "warn", label: "Concerning" },
+    critical: { tone: "bad", label: "Offline" },
+    off_hours: { tone: "muted", label: "Not expected" },
+    never: { tone: "bad", label: "Never seen" },
 };
 
 const REASON_LABEL = { sunday: "Sunday", saturday: "Saturday", after_hours: "after hours" } as const;
@@ -25,54 +26,92 @@ function ago(min: number | null): string {
     return `${Math.floor(min / (24 * 60))}d ago`;
 }
 
-export function DeviceHealthStrip() {
+export type DeviceHealthFeed = { devices: DeviceHealth[] | null; failed: boolean };
+
+/** Device health, refreshed every minute while `enabled`. */
+export function useDeviceHealth(enabled = true): DeviceHealthFeed {
     const [devices, setDevices] = useState<DeviceHealth[] | null>(null);
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
+        if (!enabled) return;
         let cancelled = false;
         const load = async () => {
             try {
                 const data = await attendanceService.getDeviceHealth();
-                if (!cancelled) { setDevices(data); setFailed(false); }
+                if (!cancelled) {
+                    setDevices(data);
+                    setFailed(false);
+                }
             } catch {
                 if (!cancelled) setFailed(true);
             }
         };
         load();
         const id = setInterval(load, REFRESH_MS);
-        return () => { cancelled = true; clearInterval(id); };
-    }, []);
+        return () => {
+            cancelled = true;
+            clearInterval(id);
+        };
+    }, [enabled]);
 
+    return { devices: enabled ? devices : null, failed: enabled && failed };
+}
+
+/** Devices doing what they should right now (healthy, or not expected to punch) against the rest. */
+export function deviceHealthSummary(devices: DeviceHealth[]) {
+    const fine = devices.filter((d) => d.state === "ok" || d.state === "off_hours").length;
+    return { total: devices.length, fine, issues: devices.length - fine };
+}
+
+/**
+ * One row per attendance device with its state. Pass `feed` when the page
+ * already polls (Home shows the same figures in a tile); without it the strip
+ * polls on its own.
+ */
+export function DeviceHealthStrip({ feed }: { feed?: DeviceHealthFeed }) {
+    return feed ? <DeviceHealthPanel {...feed} /> : <LiveDeviceHealth />;
+}
+
+function LiveDeviceHealth() {
+    const feed = useDeviceHealth();
+    return <DeviceHealthPanel {...feed} />;
+}
+
+function DeviceHealthPanel({ devices, failed }: DeviceHealthFeed) {
     // Hidden until there is something to show; also stays hidden for users the
     // endpoint rejects (no attendance permission) instead of showing an error.
     if (!devices?.length) return null;
+    const { total, fine } = deviceHealthSummary(devices);
 
     return (
-        <div className="rounded-[2rem] border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-sm p-5">
-            <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-black font-outfit text-zinc-900 dark:text-zinc-50">Device health</h2>
-                {failed && <span className="text-xs text-rose-600 dark:text-rose-400">Couldn&apos;t refresh — showing last known</span>}
+        <Panel className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+                <h2 className="text-[15px] font-semibold text-ink">Device health</h2>
+                {failed ? (
+                    <span className="text-[12px] text-bad">Couldn&apos;t refresh. Showing last known.</span>
+                ) : (
+                    <span className="text-[12px] tabular-nums text-ink-3">
+                        {fine} of {total} as expected
+                    </span>
+                )}
             </div>
-            <div className="flex flex-wrap gap-2">
-                {devices?.map((d) => {
-                    const st = STATE_STYLE[d.state];
-                    const detail = d.state === "off_hours" && d.not_expected_reason
-                        ? `Not expected (${REASON_LABEL[d.not_expected_reason]})`
-                        : `${st.label} · ${ago(d.minutes_since)}`;
+            <ul className="-mb-px">
+                {devices.map((d) => {
+                    const st = STATE_META[d.state];
+                    const detail = d.state === "off_hours" && d.not_expected_reason ? `Not expected (${REASON_LABEL[d.not_expected_reason]})` : `${st.label} · ${ago(d.minutes_since)}`;
                     return (
-                        <div
+                        <li
                             key={d.sn}
                             title={`${d.name} (${d.sn})\nLast contact: ${formatServerTime(d.last_contact_at)}`}
-                            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${st.chip}`}
+                            className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5"
                         >
-                            <span className={`h-2 w-2 rounded-full ${st.dot}`} />
-                            <span className="font-semibold">{d.name}</span>
-                            <span className="opacity-80">{detail}</span>
-                        </div>
+                            <span className="truncate text-[13px] font-medium text-ink">{d.name}</span>
+                            <Status tone={st.tone}>{detail}</Status>
+                        </li>
                     );
                 })}
-            </div>
-        </div>
+            </ul>
+        </Panel>
     );
 }

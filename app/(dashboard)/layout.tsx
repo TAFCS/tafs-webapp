@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { LogOut, Home, Loader2 } from "lucide-react";
 import { GlobalHeader } from "@/components/layout/global-header";
+import { SideSlotContext } from "@/components/ui";
 import { ImpersonationBanner } from "@/components/layout/impersonation-banner";
 import { useAuth, useAuthState } from "@/context/AuthContext";
 import { NavigationProvider } from "@/context/NavigationContext";
@@ -50,6 +51,20 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     const { pendingApprovals } = useSelector((state: RootState) => state.supportTickets);
     const [pendingObjectionsCount, setPendingObjectionsCount] = useState(0);
     const [pendingNoticeCount, setPendingNoticeCount] = useState(0);
+    // The docked sidebar a page's "All filters" panel portals into
+    // (components/ui FilterLayout). Empty, it takes no room; it only docks
+    // when the content area can keep about 760px beside it.
+    const [sideEl, setSideEl] = useState<HTMLElement | null>(null);
+    const sideRef = useCallback((el: HTMLDivElement | null) => setSideEl(el), []);
+    const rowRef = useRef<HTMLDivElement>(null);
+    const [sideFits, setSideFits] = useState(false);
+    useEffect(() => {
+        const el = rowRef.current;
+        if (!el) return;
+        const ro = new ResizeObserver(([entry]) => setSideFits(entry.contentRect.width >= 1080));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
 
     useEffect(() => {
         const canReview = user?.role === "SUPER_ADMIN" || user?.permissions?.includes("hr.objections.review");
@@ -224,17 +239,22 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                 <ImpersonationBanner />
                 <GlobalHeader />
 
-                <main className="flex-1 overflow-y-auto w-full pb-8">
-                    <div className="mx-auto max-w-[1600px] p-4 md:p-6 lg:p-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                        {user && pathAllowed ? (
-                            children
-                        ) : (
-                            <div className="flex items-center justify-center py-24 text-zinc-400">
-                                <Loader2 className="h-6 w-6 animate-spin" />
+                <SideSlotContext.Provider value={{ el: sideEl, fits: sideFits }}>
+                    <div ref={rowRef} className="flex min-h-0 flex-1">
+                        <main className="min-w-0 flex-1 overflow-y-auto pb-8">
+                            <div className="mx-auto max-w-[1600px] p-4 md:p-6 lg:p-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                                {user && pathAllowed ? (
+                                    children
+                                ) : (
+                                    <div className="flex items-center justify-center py-24 text-zinc-400">
+                                        <Loader2 className="h-6 w-6 animate-spin" />
+                                    </div>
+                                )}
                             </div>
-                        )}
+                        </main>
+                        <div ref={sideRef} className="w-[324px] shrink-0 overflow-y-auto py-3 pr-3 empty:hidden" />
                     </div>
-                </main>
+                </SideSlotContext.Provider>
             </div>
         </div>
     );

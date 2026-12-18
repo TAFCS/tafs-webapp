@@ -177,6 +177,8 @@ export interface VouchersPagination {
 export interface VouchersState {
     items: VoucherItem[];
     isLoading: boolean;
+    /** The latest fetchVouchers call: an older one that lands later is ignored. */
+    latestFetchId: string | null;
     error: string | null;
     activeFilters: VoucherFilters;
     pagination: VouchersPagination;
@@ -185,6 +187,7 @@ export interface VouchersState {
 const initialState: VouchersState = {
     items: [],
     isLoading: false,
+    latestFetchId: null,
     error: null,
     activeFilters: {},
     pagination: {
@@ -304,16 +307,21 @@ export const vouchersSlice = createSlice({
     },
     extraReducers: (builder) => {
         builder
-            .addCase(fetchVouchers.pending, (state) => {
+            // Filters apply as they change, so requests can overlap: only the
+            // latest one may set the rows, counts and loading state.
+            .addCase(fetchVouchers.pending, (state, action) => {
+                state.latestFetchId = action.meta.requestId;
                 state.isLoading = true;
                 state.error = null;
             })
-            .addCase(fetchVouchers.fulfilled, (state, action: PayloadAction<{ items: VoucherItem[]; pagination: VouchersPagination }>) => {
+            .addCase(fetchVouchers.fulfilled, (state, action) => {
+                if (action.meta.requestId !== state.latestFetchId) return;
                 state.isLoading = false;
                 state.items = action.payload.items;
                 state.pagination = action.payload.pagination;
             })
             .addCase(fetchVouchers.rejected, (state, action) => {
+                if (action.meta.requestId !== state.latestFetchId) return;
                 state.isLoading = false;
                 state.error = action.payload as string;
             })

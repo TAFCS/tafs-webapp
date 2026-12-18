@@ -2,8 +2,8 @@
 
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { PageHeader, StatCard, type TileTone } from "@/components/ui";
 import { useAuthState } from "@/context/AuthContext";
 import { NAV_MODULES, type NavItem, collapseFolders, visibleModulesForUser } from "@/lib/nav-config";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
@@ -18,51 +18,39 @@ import { useSupportTicketsAccess } from "@/hooks/use-support-tickets-access";
 import { useNoticeBoardAccess } from "@/hooks/use-notice-board-access";
 import { noticeBoardService } from "@/lib/notice-board.service";
 
-// Stat cards per module — wire to APIs as they become available
-const MODULE_STATS: Record<string, { label: string; value: string; sub?: string; subColor?: string }[]> = {
-    student: [
-        { label: "Total Enrolled", value: "—" },
-        { label: "New Registrations", value: "—" },
-        { label: "Active Families", value: "—" },
-        { label: "Open Transfers", value: "—" },
-    ],
-    finance: [
-        { label: "Fees Collected", value: "—" },
-        { label: "Outstanding", value: "—" },
-        { label: "Vouchers Issued", value: "—" },
-        { label: "Collection Rate", value: "—" },
-    ],
-    communication: [
-        { label: "Open Tickets", value: "—" },
-        { label: "Announcements", value: "—" },
-        { label: "Unread", value: "—" },
-        { label: "Resolved Today", value: "—" },
-    ],
-    hr: [
-        { label: "Total Staff", value: "—" },
-        { label: "On Leave", value: "—" },
-        { label: "Departments", value: "—" },
-        { label: "Payroll Runs", value: "—" },
-    ],
-    attendance: [
-        { label: "Present (Staff)", value: "—" },
-        { label: "Present (Students)", value: "—" },
-        { label: "Absent", value: "—" },
-        { label: "Late Arrivals", value: "—" },
-    ],
-    "school-setup": [
-        { label: "Campuses", value: "—" },
-        { label: "Classes", value: "—" },
-        { label: "Sections", value: "—" },
-        { label: "Fee Types", value: "—" },
-    ],
-    system: [
-        { label: "Total Users", value: "—" },
-        { label: "Roles Defined", value: "—" },
-        { label: "Last Backup", value: "—" },
-        { label: "Active Sessions", value: "—" },
-    ],
+// The figures each module's page shows, by the label /v1/analytics/module-stats returns them under.
+const MODULE_STATS: Record<string, string[]> = {
+    student: ["Total Enrolled", "New Registrations", "Active Families", "Open Transfers"],
+    finance: ["Fees Collected", "Outstanding", "Vouchers Issued", "Collection Rate"],
+    communication: ["Open Tickets", "Announcements", "Unread", "Resolved Today"],
+    hr: ["Total Staff", "On Leave", "Departments", "Payroll Runs"],
+    attendance: ["Present (Staff)", "Present (Students)", "Absent", "Late Arrivals"],
+    "school-setup": ["Campuses", "Classes", "Sections", "Fee Types"],
+    system: ["Total Users", "Roles Defined", "Last Backup", "Active Sessions"],
 };
+
+type ModuleStats = Record<string, Record<string, string | number | null | undefined>>;
+
+/** Tile tones by position: the headline figure peach, the next blue, the rest neutral. */
+const TONES: TileTone[] = ["peach", "blue"];
+
+/** Sentence case for a stat label: "Fees Collected" → "Fees collected". Leaves acronyms alone. */
+function sentenceCase(label: string) {
+    return label
+        .split(" ")
+        .map((w, i) => (i === 0 || /^[A-Z0-9]{2,}$/.test(w) ? w : w.replace(/^\(?[A-Z]/, (c) => c.toLowerCase())))
+        .join(" ");
+}
+
+function formatStat(label: string, raw: string | number | null | undefined): string {
+    if (raw === undefined || raw === null) return "—";
+    const n = Number(raw);
+    // Some figures are words, not numbers ("Last Backup": "Never" or a date).
+    if (typeof raw === "string" && Number.isNaN(n)) return raw;
+    if (label === "Fees Collected" || label === "Outstanding") return `Rs. ${Math.round(n).toLocaleString()}`;
+    if (label === "Collection Rate") return `${n.toFixed(1)}%`;
+    return n.toLocaleString();
+}
 
 function ModuleParamSync() {
     const searchParams = useSearchParams();
@@ -71,11 +59,20 @@ function ModuleParamSync() {
 
     useEffect(() => {
         if (!moduleParam) return;
-        const mod = NAV_MODULES.find(m => m.id === moduleParam);
+        const mod = NAV_MODULES.find((m) => m.id === moduleParam);
         if (mod) setActiveModule(mod.id, mod.name);
     }, [moduleParam, setActiveModule]);
 
     return null;
+}
+
+/** A pending count on a tile: orange, like the unread dot. */
+function CountBadge({ count, label }: { count: number; label: string }) {
+    return (
+        <span title={label} aria-label={label} className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-highlight-ink px-1.5 text-[11px] font-semibold tabular-nums text-white">
+            {count}
+        </span>
+    );
 }
 
 export default function DashboardPage() {
@@ -85,26 +82,19 @@ export default function DashboardPage() {
     const objectionsAccess = useAttendanceObjectionsAccess();
     const ticketsAccess = useSupportTicketsAccess();
     const noticeAccess = useNoticeBoardAccess();
-    const [statsData, setStatsData] = useState<any>(null);
+    const [statsData, setStatsData] = useState<ModuleStats | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const { pendingApprovals } = useSelector((s: RootState) => s.supportTickets);
     const [pendingObjectionsCount, setPendingObjectionsCount] = useState(0);
     const [pendingNoticeCount, setPendingNoticeCount] = useState(0);
 
+    const canViewObjections = objectionsAccess.can("view");
     useEffect(() => {
-        if (objectionsAccess.can("view")) {
-            attendanceObjectionsService.countPending().then(setPendingObjectionsCount).catch(() => {});
-        } else {
-            setPendingObjectionsCount(0);
-        }
-    }, [objectionsAccess]);
+        if (canViewObjections) attendanceObjectionsService.countPending().then(setPendingObjectionsCount).catch(() => {});
+    }, [canViewObjections]);
 
     useEffect(() => {
-        if (noticeAccess.isSuperAdmin) {
-            noticeBoardService.countPending().then(setPendingNoticeCount).catch(() => {});
-        } else {
-            setPendingNoticeCount(0);
-        }
+        if (noticeAccess.isSuperAdmin) noticeBoardService.countPending().then(setPendingNoticeCount).catch(() => {});
     }, [noticeAccess.isSuperAdmin]);
 
     useEffect(() => {
@@ -124,7 +114,7 @@ export default function DashboardPage() {
     }, []);
 
     const visibleModules = visibleModulesForUser(user, modules);
-    const activeModule = visibleModules.find(m => m.id === activeModuleId) ?? visibleModules[0];
+    const activeModule = visibleModules.find((m) => m.id === activeModuleId) ?? visibleModules[0];
     // A folder group (EC Fees inside Finance) shows as one tile that opens its own page.
     const visibleItems = activeModule ? collapseFolders(activeModule.id, activeModule.items) : [];
 
@@ -134,146 +124,97 @@ export default function DashboardPage() {
     // item is hidden never renders a lonely heading.
     const itemSections = visibleItems.reduce<{ label: string; items: NavItem[] }[]>((acc, item) => {
         const label = item.group ?? "Pages";
-        const section = acc.find(s => s.label === label);
+        const section = acc.find((s) => s.label === label);
         if (section) section.items.push(item);
         else acc.push({ label, items: [item] });
         return acc;
     }, []);
+    const showSectionHeadings = !(itemSections.length === 1 && itemSections[0].label === "Pages");
 
-
-    const stats = (MODULE_STATS[activeModule?.id ?? ""] ?? []).map(stat => {
-        if (!statsData || !statsData[activeModule?.id]) return stat;
-        const apiValue = statsData[activeModule.id][stat.label];
-        if (apiValue === undefined || apiValue === null) return stat;
-
-        let formattedValue = String(apiValue);
-        if (stat.label === "Fees Collected" || stat.label === "Outstanding") {
-            formattedValue = `Rs. ${Math.round(Number(apiValue)).toLocaleString()}`;
-        } else if (stat.label === "Collection Rate") {
-            formattedValue = `${Number(apiValue).toFixed(1)}%`;
-        } else {
-            formattedValue = Number(apiValue).toLocaleString();
-        }
-
-        return { ...stat, value: formattedValue };
-    });
+    const moduleStats = activeModule ? statsData?.[activeModule.id] : undefined;
+    const stats = (MODULE_STATS[activeModule?.id ?? ""] ?? []).map((label) => ({ label, value: formatStat(label, moduleStats?.[label]) }));
+    // Finance's headline (fees collected) carries the collection rate as its bar.
+    const collectionRate = Number(moduleStats?.["Collection Rate"]);
+    const headlineProgress = activeModule?.id === "finance" && moduleStats?.["Collection Rate"] != null && Number.isFinite(collectionRate) ? collectionRate / 100 : undefined;
 
     // Keep header in sync with whichever module is shown
     useEffect(() => {
         if (activeModule && !activeModuleId) {
             setActiveModule(activeModule.id, activeModule.name);
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeModule?.id]);
+
+    const pendingFor = (href: string): number => {
+        if (href === "/support-tickets" && ticketsAccess.can("manage_replies")) return pendingApprovals.length;
+        if (href === "/notice-board" && noticeAccess.isSuperAdmin) return pendingNoticeCount;
+        if (href === "/hr/objections" && canViewObjections) return pendingObjectionsCount;
+        return 0;
+    };
 
     return (
         <>
-        <Suspense fallback={null}><ModuleParamSync /></Suspense>
-        <AnimatePresence mode="wait">
+            <Suspense fallback={null}>
+                <ModuleParamSync />
+            </Suspense>
             {activeModule && (
-                <motion.div
-                    key={activeModule.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.15, ease: "easeOut" }}
-                    className="space-y-7"
-                >
-                    {/* Module Header */}
-                    <div className="flex items-center gap-4">
-                        <div className={`p-3 rounded-2xl ${activeModule.bg} ${activeModule.color} shadow-sm`}>
-                            <activeModule.icon className="h-6 w-6" />
-                        </div>
-                        <div>
-                            <h1 className="text-xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-                                {activeModule.name}
-                            </h1>
-                            <p className="text-[13px] text-zinc-400 font-medium mt-0.5 leading-snug">
-                                {activeModule.description}
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Stat Cards */}
-                    {stats.length > 0 && (
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                            {stats.map((stat, i) => (
-                                <div
-                                    key={i}
-                                    className="bg-white dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800/80 rounded-2xl p-4 flex flex-col justify-between min-h-[96px]"
-                                >
-                                    <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.15em] leading-tight">
-                                        {stat.label}
-                                    </p>
-                                    {isLoading ? (
-                                        <div className="h-8 w-24 bg-zinc-100 dark:bg-zinc-800/60 animate-pulse rounded-lg mt-2" />
-                                    ) : (
-                                        <p className="text-3xl font-black text-zinc-900 dark:text-zinc-50 mt-2 font-outfit tracking-tight">
-                                            {stat.value}
-                                        </p>
-                                    )}
-                                    {stat.sub && !isLoading && (
-                                        <p className={`text-xs font-bold mt-1 ${stat.subColor ?? "text-zinc-400"}`}>
-                                            {stat.sub}
-                                        </p>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    )}
+                <div className="space-y-8">
+                    <PageHeader
+                        title={activeModule.name}
+                        subtitle={activeModule.description}
+                        tiles={
+                            stats.length > 0 ? (
+                                <>
+                                    {stats.map((stat, i) => (
+                                        <StatCard
+                                            key={stat.label}
+                                            tone={TONES[i] ?? "neutral"}
+                                            label={sentenceCase(stat.label)}
+                                            value={stat.value}
+                                            loading={isLoading}
+                                            progress={i === 0 ? headlineProgress : undefined}
+                                        />
+                                    ))}
+                                </>
+                            ) : undefined
+                        }
+                    />
 
                     {activeModule.id === "attendance" && <DeviceHealthStrip />}
 
-                    {/* Page Grid, one block per section */}
-                    <div className="space-y-7">
-                        {itemSections.map(section => (
-                            <div key={section.label}>
-                                <p className="text-[10px] font-black text-zinc-400 dark:text-zinc-600 uppercase tracking-[0.25em] mb-4">
-                                    {section.label}
-                                </p>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                    {section.items.map(item => (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            className="group bg-white dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800/80 hover:border-indigo-300 dark:hover:border-indigo-700 rounded-2xl p-5 flex flex-col gap-3 transition-all duration-150 hover:shadow-md relative"
-                                        >
-                                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${activeModule.bg} ${activeModule.color} transition-transform duration-150 group-hover:scale-110`}>
-                                                <item.icon className="h-5 w-5" />
-                                            </div>
-                                            {item.href === "/support-tickets" && ticketsAccess.can("manage_replies") && pendingApprovals.length > 0 && (
-                                                <span className="absolute top-5 right-5 inline-flex items-center justify-center px-2 py-1 text-[10px] font-black leading-none text-white bg-rose-600 rounded-full animate-pulse">
-                                                    {pendingApprovals.length}
+                    {/* Page tiles, one block per section */}
+                    <div className="space-y-8">
+                        {itemSections.map((section) => (
+                            <section key={section.label} aria-label={section.label}>
+                                {showSectionHeadings && <h2 className="mb-3 text-[15px] font-semibold text-ink">{section.label}</h2>}
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                    {section.items.map((item) => {
+                                        const pending = pendingFor(item.href);
+                                        return (
+                                            <Link
+                                                key={item.href}
+                                                href={item.href}
+                                                className="flex items-start gap-3 rounded-xl border border-line bg-canvas p-4 transition-colors duration-100 hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                                            >
+                                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
+                                                    <item.icon className="h-[18px] w-[18px]" aria-hidden />
                                                 </span>
-                                            )}
-                                            {item.href === "/notice-board" && noticeAccess.isSuperAdmin && pendingNoticeCount > 0 && (
-                                                <span className="absolute top-5 right-5 inline-flex items-center justify-center px-2 py-1 text-[10px] font-black leading-none text-white bg-amber-500 rounded-full animate-pulse">
-                                                    {pendingNoticeCount}
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block text-[14px] font-medium text-ink">{item.name}</span>
+                                                    <span title={item.description} className="mt-0.5 block truncate text-[12px] text-ink-3">
+                                                        {item.description}
+                                                    </span>
                                                 </span>
-                                            )}
-                                            {item.href === "/hr/objections" && objectionsAccess.can("view") && pendingObjectionsCount > 0 && (
-                                                <span className="absolute top-5 right-5 inline-flex items-center justify-center px-2 py-1 text-[10px] font-black leading-none text-white bg-amber-500 rounded-full animate-pulse">
-                                                    {pendingObjectionsCount}
-                                                </span>
-                                            )}
-                                            <div className="flex-1">
-                                                <p className="font-black text-zinc-900 dark:text-zinc-50 text-sm tracking-tight">
-                                                    {item.name}
-                                                </p>
-                                                <p className="text-[12px] text-zinc-400 font-medium mt-0.5 leading-snug">
-                                                    {item.description}
-                                                </p>
-                                            </div>
-                                        </Link>
-                                    ))}
+                                                {pending > 0 && <CountBadge count={pending} label={`${pending} pending`} />}
+                                            </Link>
+                                        );
+                                    })}
                                 </div>
-                            </div>
+                            </section>
                         ))}
                     </div>
-
-                </motion.div>
+                </div>
             )}
-        </AnimatePresence>
         </>
     );
 }
-

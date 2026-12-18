@@ -4,8 +4,19 @@ Read this before touching any UI. It is the contract for how TAFSync looks and
 behaves. Like `CLAUDE.md`, these are rules, not taste: if a screen breaks one,
 the screen is wrong.
 
-The reference implementation is `app/portfolio/`. When in doubt, copy what it
-does.
+Three things keep every screen consistent, and a redesign uses all three:
+
+1. **This file**: the rules, the page recipes (§12) and the revamp steps (§13).
+2. **The kit** in `src/components/ui/` (import from `@/components/ui`): every
+   control, tile, filter and sheet described here, built once (§11). A page
+   composes the kit and the tokens; it does not restyle its own buttons.
+3. **The tokens** in `app/globals.css` (§2): the only colours a page uses.
+
+Pages already built this way, to copy from: Home, a module's tiles
+(`/dashboard`), Vouchers, Single Voucher Issuance (`/fee-challan`), Student
+Overrides (`/studentwise-fees`), Activity Logs and People & Access. The
+portfolio (`app/portfolio/`) shows the same screens on made-up data, inside
+the target frame (§5).
 
 ---
 
@@ -77,7 +88,7 @@ Tokens live in `app/globals.css` under `@theme`.
 | `--color-ok` | `#1F7A45` | Paid, done, active |
 | `--color-warn` | `#A35B12` | Partial, pending, needs attention |
 | `--color-bad` | `#B42318` | Overdue, error, destructive |
-| `--color-info` | `#255A94` | Issued, in progress (same as accent) |
+| `--color-brand` | `#255A94` | Issued, in progress (same as accent) |
 
 Each status colour has a `-tint` (`ok-tint`, `warn-tint`, `bad-tint`) for
 diff rows and settled/failed backgrounds. Tints are flat fills, never
@@ -95,7 +106,11 @@ Rules:
 - Status colour goes on a **dot or the text**, not a filled pill. Tints are for
   whole rows or blocks (a diff line, a settled month), not for badges.
 - Destructive buttons are neutral until hover/confirm; the confirm step is red.
-- No dark mode work until the light theme follows this file.
+- No dark mode work until the light theme follows this file. The app is
+  forced light, so a redesigned page drops every `dark:` class.
+- **Tokens only.** A redesigned page uses no raw palette classes (`zinc-`,
+  `slate-`, `gray-`, `blue-`, `emerald-`, `rose-`, `amber-`…). §13 maps the
+  common ones.
 
 ## 2b. Brand colour
 
@@ -166,7 +181,7 @@ without a typewriter look. Mono is for code only.
 - Surfaces: the page sits on the white app panel inside the navy frame.
   Tables and lists sit in white `rounded-xl` cards with a 1px `line` border.
   One level of card; never a card inside a card.
-- Borders: 1px `line`. Inputs have no border at rest (they are filled).
+- Borders: 1px `line`, inputs included (white with a hairline, §6).
 - Shadows, all neutral black, never tinted:
   - `shadow-thumb`: raised controls only: buttons, the segmented thumb, the
     switch knob.
@@ -202,7 +217,12 @@ Every page in the app has the same skeleton, in this order:
   user, modules with the open module's pages, sign out) and one white panel,
   16px radius, inset 12px, that the page scrolls in, with a right sidebar
   slot a page's filters panel docks into. No top bar: the page header carries
-  the breadcrumb, the actions and the notifications bell.
+  the breadcrumb, the actions and the notifications bell. The portfolio runs
+  in this frame. The working app still has its icon rail and top header
+  (`app/(dashboard)/layout.tsx`); it already has the docking slot
+  (`SideSlotContext`), which takes no room until a page's filters panel opens
+  in it. Moving the app onto the frame is one change to that layout, done for
+  every page at once.
 - **One primary action per page**, top right. Everything else is secondary or
   lives in the row / toolbar.
 - Content max width: 1200px for tables, 720px for forms, 65ch for prose.
@@ -226,15 +246,18 @@ Every page in the app has the same skeleton, in this order:
 - Destructive confirm: `bg-bad text-white`, only inside a confirmation.
 - Disabled: 50% opacity **and** a `title` saying why.
 
-**Input / select**: 32px, 8px radius, filled `fill`, no border. Focus turns it
-white with a 1px `accent` border and a 3px `accent` ring at 20% (the system
-focus ring; solid, never blurred). Selects show the ⇅ chevrons. Label above, 13px/500 `ink`; help text below, 12px
-`ink-3`. Every input has a visible label and its unit (see memory rule).
+**Input / select** (`inputCls`, `Select`): 36px, 8px radius, white with a 1px
+`line` border (`line-strong` on hover), so it reads on white and on a tinted
+panel alike. Focus turns the border `brand` with a 3px `brand` ring at 20%
+(solid, never blurred). Selects show the ⇅ chevrons. Label above
+(`FieldLabel`, 12px/500 `ink-2`); help text below, one line, 12px `ink-3`.
+Every input has a visible label and its unit. Inline grid cells are the one
+exception: borderless until hover (`fill`) or focus (the ring).
 
 **Filters (multi-select, per CLAUDE.md Rule 1)**: a data page never shows
 every filter at once. Its toolbar is one row:
 - **Search** first: a 36px grey pill.
-- **At most three quick pills**, the filters people use most (`FilterDropdown`).
+- **At most three quick pills**, the filters people use most (`FilterPill`).
   A pill is labelled with its own name (`Campus`, `Campus: North`,
   `Class · 2`): `fill` at rest, `brand-ink` with white text when set. It opens
   a checklist menu: a checkbox and a count per value, grouped when the values
@@ -245,7 +268,7 @@ every filter at once. Its toolbar is one row:
   opens the **filters panel** (`FiltersPanel`): a flat `brand-tint` block,
   300px, docked as the app panel's right sidebar (full height, 12px in from
   its edges, scrolling on its own while the page scrolls beside it), holding
-  every filter, the quick ones included. Short lists are checklists with counts (`CheckList`); two or three
+  every filter, the quick ones included, in `FilterGroup` blocks. Short lists are checklists with counts (`CheckList`); two or three
   important values are big toggles (`ToggleTiles`); longer value sets are
   small pills (`ChoicePills`); dates are labelled fields. Changes apply as they
   are made; there is no Apply button. The panel is closed until opened, is
@@ -256,8 +279,13 @@ every filter at once. Its toolbar is one row:
 
 The pills and the panel change the same state, so they always agree. Each
 option's count is what picking it would show, given the other filters. Empty
-means all. State round-trips through the URL in the app (the portfolio's
-fixtures keep it in memory).
+means all. The page owns the state as arrays and round-trips it through the
+URL as comma-joined params (`serializeIds` in
+`src/components/filters/filter-params.ts`); the portfolio keeps it in memory.
+Wrap the toolbar and content in `FilterLayout` and keep the panel's open state
+with `useFiltersPanel("<page>")`. The legacy field-style `FilterDropdown` in
+`src/components/filters/` stays for forms and older pages; a redesigned list
+page uses `FilterPill`.
 
 **Stat tile** (`StatCard`): a flat tinted block, 12px radius, no border or
 shadow. Label 13/500 `ink-2`, figure 26/700, an optional orange progress bar
@@ -283,8 +311,24 @@ count beside the label (orange when active). Two-way choices inside a form
 stay a segmented control (grey track, white raised thumb).
 
 **Sheets (modal, drawer)**: 14px radius, `shadow-window`, backdrop black at
-25% with no blur. Title 17px (modal) or 20px (drawer); a round grey close
+25% with no blur. Esc closes; a click on the backdrop closes too, except on a
+sheet holding a form (`closeOnBackdrop={false}`), where a stray click must not
+throw away what was typed. Title 17px (modal) or 20px (drawer); a round grey close
 button top right; actions in a footer on `sunken`, primary on the right.
+
+**Settings block** (`Block` + `SettingRow`): a white card with a small
+`brand-tint` icon tile and a title; each rule is one row with its name, one
+short hint, and its control (`Switch`, `Segmented`, an amount) on the right.
+This replaces paragraphs of explanation and rows of checkboxes.
+
+**State line** (`StatusPill`): where a draft or record stands, as pills in one
+line under the tiles ("3 unsaved changes · Discard", "4 locked by vouchers",
+"2025-2026 is settled"), instead of stacked info banners. `Banner` is kept for
+a warning the person must act on, and is one or two lines.
+
+**Steps**: a workflow with stages shows them as a strip of pills: done
+`ok-tint` with a check, current `brand-ink` with an orange number, later ones
+`fill`. A done step is clickable to go back.
 
 **Empty state**: one line saying what is missing and one action. Distinguish
 "nothing matches your filters" (offer Clear) from "nothing here yet" (offer
@@ -348,7 +392,9 @@ working app, within these rules:
 
 Before a UI change is done, every box is true:
 
-- [ ] Nothing from §1 is on the screen (`grep -E "gradient|backdrop-blur|shadow-.*/|font-black|rounded-(2|3)xl|indigo|violet|fuchsia"` returns nothing new).
+- [ ] Nothing from §1 is on the screen (`grep -E "gradient|backdrop-blur|blur-|drop-shadow|shadow-(md|lg|xl|2xl)|shadow-.*/|font-black|rounded-(2|3)xl|indigo|violet|fuchsia|animate-(ping|bounce)"` returns nothing new; `rounded-2xl` only on `InkBand` and the app panel).
+- [ ] Tokens only: `grep -E "(bg|text|border|ring)-(zinc|slate|gray|neutral|stone|blue|sky|emerald|green|red|rose|amber|orange|yellow|teal|purple)-[0-9]|dark:"` on the page returns nothing.
+- [ ] Built from `@/components/ui`; nothing the kit already has is restyled by hand.
 - [ ] The page follows §5: breadcrumb, title, one sentence, one primary action.
 - [ ] At most one accent-coloured and one orange thing per region.
 - [ ] Numbers right-aligned and tabular; money formatted the same everywhere.
@@ -358,6 +404,109 @@ Before a UI change is done, every box is true:
 - [ ] Empty, loading and error states exist and read differently.
 - [ ] Works at 375px wide: the table scrolls horizontally, the toolbar wraps.
 - [ ] Keyboard: everything focusable, visible focus ring, Esc closes overlays.
+
+---
+
+## 11. The kit (`src/components/ui/`)
+
+Import everything from `@/components/ui`. If a page needs something the kit
+lacks, add it to the kit (with a line here) rather than styling it in the
+page, so the next page gets it too.
+
+| Need | Use |
+|---|---|
+| Page opening: breadcrumb, title, one sentence, actions, tiles | `PageHeader` (`tiles` prop), breadcrumb from the nav by path (`crumbForPath`) |
+| A headline figure | `StatCard` (tones `peach`, `blue`, `neutral`, `green`; `progress`, `valueTone="bad"`, `onClick` + `active` to filter) |
+| Any action | `Button` (`cta` once per page, `primary` in sheets, `secondary`, `ghost`, `ink`, `onInk`, `danger`); `buttonCls()` for a `Link`; `IconButton` for icon-only |
+| Text, number, date fields | `inputCls`, `FieldLabel`, `Field`, `Select`, `Checkbox`, `Switch`, `Segmented` |
+| A card | `Panel` (tables, lists), `Block` (titled card with icon tile), `SettingRow` (one rule) |
+| The thing a page is about (a student, a run) | `InkBand` with `InkChip` facts and `onInk` buttons |
+| Where things stand | `StatusPill` in a line; `Banner` only for a must-act warning |
+| Status in a row | `Status` (dot + word), `Tag` for categories and adjustments |
+| People | `Avatar`, `initialsOf` |
+| Nothing to show | `EmptyState` (icon, line, action) |
+| Tables | `th` (`thNum` for money and counts), `td`, `num`, `rowCls` class constants inside a `Panel` |
+| Toolbar | `SearchPill`, `FilterPill`, `AllFiltersButton`, `FilterChips` |
+| Every filter | `FilterLayout`, `FiltersPanel`, `FilterGroup`, `CheckList`, `ToggleTiles`, `ChoicePills`, `DateField`, `useFiltersPanel`, `toggleIn` |
+| Tabs | `Tabs` (pills, with counts) |
+| Sheets | `Modal` (confirmations, short forms), `Drawer` (details, long forms), `CloseButton` |
+
+Toasts stay `react-hot-toast`.
+
+**Overriding a kit class.** Tailwind sorts utilities that set the same
+property by name, not by the order you write them, and the app has no class
+merger. So `cx(inputCls, "w-24")` stays full width and `cx(td, "text-[12px]")`
+stays 13px. Use the size-less base (`inputBox` plus your own `h-`, `w-`, `px-`),
+put the size on a wrapper or an inner span, or add a variant to the kit. Do not
+reach for `!important`.
+
+---
+
+## 12. Page recipes
+
+Pick the recipe by what the page is for. Each is built from the kit.
+
+**List page** (Vouchers, Activity Logs, People & Access): `PageHeader` with
+tiles (the figures people check first; a tile that needs action filters the
+list when clicked) → toolbar (search, ≤ 3 `FilterPill`, `AllFiltersButton`) →
+`FilterChips` with the row count → the table in a `Panel` → pagination or
+totals in the table footer. Every filter in the `FiltersPanel`. Row details
+open in a `Drawer`.
+
+**Workflow page** (Single Voucher Issuance): `PageHeader` → step strip →
+two columns on wide screens: the current step on the left as `Block` cards
+with `SettingRow` rules, and on the right a sticky column with the subject
+(student card) and 2×2 `StatCard` tiles of what the run will do. The last step
+shows one card per output (a voucher per fee date) with its actions in a grey
+footer. One `cta` moves to the next step.
+
+**Record page** (Student Overrides): `PageHeader` with the save action as the
+`cta` (count of unsaved changes on it) → the record on an `InkBand` (avatar,
+name, ids, search and year on the band, facts as `InkChip`s) → tiles → one
+line of `StatusPill`s for the draft → the editable grid in a `Panel` with its
+own small toolbar in the card header, rows grouped under `sunken` group rows
+with their subtotals → related lists (discounts, plans) as `Panel`s side by
+side → rare or risky actions as small ghost buttons at the very bottom.
+
+**Hub page** (Home, a module's tiles): `PageHeader` with a greeting or the
+module name and tiles → quick actions and alerts in `Panel`s with hairline
+rows → module tiles as white cards with a `brand-tint` icon tile, name and one
+line, grouped under small headings.
+
+---
+
+## 13. Revamping a page
+
+1. Read this file, CLAUDE.md (Rules 1 and 2) and the nearest recipe's page.
+2. Keep every behaviour: API calls, permission checks, URL params and their
+   format, keyboard handling, loading and error states. A revamp changes how
+   it looks, not what it does.
+3. Swap the header for `PageHeader`, the figures for `StatCard` tiles, the
+   filter bar for the toolbar + panel, buttons and fields for the kit's.
+4. Cut text: no explanatory paragraphs. A hint is one line; anything longer
+   goes into a `title` tooltip or is dropped if the screen already says it.
+5. Replace raw palette classes with tokens and drop `dark:` classes:
+
+| Old | Token |
+|---|---|
+| `bg-white` | `bg-canvas` |
+| `bg-zinc-50`, `bg-gray-50`, `bg-slate-50` | `bg-sunken` |
+| `bg-zinc-100` | `bg-fill` (hover `bg-fill-2`) |
+| `border-zinc-100/200` | `border-line` |
+| `border-zinc-300` | `border-line-strong` |
+| `text-zinc-900/800` | `text-ink` |
+| `text-zinc-700/600` | `text-ink-2` |
+| `text-zinc-500/400` | `text-ink-3` |
+| `bg-primary`, `text-primary`, `blue-600` | `bg-brand`, `text-brand` |
+| `bg-blue-50`, `bg-primary/10` | `bg-brand-tint` |
+| `emerald-*` / `green-*` | `ok`, `ok-tint` |
+| `amber-*` | `warn`, `warn-tint` |
+| `rose-*` / `red-*` | `bad`, `bad-tint` |
+| `orange-*`, `secondary` | `highlight`, `highlight-ink`, `highlight-tint` |
+
+6. If the page touches Employee Directory or People & Access, move its search
+   onto the server first (CLAUDE.md "Where these bite").
+7. Run §10, `tsc` and `eslint` on the page.
 
 ---
 

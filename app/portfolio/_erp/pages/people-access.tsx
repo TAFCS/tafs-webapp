@@ -375,7 +375,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                             ].map(([k, v]) => (
                                 <div key={k as string}>
                                     <FieldLabel>{k}</FieldLabel>
-                                    <div className={cx(fieldCls, "flex items-center border-transparent bg-fill text-ink", (k as string).includes("pay") && "tabular-nums")}>{v}</div>
+                                    <div className={cx(fieldCls, "flex h-8 w-full items-center border-transparent bg-fill px-3 text-ink", (k as string).includes("pay") && "tabular-nums")}>{v}</div>
                                 </div>
                             ))}
                             <div className="sm:col-span-2">

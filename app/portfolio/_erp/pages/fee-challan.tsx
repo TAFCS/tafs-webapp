@@ -22,7 +22,7 @@ import {
     UserSearch,
     type LucideIcon,
 } from "lucide-react";
-import { Button, Switch, Tag, cx, inputCls } from "../../_components/ui";
+import { Button, Switch, Tag, cx, inputBox, inputCls } from "../../_components/ui";
 import {
     BANKS,
     CURRENT_YEAR,
@@ -281,12 +281,12 @@ export function FeeChallanPage() {
                                 <div className="flex flex-wrap items-end gap-3">
                                     <div>
                                         <FieldLabel htmlFor="fc-from">Fee dates from</FieldLabel>
-                                        <input id="fc-from" type="date" className={cx(inputCls, "w-44 tabular-nums")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                                        <input id="fc-from" type="date" className={cx(inputBox, "h-8 w-44 px-3 tabular-nums")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
                                     </div>
                                     <ArrowRight className="mb-2 h-4 w-4 text-ink-3" aria-hidden />
                                     <div>
                                         <FieldLabel htmlFor="fc-to">To</FieldLabel>
-                                        <input id="fc-to" type="date" className={cx(inputCls, "w-44 tabular-nums")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                                        <input id="fc-to" type="date" className={cx(inputBox, "h-8 w-44 px-3 tabular-nums")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
                                     </div>
                                     <Button
                                         disabled={dateFrom === range.from && dateTo === range.to}
@@ -334,7 +334,7 @@ export function FeeChallanPage() {
                                                 {i < 2 && <span className="h-px flex-1 bg-line-strong" aria-hidden />}
                                             </div>
                                             <FieldLabel htmlFor={`fc-${k}`}>{label}</FieldLabel>
-                                            <input id={`fc-${k}`} type="date" className={cx(inputCls, "px-2 tabular-nums")} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
+                                            <input id={`fc-${k}`} type="date" className={cx(inputBox, "h-8 w-full px-2 tabular-nums")} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
                                         </div>
                                     ))}
                                 </div>
@@ -345,7 +345,7 @@ export function FeeChallanPage() {
                                     {s.applyLateFee && (
                                         <label className="flex items-center gap-2 text-[12px] text-ink-2">
                                             Rs
-                                            <input aria-label="Late fee amount in rupees" type="number" className={cx(inputCls, "w-24 tabular-nums")} value={s.lateFee} onChange={(e) => set({ lateFee: e.target.value })} />
+                                            <input aria-label="Late fee amount in rupees" type="number" className={cx(inputBox, "h-8 w-24 px-3 tabular-nums")} value={s.lateFee} onChange={(e) => set({ lateFee: e.target.value })} />
                                         </label>
                                     )}
                                     <Switch label="Late fee after the due date" checked={s.applyLateFee} onChange={(v) => set({ applyLateFee: v })} />
@@ -439,7 +439,7 @@ export function FeeChallanPage() {
                                                         {rp.apply && (
                                                             <label className="flex items-center gap-1.5">
                                                                 Rs
-                                                                <input aria-label="Reprint fee in rupees" type="number" className={cx(inputCls, "h-7 w-20 tabular-nums")} value={rp.amount} onChange={(e) => setReprint((x) => ({ ...x, [g.date]: { ...rp, amount: e.target.value } }))} />
+                                                                <input aria-label="Reprint fee in rupees" type="number" className={cx(inputBox, "h-7 w-20 px-2 tabular-nums")} value={rp.amount} onChange={(e) => setReprint((x) => ({ ...x, [g.date]: { ...rp, amount: e.target.value } }))} />
                                                             </label>
                                                         )}
                                                     </div>

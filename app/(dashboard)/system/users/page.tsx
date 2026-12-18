@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { Suspense, useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Users, UserPlus, Search, X, Check, UserCog,
-  Activity, UserCheck, UserMinus, Eye, Copy, Briefcase,
-  Link2, ChevronRight, ChevronDown, Smartphone, UserRoundCog,
+  Check, ChevronDown, ChevronRight, Copy, Eye, Link2, Smartphone,
+  UserCheck, UserMinus, UserPlus, UserRoundCog, Users, X,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import axios from "axios";
+import Link from "next/link";
 import api from "@/lib/api";
 import { toast } from "react-hot-toast";
 import { useAppSelector } from "@/store/hooks";
@@ -18,17 +18,17 @@ import { useEmployeeAccess } from "../../hr/employees/_components/use-employee-a
 import { hrService, type Department } from "@/lib/hr.service";
 import { campusesService, type Campus } from "@/lib/campuses.service";
 import { confirmDeactivationRoutingImpact } from "@/lib/ticket-routing.service";
-import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-
-type StaffRole =
-  | "SUPER_ADMIN" | "CAMPUS_ADMIN" | "PRINCIPAL" | "FINANCE_CLERK"
-  | "RECEPTIONIST" | "TEACHER" | "STAFF_EDITOR" | "GENERAL_RESPONDENT" | "EMPLOYEE";
-
-const STAFF_ROLES: StaffRole[] = [
-  "EMPLOYEE", "TEACHER", "RECEPTIONIST", "FINANCE_CLERK", "PRINCIPAL",
-  "STAFF_EDITOR", "GENERAL_RESPONDENT", "CAMPUS_ADMIN", "SUPER_ADMIN",
-];
+import {
+  AllFiltersButton, Avatar, Banner, Button, CheckList, Checkbox, ChoicePills, Drawer, EmptyState,
+  FieldLabel, FilterChips, FilterGroup, FilterLayout, FilterPill, FiltersPanel, IconButton, Modal,
+  PageHeader, Panel, SearchPill, Select, StatCard, Status, Tabs, Tag, ToggleTiles, buttonCls, cx, fieldCls,
+  inputCls, rowCls, td, th, useFiltersPanel, type FilterChip, type FilterOption,
+} from "@/components/ui";
+import {
+  STAFF_ROLES, roleLabel, usePeopleFilters,
+  type PayrollState, type PersonStatus, type StaffRole,
+} from "./_components/people-filters";
 
 interface EmployeeProfileSummary {
   id: number;
@@ -99,10 +99,10 @@ type ScopeOptions = Record<ScopeDimension, ScopeOption[]>;
 
 /**
  * `staffEffect` says what restricting the dimension does to STAFF records —
- * shown on the Scope tab and highlighted once the dimension is restricted.
- * Mirrors whereForEmployees in the backend's scope.types.ts: a restricted
- * dimension excludes employees with no value on it. Segments are academic,
- * so most non-teaching staff have none — the case people trip over.
+ * shown on the Scope tab once the dimension is restricted. Mirrors
+ * whereForEmployees in the backend's scope.types.ts: a restricted dimension
+ * excludes employees with no value on it. Segments are academic, so most
+ * non-teaching staff have none — the case people trip over.
  */
 const SCOPE_DIMENSIONS: { key: ScopeDimension; label: string; hint: string; staffEffect: string }[] = [
   {
@@ -116,19 +116,19 @@ const SCOPE_DIMENSIONS: { key: ScopeDimension; label: string; hint: string; staf
     label: "Segments",
     hint: "Pre-primary, primary, secondary…",
     staffEffect:
-      "Selecting any segment limits staff to those who have a segment set — teachers and some academic admin. Guards, maids, drivers, office and other support staff have no segment and will be hidden. Leave on All to include them.",
+      "Only staff with a segment set (teachers and some academic admin). Guards, maids, drivers, office and other support staff have none and will be hidden. Leave on All to include them.",
   },
   {
     key: "classes",
     label: "Classes",
     hint: "Narrowed by the chosen segments",
-    staffEffect: "Students only — does not narrow staff.",
+    staffEffect: "Students only; does not narrow staff.",
   },
   {
     key: "sections",
     label: "Sections",
     hint: "Sections within those classes",
-    staffEffect: "Students only — does not narrow staff.",
+    staffEffect: "Students only; does not narrow staff.",
   },
   {
     key: "departments",
@@ -144,37 +144,130 @@ const SCOPE_DIMENSIONS: { key: ScopeDimension; label: string; hint: string; staf
   },
 ];
 
+interface AccessPack {
+  id: string;
+  name: string;
+  description: string | null;
+  is_system: boolean;
+  tileIds: string[];
+  tileActions: TileActionRef[];
+}
+
 interface UserAccessState {
   role: StaffRole;
   roleTileIds: string[];
   packIds: string[];
   assignedPacks: { id: string; name: string }[];
-  allPacks: { id: string; name: string; description: string | null; is_system: boolean; tileIds: string[]; tileActions: TileActionRef[] }[];
+  allPacks: AccessPack[];
   grants: { tileId: string; allow: boolean; note: string | null }[];
   actionGrants: { tileId: string; actionId: string; allow: boolean; note: string | null }[];
   scope: UserScope;
 }
 
+/** GET /v1/access/packs, as the create drawer reads it. */
+interface PackRow {
+  id: string;
+  name: string;
+  description: string | null;
+  is_system: boolean;
+  tiles?: { tile_id: string }[];
+  tileActions?: TileActionRef[];
+}
+
 type DrawerTab = "identity" | "job" | "access" | "scope";
 
-function StatusBadge({ active }: { active: boolean }) {
+const DRAWER_TABS: { id: DrawerTab; label: string }[] = [
+  { id: "identity", label: "Identity" },
+  { id: "job", label: "Job" },
+  { id: "access", label: "Access" },
+  { id: "scope", label: "Scope" },
+];
+
+/** The API's message for a failed request, else the fallback. */
+function apiMessage(error: unknown, fallback: string): string {
+  const message = axios.isAxiosError<{ message?: string | string[] }>(error) ? error.response?.data?.message : undefined;
+  if (Array.isArray(message)) return message.join(", ") || fallback;
+  return message || fallback;
+}
+
+/** The campus a person counts under: their employee record's, else the account's own (as the API scopes it). */
+const campusIdOf = (u: StaffUser) => (u.employee_profile ? u.employee_profile.campus_id : u.campus_id);
+const campusNameOf = (u: StaffUser) =>
+  (u.employee_profile ? u.employee_profile.campuses?.campus_name : u.campuses?.campus_name) ?? null;
+
+type PeopleDim = "role" | "status" | "campus" | "department" | "payroll";
+
+function AllowDeny({
+  state, onAllow, onDeny, allowDisabled, allowTitle, small,
+}: {
+  state: "allowed" | "denied";
+  onAllow: () => void;
+  onDeny: () => void;
+  allowDisabled?: boolean;
+  allowTitle: string;
+  small?: boolean;
+}) {
+  const size = small ? "h-6 w-6" : "h-7 w-7";
+  const icon = small ? "h-3 w-3" : "h-3.5 w-3.5";
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${active ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-rose-50 text-rose-700"}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${active ? "bg-emerald-500 animate-pulse" : "bg-rose-500"}`} />
-      {active ? "Active" : "Inactive"}
-    </span>
+    <div className="flex shrink-0 gap-1">
+      <button
+        type="button"
+        title={allowTitle}
+        aria-label="Allow"
+        aria-pressed={state === "allowed"}
+        disabled={allowDisabled}
+        onClick={onAllow}
+        className={cx(size, "flex items-center justify-center rounded-lg border transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-40", state === "allowed" ? "border-ok bg-ok-tint text-ok" : "border-line text-ink-3 hover:text-ink")}
+      >
+        <Check className={icon} />
+      </button>
+      <button
+        type="button"
+        title="Deny"
+        aria-label="Deny"
+        aria-pressed={state === "denied"}
+        onClick={onDeny}
+        className={cx(size, "flex items-center justify-center rounded-lg border transition-colors duration-100", state === "denied" ? "border-bad bg-bad-tint text-bad" : "border-line text-ink-3 hover:text-ink")}
+      >
+        <X className={icon} />
+      </button>
+    </div>
   );
 }
 
-function RoleBadge({ role }: { role: string }) {
+function SkeletonRows({ columns }: { columns: number }) {
   return (
-    <span className="px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded text-[10px] font-bold uppercase tracking-tight">
-      {role.replace(/_/g, " ")}
-    </span>
+    <>
+      {Array.from({ length: 6 }, (_, i) => (
+        <tr key={i}>
+          <td className={td}>
+            <span className="flex items-center gap-3">
+              <span className="h-8 w-8 shrink-0 rounded-full bg-fill" />
+              <span className="h-3 w-40 rounded bg-fill" />
+            </span>
+          </td>
+          {Array.from({ length: columns - 1 }, (_, j) => (
+            <td key={j} className={td}>
+              <span className="block h-3 w-20 rounded bg-fill" />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
   );
 }
 
 export default function PeopleAccessPage() {
+  // The filters live in the URL, and reading it needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <PeopleAccess />
+    </Suspense>
+  );
+}
+
+function PeopleAccess() {
   const caller = useAppSelector((s) => s.auth.user);
   const isSuperAdmin = caller?.role === "SUPER_ADMIN";
   const { impersonate } = useAuth();
@@ -192,7 +285,7 @@ export default function PeopleAccessPage() {
 
   const [users, setUsers] = useState<StaffUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [tab, setTab] = useState<DrawerTab>("identity");
   const [selectedUser, setSelectedUser] = useState<StaffUser | null>(null);
@@ -235,6 +328,12 @@ export default function PeopleAccessPage() {
   const [revealError, setRevealError] = useState<string | null>(null);
   const [revealCopied, setRevealCopied] = useState(false);
 
+  const { filters, set: setFilter, toggle: toggleFilter, clear: clearFilters } = usePeopleFilters();
+  const [panelOpen, setPanelOpen] = useFiltersPanel("people-access");
+  // Pay is hidden without schedule_pay.view, so a payroll filter in a shared
+  // link does nothing for them.
+  const payrollFilter = useMemo(() => (canSeePay ? filters.payroll : []), [canSeePay, filters.payroll]);
+
   // Every tab is readable by anyone holding the tile. A tab is editable with
   // its own sub-permission, and never on your own account or a super admin's
   // (TAFSD-365) -- otherwise the drawer body is a disabled fieldset.
@@ -262,8 +361,10 @@ export default function PeopleAccessPage() {
     try {
       const { data } = await api.get("/v1/users");
       setUsers(data.data || []);
+      setLoadFailed(false);
     } catch {
       toast.error("Failed to load people");
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -279,12 +380,67 @@ export default function PeopleAccessPage() {
       .catch(() => undefined);
   }, []);
 
+  // ─── Filters (CLAUDE.md Rule 1) ────────────────────────────────────────────
+  // Every filter but `skip`, so each option's count says what picking it would show.
+  const passes = useCallback(
+    (u: StaffUser, skip?: PeopleDim) => {
+      if (skip !== "role" && filters.roles.length && !filters.roles.includes(u.role)) return false;
+      if (skip !== "status" && filters.statuses.length && !filters.statuses.includes(u.is_active ? "active" : "inactive")) return false;
+      if (skip !== "campus" && filters.campusIds.length) {
+        const id = campusIdOf(u);
+        if (id == null || !filters.campusIds.includes(id)) return false;
+      }
+      if (skip !== "department" && filters.departmentIds.length) {
+        const id = u.employee_profile?.department_id;
+        if (id == null || !filters.departmentIds.includes(id)) return false;
+      }
+      if (skip !== "payroll" && payrollFilter.length && !payrollFilter.includes(u.employee_profile?.payroll_enabled ? "on" : "off")) return false;
+      return true;
+    },
+    [filters, payrollFilter],
+  );
+  const countBy = (skip: PeopleDim, hit: (u: StaffUser) => boolean) => users.filter((u) => passes(u, skip) && hit(u)).length;
+  // The search matches name and username over the people already loaded, as
+  // the page always has (frontend only: no search endpoint for users).
+  const [searchTerm, setSearchTerm] = useState("");
   const filteredUsers = useMemo(() => {
-    const q = searchTerm.toLowerCase();
-    return users.filter((u) =>
-      u.full_name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q),
-    );
-  }, [users, searchTerm]);
+    const q = searchTerm.trim().toLowerCase();
+    return users.filter((u) => passes(u) && (!q || u.full_name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q)));
+  }, [users, passes, searchTerm]);
+
+  const roleOpts: Array<FilterOption<StaffRole>> = STAFF_ROLES
+    .filter((r) => users.some((u) => u.role === r) || filters.roles.includes(r))
+    .map((r) => ({ id: r, label: roleLabel(r), count: countBy("role", (u) => u.role === r) }));
+  const statusOpts: Array<FilterOption<PersonStatus>> = [
+    { id: "active", label: "Active", count: countBy("status", (u) => u.is_active) },
+    { id: "inactive", label: "Inactive", count: countBy("status", (u) => !u.is_active) },
+  ];
+  const campusOpts: Array<FilterOption<number>> = campuses
+    .filter((c) => users.some((u) => campusIdOf(u) === c.id) || filters.campusIds.includes(c.id))
+    .map((c) => ({ id: c.id, label: c.campus_name, count: countBy("campus", (u) => campusIdOf(u) === c.id) }));
+  const departmentOpts: Array<FilterOption<number>> = departments
+    .filter((d) => users.some((u) => u.employee_profile?.department_id === d.id) || filters.departmentIds.includes(d.id))
+    .map((d) => ({ id: d.id, label: d.name, count: countBy("department", (u) => u.employee_profile?.department_id === d.id) }));
+  const payrollOpts: Array<FilterOption<PayrollState>> = [
+    { id: "on", label: "On payroll", count: countBy("payroll", (u) => !!u.employee_profile?.payroll_enabled) },
+    { id: "off", label: "Not on payroll", count: countBy("payroll", (u) => !u.employee_profile?.payroll_enabled) },
+  ];
+
+  const setCount = [filters.roles, filters.statuses, filters.campusIds, filters.departmentIds, payrollFilter].filter((l) => l.length > 0).length;
+  const campusName = (id: number) => campuses.find((c) => c.id === id)?.campus_name ?? `Campus ${id}`;
+  const departmentName = (id: number) => departments.find((d) => d.id === id)?.name ?? `Department ${id}`;
+  const chips: FilterChip[] = [
+    ...filters.roles.map((r) => ({ key: `r-${r}`, label: roleLabel(r), onRemove: () => toggleFilter("roles", r) })),
+    ...filters.statuses.map((s) => ({ key: `s-${s}`, label: s === "active" ? "Active" : "Inactive", onRemove: () => toggleFilter("statuses", s) })),
+    ...filters.campusIds.map((id) => ({ key: `c-${id}`, label: campusName(id), onRemove: () => toggleFilter("campusIds", id) })),
+    ...filters.departmentIds.map((id) => ({ key: `d-${id}`, label: departmentName(id), onRemove: () => toggleFilter("departmentIds", id) })),
+    ...payrollFilter.map((p) => ({ key: `p-${p}`, label: p === "on" ? "On payroll" : "Not on payroll", onRemove: () => toggleFilter("payroll", p) })),
+  ];
+
+  const activeCount = users.filter((u) => u.is_active).length;
+  const payrollCount = users.filter((u) => u.employee_profile?.payroll_enabled).length;
+  const onlyActive = filters.statuses.length === 1 && filters.statuses[0] === "active";
+  const onlyPayroll = payrollFilter.length === 1 && payrollFilter[0] === "on";
 
   const staffCategories = useMemo(() => {
     const dept = departments.find((d) => String(d.id) === job.department_id);
@@ -336,13 +492,13 @@ export default function PeopleAccessPage() {
         roleTileIds: [],
         packIds: [],
         assignedPacks: [],
-        allPacks: (data.data || []).map((p: any) => ({
+        allPacks: ((data.data || []) as PackRow[]).map((p) => ({
           id: p.id,
           name: p.name,
           description: p.description,
           is_system: p.is_system,
-          tileIds: (p.tiles || []).map((t: any) => t.tile_id),
-          tileActions: (p.tileActions || []) as TileActionRef[],
+          tileIds: (p.tiles || []).map((t) => t.tile_id),
+          tileActions: p.tileActions || [],
         })),
         grants: [],
         actionGrants: [],
@@ -392,8 +548,8 @@ export default function PeopleAccessPage() {
       });
       toast.success("Identity saved");
       await fetchUsers();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to save identity");
+    } catch (error) {
+      toast.error(apiMessage(error, "Failed to save identity"));
     } finally {
       setSubmitting(false);
     }
@@ -422,8 +578,8 @@ export default function PeopleAccessPage() {
       }
       toast.success("Job assignment saved");
       await fetchUsers();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to save job");
+    } catch (error) {
+      toast.error(apiMessage(error, "Failed to save job"));
     } finally {
       setSubmitting(false);
     }
@@ -454,8 +610,8 @@ export default function PeopleAccessPage() {
       });
       toast.success(`${scopeDirty ? "Access and scope" : "Access"} saved — they will see changes after refresh`);
       await loadAccess(selectedUser.id);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to save access");
+    } catch (error) {
+      toast.error(apiMessage(error, "Failed to save access"));
     } finally {
       setSubmitting(false);
     }
@@ -491,8 +647,8 @@ export default function PeopleAccessPage() {
       toast.success("Person created");
       setDrawerOpen(false);
       await fetchUsers();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to create person");
+    } catch (error) {
+      toast.error(apiMessage(error, "Failed to create person"));
     } finally {
       setSubmitting(false);
     }
@@ -520,8 +676,8 @@ export default function PeopleAccessPage() {
     setImpersonatingId(u.id);
     try {
       await impersonate(u.id);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Could not impersonate this user.");
+    } catch (error) {
+      toast.error(apiMessage(error, "Could not impersonate this user."));
       setImpersonatingId(null);
     }
   };
@@ -535,8 +691,8 @@ export default function PeopleAccessPage() {
     try {
       const { data } = await api.get(`/v1/users/${user.id}/reveal-password`);
       setRevealedPassword(data.data.password);
-    } catch (error: any) {
-      setRevealError(error.response?.data?.message || "Failed to reveal password.");
+    } catch (error) {
+      setRevealError(apiMessage(error, "Failed to reveal password."));
     } finally {
       setRevealing(false);
     }
@@ -566,7 +722,7 @@ export default function PeopleAccessPage() {
 
   const tileSources = (tileId: string): string[] => {
     const sources: string[] = [];
-    if (access?.roleTileIds.includes(tileId)) sources.push(`Role (${(access?.role ?? identity.role).replace(/_/g, " ")})`);
+    if (access?.roleTileIds.includes(tileId)) sources.push(`Role (${roleLabel(access?.role ?? identity.role)})`);
     if (isAppTile(tileId)) {
       (access?.allPacks ?? [])
         .filter((p) => draftPackIds.includes(p.id) && p.tileIds.includes(tileId))
@@ -682,7 +838,7 @@ export default function PeopleAccessPage() {
       .filter(({ key }) => draftScope[key].length > 0)
       .map(({ key, label }) => `${label.toLowerCase()} (${draftScope[key].length})`);
     return parts.length === 0
-      ? "Unrestricted — this person can reach every record the tiles above allow."
+      ? "Unrestricted: this person can reach every record the tiles allow."
       : `Restricted to ${parts.join(" and ")}. Dimensions narrow each other.`;
   }, [draftScope]);
 
@@ -712,73 +868,75 @@ export default function PeopleAccessPage() {
     // fieldset), so show every sub-permission to them.
     const expanded = !canEdit || !!expandedTiles[tile.id];
     const overrideCount = actions.filter((a) => `${tile.id}#${a.id}` in draftActionGrants).length;
+    const canGive = peopleAccess.canGiveTile(tile.id);
     return (
-      <li key={tile.id} className="rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900">
-        <div className="flex items-center gap-2 py-1.5 px-2">
+      <li key={tile.id}>
+        <div className="flex items-center gap-2 px-2 py-2">
           {actions.length > 0 ? (
             <button
               type="button"
               title={expanded ? "Hide sub-permissions" : "Show sub-permissions"}
+              aria-expanded={expanded}
               onClick={() => setExpandedTiles((e) => ({ ...e, [tile.id]: !expanded }))}
-              className="p-1 -ml-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 shrink-0"
+              className="shrink-0 rounded-lg p-1 text-ink-3 hover:bg-fill hover:text-ink"
             >
               {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
             </button>
           ) : (
             <span className="w-[22px] shrink-0" />
           )}
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold truncate">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-medium text-ink">
               {tileLabel(tile)}
               {actions.length > 0 && (
-                <span className="ml-2 text-[10px] font-bold text-zinc-400">
+                <span className="ml-2 text-[11px] font-normal text-ink-3">
                   {overrideCount > 0 ? `${overrideCount} override${overrideCount > 1 ? "s" : ""}` : `${actions.length} sub-permissions`}
                 </span>
               )}
             </p>
             {state === "allowed" && !(tile.id in draftGrants) && sources.length > 0 && (
-              <p className="text-[10px] text-zinc-400 truncate">via {sources.join(", ")}</p>
+              <p className="truncate text-[11px] text-ink-3">via {sources.join(", ")}</p>
             )}
           </div>
-          <div className="flex gap-1 shrink-0">
-            <button type="button" title={peopleAccess.canGiveTile(tile.id) ? "Allow" : "You can only give tiles you hold yourself"} disabled={state !== "allowed" && !peopleAccess.canGiveTile(tile.id)} onClick={() => setDraftGrants((g) => ({ ...g, [tile.id]: true }))} className={`disabled:opacity-30 disabled:cursor-not-allowed p-1.5 rounded-lg ${state === "allowed" ? "bg-emerald-100 text-emerald-700" : "text-zinc-300"}`}>
-              <Check className="h-3.5 w-3.5" />
-            </button>
-            <button type="button" title="Deny" onClick={() => setDraftGrants((g) => ({ ...g, [tile.id]: false }))} className={`p-1.5 rounded-lg ${state === "denied" ? "bg-rose-100 text-rose-700" : "text-zinc-300"}`}>
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <AllowDeny
+            state={state}
+            allowTitle={canGive ? "Allow" : "You can only give tiles you hold yourself"}
+            allowDisabled={state !== "allowed" && !canGive}
+            onAllow={() => setDraftGrants((g) => ({ ...g, [tile.id]: true }))}
+            onDeny={() => setDraftGrants((g) => ({ ...g, [tile.id]: false }))}
+          />
         </div>
 
         {expanded && actions.length > 0 && (
-          <ul className="ml-6 mb-2 pl-3 border-l border-zinc-200 dark:border-zinc-800 space-y-0.5">
+          <ul className="mb-2 ml-8 mr-2 border-l border-line pl-3">
             {state === "denied" && (
-              <li className="py-1 text-[10px] font-bold text-amber-600">
-                The tile itself is not granted — these do nothing until it is.
+              <li className="py-1 text-[11px] font-medium text-warn">
+                The tile itself is not granted; these do nothing until it is.
               </li>
             )}
             {actions.map((action) => {
               const aState = actionState(tile, action);
               const key = `${tile.id}#${action.id}`;
+              const canGiveAction = peopleAccess.canGiveAction(tile.id, action.id);
               return (
-                <li key={key} className="flex items-center gap-2 py-1 px-2 rounded-lg">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold truncate">
+                <li key={key} className="flex items-center gap-2 py-1">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12px] font-medium text-ink">
                       {action.label}
-                      {action.default && <span className="ml-2 text-[9px] font-bold uppercase text-zinc-400">default</span>}
+                      {action.default && <span className="ml-2 rounded-md bg-fill px-1.5 py-px text-[11px] font-medium text-ink-3">Default</span>}
                     </p>
                     {action.description && (
-                      <p className="text-[10px] text-zinc-400 truncate">{action.description}</p>
+                      <p className="truncate text-[11px] text-ink-3">{action.description}</p>
                     )}
                   </div>
-                  <div className="flex gap-1 shrink-0">
-                    <button type="button" title={peopleAccess.canGiveAction(tile.id, action.id) ? "Allow" : "You can only give sub-permissions you hold yourself"} disabled={aState !== "allowed" && !peopleAccess.canGiveAction(tile.id, action.id)} onClick={() => setDraftActionGrants((g) => ({ ...g, [key]: true }))} className={`disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded-md ${aState === "allowed" ? "bg-emerald-100 text-emerald-700" : "text-zinc-300"}`}>
-                      <Check className="h-3 w-3" />
-                    </button>
-                    <button type="button" title="Deny" onClick={() => setDraftActionGrants((g) => ({ ...g, [key]: false }))} className={`p-1 rounded-md ${aState === "denied" ? "bg-rose-100 text-rose-700" : "text-zinc-300"}`}>
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
+                  <AllowDeny
+                    small
+                    state={aState}
+                    allowTitle={canGiveAction ? "Allow" : "You can only give sub-permissions you hold yourself"}
+                    allowDisabled={aState !== "allowed" && !canGiveAction}
+                    onAllow={() => setDraftActionGrants((g) => ({ ...g, [key]: true }))}
+                    onDeny={() => setDraftActionGrants((g) => ({ ...g, [key]: false }))}
+                  />
                 </li>
               );
             })}
@@ -786,427 +944,477 @@ export default function PeopleAccessPage() {
         )}
       </li>
     );
-};
+  };
 
+  const filtersPanel = (
+    <FiltersPanel id="people-access-filters" setCount={setCount} onClear={clearFilters} onClose={() => setPanelOpen(false)}>
+      <FilterGroup label="Role" empty="Any role" set={filters.roles.length > 0}>
+        <CheckList options={roleOpts} value={filters.roles} onToggle={(r) => toggleFilter("roles", r)} />
+      </FilterGroup>
+      <FilterGroup label="Status" empty="Active and inactive" set={filters.statuses.length > 0}>
+        <ToggleTiles options={statusOpts} value={filters.statuses} onToggle={(s) => toggleFilter("statuses", s)} unit="people" />
+      </FilterGroup>
+      <FilterGroup label="Campus" empty="Any campus" set={filters.campusIds.length > 0}>
+        {campusOpts.length <= 4 ? (
+          <ToggleTiles options={campusOpts} value={filters.campusIds} onToggle={(id) => toggleFilter("campusIds", id)} unit="people" />
+        ) : (
+          <CheckList options={campusOpts} value={filters.campusIds} onToggle={(id) => toggleFilter("campusIds", id)} />
+        )}
+      </FilterGroup>
+      <FilterGroup label="Department" empty="Any department" set={filters.departmentIds.length > 0}>
+        <CheckList options={departmentOpts} value={filters.departmentIds} onToggle={(id) => toggleFilter("departmentIds", id)} />
+      </FilterGroup>
+      {canSeePay && (
+        <FilterGroup label="Payroll" empty="Either" set={payrollFilter.length > 0}>
+          <ChoicePills options={payrollOpts} value={payrollFilter} onToggle={(p) => toggleFilter("payroll", p)} />
+        </FilterGroup>
+      )}
+    </FiltersPanel>
+  );
+
+  const columns = canSeePay ? 7 : 6;
+  const saveLabel = DRAWER_TABS.find((t) => t.id === tab)?.label.toLowerCase() ?? tab;
 
   return (
-    <div className="pb-20 max-w-full">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <h1 className="text-3xl font-black tracking-tight text-zinc-900 dark:text-zinc-50 flex items-center gap-3">
-            <div className="p-2.5 bg-primary/10 rounded-2xl text-primary">
-              <UserCog className="h-7 w-7" />
-            </div>
-            People & Access
-          </h1>
-          <p className="text-zinc-500 dark:text-zinc-400 mt-2 font-medium">
-            Create a person, set their job, and grant TAFSync tiles in one place.
-          </p>
-        </div>
-        {employeeAccess.can("create") && (
-          <button
-            onClick={openCreate}
-            className="h-12 px-6 bg-primary hover:bg-primary/90 text-white rounded-2xl font-bold flex items-center gap-2.5 transition-all shadow-lg shadow-primary/20 active:scale-95"
-          >
-            <UserPlus className="h-5 w-5" />
-            New person
-          </button>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-        {[
-          { label: "People", value: users.length, icon: Users, color: "blue" },
-          { label: "Active", value: users.filter((u) => u.is_active).length, icon: Activity, color: "emerald" },
-          ...(canSeePay
-            ? [{ label: "On payroll", value: users.filter((u) => u.employee_profile?.payroll_enabled).length, icon: Briefcase, color: "amber" }]
-            : []),
-        ].map((s) => (
-          <div key={s.label} className="p-5 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-3xl shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-black text-zinc-400 uppercase tracking-widest">{s.label}</p>
-              <h4 className="text-2xl font-black text-zinc-900 dark:text-zinc-100 mt-1">{s.value}</h4>
-            </div>
-            <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800 text-zinc-600">
-              <s.icon className="h-5 w-5" />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-        <input
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search by name or username…"
-          className="w-full h-12 pl-11 pr-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-sm font-medium"
-        />
-      </div>
-
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800 rounded-3xl overflow-hidden">
-        {isLoading ? (
-          <div className="p-10 text-center text-zinc-400 font-medium">Loading people…</div>
-        ) : filteredUsers.length === 0 ? (
-          <div className="p-10 text-center text-zinc-400 font-medium">No people match that search.</div>
-        ) : (
-          <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-            {filteredUsers.map((u) => (
-              <li key={u.id} className="flex items-center gap-4 px-5 py-4 hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
-                <button onClick={() => openEdit(u)} className="flex-1 text-left min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-zinc-900 dark:text-zinc-50 truncate">{u.full_name}</span>
-                    <RoleBadge role={u.role} />
-                    <StatusBadge active={u.is_active} />
-                  </div>
-                  <p className="text-xs text-zinc-400 mt-1 truncate">
-                    {u.username}
-                    {u.employee_profile?.departments?.name ? ` · ${u.employee_profile.departments.name}` : ""}
-                    {u.campuses?.campus_name ? ` · ${u.campuses.campus_name}` : ""}
-                    {canSeePay && u.employee_profile && !u.employee_profile.payroll_enabled ? " · not on payroll" : ""}
-                  </p>
-                </button>
-                {canImpersonate(u) && (
-                  <button onClick={() => startImpersonation(u)} disabled={impersonatingId !== null} className="p-2 rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 disabled:opacity-50" title="Impersonate">
-                    <UserRoundCog className="h-4 w-4" />
-                  </button>
-                )}
-                {peopleAccess.can("reveal_password") && peopleAccess.mayChange(u) && (
-                  <button onClick={() => openRevealPassword(u)} className="p-2 rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100" title="Reveal password">
-                    <Eye className="h-4 w-4" />
-                  </button>
-                )}
-                {peopleAccess.can("identity.edit") && peopleAccess.mayChange(u) && (
-                  <button onClick={() => toggleUserActive(u)} className="p-2 rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100" title={u.is_active ? "Deactivate" : "Activate"}>
-                    {u.is_active ? <UserMinus className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <AnimatePresence>
-        {drawerOpen && (
+    <div className="space-y-6 pb-16">
+      <PageHeader
+        title="People & Access"
+        subtitle="Create a person, set their job, and grant TAFSync tiles in one place."
+        actions={
+          employeeAccess.can("create") && (
+            <Button variant="cta" onClick={openCreate}>
+              <UserPlus className="h-4 w-4" aria-hidden /> New person
+            </Button>
+          )
+        }
+        tiles={
           <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/40 z-40" onClick={() => setDrawerOpen(false)} />
-            <motion.aside
-              initial={{ x: 40, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 40, opacity: 0 }}
-              className="fixed right-0 top-0 bottom-0 w-full max-w-xl bg-white dark:bg-zinc-950 z-50 shadow-2xl flex flex-col"
-            >
-              <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
-                <div>
-                  <h2 className="text-lg font-black">{selectedUser ? selectedUser.full_name : "New person"}</h2>
-                  <p className="text-xs text-zinc-400 font-medium">{selectedUser ? selectedUser.username : "Login + job + tiles in one create"}</p>
-                </div>
-                <button onClick={() => setDrawerOpen(false)} className="p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900"><X className="h-5 w-5" /></button>
-              </div>
-              <div className="flex gap-1 px-6 pt-3">
-                {visibleTabs.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setTab(t)}
-                    className={`px-3 py-2 rounded-xl text-xs font-black uppercase tracking-wider ${tab === t ? "bg-primary text-white" : "text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"}`}
+            <StatCard tone="blue" label="People" value={users.length} sub="With a TAFSync sign-in" loading={isLoading && users.length === 0} />
+            <StatCard
+              tone="peach"
+              label="Active"
+              value={activeCount}
+              sub={onlyActive ? "Showing only these" : `${users.length - activeCount} can't sign in`}
+              active={onlyActive}
+              onClick={() => setFilter("statuses", onlyActive ? [] : ["active"])}
+              loading={isLoading && users.length === 0}
+            />
+            {canSeePay && (
+              <StatCard
+                label="On payroll"
+                value={payrollCount}
+                sub={onlyPayroll ? "Showing only these" : "Linked to an employee record"}
+                active={onlyPayroll}
+                onClick={() => setFilter("payroll", onlyPayroll ? [] : ["on"])}
+                loading={isLoading && users.length === 0}
+              />
+            )}
+          </>
+        }
+      />
+
+      <FilterLayout open={panelOpen} onClose={() => setPanelOpen(false)} panel={filtersPanel}>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchPill value={searchTerm} onChange={setSearchTerm} placeholder="Search by name or username…" label="Search people" />
+            <FilterPill label="Role" value={filters.roles} options={roleOpts} placeholder="Any role" onToggle={(r) => toggleFilter("roles", r)} onClear={() => setFilter("roles", [])} />
+            <FilterPill label="Status" value={filters.statuses} options={statusOpts} placeholder="Active and inactive" onToggle={(s) => toggleFilter("statuses", s)} onClear={() => setFilter("statuses", [])} />
+            <FilterPill label="Campus" value={filters.campusIds} options={campusOpts} placeholder="Any campus" onToggle={(id) => toggleFilter("campusIds", id)} onClear={() => setFilter("campusIds", [])} />
+            <AllFiltersButton open={panelOpen} count={setCount} onClick={() => setPanelOpen(!panelOpen)} controls="people-access-filters" />
+          </div>
+          <FilterChips chips={chips} onClearAll={clearFilters} trailing={isLoading && users.length === 0 ? undefined : `${filteredUsers.length} of ${users.length} people`} />
+        </div>
+
+        <Panel className="overflow-hidden">
+          {loadFailed && users.length === 0 && !isLoading ? (
+            <EmptyState icon={Users} title="People could not be loaded" action={<Button onClick={() => void fetchUsers()}>Try again</Button>} />
+          ) : !isLoading && users.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="No people yet"
+              action={employeeAccess.can("create") ? <Button variant="primary" onClick={openCreate}><UserPlus className="h-4 w-4" aria-hidden /> New person</Button> : undefined}
+            />
+          ) : !isLoading && filteredUsers.length === 0 ? (
+            <EmptyState
+              title={searchTerm.trim() ? `No people match “${searchTerm.trim()}”` : "No people match these filters"}
+              action={<Button onClick={() => { setSearchTerm(""); clearFilters(); }}><X className="h-4 w-4" aria-hidden /> Clear search and filters</Button>}
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse">
+                <thead>
+                  <tr>
+                    <th className={th}>Person</th>
+                    <th className={th}>Role</th>
+                    <th className={th}>Department</th>
+                    <th className={th}>Campus</th>
+                    <th className={th}>Status</th>
+                    {canSeePay && <th className={th}>Payroll</th>}
+                    <th className={cx(th, "w-[1%]")}><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {isLoading && users.length === 0 ? (
+                    <SkeletonRows columns={columns} />
+                  ) : (
+                    filteredUsers.map((u) => (
+                      <tr key={u.id} className={cx(rowCls, "cursor-pointer")} onClick={() => openEdit(u)}>
+                        <td className={td}>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openEdit(u); }}
+                            className="flex min-w-0 items-center gap-3 text-left"
+                          >
+                            <Avatar name={u.full_name} />
+                            <span className="min-w-0">
+                              <span className="block truncate font-medium text-ink">{u.full_name}</span>
+                              <span className="block truncate text-[12px] tabular-nums text-ink-3">{u.username}</span>
+                            </span>
+                          </button>
+                        </td>
+                        <td className={td}><Tag>{roleLabel(u.role)}</Tag></td>
+                        <td className={cx(td, "text-ink-2")}>{u.employee_profile?.departments?.name ?? "—"}</td>
+                        <td className={cx(td, "text-ink-2")}>{campusNameOf(u) ?? "—"}</td>
+                        <td className={td}>
+                          <Status tone={u.is_active ? "ok" : "muted"}>{u.is_active ? "Active" : "Inactive"}</Status>
+                        </td>
+                        {canSeePay && (
+                          <td className={cx(td, "text-ink-2")}>
+                            {u.employee_profile ? (u.employee_profile.payroll_enabled ? "On payroll" : "Not on payroll") : "—"}
+                          </td>
+                        )}
+                        <td className={td} onClick={(e) => e.stopPropagation()}>
+                          <div className="flex justify-end gap-0.5">
+                            {canImpersonate(u) && (
+                              <IconButton icon={UserRoundCog} label="Impersonate" onClick={() => startImpersonation(u)} disabled={impersonatingId !== null} />
+                            )}
+                            {peopleAccess.can("reveal_password") && peopleAccess.mayChange(u) && (
+                              <IconButton icon={Eye} label="Reveal password" onClick={() => openRevealPassword(u)} />
+                            )}
+                            {peopleAccess.can("identity.edit") && peopleAccess.mayChange(u) && (
+                              <IconButton icon={u.is_active ? UserMinus : UserCheck} label={u.is_active ? "Deactivate" : "Activate"} onClick={() => toggleUserActive(u)} />
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      </FilterLayout>
+
+      {drawerOpen && (
+        <Drawer
+          title={selectedUser ? selectedUser.full_name : "New person"}
+          subtitle={selectedUser ? selectedUser.username : "Login, job and tiles in one create"}
+          width={600}
+          // Escape on the password sheet above closes only that sheet.
+          onClose={() => { if (!revealUser) setDrawerOpen(false); }}
+          tabs={<Tabs tabs={DRAWER_TABS.filter((t) => visibleTabs.includes(t.id))} value={tab} onChange={setTab} />}
+          footer={
+            !canEdit ? (
+              <p className="mr-auto self-center text-[13px] text-ink-2">
+                {!targetChangeable
+                  ? selectedUser?.id === caller?.id
+                    ? "This is your own account. Only a super admin can change it."
+                    : "This is a super admin's account. Only a super admin can change it."
+                  : `Read-only. You do not have permission to change ${saveLabel}.`}
+              </p>
+            ) : (
+              <>
+                <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>
+                {selectedUser ? (
+                  <Button
+                    variant="primary"
+                    disabled={submitting}
+                    onClick={() => (tab === "identity" ? saveIdentity() : tab === "job" ? saveJob() : saveAccess())}
                   >
-                    {t}
-                  </button>
-                ))}
-              </div>
-              <fieldset disabled={!canEdit} className="flex-1 overflow-y-auto px-6 py-5 space-y-4 min-w-0 border-0 disabled:opacity-90">
-                {tab === "identity" && visibleTabs.includes("identity") && (
-                  <>
-                    <label className="block text-xs font-bold text-zinc-500">Full name
-                      <input value={identity.full_name} onChange={(e) => setIdentity({ ...identity, full_name: e.target.value })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium" />
-                    </label>
-                    <label className="block text-xs font-bold text-zinc-500">Username
-                      <input value={identity.username} disabled={!!selectedUser} onChange={(e) => setIdentity({ ...identity, username: e.target.value })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium disabled:opacity-60" />
-                    </label>
-                    <label className="block text-xs font-bold text-zinc-500">{selectedUser ? "New password (optional)" : "Password"}
-                      <input type="password" value={identity.password} onChange={(e) => setIdentity({ ...identity, password: e.target.value })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium" />
-                    </label>
-                    <label className="block text-xs font-bold text-zinc-500">Base role
-                      <select
-                        value={identity.role}
-                        onChange={(e) => setIdentity({ ...identity, role: e.target.value as StaffRole })}
-                        className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium disabled:opacity-60"
-                      >
-                        {STAFF_ROLES
-                          // Only a super admin can make a super admin; the API also
-                          // refuses any role carrying permissions the caller lacks.
-                          .filter((r) => isSuperAdmin || r !== "SUPER_ADMIN" || identity.role === "SUPER_ADMIN")
-                          .map((r) => <option key={r} value={r}>{r.replace(/_/g, " ")}</option>)}
-                      </select>
-                    </label>
-                    {selectedUser && (
-                      <label className="flex items-center gap-3 text-sm font-semibold">
-                        <input type="checkbox" checked={identity.is_active} onChange={(e) => setIdentity({ ...identity, is_active: e.target.checked })} />
-                        Active
-                      </label>
-                    )}
-                    {selectedUser && peopleAccess.can("reveal_password") && targetChangeable && (
-                      <button type="button" onClick={() => openRevealPassword(selectedUser)} className="text-xs font-bold text-primary flex items-center gap-1">
-                        <Eye className="h-3.5 w-3.5" /> Reveal password
-                      </button>
-                    )}
-                  </>
+                    {submitting ? "Saving…" : `Save ${saveLabel}`}
+                  </Button>
+                ) : (
+                  <Button variant="primary" disabled={submitting} onClick={createPerson}>
+                    {submitting ? "Creating…" : "Create person"}
+                  </Button>
                 )}
-
-                {tab === "job" && visibleTabs.includes("job") && (
-                  <>
-                    <label className="block text-xs font-bold text-zinc-500">Campus
-                      <select value={job.campus_id} onChange={(e) => setJob({ ...job, campus_id: e.target.value })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium">
-                        <option value="">—</option>
-                        {campuses.map((c) => <option key={c.id} value={c.id}>{c.campus_name}</option>)}
-                      </select>
-                    </label>
-                    <label className="block text-xs font-bold text-zinc-500">Department
-                      <select value={job.department_id} onChange={(e) => setJob({ ...job, department_id: e.target.value, staff_category_id: "" })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium">
-                        <option value="">—</option>
-                        {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                      </select>
-                    </label>
-                    <label className="block text-xs font-bold text-zinc-500">Staff category
-                      <select value={job.staff_category_id} onChange={(e) => setJob({ ...job, staff_category_id: e.target.value })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium">
-                        <option value="">—</option>
-                        {staffCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      </select>
-                    </label>
-                    <label className="block text-xs font-bold text-zinc-500">Job title
-                      <input value={job.job_title} onChange={(e) => setJob({ ...job, job_title: e.target.value })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium" />
-                    </label>
-                    {/* TAFSD-327: set by a super admin on the Reporting Hierarchy page. */}
-                    {selectedUser?.employee_profile && (
-                      <div className="block text-xs font-bold text-zinc-500">Reporting manager
-                        <div className="mt-1 w-full h-11 px-3 flex items-center rounded-xl border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                          {selectedUser.employee_profile.reporting_manager?.full_name || "Not set"}
-                        </div>
-                        <p className="mt-1 text-[11px] font-normal text-zinc-400">Set by a super admin in Reporting Hierarchy.</p>
-                      </div>
-                    )}
-                    <label className="block text-xs font-bold text-zinc-500">Join date
-                      <input type="date" value={job.join_date} onChange={(e) => setJob({ ...job, join_date: e.target.value })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium" />
-                    </label>
-                    {canSeePay && (
-                      <fieldset disabled={!canEditPay} className="space-y-4 min-w-0 border-0">
-                        <label className="block text-xs font-bold text-zinc-500">Monthly pay
-                          <input type="number" value={job.monthly_pay} onChange={(e) => setJob({ ...job, monthly_pay: e.target.value, payroll_enabled: e.target.value ? job.payroll_enabled : false })} className="mt-1 w-full h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium disabled:opacity-60" />
-                        </label>
-                        <label className="flex items-center justify-between text-sm font-semibold p-3 rounded-xl border border-zinc-200 dark:border-zinc-800">
-                          On payroll
-                          <input type="checkbox" checked={job.payroll_enabled} onChange={(e) => setJob({ ...job, payroll_enabled: e.target.checked })} />
-                        </label>
-                      </fieldset>
-                    )}
-                    {selectedUser?.employee_profile && (
-                      <Link href={`/hr/employees/${selectedUser.employee_profile.id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
-                        <Link2 className="h-3.5 w-3.5" /> Open full HR profile
-                      </Link>
-                    )}
-                  </>
+              </>
+            )
+          }
+        >
+          <fieldset disabled={!canEdit} className="m-0 min-w-0 space-y-4 border-0 p-0">
+            {tab === "identity" && visibleTabs.includes("identity") && (
+              <>
+                <div>
+                  <FieldLabel htmlFor="pa-full-name">Full name</FieldLabel>
+                  <input id="pa-full-name" value={identity.full_name} onChange={(e) => setIdentity({ ...identity, full_name: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="pa-username">Username</FieldLabel>
+                  <input id="pa-username" value={identity.username} disabled={!!selectedUser} onChange={(e) => setIdentity({ ...identity, username: e.target.value })} className={cx(inputCls, "tabular-nums")} />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="pa-password">{selectedUser ? "New password (optional)" : "Password"}</FieldLabel>
+                  <input id="pa-password" type="password" value={identity.password} onChange={(e) => setIdentity({ ...identity, password: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="pa-role">Base role</FieldLabel>
+                  <Select id="pa-role" value={identity.role} onChange={(v) => setIdentity({ ...identity, role: v as StaffRole })}>
+                    {STAFF_ROLES
+                      // Only a super admin can make a super admin; the API also
+                      // refuses any role carrying permissions the caller lacks.
+                      .filter((r) => isSuperAdmin || r !== "SUPER_ADMIN" || identity.role === "SUPER_ADMIN")
+                      .map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
+                  </Select>
+                </div>
+                {selectedUser && (
+                  <label className="flex items-center gap-2 text-[13px] text-ink">
+                    <Checkbox checked={identity.is_active} onChange={(v) => setIdentity({ ...identity, is_active: v })} label="Active" />
+                    Active
+                  </label>
                 )}
+                {selectedUser && peopleAccess.can("reveal_password") && targetChangeable && (
+                  <Button size="sm" variant="ghost" onClick={() => openRevealPassword(selectedUser)}>
+                    <Eye className="h-3.5 w-3.5" aria-hidden /> Reveal password
+                  </Button>
+                )}
+              </>
+            )}
 
-                {tab === "access" && visibleTabs.includes("access") && (
-                  <>
-                    {loadingAccess && <p className="text-sm text-zinc-400">Loading access…</p>}
-                    <div className="flex items-center gap-2">
-                      <RoleBadge role={selectedUser?.role ?? identity.role} />
-                      <span className="text-[11px] text-zinc-400 font-medium">Role baseline stays; packs and tiles add on top.</span>
-                    </div>
+            {tab === "job" && visibleTabs.includes("job") && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel htmlFor="pa-campus">Campus</FieldLabel>
+                    <Select id="pa-campus" value={job.campus_id} onChange={(v) => setJob({ ...job, campus_id: v })}>
+                      <option value="">Not set</option>
+                      {campuses.map((c) => <option key={c.id} value={c.id}>{c.campus_name}</option>)}
+                    </Select>
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="pa-department">Department</FieldLabel>
+                    <Select id="pa-department" value={job.department_id} onChange={(v) => setJob({ ...job, department_id: v, staff_category_id: "" })}>
+                      <option value="">Not set</option>
+                      {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </Select>
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="pa-category">Staff category</FieldLabel>
+                    <Select id="pa-category" value={job.staff_category_id} onChange={(v) => setJob({ ...job, staff_category_id: v })}>
+                      <option value="">Not set</option>
+                      {staffCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </Select>
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="pa-job-title">Job title</FieldLabel>
+                    <input id="pa-job-title" value={job.job_title} onChange={(e) => setJob({ ...job, job_title: e.target.value })} className={inputCls} />
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="pa-join-date">Join date</FieldLabel>
+                    <input id="pa-join-date" type="date" value={job.join_date} onChange={(e) => setJob({ ...job, join_date: e.target.value })} className={cx(inputCls, "tabular-nums")} />
+                  </div>
+                  {/* TAFSD-327: set by a super admin on the Reporting Hierarchy page. */}
+                  {selectedUser?.employee_profile && (
                     <div>
-                      <p className="text-[11px] font-black uppercase tracking-widest text-zinc-400 mb-2">Access packs</p>
-                      <div className="flex flex-wrap gap-2">
-                        {(access?.allPacks ?? []).map((p) => {
-                          const on = draftPackIds.includes(p.id);
-                          // A pack can only be given if you hold everything in it.
-                          // Only the pack's Staff App tabs count; web tiles left in
-                          // an old pack give nothing (TAFSD-374).
-                          const givable =
-                            p.tileIds.filter(isAppTile).every(peopleAccess.canGiveTile) &&
-                            (p.tileActions ?? [])
-                              .filter((x) => isAppTile(x.tileId))
-                              .every((x) => peopleAccess.canGiveAction(x.tileId, x.actionId));
+                      <FieldLabel>Reporting manager</FieldLabel>
+                      <div className={cx(fieldCls, "flex h-9 w-full items-center border-transparent bg-sunken px-3 text-ink")} title="Set by a super admin in Reporting Hierarchy">
+                        {selectedUser.employee_profile.reporting_manager?.full_name || "Not set"}
+                      </div>
+                      <p className="mt-1 text-[12px] text-ink-3">Set in Reporting Hierarchy.</p>
+                    </div>
+                  )}
+                </div>
+                {canSeePay && (
+                  <fieldset disabled={!canEditPay} className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2">
+                    <div>
+                      <FieldLabel htmlFor="pa-monthly-pay">Monthly pay (PKR)</FieldLabel>
+                      <input
+                        id="pa-monthly-pay"
+                        type="number"
+                        value={job.monthly_pay}
+                        onChange={(e) => setJob({ ...job, monthly_pay: e.target.value, payroll_enabled: e.target.value ? job.payroll_enabled : false })}
+                        className={cx(inputCls, "tabular-nums")}
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 self-end pb-2 text-[13px] text-ink">
+                      <Checkbox checked={job.payroll_enabled} onChange={(v) => setJob({ ...job, payroll_enabled: v })} label="On payroll" />
+                      On payroll
+                    </label>
+                  </fieldset>
+                )}
+                {selectedUser?.employee_profile && (
+                  <Link href={`/hr/employees/${selectedUser.employee_profile.id}`} className={buttonCls("ghost", "sm")}>
+                    <Link2 className="h-3.5 w-3.5" aria-hidden /> Open full HR profile
+                  </Link>
+                )}
+              </>
+            )}
+
+            {tab === "access" && visibleTabs.includes("access") && (
+              <div className="space-y-5">
+                {loadingAccess && <p className="text-[13px] text-ink-3">Loading access…</p>}
+                <p className="flex flex-wrap items-center gap-2 text-[12px] text-ink-3">
+                  <Tag>{roleLabel(selectedUser?.role ?? identity.role)}</Tag>
+                  Role baseline stays; packs and tiles add on top.
+                </p>
+                <div>
+                  <p className="mb-2 text-[13px] font-semibold text-ink">Access packs</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(access?.allPacks ?? []).map((p) => {
+                      const on = draftPackIds.includes(p.id);
+                      // A pack can only be given if you hold everything in it.
+                      // Only the pack's Staff App tabs count; web tiles left in
+                      // an old pack give nothing (TAFSD-374).
+                      const givable =
+                        p.tileIds.filter(isAppTile).every(peopleAccess.canGiveTile) &&
+                        (p.tileActions ?? [])
+                          .filter((x) => isAppTile(x.tileId))
+                          .every((x) => peopleAccess.canGiveAction(x.tileId, x.actionId));
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          aria-pressed={on}
+                          disabled={!on && !givable}
+                          onClick={() => setDraftPackIds((prev) => on ? prev.filter((id) => id !== p.id) : [...prev, p.id])}
+                          title={!on && !givable ? "This pack holds access you do not have, so you cannot give it" : p.id === selfServicePack?.id ? "Carries the TAFS Staff App tabs every employee gets" : undefined}
+                          className={cx(
+                            "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-40",
+                            on ? "bg-brand-ink text-white hover:bg-brand-ink-2" : "bg-fill text-ink-2 hover:bg-fill-2",
+                          )}
+                        >
+                          {p.id === selfServicePack?.id && <Smartphone className="h-3.5 w-3.5" aria-hidden />}
+                          {p.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {webModules.map((mod) => (
+                  <div key={mod.id}>
+                    <p className="mb-1.5 px-1 text-[12px] font-medium capitalize text-ink-3">{mod.id.replace(/-/g, " ")}</p>
+                    <ul className="divide-y divide-line rounded-xl border border-line">
+                      {mod.tiles.map(renderTileRow)}
+                    </ul>
+                  </div>
+                ))}
+
+                {staffAppTiles.length > 0 && (
+                  <StaffAppAccessSection
+                    tiles={staffAppTiles}
+                    renderTileRow={renderTileRow}
+                    packName={selfServicePack?.name}
+                    packAssigned={!!selfServicePack && draftPackIds.includes(selfServicePack.id)}
+                    roleGrantingTabs={
+                      staffAppTiles.some((t) => access?.roleTileIds.includes(t.id))
+                        ? (access?.role ?? identity.role)
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            )}
+
+            {tab === "scope" && visibleTabs.includes("scope") && (
+              <div className="space-y-5">
+                {!selectedUser && (
+                  <p className="text-[13px] text-ink-3">Create the person first, then set their scope.</p>
+                )}
+                <div className="rounded-xl bg-sunken px-3 py-2.5">
+                  <p className="text-[13px] font-semibold text-ink">Which records they may touch</p>
+                  <p className="mt-0.5 text-[12px] text-ink-2">{scopeSummary}</p>
+                  <p className="mt-1 text-[12px] text-ink-3">Empty means All. Once restricted, records with no value on it fall outside it.</p>
+                </div>
+                {draftScope.segments.length > 0 && (
+                  <Banner tone="warn" title="Only staff with a segment are included">
+                    Guards, maids, drivers and other support staff drop out of their staff lists and attendance. Clear Segments to include them.
+                  </Banner>
+                )}
+                {!scopeOptions && <p className="text-[13px] text-ink-3">Loading scope options…</p>}
+                {scopeOptions && SCOPE_DIMENSIONS.map(({ key, label, hint, staffEffect }) => {
+                  const options = optionsFor(key);
+                  const chosen = draftScope[key];
+                  const narrowsStaff = key !== "classes" && key !== "sections";
+                  return (
+                    <div key={key}>
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-[13px] font-medium text-ink">
+                          {label}
+                          <span className={cx("ml-2 text-[12px] font-normal", chosen.length === 0 ? "text-ink-3" : "text-brand")}>
+                            {chosen.length === 0 ? "All" : `${chosen.length} selected`}
+                          </span>
+                        </p>
+                        {chosen.length > 0 && (
+                          <button type="button" onClick={() => setDraftScope((p) => ({ ...p, [key]: [] }))} className="text-[12px] font-semibold text-brand hover:underline">
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-ink-3" title={staffEffect}>{hint}</p>
+                      {chosen.length > 0 && (
+                        <p className={cx("mt-1 rounded-md px-2 py-1 text-[12px]", narrowsStaff ? "bg-warn-tint text-warn" : "text-ink-3")}>
+                          {staffEffect}
+                        </p>
+                      )}
+                      {key === "segments" && !segmentsAllowed(draftScope) && (
+                        <p className="mt-1 rounded-md bg-sunken px-2 py-1 text-[12px] text-ink-2">
+                          Segments only apply to teaching staff. Add{" "}
+                          <span className="font-semibold text-ink">{teachingDepartments.map((d) => d.label).join(" / ") || "the teaching department"}</span>{" "}
+                          to Departments to restrict by segment.
+                        </p>
+                      )}
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {options.length === 0 && <span className="text-[12px] text-ink-3">Nothing to pick.</span>}
+                        {options.map((o) => {
+                          const on = chosen.includes(o.id);
                           return (
                             <button
-                              key={p.id}
+                              key={o.id}
                               type="button"
-                              disabled={!on && !givable}
-                              onClick={() => setDraftPackIds((prev) => on ? prev.filter((id) => id !== p.id) : [...prev, p.id])}
-                              title={!on && !givable ? "This pack holds access you do not have, so you cannot give it" : p.id === selfServicePack?.id ? "Carries the TAFS Staff App tabs every employee gets" : undefined}
-                              className={`disabled:opacity-30 disabled:cursor-not-allowed inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${on ? "bg-primary text-white border-primary" : "border-zinc-200 dark:border-zinc-800 text-zinc-500"}`}
+                              aria-pressed={on}
+                              onClick={() => toggleScopeId(key, o.id)}
+                              disabled={key === "segments" && !segmentsAllowed(draftScope)}
+                              title={key === "segments" && !segmentsAllowed(draftScope) ? "Add a teaching department to Departments first" : undefined}
+                              className={cx(
+                                "h-7 rounded-full px-3 text-[12px] font-medium transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-40",
+                                on ? "bg-brand-ink text-white hover:bg-brand-ink-2" : "bg-fill text-ink-2 hover:bg-fill-2",
+                              )}
                             >
-                              {p.id === selfServicePack?.id && <Smartphone className="h-3 w-3" />}
-                              {p.name}
+                              {o.label || o.code || `#${o.id}`}
                             </button>
                           );
                         })}
                       </div>
                     </div>
-                    <div className="space-y-5">
-                      {webModules.map((mod) => (
-                        <div key={mod.id}>
-                          <p className="text-[11px] font-black uppercase tracking-widest text-zinc-400 mb-2">{mod.id.replace(/-/g, " ")}</p>
-                          <ul className="space-y-1">
-                            {mod.tiles.map(renderTileRow)}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-
-                    {staffAppTiles.length > 0 && (
-                      <StaffAppAccessSection
-                        tiles={staffAppTiles}
-                        renderTileRow={renderTileRow}
-                        packName={selfServicePack?.name}
-                        packAssigned={!!selfServicePack && draftPackIds.includes(selfServicePack.id)}
-                        roleGrantingTabs={
-                          staffAppTiles.some((t) => access?.roleTileIds.includes(t.id))
-                            ? (access?.role ?? identity.role)
-                            : undefined
-                        }
-                      />
-                    )}
-                  </>
-                )}
-
-                {tab === "scope" && visibleTabs.includes("scope") && (
-                  <>
-                    {!selectedUser && (
-                      <p className="text-sm text-zinc-400">Create the person first, then set their scope.</p>
-                    )}
-                    <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900">
-                      <p className="text-[11px] font-black uppercase tracking-widest text-zinc-400 mb-1">Which records they may touch</p>
-                      <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">{scopeSummary}</p>
-                      <p className="text-[10px] text-zinc-400 mt-1">
-                        Leave a dimension empty for <strong>All</strong>. Once restricted, records with no value on that dimension fall outside it.
-                      </p>
-                      {draftScope.segments.length > 0 && (
-                        <p className="text-[11px] font-semibold mt-2 rounded-md px-2 py-1.5 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-                          Segments are selected, so only staff with a segment set (teachers and some academic admin) are included.
-                          Guards, maids, drivers and other support staff will be hidden from their staff lists, and they won't be able
-                          to change those people's attendance. Clear Segments to include them.
-                        </p>
-                      )}
-                    </div>
-                    {!scopeOptions && <p className="text-sm text-zinc-400">Loading scope options…</p>}
-                    {scopeOptions && SCOPE_DIMENSIONS.map(({ key, label, hint, staffEffect }) => {
-                      const options = optionsFor(key);
-                      const chosen = draftScope[key];
-                      return (
-                        <div key={key}>
-                          <div className="flex items-baseline justify-between mb-1.5">
-                            <p className="text-[11px] font-black uppercase tracking-widest text-zinc-400">
-                              {label}
-                              <span className={`ml-2 normal-case tracking-normal font-bold ${chosen.length === 0 ? "text-emerald-600" : "text-primary"}`}>
-                                {chosen.length === 0 ? "All" : `${chosen.length} selected`}
-                              </span>
-                            </p>
-                            {chosen.length > 0 && (
-                              <button type="button" onClick={() => setDraftScope((p) => ({ ...p, [key]: [] }))} className="text-[10px] font-bold text-zinc-400 hover:text-rose-600">
-                                Clear
-                              </button>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 mb-1">{hint}</p>
-                          <p
-                            className={`text-[10px] mb-1.5 leading-snug ${
-                              chosen.length > 0 && key !== "classes" && key !== "sections"
-                                ? "rounded-md px-2 py-1 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
-                                : "text-zinc-400 italic"
-                            }`}
-                          >
-                            {staffEffect}
-                          </p>
-                          {key === "segments" && !segmentsAllowed(draftScope) && (
-                            <p className="text-[10px] mb-1.5 rounded-md px-2 py-1 bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                              Segments only apply to teaching staff. Add{" "}
-                              <strong>{teachingDepartments.map((d) => d.label).join(" / ") || "the teaching department"}</strong>{" "}
-                              to Departments to restrict by segment.
-                            </p>
-                          )}
-                          <div className="flex flex-wrap gap-1.5">
-                            {options.length === 0 && <span className="text-[11px] text-zinc-400">Nothing to pick.</span>}
-                            {options.map((o) => {
-                              const on = chosen.includes(o.id);
-                              return (
-                                <button
-                                  key={o.id}
-                                  type="button"
-                                  onClick={() => toggleScopeId(key, o.id)}
-                                  disabled={key === "segments" && !segmentsAllowed(draftScope)}
-                                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border disabled:opacity-40 disabled:cursor-not-allowed ${on ? "bg-primary text-white border-primary" : "border-zinc-200 dark:border-zinc-800 text-zinc-500"}`}
-                                >
-                                  {o.label || o.code || `#${o.id}`}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </>
-                )}
-              </fieldset>
-              <div className="px-6 py-4 border-t border-zinc-100 dark:border-zinc-800">
-                {!canEdit ? (
-                  <p className="text-xs font-medium text-zinc-500 text-center">
-                    {!targetChangeable
-                      ? selectedUser?.id === caller?.id
-                        ? "This is your own account. Only a super admin can change it."
-                        : "This is a super admin's account. Only a super admin can change it."
-                      : `Read-only. You do not have permission to change ${tab}.`}
-                  </p>
-                ) : selectedUser ? (
-                  <button
-                    disabled={submitting}
-                    onClick={() => (tab === "identity" ? saveIdentity() : tab === "job" ? saveJob() : saveAccess())}
-                    className="w-full h-11 rounded-2xl bg-primary text-white font-bold disabled:opacity-60"
-                  >
-                    {submitting ? "Saving…" : `Save ${tab}`}
-                  </button>
-                ) : (
-                  <button disabled={submitting} onClick={createPerson} className="w-full h-11 rounded-2xl bg-primary text-white font-bold disabled:opacity-60">
-                    {submitting ? "Creating…" : "Create person"}
-                  </button>
-                )}
+                  );
+                })}
               </div>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+            )}
+          </fieldset>
+        </Drawer>
+      )}
 
-      <AnimatePresence>
-        {revealUser && (
-          <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/40 z-[60]" onClick={() => setRevealUser(null)} />
-            <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }} className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[61] w-full max-w-sm bg-white dark:bg-zinc-950 rounded-3xl p-6 shadow-2xl">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="font-black">Password for {revealUser.username}</h3>
-                <button onClick={() => setRevealUser(null)}><X className="h-4 w-4" /></button>
-              </div>
-              {revealing && <p className="text-sm text-zinc-400">Revealing…</p>}
-              {revealError && <p className="text-sm text-rose-600">{revealError}</p>}
-              {revealedPassword && (
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 text-sm font-mono bg-zinc-100 dark:bg-zinc-900 rounded-xl px-3 py-2">{revealedPassword}</code>
-                  <button
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(revealedPassword);
-                      setRevealCopied(true);
-                      setTimeout(() => setRevealCopied(false), 1500);
-                    }}
-                    className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-900"
-                  >
-                    {revealCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  </button>
-                </div>
-              )}
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+      {revealUser && (
+        <Modal title={`Password for ${revealUser.username}`} onClose={() => setRevealUser(null)} width={400}>
+          {revealing && <p className="text-[13px] text-ink-3">Revealing…</p>}
+          {revealError && <p className="text-[13px] text-bad">{revealError}</p>}
+          {revealedPassword && (
+            <div className="flex items-center gap-2">
+              <code className="flex-1 rounded-lg bg-sunken px-3 py-2 font-mono text-[13px] text-ink">{revealedPassword}</code>
+              <IconButton
+                icon={revealCopied ? Check : Copy}
+                label={revealCopied ? "Copied" : "Copy password"}
+                onClick={async () => {
+                  await navigator.clipboard.writeText(revealedPassword);
+                  setRevealCopied(true);
+                  setTimeout(() => setRevealCopied(false), 1500);
+                }}
+              />
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

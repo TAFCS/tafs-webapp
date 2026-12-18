@@ -1,5 +1,6 @@
 "use client";
 
+import { Switch, cx, inputCls } from "@/components/ui";
 import {
     benefitOf,
     heldCategories,
@@ -47,33 +48,20 @@ export function FeeBenefitsEditor({
         ...held.filter((h) => !categories.some((c) => c.key === h.key)),
     ];
 
-    if (loading && !shown.length)
-        return <p className="text-xs text-zinc-500">Loading special categories…</p>;
+    if (loading && !shown.length) return <p className="text-[12px] text-ink-3">Loading special categories…</p>;
 
     return (
         <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                {shown.length === 0 && (
-                    <p className="text-xs text-zinc-500">No special categories are set up. Add them in School Setup → Special Categories.</p>
-                )}
+                {shown.length === 0 && <p className="text-[12px] text-ink-3">No special categories are set up. Add them in School Setup → Special Categories.</p>}
                 {shown.map((b) => {
                     const on = benefitOf(value, b.key).on;
                     return (
-                        <label key={b.key} className="flex items-center gap-3 cursor-pointer group" title={b.description ?? undefined}>
-                            <button
-                                type="button"
-                                role="switch"
-                                aria-checked={on}
-                                onClick={() =>
-                                    set(b, on ? { on: false, reason: "", until: "", remind_from: "" } : { on: true })
-                                }
-                                className={`w-10 h-5 rounded-full relative transition-colors shrink-0 ${on ? toneOf(b).on : "bg-zinc-200 dark:bg-zinc-700"}`}
-                            >
-                                <span className={`absolute top-1 left-1 w-3 h-3 bg-white rounded-full transition-transform ${on ? "translate-x-5" : ""}`} />
-                            </button>
-                            <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">
+                        <label key={b.key} className="flex cursor-pointer items-center gap-2.5" title={b.description ?? undefined}>
+                            <Switch label={b.label} checked={on} onChange={() => set(b, on ? { on: false, reason: "", until: "", remind_from: "" } : { on: true })} />
+                            <span className="text-[13px] font-medium text-ink">
                                 {b.label}
-                                {!b.is_active && <span className="ml-1 font-semibold text-zinc-400">(retired)</span>}
+                                {!b.is_active && <span className="ml-1 font-normal text-ink-3">(retired)</span>}
                             </span>
                         </label>
                     );
@@ -82,26 +70,25 @@ export function FeeBenefitsEditor({
 
             {held.map((b) => {
                 const v = benefitOf(value, b.key);
-                const t = toneOf(b);
-                const field = `w-full h-9 px-3 rounded-xl border bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 ${t.field}`;
                 return (
-                    <div key={b.key} className={`rounded-2xl border p-3 space-y-2 ${t.box}`}>
-                        <p className={`text-[11px] font-black uppercase tracking-widest ${t.text}`}>
-                            {b.label} {b.description && <span className="font-semibold normal-case tracking-normal opacity-70">· {b.description}</span>}
+                    <div key={b.key} className="space-y-3 rounded-xl border border-line bg-sunken p-3">
+                        <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+                            <span className={cx("h-2 w-2 shrink-0 rounded-full", toneOf(b).dot)} aria-hidden />
+                            {b.label}
+                            {b.description && <span className="truncate font-normal text-ink-3">· {b.description}</span>}
                         </p>
                         <div className="grid gap-3 md:grid-cols-3">
-                            <label className="space-y-1 text-xs">
-                                <span className={`font-bold uppercase tracking-wider ${t.text}`}>Why (required)</span>
-                                <input type="text" value={v.reason} onChange={(e) => set(b, { reason: e.target.value })} placeholder={`Reason for ${b.label}`} className={field} />
+                            <label className="block text-[12px] font-medium text-ink-2">
+                                Why <span className="font-normal text-ink-3">(required)</span>
+                                <input type="text" value={v.reason} onChange={(e) => set(b, { reason: e.target.value })} placeholder={`Reason for ${b.label}`} className={cx(inputCls, "mt-1.5")} />
                             </label>
-                            <label className="space-y-1 text-xs">
-                                <span className={`font-bold uppercase tracking-wider ${t.text}`}>Till when (required)</span>
-                                <input type="date" value={v.until} onChange={(e) => set(b, { until: e.target.value })} className={field} />
+                            <label className="block text-[12px] font-medium text-ink-2">
+                                Till when <span className="font-normal text-ink-3">(required)</span>
+                                <input type="date" value={v.until} onChange={(e) => set(b, { until: e.target.value })} className={cx(inputCls, "mt-1.5 tabular-nums")} />
                             </label>
-                            <label className="space-y-1 text-xs">
-                                <span className={`font-bold uppercase tracking-wider ${t.text}`}>Remind from</span>
-                                <input type="date" value={v.remind_from} max={v.until || undefined} onChange={(e) => set(b, { remind_from: e.target.value })} className={field} />
-                                <span className="block text-[10px] text-zinc-500">Empty: 14 days before it ends.</span>
+                            <label className="block text-[12px] font-medium text-ink-2" title="Empty: 14 days before it ends">
+                                Remind from <span className="font-normal text-ink-3">(optional)</span>
+                                <input type="date" value={v.remind_from} max={v.until || undefined} onChange={(e) => set(b, { remind_from: e.target.value })} className={cx(inputCls, "mt-1.5 tabular-nums")} />
                             </label>
                         </div>
                     </div>
