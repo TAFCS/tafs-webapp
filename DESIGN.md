@@ -16,9 +16,10 @@ like a well-made instrument, not a landing page: quiet, dense where the work is
 dense, obvious where the work is risky. Hierarchy comes from **type, spacing and
 alignment**. Never from colour, effects or decoration.
 
-The look is Apple's, minus the translucency: a light grey ground, white
-rounded surfaces, the system font, filled controls, segmented tabs, menus that
-highlight in the accent. Flat and opaque, always.
+The look: a white page, bold ink titles, grey pill controls that turn navy
+when chosen, a navy **ink band** for the one block that frames the page (its
+stats or its context bar), and orange for the page's one main action. The
+system font, menus that highlight in the accent. Flat and opaque, always.
 
 Ask of every element: *would a careful human designer at Apple, Stripe or
 Linear have put this here?* If it is only there to look "modern", delete it.
@@ -39,11 +40,11 @@ None of these ship. No exceptions for "just this one hero".
 | Cards inside cards inside cards | One container level. Group with spacing and a divider |
 | Every block in a rounded card with a shadow | Most content sits on the page. Borders only where they separate |
 | Hero sections, big icon-in-a-circle feature grids, "✨" | Plain heading + one sentence saying what the page does |
-| `font-black`, `uppercase tracking-[0.2em]` on everything | Weight 600 max for headings; sentence case everywhere, column labels included |
+| `font-black`, `uppercase tracking-[0.2em]` on everything | 700 for page titles, band titles and stat values; 600 elsewhere; sentence case everywhere |
 | Emoji as icons; icons on every label and button | Lucide icon only when it adds meaning or saves space |
 | Pill badges with filled saturated backgrounds as status labels | Small text + 8px dot, or a flat tinted tag. Only a selected filter capsule fills with the accent |
 | Entrance animations, staggered fades, bouncing, `animate-pulse` decoration | Instant render. 120ms colour/opacity transitions on interaction only |
-| Big rounded corners (`rounded-2xl`, `rounded-3xl`) | 8px controls, 12px containers, 14px sheets |
+| Big rounded corners on cards (`rounded-3xl`, `rounded-2xl` on anything but the ink band) | Pill controls, 12px containers, 14px sheets, 16px ink band |
 | Centered everything | Left-aligned text; numbers right-aligned |
 | Stock copy ("Seamlessly manage…", "Unlock insights") | Say what the thing does, in the words staff use |
 | Fake data that looks fake ("John Doe", "Lorem ipsum", 123-456) | Realistic, plausible fixtures |
@@ -108,8 +109,13 @@ confidence, but flat: solid fills, never gradients, never glows.
 | `--color-highlight-tint` | `#FCEEE7` | Background behind an orange marker or step number |
 
 - **Orange is a highlight, not a status.** One orange thing per region: the
-  unread dot, a step number, the current month. Never on a status
-  badge (that is `warn`), never on a button.
+  page's main call to action (`Button variant="cta"`, filled `highlight-ink`
+  for 4.9:1 white text), the active step number, a count on the ink band, the
+  unread dot. Never on a status badge (that is `warn`).
+- **The ink band** (`InkBand`): `brand-ink` ground, 16px radius, white type.
+  One per page, for the block that frames it: the stats strip or the context
+  bar. Tiles on it are `brand-ink-2`; the selected tile turns white. Buttons
+  on it are `onInk` (`brand-ink-2`) and the one `cta`.
 - Orange text never sits on `brand` blue (1.9:1). On blue, orange is a shape
   (a bar, a dot), and text is white or `on-brand`.
 - Blue fills a whole band or a whole control. It is never a tinted wash over a
@@ -126,7 +132,7 @@ without a typewriter look. Mono is for code only.
 | Role | Size / line | Weight | Notes |
 |---|---|---|---|
 | Display (showcase only) | 48–64 / 1.05 | 600 | Hero headline. `tracking-[-0.02em]` |
-| Page title | 28 / 36 | 600 | One per page. `tracking-[-0.022em]` |
+| Page title | 30 / 36 | 700 | One per page. `tracking-[-0.025em]` |
 | Sheet / drawer title | 17–20 / 24–28 | 600 | |
 | Section title | 15–17 / 24 | 600 | |
 | Body | 14 / 20 | 400 | App default |
@@ -136,7 +142,7 @@ without a typewriter look. Mono is for code only.
 
 - Hierarchy is size **and** colour together: a title is `ink` 600; its
   description is `ink-2` 400. Never two bold lines stacked.
-- Never use weight 700+ in the app. Never `font-black`.
+- 700 only for page titles, band titles and stat values. Never `font-black`.
 - Never set `font-family` on `body` to Arial (the current `globals.css` does;
   new layouts set `font-apple` explicitly until it is removed).
 
@@ -188,16 +194,18 @@ Every page in the app has the same skeleton, in this order:
 - Detail views open in a right-hand drawer (480–640px), floating 8px in from
   the frame, so the list keeps its context. Modals are only for confirmations
   and short single-purpose forms.
-- Tabs sit under the page header, segmented style (§6), and change the URL.
+- Tabs sit under the page header, pill style (§6), and change the URL.
 
 ---
 
 ## 6. Components
 
-**Button**: 32px tall (28px in dense tables), 14px horizontal padding, 8px radius,
-13–14px / 500.
-- Primary: `bg-accent text-white shadow-thumb`, hover darkens 8%. One per view.
-- Secondary: white with `shadow-thumb` (the macOS push button), `ink` text.
+**Button**: a pill, 36px tall (28px in dense tables), 16px horizontal padding,
+13px / 600.
+- CTA: `highlight-ink` with white text. The page's one main action.
+- Primary: `bg-accent text-white`, hover darkens 8%. Confirms inside sheets.
+- Secondary: `fill` with `ink` text, hover `fill-2`.
+- Ink: `brand-ink` with white text, for a toggled-on toolbar button.
 - Ghost: no fill, `ink-2`, hover `fill`.
 - Destructive confirm: `bg-bad text-white`, only inside a confirmation.
 - Disabled: 50% opacity **and** a `title` saying why.
@@ -207,11 +215,12 @@ white with a 1px `accent` border and a 3px `accent` ring at 20% (the system
 focus ring; solid, never blurred). Selects show the ⇅ chevrons. Label above, 13px/500 `ink`; help text below, 12px
 `ink-3`. Every input has a visible label and its unit (see memory rule).
 
-**Filter (multi-select, per CLAUDE.md Rule 1)**: a filled pop-up button showing
-`All campuses`, one name or `2 selected`; it turns `accent-soft` with accent
-text when set. It opens a menu: rows highlight in the accent with white text,
-and a checkmark marks each chosen value. Status filters can be capsules
-instead: `fill` at rest, accent with white text when on. Empty means all. A single
+**Filter (multi-select, per CLAUDE.md Rule 1)**: a pill (`pillCls`) labelled
+with its own name (`Campus ▾`, `Campus: North`, `Class · 2`): `fill` at rest,
+`brand-ink` with white text when set. It opens a menu: rows highlight in the
+accent with white text, and a checkmark marks each chosen value. Status
+filters are pills you toggle directly; dates are `DatePill`. Filters sit in
+one toolbar row under the header, not inside a card. Search is a 40px pill. Empty means all. A single
 "Clear" ghost button appears when any filter is set. State round-trips through
 the URL.
 
@@ -228,9 +237,9 @@ the URL.
 **Status**: `● Paid` — 8px dot in the status colour, label in `ink-2`. When a
 status needs action, the label itself takes the colour.
 
-**Tabs**: a segmented control. A `fill` track with 2px padding; the active
-segment is a white 6px-radius thumb with `shadow-thumb` and `ink` text, the
-rest `ink-2`. 13px/500, sentence case.
+**Tabs**: pills, like filters: `fill` at rest, `brand-ink` when active, a
+count beside the label (orange when active). Two-way choices inside a form
+stay a segmented control (grey track, white raised thumb).
 
 **Sheets (modal, drawer)**: 14px radius, `shadow-window`, backdrop black at
 25% with no blur. Title 17px (modal) or 20px (drawer); a round grey close

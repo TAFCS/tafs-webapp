@@ -28,7 +28,7 @@ import {
     type StaffRole,
     type TileAction,
 } from "../fixtures";
-import { Checkbox, Drawer, FieldLabel, PageHeader, Panel, Select, Stat, Tabs, useToast } from "../ui";
+import { Checkbox, Drawer, FieldLabel, InkBand, PageHeader, Panel, Select, Stat, Tabs, useToast } from "../ui";
 
 type Tab = "identity" | "job" | "access" | "scope";
 
@@ -80,14 +80,16 @@ export function PeopleAccessPage() {
                     </Button>
                 }
             />
-            <div className="grid grid-cols-3 gap-2 sm:max-w-[560px]">
-                <Stat label="People" value={people.length} icon={Users} />
-                <Stat label="Active" value={people.filter((p) => p.is_active).length} icon={Activity} />
-                <Stat label="On payroll" value={people.filter((p) => p.payroll).length} icon={Briefcase} />
-            </div>
+            <InkBand title="Who has access">
+                <div className="grid grid-cols-3 gap-2 sm:max-w-[600px]">
+                    <Stat label="People" value={people.length} icon={Users} />
+                    <Stat label="Active" value={people.filter((p) => p.is_active).length} icon={Activity} />
+                    <Stat label="On payroll" value={people.filter((p) => p.payroll).length} icon={Briefcase} />
+                </div>
+            </InkBand>
             <div className="relative max-w-[420px]">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-                <input type="search" className={cx(inputCls, "pl-8")} placeholder="Search by name or username…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
+                <input type="search" className={cx(fieldCls, "h-10 rounded-full bg-fill pl-10 text-[14px] text-ink")} placeholder="Search by name or username…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
             </div>
             <Panel className="overflow-hidden">
                 {filtered.length === 0 ? (
@@ -207,7 +209,7 @@ function PersonDrawer({ person, onClose, onSave }: { person: Person; onClose: ()
                 <>
                     {changed.length > 0 && <span className="mr-auto self-center text-[12px] text-ink-3">Unsaved: {changed.join(", ")}</span>}
                     <Button onClick={onClose}>Cancel</Button>
-                    <Button variant="primary" disabled={changed.length === 0} title={changed.length === 0 ? "Nothing changed yet" : undefined} onClick={() => onSave(draft, `Saved ${draft.username}: ${changed.join(", ")} updated. It applies at their next request.`)}>
+                    <Button variant="cta" disabled={changed.length === 0} title={changed.length === 0 ? "Nothing changed yet" : undefined} onClick={() => onSave(draft, `Saved ${draft.username}: ${changed.join(", ")} updated. It applies at their next request.`)}>
                         Save
                     </Button>
                 </>

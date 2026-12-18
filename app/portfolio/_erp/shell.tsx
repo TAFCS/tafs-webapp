@@ -182,7 +182,7 @@ function ShellFrame({ children, mode, active }: { children: ReactNode; mode: "fu
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col">
                         <Header active={active} />
-                        <main className="min-h-0 flex-1 overflow-y-auto bg-sunken">
+                        <main className="min-h-0 flex-1 overflow-y-auto bg-canvas">
                             <div className={cx("mx-auto max-w-[1600px]", mode === "full" ? "p-4 md:p-6 lg:p-8" : "p-4 md:p-6")}>{children}</div>
                         </main>
                         {mode === "full" && (

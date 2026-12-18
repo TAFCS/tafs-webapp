@@ -4,10 +4,10 @@
 // with column prefixes (entity:, actor:, action:, field:, note:, value:, id:,
 // section:), actor and date filters, and grouped rows that expand.
 import { Fragment, useMemo, useState, type FormEvent } from "react";
-import { ArrowRight, Calendar, ChevronDown, ChevronRight, RefreshCw, ScrollText, Search } from "lucide-react";
-import { Button, cx, inputCls } from "../../_components/ui";
+import { ArrowRight, ChevronDown, ChevronRight, RefreshCw, ScrollText, Search } from "lucide-react";
+import { Button, cx, fieldCls } from "../../_components/ui";
 import { AUDIT_LOGS, type AuditLog } from "../fixtures";
-import { FieldLabel, PageHeader, Panel, useToast } from "../ui";
+import { DatePill, PageHeader, Panel, pillCls, useToast } from "../ui";
 
 const SECTIONS = ["house-balancer", "student", "finance", "communication", "hr", "attendance", "school-setup", "system", "app-config"];
 const SECTION_LABELS: Record<string, string> = {
@@ -150,7 +150,7 @@ export function ActivityLogsPage() {
                 }
             />
 
-            <div className="flex gap-5 overflow-x-auto border-b border-line" role="tablist" aria-label="Sections">
+            <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Sections">
                 {["", ...SECTIONS].map((s) => {
                     const on = s === "" ? active.length === 0 : active.includes(s);
                     const n = s === "" ? AUDIT_LOGS.length : AUDIT_LOGS.filter((l) => l.section === s).length;
@@ -161,57 +161,43 @@ export function ActivityLogsPage() {
                             role="tab"
                             aria-selected={on}
                             onClick={() => toggleSection(s)}
-                            className={cx("-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-[14px] font-medium transition-colors duration-100", on ? "border-brand text-ink" : "border-transparent text-ink-3 hover:text-ink")}
+                            className={pillCls(on)}
                         >
                             {s === "" ? "All" : SECTION_LABELS[s]}
-                            <span className="tabular-nums text-[12px] text-ink-3">{n}</span>
+                            <span className={cx("tabular-nums text-[12px]", on ? "text-highlight" : "text-ink-3")}>{n}</span>
                         </button>
                     );
                 })}
             </div>
 
-            <Panel className="p-4">
-                <form onSubmit={submit} className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_160px_150px_150px_auto]">
-                    <div>
-                        <FieldLabel htmlFor="log-q">Search everything</FieldLabel>
-                        <div className="relative">
-                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-                            <input id="log-q" className={cx(inputCls, "pl-8 tabular-nums text-[12px]")} placeholder='voucher deleted  ·  entity:VOUCHER action:UPDATED  ·  note:"sick leave"' value={search} onChange={(e) => setSearch(e.target.value)} />
-                        </div>
+            <div>
+                <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[280px] flex-1">
+                        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
+                        <input id="log-q" aria-label="Search everything" className={cx(fieldCls, "h-10 rounded-full bg-fill pl-10 text-[14px] tabular-nums text-ink")} placeholder='voucher deleted  ·  entity:VOUCHER action:UPDATED  ·  note:"sick leave"' value={search} onChange={(e) => setSearch(e.target.value)} />
                     </div>
-                    <div>
-                        <FieldLabel htmlFor="log-actor">Actor</FieldLabel>
-                        <input id="log-actor" className={inputCls} placeholder="Name" value={actor} onChange={(e) => setActor(e.target.value)} />
-                    </div>
-                    <div>
-                        <FieldLabel htmlFor="log-from" icon={Calendar}>
-                            From
-                        </FieldLabel>
-                        <input id="log-from" type="date" className={cx(inputCls, "tabular-nums")} value={from} onChange={(e) => setFrom(e.target.value)} />
-                    </div>
-                    <div>
-                        <FieldLabel htmlFor="log-to" icon={Calendar}>
-                            To
-                        </FieldLabel>
-                        <input id="log-to" type="date" className={cx(inputCls, "tabular-nums")} value={to} onChange={(e) => setTo(e.target.value)} />
-                    </div>
-                    <div className="flex items-end gap-2">
-                        <Button type="submit" variant="primary">
-                            Apply
-                        </Button>
-                        <Button
-                            onClick={() => {
-                                setSearch("");
-                                setActor("");
-                                setFrom("");
-                                setTo("");
-                                setApplied({ search: "", actor: "", from: "", to: "" });
-                                setOffset(0);
-                            }}
-                        >
-                            Clear
-                        </Button>
-                    </div>
+                    <label htmlFor="log-actor" className={cx(pillCls(actor !== ""), "cursor-text pr-2 focus-within:ring-[3px] focus-within:ring-brand/20")}>
+                        Actor
+                        <input id="log-actor" className={cx("w-28 bg-transparent font-medium outline-none", actor !== "" ? "text-white placeholder:text-on-brand-2" : "text-ink-2 placeholder:text-ink-3")} placeholder="Any name" value={actor} onChange={(e) => setActor(e.target.value)} />
+                    </label>
+                    <DatePill id="log-from" label="From" value={from} onChange={setFrom} />
+                    <DatePill id="log-to" label="To" value={to} onChange={setTo} />
+                    <Button type="submit" variant="cta">
+                        Apply
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        onClick={() => {
+                            setSearch("");
+                            setActor("");
+                            setFrom("");
+                            setTo("");
+                            setApplied({ search: "", actor: "", from: "", to: "" });
+                            setOffset(0);
+                        }}
+                    >
+                        Clear
+                    </Button>
                 </form>
                 <p className="mt-2 text-[12px] leading-5 text-ink-3">
                     Terms narrow each other. Prefix a term with <code className="tabular-nums text-ink-2">entity:</code> <code className="tabular-nums text-ink-2">actor:</code> <code className="tabular-nums text-ink-2">action:</code>{" "}
@@ -234,7 +220,7 @@ export function ActivityLogsPage() {
                         </Fragment>
                     ))}
                 </p>
-            </Panel>
+            </div>
 
             <Panel className="overflow-hidden">
                 {logs.length === 0 ? (

@@ -7,17 +7,14 @@ import { useMemo, useState } from "react";
 import {
     BadgeMinus,
     Bell,
-    Calendar,
     CheckCircle2,
     Clock,
     FileText,
     Download,
-    GraduationCap,
     Hourglass,
     Lock,
     Receipt,
     RefreshCw,
-    Search,
     SlidersHorizontal,
     Split,
     Stamp,
@@ -26,7 +23,7 @@ import {
     XCircle,
     Info,
 } from "lucide-react";
-import { Button, cx, inputCls } from "../../_components/ui";
+import { Button, cx } from "../../_components/ui";
 import {
     BANKS,
     CAMPUSES,
@@ -45,7 +42,7 @@ import {
     type VoucherStatus,
 } from "../fixtures";
 import { VoucherDoc } from "../voucher-doc";
-import { Banner, Checkbox, FieldLabel, FilterDropdown, Modal, PageHeader, Panel, Segmented, Select, Stat, StudentSearch, VoucherStatusDot, toggleIn, useToast } from "../ui";
+import { Banner, Checkbox, DatePill, FieldLabel, FilterDropdown, InkBand, Modal, PageHeader, Panel, Segmented, Select, Stat, StudentSearch, VoucherStatusDot, pillCls, toggleIn, useToast } from "../ui";
 
 const STATUS_OPTS: Array<{ value: VoucherStatus; label: string; icon: typeof Clock }> = [
     { value: "UNPAID", label: "Unpaid", icon: Clock },
@@ -70,7 +67,6 @@ export function VouchersPage() {
     const toast = useToast();
     const [vouchers, setVouchers] = useState<Voucher[]>(VOUCHERS);
     const [showFilters, setShowFilters] = useState(true);
-    const [showMore, setShowMore] = useState(false);
     const [statuses, setStatuses] = useState<VoucherStatus[]>([]);
     const [student, setStudent] = useState<Student | null>(null);
     const [classScope, setClassScope] = useState<"current" | "as_issued">("current");
@@ -169,9 +165,9 @@ export function VouchersPage() {
                 subtitle="Browse and filter fee vouchers across campuses and classes."
                 actions={
                     <>
-                        <Button onClick={() => setShowFilters((f) => !f)} className={showFilters ? "border-brand text-brand" : ""} aria-pressed={showFilters}>
+                        <Button variant={showFilters ? "ink" : "secondary"} onClick={() => setShowFilters((f) => !f)} aria-pressed={showFilters}>
                             <SlidersHorizontal className="h-4 w-4" aria-hidden /> Filters
-                            {activeFilterCount > 0 && <span className="rounded bg-brand px-1.5 tabular-nums text-[11px] text-white">{activeFilterCount}</span>}
+                            {activeFilterCount > 0 && <span className="rounded-full bg-highlight px-1.5 tabular-nums text-[11px] text-white">{activeFilterCount}</span>}
                         </Button>
                         <Button onClick={() => toast("Vouchers refreshed.", "info")}>
                             <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
@@ -180,6 +176,7 @@ export function VouchersPage() {
                 }
             />
 
+            <InkBand title="Vouchers by status">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
                 {STATS.map((s) => (
                     <Stat
@@ -195,28 +192,18 @@ export function VouchersPage() {
                     />
                 ))}
             </div>
+            </InkBand>
 
             {showFilters && (
-                <Panel className="space-y-4 p-4">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-semibold text-ink">Filter vouchers</span>
-                        {activeFilterCount > 0 && (
-                            <Button variant="ghost" size="sm" onClick={clearAll}>
-                                <X className="h-3.5 w-3.5" aria-hidden /> Clear all
-                            </Button>
-                        )}
-                    </div>
-                    <div className="grid gap-4 lg:grid-cols-[minmax(260px,1fr)_2fr]">
-                        <div>
-                            <FieldLabel htmlFor="v-search" icon={Search}>
-                                Search student
-                            </FieldLabel>
+                <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="w-full sm:w-[340px]">
                             {student ? (
-                                <div className={cx(inputCls, "flex items-center justify-between border-brand")}>
-                                    <span className="truncate">
-                                        {student.name} <span className="tabular-nums text-[12px] text-ink-3">CC {student.cc}</span>
+                                <div className="flex h-10 items-center justify-between gap-2 rounded-full bg-brand-ink pl-4 pr-2 text-[14px] text-white">
+                                    <span className="truncate font-semibold">
+                                        {student.name} <span className="font-normal tabular-nums text-on-brand-2">CC {student.cc}</span>
                                     </span>
-                                    <button type="button" onClick={() => setStudent(null)} className="text-ink-3 hover:text-ink" aria-label="Clear student">
+                                    <button type="button" onClick={() => setStudent(null)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-ink-2 text-on-brand hover:text-white" aria-label="Clear student">
                                         <X className="h-3.5 w-3.5" />
                                     </button>
                                 </div>
@@ -230,70 +217,47 @@ export function VouchersPage() {
                                 />
                             )}
                         </div>
-                        <div>
-                            <FieldLabel icon={CheckCircle2}>Status</FieldLabel>
-                            <div className="flex flex-wrap gap-1.5">
-                                {STATUS_OPTS.map((o) => {
-                                    const on = statuses.includes(o.value);
-                                    return (
-                                        <button
-                                            key={o.value}
-                                            type="button"
-                                            aria-pressed={on}
-                                            onClick={() => {
-                                                setStatuses((l) => toggleIn(l, o.value));
-                                                setPage(1);
-                                            }}
-                                            className={cx(
-                                                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors duration-100",
-                                                on ? "border-transparent bg-brand text-white" : "border-transparent bg-fill text-ink-2 hover:bg-fill-2",
-                                            )}
-                                        >
-                                            <o.icon className="h-3.5 w-3.5" aria-hidden /> {o.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                        <span className="mx-1 hidden h-6 w-px bg-line sm:block" aria-hidden />
+                        {STATUS_OPTS.map((o) => (
+                            <button
+                                key={o.value}
+                                type="button"
+                                aria-pressed={statuses.includes(o.value)}
+                                onClick={() => {
+                                    setStatuses((l) => toggleIn(l, o.value));
+                                    setPage(1);
+                                }}
+                                className={pillCls(statuses.includes(o.value))}
+                            >
+                                <o.icon className="h-3.5 w-3.5" aria-hidden /> {o.label}
+                            </button>
+                        ))}
                     </div>
-                    <button type="button" onClick={() => setShowMore((m) => !m)} className="text-[13px] font-medium text-brand hover:underline">
-                        {showMore ? "Fewer filters" : "More filters: campus, class, section, dates"}
-                    </button>
-                    {showMore && (
-                        <div className="space-y-4 border-t border-line pt-4">
-                            <div className="max-w-[360px]">
-                                <FieldLabel icon={GraduationCap}>Match campus / class / section by</FieldLabel>
-                                <Segmented
-                                    label="Match campus, class and section by"
-                                    value={classScope}
-                                    onChange={setClassScope}
-                                    options={[
-                                        { value: "current", label: "Current placement" },
-                                        { value: "as_issued", label: "As issued" },
-                                    ]}
-                                />
-                            </div>
-                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                                <FilterDropdown label="Campus" value={campusIds} options={CAMPUSES.slice(0, 2).map((c) => ({ id: c.id, label: c.name }))} placeholder="All Campuses" onToggle={(v) => setCampusIds((l) => toggleIn(l, v))} onClear={() => setCampusIds([])} />
-                                <FilterDropdown label="Class" value={classIds} options={CLASSES.map((c) => ({ id: c.id, label: c.description }))} placeholder="All Classes" onToggle={(v) => setClassIds((l) => toggleIn(l, v))} onClear={() => setClassIds([])} />
-                                <FilterDropdown label="Section" value={sections} options={SECTIONS.map((s) => ({ id: s, label: s }))} placeholder="All Sections" onToggle={(v) => setSections((l) => toggleIn(l, v))} onClear={() => setSections([])} />
-                                <FilterDropdown label="Student status" value={studentStatuses} options={STUDENT_STATUSES} placeholder="All Student Statuses" onToggle={(v) => setStudentStatuses((l) => toggleIn(l, v))} onClear={() => setStudentStatuses([])} />
-                                <div>
-                                    <FieldLabel htmlFor="v-from" icon={Calendar}>
-                                        Fee date from
-                                    </FieldLabel>
-                                    <input id="v-from" type="date" className={cx(inputCls, "tabular-nums")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-                                </div>
-                                <div>
-                                    <FieldLabel htmlFor="v-to" icon={Calendar}>
-                                        Fee date to
-                                    </FieldLabel>
-                                    <input id="v-to" type="date" className={cx(inputCls, "tabular-nums")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-                                </div>
-                            </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <FilterDropdown label="Campus" value={campusIds} options={CAMPUSES.slice(0, 2).map((c) => ({ id: c.id, label: c.name }))} placeholder="All Campuses" onToggle={(v) => setCampusIds((l) => toggleIn(l, v))} onClear={() => setCampusIds([])} />
+                        <FilterDropdown label="Class" value={classIds} options={CLASSES.map((c) => ({ id: c.id, label: c.description }))} placeholder="All Classes" onToggle={(v) => setClassIds((l) => toggleIn(l, v))} onClear={() => setClassIds([])} />
+                        <FilterDropdown label="Section" value={sections} options={SECTIONS.map((s) => ({ id: s, label: s }))} placeholder="All Sections" onToggle={(v) => setSections((l) => toggleIn(l, v))} onClear={() => setSections([])} />
+                        <FilterDropdown label="Student status" value={studentStatuses} options={STUDENT_STATUSES} placeholder="All Student Statuses" onToggle={(v) => setStudentStatuses((l) => toggleIn(l, v))} onClear={() => setStudentStatuses([])} />
+                        <DatePill id="v-from" label="From" value={dateFrom} onChange={setDateFrom} />
+                        <DatePill id="v-to" label="To" value={dateTo} onChange={setDateTo} />
+                        <div className="w-[300px] max-w-full">
+                            <Segmented
+                                label="Match campus, class and section by"
+                                value={classScope}
+                                onChange={setClassScope}
+                                options={[
+                                    { value: "current", label: "Current placement" },
+                                    { value: "as_issued", label: "As issued" },
+                                ]}
+                            />
                         </div>
-                    )}
-                </Panel>
+                        {activeFilterCount > 0 && (
+                            <button type="button" onClick={clearAll} className="ml-1 text-[13px] font-semibold text-brand underline-offset-4 hover:underline">
+                                Clear all
+                            </button>
+                        )}
+                    </div>
+                </div>
             )}
 
             {student && (
@@ -435,7 +399,7 @@ export function VouchersPage() {
                                 Previous
                             </Button>
                             {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
-                                <button key={p} type="button" onClick={() => setPage(p)} aria-current={p === page ? "page" : undefined} className={cx("h-7 min-w-7 rounded-lg px-2 tabular-nums text-[12px]", p === Math.min(page, pages) ? "bg-brand text-white" : "text-ink-2 hover:bg-sunken")}>
+                                <button key={p} type="button" onClick={() => setPage(p)} aria-current={p === page ? "page" : undefined} className={cx("h-8 min-w-8 rounded-full px-2 tabular-nums text-[13px] font-semibold", p === Math.min(page, pages) ? "bg-brand-ink text-white" : "text-ink-2 hover:bg-fill")}>
                                     {p}
                                 </button>
                             ))}

@@ -32,7 +32,7 @@ export function Code({ children }: { children: ReactNode }) {
 // ─── Controls ────────────────────────────────────────────────────────────────
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-    variant?: "primary" | "secondary" | "ghost" | "danger";
+    variant?: "primary" | "cta" | "secondary" | "ink" | "onInk" | "ghost" | "danger";
     size?: "md" | "sm";
 };
 
@@ -42,14 +42,17 @@ export function Button({ variant = "secondary", size = "md", className, ...rest 
             type="button"
             {...rest}
             className={cx(
-                "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors duration-100",
+                "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors duration-100",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2",
                 "disabled:cursor-not-allowed disabled:opacity-50",
-                size === "md" ? "h-8 px-3.5 text-[13px]" : "h-7 px-2.5 text-[12px]",
-                variant === "primary" && "bg-brand text-white shadow-thumb hover:bg-[#1f4e81] active:bg-[#1a4473]",
-                variant === "secondary" && "bg-canvas text-ink shadow-thumb hover:bg-sunken active:bg-fill",
+                size === "md" ? "h-9 px-4 text-[13px]" : "h-7 px-3 text-[12px]",
+                variant === "primary" && "bg-brand text-white hover:bg-[#1f4e81] active:bg-[#1a4473]",
+                variant === "cta" && "bg-highlight-ink text-white hover:bg-[#9c4519] active:bg-[#873b15]",
+                variant === "secondary" && "bg-fill text-ink hover:bg-fill-2",
+                variant === "ink" && "bg-brand-ink text-white hover:bg-brand-ink-2",
+                variant === "onInk" && "bg-brand-ink-2 text-white hover:bg-brand-line",
                 variant === "ghost" && "text-ink-2 hover:bg-fill hover:text-ink",
-                variant === "danger" && "bg-bad text-white shadow-thumb hover:bg-[#9a1e14]",
+                variant === "danger" && "bg-bad text-white hover:bg-[#9a1e14]",
                 className,
             )}
         />

@@ -8,6 +8,7 @@ import {
     AlertTriangle,
     Ban,
     Calendar,
+    ChevronsUpDown,
     ClipboardList,
     CreditCard,
     GraduationCap,
@@ -24,7 +25,7 @@ import {
     Trash2,
     Undo2,
 } from "lucide-react";
-import { Button, cx, fieldCls, inputCls } from "../../_components/ui";
+import { Button, cx, inputCls } from "../../_components/ui";
 import {
     ACADEMIC_YEARS,
     AUDIT_LOGS,
@@ -48,7 +49,7 @@ import {
     type Month,
     type Student,
 } from "../fixtures";
-import { Banner, Checkbox, Drawer, FieldLabel, FilterDropdown, Modal, PageHeader, Panel, Select, StudentSearch, Tabs, toggleIn, useToast } from "../ui";
+import { Banner, Checkbox, Drawer, FieldLabel, FilterDropdown, InkBand, InkChip, Modal, PageHeader, Panel, Select, StudentSearch, Tabs, toggleIn, useToast } from "../ui";
 
 type Row = Omit<FeeRow, "amount" | "scholarship"> & {
     amount: string;
@@ -234,58 +235,45 @@ export function StudentFeesPage() {
                 }
             />
 
-            {/* Config bar */}
-            <Panel className="p-3">
-                <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-[120px_150px_160px_80px_minmax(220px,1fr)_auto]">
-                    <div>
-                        <FieldLabel htmlFor="sf-year">Year</FieldLabel>
-                        <Select id="sf-year" value={year} onChange={(y) => student && load(student, y)}>
+            {/* Config bar: the student this page is about, on the ink band */}
+            <InkBand>
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="w-full md:w-[340px]">
+                        <StudentSearch id="sf-search" onPick={(s) => load(s, year)} onInk />
+                    </div>
+                    <label htmlFor="sf-year" className="relative inline-flex h-9 items-center rounded-full bg-brand-ink-2 pl-4 text-[13px] text-on-brand-2 focus-within:ring-[3px] focus-within:ring-white/30">
+                        Year
+                        <select
+                            id="sf-year"
+                            value={year}
+                            onChange={(e) => student && load(student, e.target.value)}
+                            className="ml-1.5 cursor-pointer appearance-none bg-transparent pr-8 font-semibold tabular-nums text-white outline-none [&>option]:text-ink"
+                        >
                             {ACADEMIC_YEARS.map((y) => (
                                 <option key={y}>{y}</option>
                             ))}
-                        </Select>
-                    </div>
-                    <div>
-                        <FieldLabel>Campus</FieldLabel>
-                        <div className={cx(fieldCls, "flex items-center bg-sunken text-ink-2")} title="Set from the student's record">
-                            {student ? campusById(student.campus_id)?.name : "Campus…"}
+                        </select>
+                        <ChevronsUpDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-on-brand-2" aria-hidden />
+                    </label>
+                    <InkChip label="Campus" title="Set from the student's record">{student ? campusById(student.campus_id)?.name : "—"}</InkChip>
+                    <InkChip label="Class" title="Set from the student's record">{cls ? `${cls.description} · ${cls.code}` : "—"}</InkChip>
+                    <InkChip label="Sec" title="Set from the student's record">{student?.section ?? "—"}</InkChip>
+                    {student && (
+                        <div className="flex flex-wrap gap-2 xl:ml-auto">
+                            <Button variant="onInk" onClick={() => load(student, year)} title="Reload the stored schedule and drop unsaved edits">
+                                <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
+                            </Button>
+                            <Button variant="onInk" onClick={() => setModal("installment")}>
+                                <CreditCard className="h-4 w-4" aria-hidden /> Installment
+                            </Button>
+                            <Button variant="cta" onClick={save}>
+                                Save schedule
+                                {changes.total > 0 && <span className="rounded-full bg-white/20 px-1.5 tabular-nums text-[11px]">{changes.total}</span>}
+                            </Button>
                         </div>
-                    </div>
-                    <div>
-                        <FieldLabel>Class</FieldLabel>
-                        <div className={cx(fieldCls, "flex items-center justify-between gap-2 bg-sunken text-ink-2")} title="Set from the student's record">
-                            <span className="truncate">{cls?.description ?? "Class"}</span>
-                            {cls && <span className="tabular-nums text-[11px] text-ink-3">{cls.code}</span>}
-                        </div>
-                    </div>
-                    <div>
-                        <FieldLabel>Sec</FieldLabel>
-                        <div className={cx(fieldCls, "flex items-center bg-sunken text-ink-2")} title="Set from the student's record">
-                            {student?.section ?? "Sec…"}
-                        </div>
-                    </div>
-                    <div className="col-span-2 md:col-span-1">
-                        <FieldLabel htmlFor="sf-search">Search student</FieldLabel>
-                        <StudentSearch id="sf-search" onPick={(s) => load(s, year)} />
-                    </div>
-                    <div className="col-span-2 flex gap-2 md:col-span-1">
-                        {student && (
-                            <>
-                                <Button onClick={() => load(student, year)} title="Reload the stored schedule and drop unsaved edits">
-                                    <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
-                                </Button>
-                                <Button onClick={() => setModal("installment")}>
-                                    <CreditCard className="h-4 w-4" aria-hidden /> Installment
-                                </Button>
-                                <Button variant="primary" onClick={save}>
-                                    Save schedule
-                                    {changes.total > 0 && <span className="rounded bg-white/20 px-1.5 tabular-nums text-[11px]">{changes.total}</span>}
-                                </Button>
-                            </>
-                        )}
-                    </div>
+                    )}
                 </div>
-            </Panel>
+            </InkBand>
 
             {/* Banners */}
             {saveStatus && (

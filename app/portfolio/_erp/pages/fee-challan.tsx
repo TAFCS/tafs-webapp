@@ -83,18 +83,18 @@ function StepCard({
     children?: ReactNode;
 }) {
     return (
-        <Panel className={cx(active ? "border-line-strong" : "")}>
-            <div className={cx("flex flex-wrap items-center justify-between gap-3 px-4 py-3", !!children && "border-b border-line")}>
+        <Panel className={cx("overflow-hidden", active && "border-brand-ink")}>
+            <div className={cx("flex flex-wrap items-center justify-between gap-3 px-5 py-4", active ? "bg-brand-ink" : !!children && "border-b border-line")}>
                 <button type="button" onClick={onOpen} disabled={!onOpen} className="flex items-center gap-3 text-left disabled:cursor-default">
-                    <span className={cx("flex h-8 w-8 items-center justify-center rounded-lg", active ? "bg-brand text-white" : done ? "bg-ok-tint text-ok" : "bg-sunken text-ink-3")}>
+                    <span className={cx("flex h-9 w-9 items-center justify-center rounded-xl", active ? "bg-highlight text-white" : done ? "bg-ok-tint text-ok" : "bg-fill text-ink-3")}>
                         {done && !active ? <CheckCircle2 className="h-4 w-4" aria-hidden /> : <Icon className="h-4 w-4" aria-hidden />}
                     </span>
                     <span>
-                        <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+                        <span className={cx("flex items-center gap-2 text-[16px] font-bold tracking-[-0.01em]", active ? "text-white" : "text-ink")}>
                             {n}. {title}
                             {done && !active && <span className="text-[12px] font-normal text-ok">Completed</span>}
                         </span>
-                        <span className="block text-[12px] text-ink-3">{hint}</span>
+                        <span className={cx("block text-[12px]", active ? "text-on-brand-2" : "text-ink-3")}>{hint}</span>
                     </span>
                 </button>
                 {action}
@@ -346,7 +346,7 @@ export function FeeChallanPage() {
                             </label>
                             <div className="flex justify-end">
                                 <Button
-                                    variant="primary"
+                                    variant="cta"
                                     onClick={() => {
                                         if (!s.bankId) {
                                             toast("Select a collection bank first.", "bad");
@@ -403,7 +403,7 @@ export function FeeChallanPage() {
                                     <p className="text-[12px] text-ink-3">Each fee date becomes a separate voucher</p>
                                 </div>
                                 <Button
-                                    variant="primary"
+                                    variant="cta"
                                     disabled={groups.every((g) => genState(g).generated)}
                                     title={groups.every((g) => genState(g).generated) ? "Every group already has a voucher" : undefined}
                                     onClick={() => groups.filter((g) => !genState(g).generated).forEach((g) => generate(g.date))}

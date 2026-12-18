@@ -15,7 +15,7 @@ import {
     type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronsUpDown, Loader2, Search, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, Loader2, Search, X, type LucideIcon } from "lucide-react";
 import { cx, fieldCls, inputCls } from "../_components/ui";
 import { searchStudents, campusById, classById, type Student, type StudentMatch, type VoucherStatus } from "./fixtures";
 
@@ -39,11 +39,11 @@ export function PageHeader({
             <div className="min-w-0">
                 <div className="flex items-center gap-3">
                     {Icon && (
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand text-white">
-                            <Icon className="h-[18px] w-[18px]" aria-hidden />
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-ink text-white">
+                            <Icon className="h-5 w-5" aria-hidden />
                         </span>
                     )}
-                    <h1 className="text-[28px] font-semibold leading-9 tracking-[-0.022em] text-ink">{title}</h1>
+                    <h1 className="text-[30px] font-bold leading-9 tracking-[-0.025em] text-ink">{title}</h1>
                     {aside}
                 </div>
                 {subtitle && <p className="mt-1.5 max-w-[720px] text-[15px] leading-[22px] text-ink-2">{subtitle}</p>}
@@ -120,20 +120,20 @@ export function Stat({ label, value, icon: Icon, active, onClick, sub }: { label
         <>
             <div className="flex items-center gap-2">
                 {Icon && (
-                    <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors duration-100", active ? "bg-brand text-white" : "bg-fill text-ink-2")}>
+                    <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors duration-100", active ? "bg-highlight text-white" : "bg-brand-line text-on-brand")}>
                         <Icon className="h-3.5 w-3.5" aria-hidden />
                     </span>
                 )}
-                <p className="truncate text-[12px] font-medium text-ink-2">{label}</p>
+                <p className={cx("truncate text-[12px] font-medium", active ? "text-ink-2" : "text-on-brand")}>{label}</p>
             </div>
-            <p className="mt-2.5 text-[26px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-ink">{value}</p>
-            {sub && <p className="mt-0.5 text-[12px] text-ink-3">{sub}</p>}
+            <p className={cx("mt-2.5 text-[26px] font-bold leading-8 tracking-[-0.02em] tabular-nums", active ? "text-ink" : "text-white")}>{value}</p>
+            {sub && <p className={cx("mt-0.5 text-[12px]", active ? "text-ink-3" : "text-on-brand-2")}>{sub}</p>}
         </>
     );
     const cls = cx(
-        "min-w-0 rounded-xl border bg-canvas px-4 py-3.5 text-left transition-colors duration-100",
-        active ? "border-brand ring-1 ring-brand" : "border-line",
-        onClick && !active && "hover:border-line-strong",
+        "min-w-0 rounded-xl px-4 py-3.5 text-left transition-colors duration-100",
+        active ? "bg-canvas" : "bg-brand-ink-2",
+        onClick && !active && "hover:bg-brand-line",
     );
     return onClick ? (
         <button type="button" onClick={onClick} className={cls} aria-pressed={active}>
@@ -141,6 +141,53 @@ export function Stat({ label, value, icon: Icon, active, onClick, sub }: { label
         </button>
     ) : (
         <div className={cls}>{body}</div>
+    );
+}
+
+/** The dark band (DESIGN.md §2b): navy ground, white type. Stats and a page's context bar sit on it. */
+export function InkBand({ title, count, aside, children, className }: { title?: string; count?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+    return (
+        <section className={cx("rounded-2xl bg-brand-ink p-4 text-white sm:p-5", className)}>
+            {(title || aside) && (
+                <div className="mb-4 flex items-center justify-between gap-3">
+                    {title && (
+                        <h2 className="text-[17px] font-bold tracking-[-0.01em]">
+                            {title} {count != null && <span className="ml-1 font-semibold tabular-nums text-highlight">{count}</span>}
+                        </h2>
+                    )}
+                    {aside}
+                </div>
+            )}
+            {children}
+        </section>
+    );
+}
+
+/** A read-only fact on the ink band: grey label, white value. */
+export function InkChip({ label, children, title }: { label: string; children: ReactNode; title?: string }) {
+    return (
+        <span title={title} className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full bg-brand-ink-2 px-4 text-[13px]">
+            <span className="text-on-brand-2">{label}</span>
+            <span className="truncate font-semibold text-white">{children}</span>
+        </span>
+    );
+}
+
+/** A toggle capsule: grey at rest, ink when chosen. */
+export const pillCls = (on: boolean) =>
+    cx(
+        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition-colors duration-100",
+        on ? "bg-brand-ink text-white hover:bg-brand-ink-2" : "bg-fill text-ink hover:bg-fill-2",
+    );
+
+/** A date field shaped like a filter capsule, its label inside. */
+export function DatePill({ label, value, onChange, id }: { label: string; value: string; onChange: (v: string) => void; id?: string }) {
+    const on = value !== "";
+    return (
+        <label htmlFor={id} className={cx(pillCls(on), "cursor-pointer pr-2 focus-within:ring-[3px] focus-within:ring-brand/20")}>
+            {label}
+            <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} className={cx("bg-transparent text-[13px] font-medium tabular-nums outline-none", on ? "text-white [color-scheme:dark]" : "text-ink-2")} />
+        </label>
     );
 }
 
@@ -262,7 +309,7 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
  */
 export function FilterDropdown<T extends string | number>({
     label,
-    icon,
+    icon: Icon,
     value,
     options,
     placeholder,
@@ -282,34 +329,25 @@ export function FilterDropdown<T extends string | number>({
     const close = useCallback(() => setOpen(false), []);
     useDismiss(open, close, ref);
     const id = useId();
-    const shown =
-        value.length === 0
-            ? placeholder
-            : value.length === 1
-              ? (options.find((o) => o.id === value[0])?.label ?? placeholder)
-              : `${value.length} selected`;
+    const first = options.find((o) => o.id === value[0])?.label;
+    const shown = value.length === 0 ? label : value.length === 1 ? `${label}: ${first}` : `${label} · ${value.length}`;
 
     return (
         <div ref={ref} className="relative min-w-0">
-            <FieldLabel htmlFor={id} icon={icon}>
-                {label}
-            </FieldLabel>
             <button
                 id={id}
                 type="button"
+                title={value.length === 0 ? placeholder : undefined}
                 onClick={() => setOpen((o) => !o)}
                 aria-expanded={open}
-                className={cx(
-                    fieldCls,
-                    "flex items-center justify-between gap-2 text-left",
-                    value.length > 0 ? "bg-brand-tint font-medium text-brand" : "bg-fill text-ink-2",
-                )}
+                className={cx(pillCls(value.length > 0), "max-w-full", open && value.length === 0 && "bg-fill-2")}
             >
+                {Icon && <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />}
                 <span className="truncate">{shown}</span>
-                <ChevronsUpDown className={cx("h-3.5 w-3.5 shrink-0", value.length > 0 ? "text-brand" : "text-ink-3")} aria-hidden />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
             </button>
             {open && (
-                <div className="absolute left-0 top-full z-40 mt-1.5 w-full min-w-[220px] rounded-xl bg-canvas p-1.5 shadow-float">
+                <div className="absolute left-0 top-full z-40 mt-1.5 w-max min-w-[240px] max-w-[320px] rounded-xl bg-canvas p-1.5 shadow-float">
                     <ul role="listbox" aria-multiselectable className="max-h-64 overflow-y-auto">
                         {options.map((o) => {
                             const on = value.includes(o.id);
@@ -353,11 +391,14 @@ export function StudentSearch({
     disabled,
     id,
     autoFocus,
+    onInk,
 }: {
     onPick: (s: Student) => void;
     disabled?: boolean;
     id?: string;
     autoFocus?: boolean;
+    /** Sitting on the ink band: a white field. */
+    onInk?: boolean;
 }) {
     const [q, setQ] = useState("");
     const [debounced, setDebounced] = useState("");
@@ -385,7 +426,7 @@ export function StudentSearch({
 
     return (
         <div ref={ref} className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
             <input
                 id={id}
                 type="search"
@@ -415,9 +456,9 @@ export function StudentSearch({
                 aria-controls={listId}
                 aria-expanded={open && q.trim() !== ""}
                 aria-autocomplete="list"
-                className={cx(inputCls, "pl-8 pr-8")}
+                className={cx(fieldCls, "h-10 rounded-full pl-10 pr-9 text-[14px]", onInk ? "bg-canvas text-ink" : "bg-fill text-ink")}
             />
-            {typing && q.trim() !== "" && <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-ink-3" aria-label="Searching" />}
+            {typing && q.trim() !== "" && <Loader2 className="absolute right-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-ink-3" aria-label="Searching" />}
             {open && q.trim() !== "" && !typing && (
                 <div className="absolute left-0 right-0 top-full z-40 mt-1.5 rounded-xl bg-canvas p-1.5 shadow-float">
                     {results.length === 0 ? (
@@ -609,10 +650,10 @@ function CloseButton({ onClick }: { onClick: () => void }) {
     );
 }
 
-/** Segmented tabs (DESIGN.md §6): a grey track with a raised white thumb. */
+/** Pill tabs (DESIGN.md §6): grey capsules, the active one ink. */
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: Array<{ id: T; label: string; count?: number }>; value: T; onChange: (t: T) => void; className?: string }) {
     return (
-        <div role="tablist" className={cx("mx-6 flex w-fit max-w-[calc(100%-3rem)] gap-0.5 overflow-x-auto rounded-lg bg-fill p-0.5", className)}>
+        <div role="tablist" className={cx("mx-6 flex max-w-[calc(100%-3rem)] gap-1.5 overflow-x-auto", className)}>
             {tabs.map((t) => {
                 const on = t.id === value;
                 return (
@@ -623,12 +664,12 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { t
                         aria-selected={on}
                         onClick={() => onChange(t.id)}
                         className={cx(
-                            "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium capitalize transition-colors duration-100",
-                            on ? "bg-canvas text-ink shadow-thumb" : "text-ink-2 hover:text-ink",
+                            pillCls(on),
+                            "h-8 capitalize",
                         )}
                     >
                         {t.label}
-                        {t.count != null && <span className="text-[12px] tabular-nums text-ink-3">{t.count}</span>}
+                        {t.count != null && <span className={cx("text-[12px] tabular-nums", on ? "text-highlight" : "text-ink-3")}>{t.count}</span>}
                     </button>
                 );
             })}
