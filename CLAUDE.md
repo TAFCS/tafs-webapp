@@ -3,6 +3,9 @@
 Fixed rules. They are not suggestions and not defaults to be weighed against
 convenience: if a change breaks one, the change is wrong, not the rule.
 
+UI follows `DESIGN.md` (design language and the banned AI-slop list). Read it
+before changing any screen.
+
 Finance invariants live in `tafs-backend/CLAUDE.md`. Backend conventions live in
 `tafs-backend/CODING_PRACTICES.md`.
 

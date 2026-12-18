@@ -18,6 +18,38 @@
   --font-mono: var(--font-geist-mono);
   --color-primary: #255A94;
   --color-secondary: #D56637;
+
+  /* DESIGN.md tokens — see DESIGN.md §2 */
+  --color-canvas: #FFFFFF;
+  --color-sunken: #F7F7F6;
+  --color-line: #E7E7E4;
+  --color-line-strong: #D4D4D0;
+  --color-ink: #1A1A19;
+  --color-ink-2: #55554F;
+  --color-ink-3: #78786F;
+  --color-accent: #255A94;
+  --color-accent-soft: #EEF3F9;
+  --color-ok: #1F7A45;
+  --color-warn: #A35B12;
+  --color-bad: #B42318;
+  --color-ok-tint: #EAF5EE;
+  --color-warn-tint: #FBF1E6;
+  --color-bad-tint: #FCEDEB;
+
+  /* Brand — DESIGN.md §2b */
+  --color-brand: #255A94;
+  --color-brand-ink: #0F2A47;
+  --color-brand-ink-2: #183A60;
+  --color-brand-line: #2A4E77;
+  --color-brand-tint: #EEF3F9;
+  --color-on-brand: #C9D9EC;
+  --color-on-brand-2: #8FA8C6;
+  --color-highlight: #D56637;
+  --color-highlight-ink: #B4521F;
+  --color-highlight-tint: #FCEEE7;
+
+  --shadow-float: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.08);
+  --shadow-window: 0 1px 2px rgba(0,0,0,.06), 0 24px 56px -16px rgba(0,0,0,.22);
 }
 
 body {
