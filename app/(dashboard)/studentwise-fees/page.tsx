@@ -1924,15 +1924,16 @@ function StudentwiseFeeEditor() {
         );
     }
     if (isTemplate && rows.length > 0) {
+        const templateText = studentId ? "Class template, nothing saved for this student yet" : "Class template";
         statusPills.push(
-            <StatusPill key="template">{studentId ? "Class template, nothing saved for this student yet" : "Class template"}</StatusPill>,
+            <StatusPill key="template">{templateText}</StatusPill>,
         );
     }
     if (siblingPill) {
         statusPills.push(
-            <span key="sibling" title={siblingPill.title}>
-                <StatusPill icon={Users}>{siblingPill.text}</StatusPill>
-            </span>,
+            <StatusPill key="sibling" icon={Users} title={siblingPill.title}>
+                {siblingPill.text}
+            </StatusPill>,
         );
     }
 
@@ -1980,7 +1981,7 @@ function StudentwiseFeeEditor() {
 
             {/* The student this page is about, on the ink band */}
             <InkBand>
-                <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-center gap-3.5">
                         {studentId ? (
                             <Avatar name={studentCard?.name || studentLabel || "?"} size={48} tone="highlight" />
@@ -2088,10 +2089,10 @@ function StudentwiseFeeEditor() {
                         {studentId &&
                             (heldNow.length > 0 ? (
                                 heldNow.map((b) => (
-                                    <span key={b.key} title={b.description ?? undefined} className="inline-flex h-9 items-center gap-2 rounded-full bg-brand-ink-2 px-4 text-[13px] font-semibold text-white">
-                                        <span className="h-2 w-2 rounded-full bg-highlight" aria-hidden />
-                                        {b.label}
-                                        {benefits[b.key]?.until ? <span className="font-normal text-on-brand">· until {benefits[b.key].until}</span> : null}
+                                    <span key={b.key} title={b.description ?? undefined} className="inline-flex h-9 max-w-full items-center gap-2 rounded-full bg-brand-ink-2 px-4 text-[13px] font-semibold text-white">
+                                        <span className="h-2 w-2 shrink-0 rounded-full bg-highlight" aria-hidden />
+                                        <span className="truncate">{b.label}</span>
+                                        {benefits[b.key]?.until ? <span className="shrink-0 font-normal text-on-brand">· until {benefits[b.key].until}</span> : null}
                                     </span>
                                 ))
                             ) : (
@@ -2123,7 +2124,7 @@ function StudentwiseFeeEditor() {
 
             {/* The year's figures */}
             {studentId && (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
                         tone="peach"
                         label="Annual charges"
@@ -2277,7 +2278,8 @@ function StudentwiseFeeEditor() {
                             action={
                                 studentId ? (
                                     isTemplatePending ? (
-                                        <>
+                                        // flex-wrap: the kit's EmptyState action row doesn't wrap, and three buttons don't fit a phone
+                                        <div className="flex flex-wrap justify-center gap-2">
                                             {canEditSchedule && (
                                                 <Button
                                                     variant="primary"
@@ -2305,9 +2307,9 @@ function StudentwiseFeeEditor() {
                                                     <Minus className="h-4 w-4" aria-hidden /> Add discount
                                                 </Button>
                                             )}
-                                        </>
+                                        </div>
                                     ) : (
-                                        <>
+                                        <div className="flex flex-wrap justify-center gap-2">
                                             {canEditSchedule && (
                                                 <Button variant="primary" onClick={() => refreshStudentFeeData(true)}>
                                                     <RefreshCw className="h-4 w-4" aria-hidden /> Restore template
@@ -2323,7 +2325,7 @@ function StudentwiseFeeEditor() {
                                                     <Minus className="h-4 w-4" aria-hidden /> Add discount
                                                 </Button>
                                             )}
-                                        </>
+                                        </div>
                                     )
                                 ) : undefined
                             }
@@ -2340,7 +2342,9 @@ function StudentwiseFeeEditor() {
                 ) : (
                     <>
                         <div className="overflow-auto max-h-[60vh] custom-scrollbar" onKeyDown={handleTableKeyDown}>
-                            <table className="w-full border-collapse table-fixed select-none">
+                            {/* Original look by product decision (DESIGN.md §12). Only a min width,
+                                so on narrow screens it scrolls sideways in this box instead of crushing. */}
+                            <table className={`w-full border-collapse table-fixed select-none ${showScholarshipCol ? "min-w-[1200px]" : "min-w-[1100px]"}`}>
                                 <thead className="sticky top-0 z-40 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md">
                                     <tr>
                                         <th className="w-10 border-b border-r border-zinc-200 dark:border-zinc-800 px-1 py-3.5 text-center text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
@@ -2540,7 +2544,7 @@ function StudentwiseFeeEditor() {
                                                                 {access.can("bundle.manage") && (
                                                                 <button
                                                                     onClick={(e) => { e.stopPropagation(); handleDissolveBundle(row.bundle_id!); }}
-                                                                    className="opacity-0 group-hover/bundle:opacity-100 p-0 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
+                                                                    className="opacity-0 group-hover/bundle:opacity-100 pointer-coarse:opacity-100 p-0 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
                                                                     title="Dissolve Bundle"
                                                                 >
                                                                     <Trash2 className="h-2.5 w-2.5" />
@@ -2560,7 +2564,7 @@ function StudentwiseFeeEditor() {
                                                                         e.stopPropagation();
                                                                         setPendingBundles(prev => prev.filter(p => p !== pb));
                                                                     }}
-                                                                    className="opacity-0 group-hover/bundle:opacity-100 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
+                                                                    className="opacity-0 group-hover/bundle:opacity-100 pointer-coarse:opacity-100 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
                                                                     title="Remove Pending Bundle"
                                                                 >
                                                                     <Trash2 className="h-2.5 w-2.5" />
@@ -2698,7 +2702,7 @@ function StudentwiseFeeEditor() {
                                     value={bundleNameInput}
                                     onChange={(e) => setBundleNameInput(e.target.value)}
                                     aria-label="Bundle name"
-                                    className="h-8 cursor-pointer rounded-lg border border-brand-line bg-brand-ink-2 px-2 text-white focus:outline-none focus:ring-2 focus:ring-on-brand-2 [&>option]:text-ink"
+                                    className="h-8 max-w-full cursor-pointer rounded-lg border border-brand-line bg-brand-ink-2 px-2 text-white focus:outline-none focus:ring-2 focus:ring-on-brand-2 [&>option]:text-ink"
                                 >
                                     <option value="" disabled>
                                         Pick a bundle name…
@@ -2749,20 +2753,20 @@ function StudentwiseFeeEditor() {
                         )}
 
                         {/* Stats Summary */}
-                        <div className="bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 px-6 py-5 flex items-center justify-between">
-                            <div className="flex gap-8">
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 px-6 py-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-wrap gap-x-8 gap-y-3">
                                 <div>
                                     <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Records</p>
                                     <p className="text-lg font-bold text-zinc-700 dark:text-zinc-300">{rows.length} <span className="text-xs font-medium text-zinc-400 ml-1">items</span></p>
                                 </div>
-                                <div className="w-px h-8 bg-zinc-200 mt-2" />
-                                <div>
+                                <div className="hidden w-px h-8 bg-zinc-200 mt-2 lg:block" />
+                                <div className="min-w-0">
                                     <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Student</p>
                                     <p className="text-lg font-bold text-zinc-700 dark:text-zinc-300 truncate max-w-[200px]">{studentId || "—"}</p>
                                 </div>
                                 {discountRows.length > 0 && (
                                     <>
-                                        <div className="w-px h-8 bg-zinc-200 mt-2" />
+                                        <div className="hidden w-px h-8 bg-zinc-200 mt-2 lg:block" />
                                         <div>
                                             <p className="text-[10px] font-bold text-violet-400 uppercase tracking-widest mb-1">Discounts</p>
                                             <p className="text-lg font-bold text-violet-600">- PKR {Math.round(discountRows.reduce((s, d) => s + parseFloat(d.amount || "0"), 0)).toLocaleString()}</p>
@@ -2771,9 +2775,9 @@ function StudentwiseFeeEditor() {
                                 )}
                             </div>
 
-                            <div className="text-right">
+                            <div className="sm:text-right">
                                 <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Total Annual Charges</p>
-                                <div className="flex items-baseline gap-2 justify-end">
+                                <div className="flex items-baseline gap-2 sm:justify-end">
                                     <span className="text-zinc-300 font-mono text-sm">PKR</span>
                                     <span className="text-2xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums">
                                         {Math.round(grandTotal).toLocaleString()}
@@ -2791,7 +2795,7 @@ function StudentwiseFeeEditor() {
             {cautionFeeHistory.length > 0 && (
                 <div className="flex flex-wrap items-center gap-3 rounded-xl bg-warn-tint px-4 py-3" role="status">
                     <AlertTriangle className="h-4 w-4 shrink-0 text-warn" aria-hidden />
-                    <p className="min-w-0 flex-1 text-[13px] text-ink">
+                    <p className="min-w-[200px] flex-1 text-[13px] text-ink">
                         <span className="font-semibold">
                             Refundable caution fee: Rs {fmtRs(parseFloat(cautionFeeHistory[0].amount_paid || cautionFeeHistory[0].amount || "0"))}
                         </span>
@@ -2814,7 +2818,7 @@ function StudentwiseFeeEditor() {
                 heads already show in the grid, so only plans with a standalone
                 head are listed here. */}
             {(discountRows.length > 0 || plansWithStandalone.length > 0) && (
-                <div className="grid items-start gap-4 lg:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                     {discountRows.length > 0 && (
                         <Panel className="overflow-hidden">
                             <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
@@ -2905,7 +2909,7 @@ function StudentwiseFeeEditor() {
                                                 )}
                                             </div>
                                         </div>
-                                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                                        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                                             {standaloneHeads.map((head) => {
                                                 const st = HEAD_STATUS[head.status] ?? { label: head.status, tone: "muted" as Tone };
                                                 return (
@@ -2968,7 +2972,7 @@ function StudentwiseFeeEditor() {
                         </>
                     }
                 >
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="sm:col-span-2">
                             <FieldLabel htmlFor="disc-preset">Discount preset</FieldLabel>
                             <Select
@@ -3177,7 +3181,7 @@ function StudentwiseFeeEditor() {
                                             </button>
                                         )}
                                     </div>
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                         <div>
                                             <FieldLabel htmlFor={`plan-head-${head.id}-date`}>Fee date</FieldLabel>
                                             <input

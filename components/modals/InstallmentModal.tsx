@@ -286,7 +286,7 @@ export default function InstallmentModal({
 
             {/* ── Step 2: Mode selection ── */}
             {step === 2 && (
-                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="How to split it">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="How to split it">
                     {([
                         {
                             key: "merge" as Mode,
@@ -342,8 +342,8 @@ export default function InstallmentModal({
                     {mergeableHeads.length === 0 ? (
                         <EmptyState title="No pending heads to merge into">Go back and pick standalone heads.</EmptyState>
                     ) : (
-                        <div className="overflow-hidden rounded-xl border border-line">
-                            <table className="w-full border-collapse">
+                        <div className="overflow-x-auto rounded-xl border border-line">
+                            <table className="w-full min-w-[520px] border-collapse">
                                 <thead>
                                     <tr>
                                         <th className={cx(th, "w-10")}>
@@ -413,7 +413,7 @@ export default function InstallmentModal({
                         <PerPart label="Per month" count={standaloneCount} per={perStandalone} rem={standaloneRem} />
                     </div>
 
-                    <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         {calendarYears.map(year => (
                             <div key={year} className="rounded-xl border border-line p-3">
                                 <p className="mb-2 text-[13px] font-semibold tabular-nums text-ink">{year}</p>
@@ -459,7 +459,7 @@ export default function InstallmentModal({
             {/* ── Step 4: Review ── */}
             {step === 4 && (
                 <div className="space-y-4">
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         {[
                             { label: "Total", value: `Rs ${fmt(totalAmount)}` },
                             { label: "Fee head", value: feeTypes.find(f => f.id === selectedFeeTypeId)?.description || "N/A" },

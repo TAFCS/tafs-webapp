@@ -286,8 +286,8 @@ function SystemLogsContent() {
                                 <div key={i} className="flex h-12 items-center gap-6 px-4">
                                     <span className="h-3 w-32 rounded bg-fill" />
                                     <span className="h-3 w-24 rounded bg-fill" />
-                                    <span className="h-3 w-40 rounded bg-fill" />
-                                    <span className="h-3 w-16 rounded bg-fill" />
+                                    <span className="h-3 w-40 rounded bg-fill max-sm:hidden" />
+                                    <span className="h-3 w-16 rounded bg-fill max-sm:hidden" />
                                     <span className="h-3 flex-1 rounded bg-fill" />
                                 </div>
                             ))}
@@ -391,7 +391,7 @@ function SystemLogsContent() {
                     )}
 
                     {!loading && total > LIMIT && (
-                        <div className="flex items-center justify-between border-t border-line px-3 py-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2">
                             <Button
                                 variant="ghost"
                                 size="sm"

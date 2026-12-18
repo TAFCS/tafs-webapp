@@ -551,7 +551,7 @@ function Vouchers() {
                         </EmptyState>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full border-collapse">
+                            <table className="w-full min-w-[1200px] border-collapse">
                                 <thead>
                                     <tr>
                                         <th className={cx(th, "w-10")}>
@@ -645,7 +645,8 @@ function Vouchers() {
                     <span className="font-semibold text-white">
                         {selectedVoucherIds.length} voucher{selectedVoucherIds.length !== 1 ? "s" : ""} selected
                     </span>
-                    <div className="flex flex-wrap items-center gap-2">
+                    {/* On phones the count and Clear share the first line, the actions wrap under them. */}
+                    <div className="flex flex-wrap items-center gap-2 max-sm:order-last">
                         {access.canBatchExport && (
                             <>
                                 <Button size="sm" variant="onInk" onClick={() => handleBatchExport('zip')} disabled={isExporting || isBulkDeleting}>

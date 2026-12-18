@@ -84,7 +84,7 @@ export function ScopeBlock({
     return (
         <fieldset className="min-w-0">
             <legend className="mb-3 text-[15px] font-semibold text-ink">Scope</legend>
-            <div className={cx("grid gap-3", hideCampusSelect ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+            <div className={cx("grid grid-cols-1 gap-3", hideCampusSelect ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
                 {/* Campus */}
                 {!hideCampusSelect && (
                     <div className="min-w-0">

@@ -6,7 +6,7 @@ interface NavigationContextValue {
     activeModuleId: string | null;
     activeModuleName: string | null;
     setActiveModule: (id: string, name: string) => void;
-    // kept for GlobalHeader backward compat
+    // the module name, for the shell's slim bar on pages not yet on the kit
     setActiveModuleName: (name: string | null) => void;
 }
 

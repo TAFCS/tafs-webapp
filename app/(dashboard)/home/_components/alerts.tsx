@@ -144,7 +144,7 @@ function Group({
                         <span className="truncate">{title}</span>
                         <Count n={count} />
                     </h3>
-                    {note && <p className="truncate text-[12px] text-ink-3">{note}</p>}
+                    {note && <p className="text-[12px] text-ink-3 sm:truncate">{note}</p>}
                 </div>
                 {link && (
                     <Link href={link.href} className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-brand hover:underline">
@@ -197,13 +197,14 @@ export function NeedsYouPanel({
                 note="Not reporting when they should be"
                 link={{ href: "/dashboard?module=attendance", label: "Attendance" }}
                 rows={quiet.map(({ device: d, tone, label, ago }) => (
-                    <li key={d.sn} className={rowCls}>
-                        <span className="min-w-0 flex-1 truncate text-[13px]">
+                    // On phones the status and time drop under the name, so the name keeps its width.
+                    <li key={d.sn} className={cx(rowCls, "flex-wrap gap-y-0.5 sm:flex-nowrap")}>
+                        <span className="min-w-0 flex-1 basis-full truncate text-[13px] sm:basis-0">
                             <span className="font-medium text-ink">{d.name}</span>
                             <span className="text-ink-3"> · {d.campus_code}</span>
                         </span>
                         <Status tone={tone}>{label}</Status>
-                        <span className="w-24 shrink-0 text-right text-[12px] tabular-nums text-ink-3">{ago}</span>
+                        <span className="shrink-0 text-[12px] tabular-nums text-ink-3 sm:w-24 sm:text-right">{ago}</span>
                     </li>
                 ))}
             />,
@@ -238,8 +239,9 @@ export function NeedsYouPanel({
                     const badge = n.benefit_label ?? benefitLabel(n.benefit_type);
                     return (
                         <li key={`${n.student_id}-${n.benefit_type}-${n.until}`}>
-                            <Link href={`/studentwise-fees?cc=${n.student_id}`} className={cx(rowCls, "group")}>
-                                <span className="min-w-0 flex-1">
+                            {/* On phones the benefit and its status drop under the name. */}
+                            <Link href={`/studentwise-fees?cc=${n.student_id}`} className={cx(rowCls, "group flex-wrap gap-y-1 sm:flex-nowrap")}>
+                                <span className="min-w-0 flex-1 basis-full sm:basis-0">
                                     <span className="block truncate text-[13px] font-medium text-ink group-hover:text-brand">{n.student_name || `CC ${n.student_id}`}</span>
                                     <span className={subCls}>
                                         CC {n.student_id}
@@ -247,7 +249,7 @@ export function NeedsYouPanel({
                                     </span>
                                 </span>
                                 <Tag>{badge}</Tag>
-                                <span className="w-24 shrink-0 text-right">
+                                <span className="shrink-0 sm:w-24 sm:text-right">
                                     <Status tone={ended ? "bad" : today ? "warn" : "muted"}>{when}</Status>
                                 </span>
                             </Link>

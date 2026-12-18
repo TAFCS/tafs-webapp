@@ -22,7 +22,10 @@ interface Notification {
 export function NotificationPanel({
     onClose,
     onUnreadChange,
+    style,
 }: {
+    /** Where the bell puts it (kept inside the window on a phone). */
+    style?: React.CSSProperties;
     onClose: () => void;
     /** TAFSD-429: the user's own unread count, for the bell. */
     onUnreadChange?: (count: number) => void;
@@ -93,7 +96,7 @@ export function NotificationPanel({
     };
 
     return (
-        <div className="absolute right-0 mt-2 w-96 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+        <div style={style} className="absolute right-0 mt-2 w-96 max-w-[calc(100vw-1rem)] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="p-4 border-b border-zinc-100 dark:border-zinc-900 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
                 <h3 className="text-xs font-black uppercase tracking-widest text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                     <Bell className="h-4 w-4 text-primary" />

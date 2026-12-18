@@ -103,7 +103,7 @@ export function TabAddSingle() {
         <div className="space-y-6">
             <ScopeBlock value={scope} onChange={(v) => { setScope(v); setPreviewData(null); setFeeTypeId(""); }} />
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                     <FieldLabel htmlFor="bas-year">Academic year <Req /></FieldLabel>
                     <Select id="bas-year" value={academicYear} onChange={setAcademicYear}>
@@ -159,7 +159,7 @@ export function TabAddSingle() {
                         <p className="tabular-nums text-ink-3">{checkedIds.length} selected</p>
                     </div>
 
-                    <PreviewTable>
+                    <PreviewTable wide>
                         <thead>
                             <tr>
                                 <th className={cx(pth, "w-10")}>

@@ -284,13 +284,14 @@ export default function VoucherSettingsPanel({
                     ))}
                 </Select>
 
-                {/* Issued → Due → Valid till, as a small dotted timeline. */}
-                <div className="mt-5 grid grid-cols-3 gap-3">
+                {/* Issued → Due → Valid till, as a small dotted timeline. On
+                    phones the three dates stack as plain fields, without it. */}
+                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                     {DATE_FIELDS.map((f, i) => {
                         const reason = dateLockReason(f.key);
                         return (
                             <div key={f.key} className="min-w-0">
-                                <div className="mb-2 flex items-center gap-2" aria-hidden>
+                                <div className="mb-2 hidden items-center gap-2 sm:flex" aria-hidden>
                                     <span className={cx("h-2.5 w-2.5 shrink-0 rounded-full", f.dot)} />
                                     {i < DATE_FIELDS.length - 1 && <span className="flex-1 border-t-2 border-dotted border-line-strong" />}
                                 </div>

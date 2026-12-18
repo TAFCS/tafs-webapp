@@ -1206,12 +1206,12 @@ export default function FeeChallanGenerator() {
                 }
               >
                 <div className="flex flex-wrap items-end gap-3">
-                  <div className="w-44">
+                  <div className="w-full sm:w-44">
                     <FieldLabel htmlFor="fc-from">Fee dates from</FieldLabel>
                     <input id="fc-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={cx(inputCls, "tabular-nums")} />
                   </div>
                   <ArrowRight className="mb-2.5 hidden h-4 w-4 text-ink-3 sm:block" aria-hidden />
-                  <div className="w-44">
+                  <div className="w-full sm:w-44">
                     <FieldLabel htmlFor="fc-to">To</FieldLabel>
                     <input id="fc-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={cx(inputCls, "tabular-nums")} />
                   </div>
@@ -1463,7 +1463,7 @@ export default function FeeChallanGenerator() {
         </div>
 
         {/* ── The student, and what this run will bill ─────────────────── */}
-        <aside className="space-y-3 xl:sticky xl:top-4">
+        <aside className="min-w-0 space-y-3 xl:sticky xl:top-4">
           {student ? (
             <>
               <Panel className="p-5">
@@ -1488,7 +1488,9 @@ export default function FeeChallanGenerator() {
                 </div>
                 {!student.class_id && <p className="mt-3 text-[12px] text-bad">No class on record, so a voucher can&apos;t be issued.</p>}
               </Panel>
-              <div className="grid grid-cols-2 gap-3">
+              {/* One column on phones so a figure like "Rs 123,456" isn't cut off;
+                  four across while the aside sits under the steps at full width. */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-2">
                 <StatCard tone="peach" label="Vouchers" value={voucherCount} loading={isFetchingFees} sub={issuedCount ? `${issuedCount} issued` : "One per fee date"} />
                 <StatCard tone="blue" label="To bill" value={rs(toBill)} loading={isFetchingFees} sub="Current fees" />
                 <StatCard

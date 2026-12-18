@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { PageHeader, StatCard, type TileTone } from "@/components/ui";
+import { PageHeader, StatCard, useClaimPageChrome, type TileTone } from "@/components/ui";
 import { useAuthState } from "@/context/AuthContext";
 import { NAV_MODULES, type NavItem, collapseFolders, visibleModulesForUser } from "@/lib/nav-config";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
@@ -77,6 +77,8 @@ function CountBadge({ count, label }: { count: number; label: string }) {
 
 export default function DashboardPage() {
     const { user } = useAuthState();
+    // The header (and its bell) waits for the module to be known; claim it now.
+    useClaimPageChrome();
     const { modules } = useAccessCatalog();
     const { activeModuleId, setActiveModule } = useNavigation();
     const objectionsAccess = useAttendanceObjectionsAccess();

@@ -75,7 +75,7 @@ export function TabDeleteSingle() {
         <div className="space-y-6">
             <ScopeBlock value={scope} onChange={(v) => { setScope(v); setPreviewData(null); }} />
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                     <FieldLabel htmlFor="bds-year">Academic year <Req /></FieldLabel>
                     <Select id="bds-year" value={academicYear} onChange={setAcademicYear}>
@@ -125,7 +125,7 @@ export function TabDeleteSingle() {
                     )}
 
                     {previewData.total > 0 && (
-                        <PreviewTable>
+                        <PreviewTable wide>
                             <thead>
                                 <tr>
                                     <th className={cx(pth, "w-10")}>

@@ -112,7 +112,7 @@ export function TabDeleteRange() {
         <div className="space-y-6">
             <ScopeBlock value={scope} onChange={(v) => { setScope(v); setRangePreview(null); }} />
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                     <FieldLabel htmlFor="bdr-year">Academic year <Req /></FieldLabel>
                     <Select id="bdr-year" value={academicYear} onChange={setAcademicYear}>

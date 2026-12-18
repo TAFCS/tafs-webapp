@@ -14,6 +14,7 @@ import {
     useRef,
     useState,
     useSyncExternalStore,
+    type CSSProperties,
     type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -36,6 +37,7 @@ const NOTIFICATIONS = [
 export function NotificationsBell() {
     const [open, setOpen] = useState(false);
     const [unread, setUnread] = useState(NOTIFICATIONS.length);
+    const [fit, setFit] = useState<CSSProperties>();
     const ref = useRef<HTMLDivElement>(null);
     const close = useCallback(() => setOpen(false), []);
     useDismiss(open, close, ref);
@@ -44,6 +46,7 @@ export function NotificationsBell() {
             <button
                 type="button"
                 onClick={() => {
+                    if (!open) setFit(fitMenu(ref.current, 340, "right"));
                     setOpen((o) => !o);
                     setUnread(0);
                 }}
@@ -55,7 +58,7 @@ export function NotificationsBell() {
                 {unread > 0 && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-highlight" aria-hidden />}
             </button>
             {open && (
-                <div className="absolute right-0 top-full z-40 mt-2 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float">
+                <div style={fit} className="absolute right-0 top-full z-40 mt-2 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float">
                     <p className="border-b border-line px-4 py-3 text-[15px] font-semibold text-ink">Notifications</p>
                     <ul>
                         {NOTIFICATIONS.map((n) => (
@@ -234,7 +237,7 @@ export function InkBand({ title, count, aside, children, className }: { title?: 
     return (
         <section className={cx("rounded-2xl bg-brand-ink p-4 text-white sm:p-5", className)}>
             {(title || aside) && (
-                <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     {title && (
                         <h2 className="text-[17px] font-bold tracking-[-0.01em]">
                             {title} {count != null && <span className="ml-1 font-semibold tabular-nums text-highlight">{count}</span>}
@@ -388,6 +391,31 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
     }, [open, close, ref]);
 }
 
+/**
+ * Keeps a menu inside the box it scrolls in. On a phone a menu anchored to a
+ * pill near the edge would hang off the screen and make the page scroll
+ * sideways, so it is narrowed to fit and nudged back in. On a wide screen it
+ * comes back unchanged. `align` is the edge of the anchor the menu lines up with.
+ */
+function fitMenu(anchor: HTMLElement | null, width: number, align: "left" | "right"): CSSProperties | undefined {
+    if (!anchor) return undefined;
+    let left = 0;
+    let right = window.innerWidth;
+    for (let p = anchor.parentElement; p; p = p.parentElement) {
+        if (getComputedStyle(p).overflowX !== "visible") {
+            const box = p.getBoundingClientRect();
+            left = Math.max(left, box.left);
+            right = Math.min(right, box.right);
+            break;
+        }
+    }
+    const w = Math.min(width, right - left - 16);
+    const r = anchor.getBoundingClientRect();
+    const start = align === "left" ? r.left : r.right - w;
+    const dx = Math.round(Math.max(left + 8, Math.min(start, right - 8 - w)) - start);
+    return dx === 0 && w === width ? undefined : { width: w, transform: `translateX(${dx}px)` };
+}
+
 // ─── Filters (DESIGN.md §6, CLAUDE.md Rule 1) ────────────────────────────────
 //
 // A list page shows a search, at most three quick filter pills and an "All
@@ -425,6 +453,7 @@ export function FilterDropdown<T extends string | number>({
     searchable?: boolean;
 }) {
     const [open, setOpen] = useState(false);
+    const [fit, setFit] = useState<CSSProperties>();
     const ref = useRef<HTMLDivElement>(null);
     const close = useCallback(() => setOpen(false), []);
     useDismiss(open, close, ref);
@@ -436,7 +465,10 @@ export function FilterDropdown<T extends string | number>({
             <button
                 type="button"
                 title={value.length === 0 ? placeholder : undefined}
-                onClick={() => setOpen((o) => !o)}
+                onClick={() => {
+                    if (!open) setFit(fitMenu(ref.current, 280, "left"));
+                    setOpen((o) => !o);
+                }}
                 aria-expanded={open}
                 className={cx(pillCls(value.length > 0), "max-w-full", open && value.length === 0 && "bg-fill-2")}
             >
@@ -444,7 +476,7 @@ export function FilterDropdown<T extends string | number>({
                 <span className="truncate">{shown}</span>
                 <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
             </button>
-            {open && <OptionsMenu label={label} value={value} options={options} placeholder={placeholder} onToggle={onToggle} onClear={onClear} searchable={searchable} onDone={close} className="left-0 w-[280px]" />}
+            {open && <OptionsMenu label={label} value={value} options={options} placeholder={placeholder} onToggle={onToggle} onClear={onClear} searchable={searchable} onDone={close} className="left-0 w-[280px]" style={fit} />}
         </div>
     );
 }
@@ -464,6 +496,7 @@ function OptionsMenu<T extends string | number>({
     loading,
     onDone,
     className,
+    style,
 }: {
     label: string;
     value: T[];
@@ -475,13 +508,15 @@ function OptionsMenu<T extends string | number>({
     loading?: boolean;
     onDone: () => void;
     className?: string;
+    /** Width and nudge from fitMenu, so the menu stays on screen. */
+    style?: CSSProperties;
 }) {
     const [q, setQ] = useState("");
     const find = searchable ?? options.length > 8;
     const list = q.trim() ? options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase())) : options;
     const groups = [...new Set(list.map((o) => o.group ?? ""))].map((g) => ({ name: g, items: list.filter((o) => (o.group ?? "") === g) }));
     return (
-        <div role="dialog" aria-label={label} className={cx("absolute top-full z-40 mt-1.5 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float", className)}>
+        <div role="dialog" aria-label={label} style={style} className={cx("absolute top-full z-40 mt-1.5 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float", className)}>
             {find && (
                 <div className="px-2.5 pt-2.5">
                     <label className="relative block">
@@ -587,7 +622,7 @@ export const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter
 /** The search that leads a filter toolbar: a 36px pill. */
 export function SearchPill({ value, onChange, placeholder, label, className }: { value: string; onChange: (v: string) => void; placeholder: string; label: string; className?: string }) {
     return (
-        <label className={cx("relative block min-w-[220px] flex-1 sm:max-w-[360px]", className)}>
+        <label className={cx("relative block min-w-[220px] flex-1 max-sm:basis-full sm:max-w-[360px]", className)}>
             <span className="sr-only">{label}</span>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
             <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cx(searchCls, "h-9 border-transparent bg-fill text-ink hover:bg-fill-2")} />
@@ -623,9 +658,9 @@ export function FilterChips({ chips, onClearAll, trailing }: { chips: FilterChip
     return (
         <div className="flex min-h-7 flex-wrap items-center gap-1.5">
             {chips.map((c) => (
-                <span key={c.key} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-brand-tint pl-3 pr-1 text-[12px] font-medium text-brand-ink">
-                    {c.label}
-                    <button type="button" onClick={c.onRemove} aria-label={`Remove ${c.label}`} className="flex h-5 w-5 items-center justify-center rounded-full bg-canvas text-ink-2 hover:text-ink">
+                <span key={c.key} title={c.label} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-brand-tint pl-3 pr-1 text-[12px] font-medium text-brand-ink">
+                    <span className="truncate">{c.label}</span>
+                    <button type="button" onClick={c.onRemove} aria-label={`Remove ${c.label}`} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-canvas text-ink-2 hover:text-ink">
                         <X className="h-3 w-3" strokeWidth={2.5} aria-hidden />
                     </button>
                 </span>

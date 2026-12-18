@@ -217,12 +217,19 @@ Every page in the app has the same skeleton, in this order:
   user, modules with the open module's pages, sign out) and one white panel,
   16px radius, inset 12px, that the page scrolls in, with a right sidebar
   slot a page's filters panel docks into. No top bar: the page header carries
-  the breadcrumb, the actions and the notifications bell. The portfolio runs
-  in this frame. The working app still has its icon rail and top header
-  (`app/(dashboard)/layout.tsx`); it already has the docking slot
-  (`SideSlotContext`), which takes no room until a page's filters panel opens
-  in it. Moving the app onto the frame is one change to that layout, done for
-  every page at once.
+  the breadcrumb, the actions and the notifications bell. The portfolio and
+  the working app (`app/(dashboard)/layout.tsx`) both run in this frame.
+  - The app's sidebar never lists a module's pages: it is Home and one item
+    per module, and picking a module opens its tiles page. The portfolio's
+    opens the module's pages under it.
+  - The bell belongs to the shell and reaches the page through
+    `PageChromeContext`. `PageHeader` puts it last in the actions row. A page
+    that renders its header only once data is in calls `useClaimPageChrome()`
+    at the top. Pages not yet on the kit get a slim bar at the top of the
+    panel instead, with the module name and the bell; it goes away by itself
+    when a page moves onto `PageHeader`.
+  - The docking slot (`SideSlotContext`) takes no room until a page's filters
+    panel opens in it.
 - **One primary action per page**, top right. Everything else is secondary or
   lives in the row / toolbar.
 - Content max width: 1200px for tables, 720px for forms, 65ch for prose.
@@ -231,6 +238,37 @@ Every page in the app has the same skeleton, in this order:
   the frame, so the list keeps its context. Modals are only for confirmations
   and short single-purpose forms.
 - Tabs sit under the page header, pill style (§6), and change the URL.
+
+### On phones and tablets
+
+Every page works from 375px wide up. Write Tailwind mobile first (the base
+class is the phone, then `sm:` 640, `md:` 768, `lg:` 1024, `xl:` 1280).
+
+- **The frame.** Below `md` the sidebar folds away, in the app and the
+  portfolio alike: a slim navy bar (menu button, the brand, the user's
+  initials) sits above the white panel, which runs full width with only its
+  top corners rounded. The menu button opens the sidebar as a navy drawer.
+  The page gets the full width less 16px each side (343px at 375).
+  The filters panel docks only when the content row is 1080px or wider;
+  otherwise it opens as a sheet over the page.
+- **No sideways scroll on the page.** Only a table or wide grid scrolls
+  sideways, inside its own `overflow-x-auto` box, with a `min-w-[…]` on the
+  table so its columns keep their width.
+- **Columns stack.** A side column or two-panel row becomes one column below
+  the width where both really fit (usually `lg` or `xl`); the side column
+  goes after the main content unless it holds the step's main action.
+- **Toolbars wrap.** The search takes its own row on a phone; quick filters
+  and buttons wrap under it. Nothing has a fixed width wider than 343px on a
+  phone: `w-full sm:w-[…]`.
+- **Forms go to one column** on a phone (`grid-cols-1 sm:grid-cols-2`), in
+  sheets too. Sheets are full width with a little margin; their padding drops
+  from 24px to 16px.
+- **Rows keep the name readable.** When a row has a name and several things
+  on its right, the secondary things wrap under the name on a phone, or the
+  least important one hides below `sm`.
+- **Touch.** Nothing is reachable only by hover: a control that appears on
+  hover is always shown on touch screens (`pointer-coarse:opacity-100`).
+- **The title** is 24px on a phone, 30px from `sm`.
 
 ---
 
@@ -411,7 +449,7 @@ Before a UI change is done, every box is true:
 - [ ] Search hits a server-side `search-simple` endpoint (CLAUDE.md Rule 2).
 - [ ] Every input has a label and unit; every disabled control says why.
 - [ ] Empty, loading and error states exist and read differently.
-- [ ] Works at 375px wide: the table scrolls horizontally, the toolbar wraps.
+- [ ] Works at 375px wide (§5 "On phones and tablets"): no sideways scroll on the page, the table scrolls in its own box, the toolbar wraps, columns stack, nothing hover-only.
 - [ ] Keyboard: everything focusable, visible focus ring, Esc closes overlays.
 
 ---

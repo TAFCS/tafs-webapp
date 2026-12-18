@@ -114,7 +114,7 @@ function DeviceHealthPanel({ devices, failed }: DeviceHealthFeed) {
                             title={`${d.name} (${d.sn})\nLast contact: ${formatServerTime(d.last_contact_at)}`}
                             className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5"
                         >
-                            <span className="truncate text-[13px] font-medium text-ink">{d.name}</span>
+                            <span className="min-w-0 truncate text-[13px] font-medium text-ink">{d.name}</span>
                             <Status tone={st.tone}>{detail}</Status>
                         </li>
                     );

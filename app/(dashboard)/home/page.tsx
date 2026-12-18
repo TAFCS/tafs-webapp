@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { BarChart3, Clock, CreditCard, HandCoins, History, MessageSquare, Printer, UserCog, UserPlus, Users, type LucideIcon } from "lucide-react";
-import { PageHeader, StatCard, buttonCls, type TileTone } from "@/components/ui";
+import { PageHeader, StatCard, buttonCls, useClaimPageChrome, type TileTone } from "@/components/ui";
 import { useAuthState } from "@/context/AuthContext";
 import { visibleModulesForUser } from "@/lib/nav-config";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
@@ -72,6 +72,8 @@ function greetingFor(hour: number) {
 
 export default function HomePage() {
     const { user, isLoading } = useAuthState();
+    // The header (and its bell) waits for the access catalog; claim it now.
+    useClaimPageChrome();
     const { modules } = useAccessCatalog();
     const { hasTile: hasChequesTile } = usePostdatedChequesAccess();
 
@@ -175,7 +177,7 @@ export default function HomePage() {
             {shortcuts.length > 0 && <Shortcuts actions={shortcuts} />}
 
             {(hasAttention || side) && (
-                <div className={side ? "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]" : "max-w-3xl"}>
+                <div className={side ? "grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]" : "max-w-3xl"}>
                     {hasAttention && (
                         <NeedsYouPanel
                             devices={isAdminRole ? devices : undefined}

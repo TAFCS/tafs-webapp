@@ -20,11 +20,15 @@ export function Optional({ children = "optional" }: { children?: ReactNode }) {
     return <span className="font-normal text-ink-3">{children}</span>;
 }
 
-/** A preview table in a hairline card that scrolls on its own. */
-export function PreviewTable({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+/**
+ * A preview table in a hairline card that scrolls on its own. `wide` gives a
+ * table of five or more columns a min width, so on a phone it scrolls sideways
+ * inside the card instead of crushing its columns.
+ */
+export function PreviewTable({ children, scroll = true, wide = false }: { children: ReactNode; scroll?: boolean; wide?: boolean }) {
     return (
-        <div className={cx("overflow-hidden rounded-xl border border-line", scroll && "max-h-64 overflow-y-auto")}>
-            <table className="w-full border-collapse text-[13px] text-ink">{children}</table>
+        <div className={cx("overflow-x-auto rounded-xl border border-line", scroll && "max-h-64 overflow-y-auto")}>
+            <table className={cx("w-full border-collapse text-[13px] text-ink", wide && "min-w-[520px]")}>{children}</table>
         </div>
     );
 }

@@ -167,7 +167,7 @@ export function TabAddRange() {
         <div className="space-y-6">
             <ScopeBlock value={scope} onChange={(v) => { setScope(v); setConflictData(null); }} />
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                     <FieldLabel htmlFor="bar-year">Academic year <Req /></FieldLabel>
                     <Select id="bar-year" value={academicYear} onChange={setAcademicYear}>

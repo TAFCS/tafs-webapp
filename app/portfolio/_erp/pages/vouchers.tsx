@@ -427,7 +427,7 @@ export function VouchersPage() {
                             <span className="text-ink-3">
                                 {(Math.min(page, pages) - 1) * perPage + 1}–{Math.min(Math.min(page, pages) * perPage, rows.length)} of {rows.length}
                             </span>
-                            <div className="flex gap-1">
+                            <div className="flex flex-wrap gap-1">
                                 <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
                                     Previous
                                 </Button>

@@ -895,7 +895,7 @@ function PeopleAccess() {
               )}
             </p>
             {state === "allowed" && !(tile.id in draftGrants) && sources.length > 0 && (
-              <p className="truncate text-[11px] text-ink-3">via {sources.join(", ")}</p>
+              <p className="text-[11px] text-ink-3 sm:truncate">via {sources.join(", ")}</p>
             )}
           </div>
           <AllowDeny
@@ -926,7 +926,7 @@ function PeopleAccess() {
                       {action.default && <span className="ml-2 rounded-md bg-fill px-1.5 py-px text-[11px] font-medium text-ink-3">Default</span>}
                     </p>
                     {action.description && (
-                      <p className="truncate text-[11px] text-ink-3">{action.description}</p>
+                      <p className="text-[11px] text-ink-3 sm:truncate">{action.description}</p>
                     )}
                   </div>
                   <AllowDeny
@@ -1401,7 +1401,7 @@ function PeopleAccess() {
           {revealError && <p className="text-[13px] text-bad">{revealError}</p>}
           {revealedPassword && (
             <div className="flex items-center gap-2">
-              <code className="flex-1 rounded-lg bg-sunken px-3 py-2 font-mono text-[13px] text-ink">{revealedPassword}</code>
+              <code className="min-w-0 flex-1 break-all rounded-lg bg-sunken px-3 py-2 font-mono text-[13px] text-ink">{revealedPassword}</code>
               <IconButton
                 icon={revealCopied ? Check : Copy}
                 label={revealCopied ? "Copied" : "Copy password"}

@@ -326,9 +326,9 @@ export function StudentFeesPage() {
             {student && (saveStatus || changes.total > 0 || lockedCount > 0 || readOnly) && (
                 <div className="flex flex-wrap items-center gap-2" role="status">
                     {saveStatus && (
-                        <span className="inline-flex h-8 items-center gap-2 rounded-full bg-ok-tint pl-3 pr-1 text-[13px] text-ink">
-                            <span className="h-2 w-2 rounded-full bg-ok" aria-hidden /> {saveStatus}
-                            <button type="button" onClick={() => setSaveStatus(null)} aria-label="Dismiss" className="flex h-6 w-6 items-center justify-center rounded-full text-ink-3 hover:bg-canvas hover:text-ink">
+                        <span className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-full bg-ok-tint py-1 pl-3 pr-1 text-[13px] text-ink">
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-ok" aria-hidden /> {saveStatus}
+                            <button type="button" onClick={() => setSaveStatus(null)} aria-label="Dismiss" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-canvas hover:text-ink">
                                 <X className="h-3.5 w-3.5" />
                             </button>
                         </span>
@@ -614,7 +614,7 @@ export function StudentFeesPage() {
                                                                         e.stopPropagation();
                                                                         setRows((rs) => rs.map((x) => (x.bundle === r.bundle && x.month === r.month ? { ...x, bundle: undefined } : x)));
                                                                     }}
-                                                                    className="opacity-0 group-hover/bundle:opacity-100 p-0 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
+                                                                    className="opacity-0 group-hover/bundle:opacity-100 pointer-coarse:opacity-100 p-0 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
                                                                     title="Dissolve Bundle"
                                                                 >
                                                                     <Trash2 className="h-2.5 w-2.5" />
@@ -633,7 +633,7 @@ export function StudentFeesPage() {
                                                                     e.stopPropagation();
                                                                     update(r.id, { pendingBundle: undefined });
                                                                 }}
-                                                                className="opacity-0 group-hover/bundle:opacity-100 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
+                                                                className="opacity-0 group-hover/bundle:opacity-100 pointer-coarse:opacity-100 text-zinc-300 hover:text-rose-500 transition-all ml-auto"
                                                                 title="Remove Pending Bundle"
                                                             >
                                                                 <Trash2 className="h-2.5 w-2.5" />
@@ -782,8 +782,8 @@ export function StudentFeesPage() {
                     )}
 
                     {/* Stats Summary */}
-                    <div className="bg-zinc-50 border-t border-zinc-200 px-6 py-5 flex items-center justify-between">
-                        <div className="flex gap-8">
+                    <div className="bg-zinc-50 border-t border-zinc-200 px-6 py-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+                        <div className="flex flex-wrap gap-x-8 gap-y-3">
                             <div>
                                 <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Records</p>
                                 <p className="text-lg font-bold text-zinc-700">
@@ -844,7 +844,7 @@ export function StudentFeesPage() {
                     )}
                     {rows.some((r) => r.installment) && (
                         <Panel className="overflow-hidden">
-                            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
                                 <h2 className="text-[15px] font-semibold text-ink">Installment plan</h2>
                                 <span className="text-[12px] text-ink-3">Annual charges · Rs 18,000 in 3</span>
                             </div>

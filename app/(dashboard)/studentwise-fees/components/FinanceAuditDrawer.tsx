@@ -109,7 +109,7 @@ function AuditEntry({ log }: { log: AuditLog }) {
             </button>
 
             {expanded && hasDetail && (
-                <dl className="ml-10 mt-2 grid grid-cols-[64px_1fr] gap-x-3 gap-y-1.5 text-[12px]">
+                <dl className="ml-10 mt-2 grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12px] wrap-anywhere">
                     {log.field && (
                         <>
                             <dt className="text-ink-3">Field</dt>

@@ -63,20 +63,31 @@ export function FilterPill<T extends string | number>({
     loading?: boolean;
 }) {
     const [open, setOpen] = useState(false);
+    // The menu is 280px and opens under the pill's left edge; on a narrow
+    // screen it shifts left just enough to stay 16px inside the window.
+    const [shift, setShift] = useState(0);
     const ref = useRef<HTMLDivElement>(null);
     const close = useCallback(() => setOpen(false), []);
     useDismiss(open, close, ref);
     const first = options.find((o) => o.id === value[0])?.label;
     const shown = value.length === 0 ? label : value.length === 1 && first ? `${label}: ${first}` : `${label} · ${value.length}`;
+    const toggle = () => {
+        const box = ref.current?.getBoundingClientRect();
+        if (box) {
+            const over = box.left + 280 - (window.innerWidth - 16);
+            setShift(over > 0 ? -Math.min(over, Math.max(0, box.left - 16)) : 0);
+        }
+        setOpen((o) => !o);
+    };
     return (
         <div ref={ref} className="relative min-w-0">
-            <button type="button" title={value.length === 0 ? placeholder : undefined} onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cx(pillCls(value.length > 0), "max-w-full", open && value.length === 0 && "bg-fill-2")}>
+            <button type="button" title={value.length === 0 ? placeholder : undefined} onClick={toggle} aria-expanded={open} className={cx(pillCls(value.length > 0), "max-w-full", open && value.length === 0 && "bg-fill-2")}>
                 {Icon && <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />}
                 <span className="truncate">{shown}</span>
                 <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
             </button>
             {open && (
-                <OptionsMenu label={label} value={value} options={options} placeholder={placeholder} onToggle={onToggle} onClear={onClear} searchable={searchable} loading={loading} onDone={close} className="left-0 w-[280px]" />
+                <OptionsMenu label={label} value={value} options={options} placeholder={placeholder} onToggle={onToggle} onClear={onClear} searchable={searchable} loading={loading} onDone={close} className="left-0 w-[280px]" style={shift ? { left: shift } : undefined} />
             )}
         </div>
     );
@@ -97,6 +108,7 @@ function OptionsMenu<T extends string | number>({
     loading,
     onDone,
     className,
+    style,
 }: {
     label: string;
     value: T[];
@@ -108,13 +120,14 @@ function OptionsMenu<T extends string | number>({
     loading?: boolean;
     onDone: () => void;
     className?: string;
+    style?: React.CSSProperties;
 }) {
     const [q, setQ] = useState("");
     const find = searchable ?? options.length > 8;
     const list = q.trim() ? options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase())) : options;
     const groups = [...new Set(list.map((o) => o.group ?? ""))].map((g) => ({ name: g, items: list.filter((o) => (o.group ?? "") === g) }));
     return (
-        <div role="dialog" aria-label={label} className={cx("absolute top-full z-40 mt-1.5 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float", className)}>
+        <div role="dialog" aria-label={label} style={style} className={cx("absolute top-full z-40 mt-1.5 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-canvas shadow-float", className)}>
             {find && (
                 <div className="px-2.5 pt-2.5">
                     <label className="relative block">
@@ -235,7 +248,7 @@ export function SearchPill({
     onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
     return (
-        <label className={cx("relative block min-w-[220px] flex-1 sm:max-w-[360px]", className)}>
+        <label className={cx("relative block min-w-[220px] flex-1 max-sm:basis-full sm:max-w-[360px]", className)}>
             <span className="sr-only">{label}</span>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
             <input type="search" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} placeholder={placeholder} className={cx(searchCls, "h-9 border-transparent bg-fill text-ink hover:bg-fill-2")} />
@@ -272,9 +285,9 @@ export function FilterChips({ chips, onClearAll, trailing }: { chips: FilterChip
     return (
         <div className="flex min-h-7 flex-wrap items-center gap-1.5">
             {chips.map((c) => (
-                <span key={c.key} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-brand-tint pl-3 pr-1 text-[12px] font-medium text-brand-ink">
-                    {c.label}
-                    <button type="button" onClick={c.onRemove} aria-label={`Remove ${c.label}`} className="flex h-5 w-5 items-center justify-center rounded-full bg-canvas text-ink-2 hover:text-ink">
+                <span key={c.key} title={c.label} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-brand-tint pl-3 pr-1 text-[12px] font-medium text-brand-ink">
+                    <span className="truncate">{c.label}</span>
+                    <button type="button" onClick={c.onRemove} aria-label={`Remove ${c.label}`} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-canvas text-ink-2 hover:text-ink">
                         <X className="h-3 w-3" strokeWidth={2.5} aria-hidden />
                     </button>
                 </span>

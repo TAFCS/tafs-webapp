@@ -109,10 +109,10 @@ function Group({ icon: Icon, title, count, note, link, rows }: { icon: LucideIco
                 </span>
                 <div className="min-w-0 flex-1">
                     <h3 className="flex items-center gap-2 text-[14px] font-semibold text-ink">
-                        <span className="truncate">{title}</span>
+                        <span className="min-w-0 sm:truncate">{title}</span>
                         <Count n={count} />
                     </h3>
-                    {note && <p className="truncate text-[12px] text-ink-3">{note}</p>}
+                    {note && <p className="text-[12px] text-ink-3 sm:truncate">{note}</p>}
                 </div>
                 {link &&
                     (LIVE_PATHS.has(link.href) ? (
@@ -222,8 +222,8 @@ export function HomePage() {
                                                     VCH-{v.id} · {v.months.join(", ")}
                                                 </span>
                                             </span>
-                                            <span className="text-[13px] tabular-nums text-ink">Rs {fmtMoney(balanceOf(v))}</span>
-                                            <span className="w-20 shrink-0 text-right">
+                                            <span className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-ink">Rs {fmtMoney(balanceOf(v))}</span>
+                                            <span className="hidden w-20 shrink-0 text-right sm:block">
                                                 <Status tone="bad">Overdue</Status>
                                             </span>
                                         </Link>
@@ -260,8 +260,10 @@ export function HomePage() {
                                                     CC {student.cc} · {classById(student.class_id)?.description} · until {until}
                                                 </span>
                                             </span>
-                                            <Tag>{student.categories[0]}</Tag>
-                                            <span className="w-24 shrink-0 text-right">
+                                            <span className="hidden shrink-0 sm:block">
+                                                <Tag>{student.categories[0]}</Tag>
+                                            </span>
+                                            <span className="shrink-0 text-right sm:w-24">
                                                 <Status tone={days < 0 ? "bad" : days <= 7 ? "warn" : "muted"}>{days < 0 ? `${-days}d overdue` : `${days}d left`}</Status>
                                             </span>
                                         </Link>
@@ -282,7 +284,7 @@ export function HomePage() {
                                                 <span className="text-ink-3"> · {d.campus}</span>
                                             </span>
                                             <Status tone={d.state === "Offline" ? "bad" : "warn"}>{d.state}</Status>
-                                            <span className="w-24 shrink-0 text-right text-[12px] tabular-nums text-ink-3">{d.ago}</span>
+                                            <span className="shrink-0 whitespace-nowrap text-right text-[12px] tabular-nums text-ink-3 sm:w-24">{d.ago}</span>
                                         </li>
                                     ))}
                                 />

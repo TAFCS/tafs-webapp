@@ -77,7 +77,7 @@ export function FeeBenefitsEditor({
                             {b.label}
                             {b.description && <span className="truncate font-normal text-ink-3">· {b.description}</span>}
                         </p>
-                        <div className="grid gap-3 md:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                             <label className="block text-[12px] font-medium text-ink-2">
                                 Why <span className="font-normal text-ink-3">(required)</span>
                                 <input type="text" value={v.reason} onChange={(e) => set(b, { reason: e.target.value })} placeholder={`Reason for ${b.label}`} className={cx(inputCls, "mt-1.5")} />

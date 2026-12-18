@@ -279,14 +279,14 @@ export function FeeChallanPage() {
                                 }
                             >
                                 <div className="flex flex-wrap items-end gap-3">
-                                    <div>
+                                    <div className="min-w-[132px] flex-1 sm:flex-none">
                                         <FieldLabel htmlFor="fc-from">Fee dates from</FieldLabel>
-                                        <input id="fc-from" type="date" className={cx(inputBox, "h-8 w-44 px-3 tabular-nums")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                                        <input id="fc-from" type="date" className={cx(inputBox, "h-8 w-full px-3 tabular-nums sm:w-44")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
                                     </div>
-                                    <ArrowRight className="mb-2 h-4 w-4 text-ink-3" aria-hidden />
-                                    <div>
+                                    <ArrowRight className="mb-2 hidden h-4 w-4 text-ink-3 sm:block" aria-hidden />
+                                    <div className="min-w-[132px] flex-1 sm:flex-none">
                                         <FieldLabel htmlFor="fc-to">To</FieldLabel>
-                                        <input id="fc-to" type="date" className={cx(inputBox, "h-8 w-44 px-3 tabular-nums")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                                        <input id="fc-to" type="date" className={cx(inputBox, "h-8 w-full px-3 tabular-nums sm:w-44")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
                                     </div>
                                     <Button
                                         disabled={dateFrom === range.from && dateTo === range.to}
@@ -320,7 +320,7 @@ export function FeeChallanPage() {
                                         </option>
                                     ))}
                                 </Select>
-                                <div className="mt-5 grid grid-cols-3 gap-3">
+                                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     {(
                                         [
                                             ["issueDate", "Issued", "bg-brand"],
@@ -331,7 +331,7 @@ export function FeeChallanPage() {
                                         <div key={k} className="min-w-0">
                                             <div className="mb-2 flex items-center gap-2">
                                                 <span className={cx("h-2.5 w-2.5 shrink-0 rounded-full", dot)} aria-hidden />
-                                                {i < 2 && <span className="h-px flex-1 bg-line-strong" aria-hidden />}
+                                                {i < 2 && <span className="hidden h-px flex-1 bg-line-strong sm:block" aria-hidden />}
                                             </div>
                                             <FieldLabel htmlFor={`fc-${k}`}>{label}</FieldLabel>
                                             <input id={`fc-${k}`} type="date" className={cx(inputBox, "h-8 w-full px-2 tabular-nums")} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
@@ -403,7 +403,7 @@ export function FeeChallanPage() {
                                     </Button>
                                 </Panel>
                             ) : (
-                                <div className="grid gap-4 md:grid-cols-2">
+                                <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
                                     {groups.map((g) => {
                                         const st = genState(g);
                                         const rp = reprint[g.date] ?? { apply: false, amount: "100" };
@@ -492,7 +492,7 @@ export function FeeChallanPage() {
                             </div>
                         </Panel>
                     )}
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <StatCard tone="peach" label="Vouchers" value={groups.length} sub={issuedCount ? `${issuedCount} issued` : "One per fee date"} />
                         <StatCard tone="blue" label="To bill" value={`Rs ${fmtMoney(toBill)}`} sub="Current fees" />
                         <StatCard label="Arrears" value={`Rs ${fmtMoney(arrears)}`} valueTone={arrears > 0 ? "bad" : undefined} sub={arrears > 0 ? (s.waiveSurcharge ? "Surcharge waived" : "Incl. surcharge") : "Nothing owed"} />

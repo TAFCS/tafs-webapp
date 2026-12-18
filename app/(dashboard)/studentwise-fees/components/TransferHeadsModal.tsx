@@ -230,7 +230,7 @@ export function TransferHeadsModal({
                 </p>
 
                 {/* Destination */}
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                         <FieldLabel htmlFor="th-year">
                             Target academic year <span className="text-bad" aria-hidden>*</span>
@@ -263,11 +263,15 @@ export function TransferHeadsModal({
                         {candidates.map(c => (
                             <label key={c.dbId} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-[13px] hover:bg-sunken">
                                 <Checkbox label={`Transfer ${c.feeDescription}, ${MONTHS[c.target_month]}`} checked={selectedIds.includes(c.dbId)} onChange={() => toggle(c.dbId)} />
-                                <span className="w-10 text-ink-3">{MONTHS[c.target_month]}</span>
-                                <span className="min-w-0 flex-1 truncate font-medium text-ink">{c.feeDescription}</span>
-                                <span className="tabular-nums text-ink-2">Rs {c.amount}</span>
+                                <span className="w-10 shrink-0 text-ink-3">{MONTHS[c.target_month]}</span>
+                                {/* On a phone the status sits under the head; from sm up it has its own column. */}
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate font-medium text-ink">{c.feeDescription}</span>
+                                    {c.status && <span className="block text-[12px] text-ink-3 sm:hidden">{c.status.replace(/_/g, " ").toLowerCase()}</span>}
+                                </span>
+                                <span className="shrink-0 tabular-nums text-ink-2">Rs {c.amount}</span>
                                 {c.status && (
-                                    <span className="w-24 text-right text-[12px] text-ink-3">{c.status.replace(/_/g, " ").toLowerCase()}</span>
+                                    <span className="hidden w-24 text-right text-[12px] text-ink-3 sm:inline">{c.status.replace(/_/g, " ").toLowerCase()}</span>
                                 )}
                             </label>
                         ))}

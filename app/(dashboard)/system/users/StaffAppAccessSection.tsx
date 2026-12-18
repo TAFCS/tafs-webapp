@@ -75,10 +75,11 @@ export function StaffAppAccessSection({ tiles, renderTileRow, packName, packAssi
                 <p className="mb-1.5 text-[12px] font-medium text-ink-3">Not controlled here</p>
                 <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
                     {UNGATED_TABS.map((tab) => (
-                        <li key={tab.label} className="flex min-w-0 items-center gap-1.5 text-[12px]">
-                            <Lock className="h-3 w-3 shrink-0 text-ink-3" aria-hidden />
-                            <span className="font-medium text-ink-2">{tab.label}</span>
-                            <span className="truncate text-ink-3">{tab.rule}</span>
+                        // On phones the rule wraps instead of being cut off; there is no hover to read it.
+                        <li key={tab.label} className="flex min-w-0 items-start gap-1.5 text-[12px] sm:items-center">
+                            <Lock className="mt-[3px] h-3 w-3 shrink-0 text-ink-3 sm:mt-0" aria-hidden />
+                            <span className="shrink-0 font-medium text-ink-2">{tab.label}</span>
+                            <span className="min-w-0 text-ink-3 sm:truncate">{tab.rule}</span>
                         </li>
                     ))}
                 </ul>

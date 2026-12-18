@@ -305,7 +305,7 @@ export function StatusPill({ tone = "neutral", icon: Icon, children, onClose, ti
         <span
             title={title}
             className={cx(
-                "inline-flex h-8 items-center gap-2 rounded-full text-[13px]",
+                "inline-flex min-h-8 max-w-full items-center gap-2 rounded-[16px] py-1 text-[13px] leading-[18px]",
                 onClose ? "pl-3 pr-1" : "px-3",
                 tone === "neutral" && "bg-fill text-ink-2",
                 tone === "ok" && "bg-ok-tint text-ink",
@@ -313,10 +313,10 @@ export function StatusPill({ tone = "neutral", icon: Icon, children, onClose, ti
                 tone === "bad" && "bg-bad-tint text-ink",
             )}
         >
-            {Icon ? <Icon className="h-3.5 w-3.5" aria-hidden /> : dot && <span className={cx("h-2 w-2 rounded-full", dot)} aria-hidden />}
+            {Icon ? <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden /> : dot && <span className={cx("h-2 w-2 shrink-0 rounded-full", dot)} aria-hidden />}
             {children}
             {onClose && (
-                <button type="button" onClick={onClose} aria-label="Dismiss" className="flex h-6 w-6 items-center justify-center rounded-full text-ink-3 hover:bg-canvas hover:text-ink">
+                <button type="button" onClick={onClose} aria-label="Dismiss" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-canvas hover:text-ink">
                     <X className="h-3.5 w-3.5" />
                 </button>
             )}
@@ -390,7 +390,7 @@ export function Avatar({ name, size = 32, tone = "brand" }: { name: string; size
 /** An empty or nothing-found state: an icon, a line, what to do next. */
 export function EmptyState({ icon: Icon, title, children, action }: { icon?: LucideIcon; title: string; children?: ReactNode; action?: ReactNode }) {
     return (
-        <div className="px-6 py-12 text-center">
+        <div className="px-4 py-12 text-center sm:px-6">
             {Icon && (
                 <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-brand-tint text-brand">
                     <Icon className="h-5 w-5" aria-hidden />
@@ -398,7 +398,7 @@ export function EmptyState({ icon: Icon, title, children, action }: { icon?: Luc
             )}
             <p className="mt-3 text-[15px] font-semibold text-ink">{title}</p>
             {children && <p className="mx-auto mt-1 max-w-[440px] text-[13px] text-ink-2">{children}</p>}
-            {action && <div className="mt-4 flex justify-center gap-2">{action}</div>}
+            {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}
         </div>
     );
 }

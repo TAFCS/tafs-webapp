@@ -331,7 +331,7 @@ export function ActivityLogsPage() {
                 </Panel>
 
                 {logs.length > LIMIT && (
-                    <div className="flex items-center justify-between text-[13px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
                         <Button variant="ghost" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - LIMIT))}>
                             ← Newer
                         </Button>
