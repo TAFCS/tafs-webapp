@@ -51,10 +51,10 @@ function SideItem({ href, label, icon: Icon, active, badge }: { href: string; la
             href={href}
             aria-current={active ? "page" : undefined}
             className={`flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium transition-colors duration-100 ${
-                active ? "bg-canvas font-semibold text-brand-ink" : "text-on-brand hover:bg-brand-ink-2 hover:text-white"
+                active ? "bg-canvas font-semibold text-ink shadow-thumb" : "text-ink-2 hover:bg-frame-2 hover:text-ink"
             }`}
         >
-            <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+            <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-brand" : ""}`} aria-hidden />
             <span className="truncate">{label}</span>
             {badge && <span className={`ml-auto h-2 w-2 shrink-0 rounded-full ${badge === "bad" ? "bg-bad" : "bg-highlight"}`} aria-label="Needs attention" />}
         </Link>
@@ -230,15 +230,18 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
         ? user.fullName.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase()
         : "?";
 
-    const sidebarBody = (
+    // The logo always sits on white: a white brand card at the top of the
+    // sidebar. In the drawer it stops short of the close button.
+    const sidebarBody = (drawer: boolean) => (
         <div className="flex w-full flex-col gap-6 px-3 pb-4 pt-5">
-            <Link href="/home" className="flex items-center gap-3 px-2">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-canvas p-1">
-                    <Image src={LogoImage} alt="" className="h-full w-full object-contain" priority unoptimized />
-                </span>
-                <span className="leading-none">
-                    <span className="block text-[17px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
-                    <span className="mt-1 block text-[11px] text-on-brand-2">All-in-one portal</span>
+            <Link
+                href="/home"
+                className={`flex items-center gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 transition-colors duration-100 hover:border-line-strong ${drawer ? "mr-12" : ""}`}
+            >
+                <Image src={LogoImage} alt="" className="h-10 w-10 shrink-0 object-contain" priority unoptimized />
+                <span className="min-w-0 leading-none">
+                    <span className="block truncate text-[17px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
+                    <span className="mt-1 block truncate text-[11px] text-ink-3">All-in-one portal</span>
                 </span>
             </Link>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
@@ -256,17 +259,17 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
             </div>
             {/* Who is signed in, then sign out, at the foot of the sidebar. */}
             <div className="space-y-2">
-                <div className="flex items-center gap-3 rounded-xl bg-brand-ink-2 p-3">
+                <div className="flex items-center gap-3 rounded-xl border border-line bg-canvas p-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials}</span>
                     <span className="min-w-0 leading-tight">
-                        <span className="block truncate text-[13px] font-semibold text-white">{user?.fullName ?? user?.username ?? ""}</span>
-                        <span className="block truncate text-[12px] text-on-brand-2">{ROLE_NAMES[user?.role ?? ""] ?? user?.role ?? ""}</span>
+                        <span className="block truncate text-[13px] font-semibold text-ink">{user?.fullName ?? user?.username ?? ""}</span>
+                        <span className="block truncate text-[12px] text-ink-3">{ROLE_NAMES[user?.role ?? ""] ?? user?.role ?? ""}</span>
                     </span>
                 </div>
                 <button
                     type="button"
                     onClick={() => logout()}
-                    className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium text-on-brand transition-colors duration-100 hover:bg-brand-ink-2 hover:text-white"
+                    className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium text-ink-2 transition-colors duration-100 hover:bg-frame-2 hover:text-ink"
                 >
                     <LogOut className="h-[18px] w-[18px]" aria-hidden />
                     Sign out
@@ -277,12 +280,12 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
 
     return (
         <PageChromeContext.Provider value={chrome}>
-            {/* The portfolio's frame (DESIGN.md §5): a navy ground, the sidebar on
-                it, and the page in a white panel. The sidebar lists Home and the
-                modules only; a module opens its tiles page, never a list of its
-                pages here. Below md a slim navy bar carries a menu button that
-                opens the same sidebar as a drawer. */}
-            <div className="flex h-dvh flex-col bg-brand-ink font-sans selection:bg-primary/30 md:flex-row">
+            {/* The portfolio's frame (DESIGN.md §5): a light grey ground, the
+                sidebar on it, and the page in a white panel. The sidebar lists
+                Home and the modules only; a module opens its tiles page, never a
+                list of its pages here. Below md a slim grey bar carries a menu
+                button that opens the same sidebar as a drawer. */}
+            <div className="flex h-dvh flex-col bg-frame font-sans selection:bg-primary/30 md:flex-row">
                 <div className="flex h-12 shrink-0 items-center gap-2 px-2 md:hidden">
                     <button
                         ref={menuButton}
@@ -290,15 +293,13 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                         onClick={() => setMenuOpen(true)}
                         aria-label="Open the menu"
                         aria-expanded={menuOpen}
-                        className="flex h-9 w-9 items-center justify-center rounded-[10px] text-on-brand transition-colors duration-100 hover:bg-brand-ink-2 hover:text-white"
+                        className="flex h-9 w-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors duration-100 hover:bg-frame-2 hover:text-ink"
                     >
                         <Menu className="h-5 w-5" aria-hidden />
                     </button>
-                    <Link href="/home" className="flex min-w-0 items-center gap-2">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas p-0.5">
-                            <Image src={LogoImage} alt="" className="h-full w-full object-contain" priority unoptimized />
-                        </span>
-                        <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
+                    <Link href="/home" className="flex h-9 min-w-0 items-center gap-2 rounded-[10px] border border-line bg-canvas pl-1 pr-3">
+                        <Image src={LogoImage} alt="" className="h-7 w-7 shrink-0 object-contain" priority unoptimized />
+                        <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
                     </Link>
                     <span
                         title={`${user?.fullName ?? ""} · ${ROLE_NAMES[user?.role ?? ""] ?? user?.role ?? ""}`}
@@ -309,10 +310,10 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <nav aria-label="Modules" className="hidden w-[232px] shrink-0 md:flex">
-                    {sidebarBody}
+                    {sidebarBody(false)}
                 </nav>
 
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-2xl bg-canvas md:my-3 md:mr-3 md:rounded-2xl">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-2xl border border-b-0 border-line bg-canvas md:my-3 md:mr-3 md:rounded-2xl md:border-b">
                     <ImpersonationBanner />
                     {/* Pages on the kit put the bell in their own header (PageHeader
                         claims it). Older pages get this slim bar for it instead. */}
@@ -347,20 +348,20 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                             aria-label="Modules"
                             role="dialog"
                             aria-modal
-                            className="relative flex h-full w-[264px] max-w-[85vw] rounded-r-[14px] bg-brand-ink shadow-window"
+                            className="relative flex h-full w-[264px] max-w-[85vw] rounded-r-[14px] bg-frame shadow-window"
                             onMouseDown={(e) => e.stopPropagation()}
                             // Picking a link closes the drawer (the page may stay the same path with a new ?module=).
                             onClick={(e) => {
                                 if ((e.target as HTMLElement).closest("a")) closeMenu();
                             }}
                         >
-                            {sidebarBody}
+                            {sidebarBody(true)}
                             <button
                                 type="button"
                                 autoFocus
                                 onClick={closeMenu}
                                 aria-label="Close the menu"
-                                className="absolute right-3 top-5 flex h-9 w-9 items-center justify-center rounded-full bg-brand-ink-2 text-on-brand transition-colors duration-100 hover:text-white"
+                                className="absolute right-3 top-[33px] flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas text-ink-2 transition-colors duration-100 hover:text-ink"
                             >
                                 <X className="h-4 w-4" strokeWidth={2.5} aria-hidden />
                             </button>

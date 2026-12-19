@@ -39,6 +39,10 @@
   --color-fill: #EFEFF2;
   --color-fill-2: #E5E5EA;
 
+  /* The app frame — DESIGN.md §2c: the grey ground around the white page panel */
+  --color-frame: #ECECF0;
+  --color-frame-2: #E2E2E7;
+
   /* Brand — DESIGN.md §2b */
   --color-brand: #255A94;
   --color-brand-ink: #0F2A47;

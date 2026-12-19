@@ -1,12 +1,12 @@
 "use client";
 
-// The ERP frame: a navy frame holding the sidebar (the TAFSync logo, Home
+// The ERP frame: a light grey frame holding the sidebar (the TAFSync logo, Home
 // and one item per module with the open module's live pages under it, then
 // the signed-in user and Sign out at the foot) and a white rounded panel the page scrolls in, with a docked
 // right sidebar for a page's filters panel. Each page draws its own header,
 // with the breadcrumb the shell works out from the path. It runs full screen
 // under /portfolio/erp, or inside a window on a case-study page. Where the
-// sidebar has no room (phones, and a case-study window below lg), a slim navy
+// sidebar has no room (phones, and a case-study window below lg), a slim grey
 // bar with a menu button takes its place and opens it as a drawer, and the
 // white panel runs the full width.
 import Image from "next/image";
@@ -57,31 +57,36 @@ function SideItem({ href, label, icon: Icon, active, sub }: { href: string; labe
                 sub ? "h-8 pl-10 pr-3" : "h-10 px-3 font-medium",
                 active
                     ? sub
-                        ? "font-semibold text-white"
-                        : "bg-canvas font-semibold text-brand-ink"
+                        ? "font-semibold text-ink"
+                        : "bg-canvas font-semibold text-ink shadow-thumb"
                     : sub
-                      ? "text-on-brand-2 hover:text-white"
-                      : "text-on-brand hover:bg-brand-ink-2 hover:text-white",
+                      ? "text-ink-2 hover:text-ink"
+                      : "text-ink-2 hover:bg-frame-2 hover:text-ink",
             )}
         >
-            {!sub && <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />}
-            {sub && <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", active ? "bg-highlight" : "bg-brand-line")} aria-hidden />}
+            {!sub && <Icon className={cx("h-[18px] w-[18px] shrink-0", active && "text-brand")} aria-hidden />}
+            {sub && <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", active ? "bg-highlight" : "bg-line-strong")} aria-hidden />}
             <span className="truncate">{label}</span>
         </Link>
     );
 }
 
-/** The sidebar: brand, modules (the open one lists its live pages), then the signed-in user and sign out at the foot. */
-function Sidebar({ active, path, className = "w-[232px]" }: { active: string | null; path: string; className?: string }) {
+/**
+ * The sidebar: brand, modules (the open one lists its live pages), then the
+ * signed-in user and sign out at the foot. The logo always sits on white: a
+ * white brand card, which in the drawer stops short of the close button.
+ */
+function Sidebar({ active, path, className = "w-[232px]", drawer = false }: { active: string | null; path: string; className?: string; drawer?: boolean }) {
     return (
         <nav aria-label="Modules" className={cx("flex shrink-0 flex-col gap-6 px-3 pb-4 pt-5", className)}>
-            <Link href={erpLink("/home")} className="flex items-center gap-3 px-2">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-canvas p-1">
-                    <Image src={LogoImage} alt="" className="h-full w-full object-contain" priority unoptimized />
-                </span>
-                <span className="leading-none">
-                    <span className="block text-[17px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
-                    <span className="mt-1 block text-[11px] text-on-brand-2">All-in-one portal</span>
+            <Link
+                href={erpLink("/home")}
+                className={cx("flex items-center gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 transition-colors duration-100 hover:border-line-strong", drawer && "mr-12")}
+            >
+                <Image src={LogoImage} alt="" className="h-10 w-10 shrink-0 object-contain" priority unoptimized />
+                <span className="min-w-0 leading-none">
+                    <span className="block truncate text-[17px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
+                    <span className="mt-1 block truncate text-[11px] text-ink-3">All-in-one portal</span>
                 </span>
             </Link>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
@@ -105,24 +110,24 @@ function Sidebar({ active, path, className = "w-[232px]" }: { active: string | n
             </div>
             {/* Who is signed in, then sign out, at the foot of the sidebar. */}
             <div className="space-y-2">
-                <div className="flex items-center gap-3 rounded-xl bg-brand-ink-2 p-3">
+                <div className="flex items-center gap-3 rounded-xl border border-line bg-canvas p-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials(DEMO_USER.fullName)}</span>
                     <span className="min-w-0 leading-tight">
-                        <span className="block truncate text-[13px] font-semibold text-white">{DEMO_USER.fullName}</span>
-                        <span className="block truncate text-[12px] text-on-brand-2">{DEMO_USER.roleLabel}</span>
+                        <span className="block truncate text-[13px] font-semibold text-ink">{DEMO_USER.fullName}</span>
+                        <span className="block truncate text-[12px] text-ink-3">{DEMO_USER.roleLabel}</span>
                     </span>
                 </div>
-                <Link href="/portfolio" title="Sign out of the demo and go back to the portfolio" className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium text-on-brand transition-colors duration-100 hover:bg-brand-ink-2 hover:text-white">
+                <Link href="/portfolio" title="Sign out of the demo and go back to the portfolio" className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium text-ink-2 transition-colors duration-100 hover:bg-frame-2 hover:text-ink">
                     <LogOut className="h-[18px] w-[18px]" aria-hidden />
                     Sign out
                 </Link>
-                <p className="px-3 text-[11px] text-on-brand-2">Mini ERP · made-up data</p>
+                <p className="px-3 text-[11px] text-ink-2">Mini ERP · made-up data</p>
             </div>
         </nav>
     );
 }
 
-/** Where there is no room for the sidebar: a slim navy bar with the menu button, the brand and who is signed in. */
+/** Where there is no room for the sidebar: a slim grey bar with the menu button, the brand and who is signed in. */
 function TopBar({ className, open, menuId, onMenu, buttonRef }: { className: string; open: boolean; menuId: string; onMenu: () => void; buttonRef: RefObject<HTMLButtonElement | null> }) {
     return (
         <div className={cx("flex h-12 shrink-0 items-center gap-2 px-2", className)}>
@@ -133,15 +138,13 @@ function TopBar({ className, open, menuId, onMenu, buttonRef }: { className: str
                 aria-label="Open the menu"
                 aria-expanded={open}
                 aria-controls={menuId}
-                className="flex h-9 w-9 items-center justify-center rounded-[10px] text-on-brand transition-colors duration-100 hover:bg-brand-ink-2 hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors duration-100 hover:bg-frame-2 hover:text-ink"
             >
                 <Menu className="h-5 w-5" aria-hidden />
             </button>
-            <Link href={erpLink("/home")} className="flex min-w-0 items-center gap-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas p-0.5">
-                    <Image src={LogoImage} alt="" className="h-full w-full object-contain" priority unoptimized />
-                </span>
-                <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-white">TAFSync</span>
+            <Link href={erpLink("/home")} className="flex h-9 min-w-0 items-center gap-2 rounded-[10px] border border-line bg-canvas pl-1 pr-3">
+                <Image src={LogoImage} alt="" className="h-7 w-7 shrink-0 object-contain" priority unoptimized />
+                <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
             </Link>
             <span title={`${DEMO_USER.fullName} · ${DEMO_USER.roleLabel}`} className="ml-auto mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[11px] font-semibold text-white">
                 {initials(DEMO_USER.fullName)}
@@ -166,19 +169,19 @@ function MenuDrawer({ id, active, path, onClose }: { id: string; active: string 
                 role="dialog"
                 aria-modal
                 aria-label="Menu"
-                className="relative flex h-full w-[264px] max-w-[85%] rounded-r-[14px] bg-brand-ink shadow-window"
+                className="relative flex h-full w-[264px] max-w-[85%] rounded-r-[14px] bg-frame shadow-window"
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                     if ((e.target as HTMLElement).closest("a")) onClose();
                 }}
             >
-                <Sidebar active={active} path={path} className="w-full min-w-0" />
+                <Sidebar active={active} path={path} className="w-full min-w-0" drawer />
                 <button
                     type="button"
                     autoFocus
                     onClick={onClose}
                     aria-label="Close the menu"
-                    className="absolute right-3 top-5 flex h-9 w-9 items-center justify-center rounded-full bg-brand-ink-2 text-on-brand transition-colors duration-100 hover:text-white"
+                    className="absolute right-3 top-[33px] flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas text-ink-2 transition-colors duration-100 hover:text-ink"
                 >
                     <X className="h-4 w-4" strokeWidth={2.5} aria-hidden />
                 </button>
@@ -192,11 +195,11 @@ function MenuDrawer({ id, active, path, onClose }: { id: string; active: string 
  * case-study window (narrower than the screen). Below that, the top bar.
  */
 const LAYOUT = {
-    full: { frame: "flex-col md:flex-row", side: "hidden md:flex", bar: "md:hidden", panel: "md:my-3 md:ml-0 md:mr-3 md:rounded-2xl" },
-    window: { frame: "flex-col lg:flex-row", side: "hidden lg:flex", bar: "lg:hidden", panel: "lg:my-3 lg:ml-0 lg:mr-3 lg:rounded-2xl" },
+    full: { frame: "flex-col md:flex-row", side: "hidden md:flex", bar: "md:hidden", panel: "md:my-3 md:ml-0 md:mr-3 md:rounded-2xl md:border-b" },
+    window: { frame: "flex-col lg:flex-row", side: "hidden lg:flex", bar: "lg:hidden", panel: "lg:my-3 lg:ml-0 lg:mr-3 lg:rounded-2xl lg:border-b" },
 } as const;
 
-/** Navy frame: sidebar and a white panel the page scrolls in, plus an overlay layer for modals and drawers. */
+/** Grey frame: sidebar and a white panel the page scrolls in, plus an overlay layer for modals and drawers. */
 export function ErpShell({ children, mode, moduleId, path }: { children: ReactNode; mode: "full" | "window"; moduleId?: string; path?: string }) {
     // A case-study window is told its module and path, so it never reads the
     // URL and prerenders without a Suspense boundary.
@@ -248,14 +251,14 @@ function ShellFrame({ children, mode, active, path }: { children: ReactNode; mod
         <OverlayRootContext.Provider value={overlay}>
             <CrumbContext.Provider value={crumbFor(active, path)}>
                 <SideSlotContext.Provider value={{ el: side, fits }}>
-                    <div className={cx("relative flex bg-brand-ink", layout.frame, mode === "full" ? "h-dvh" : "h-[min(860px,88vh)] min-h-[580px]")}>
+                    <div className={cx("relative flex bg-frame", layout.frame, mode === "full" ? "h-dvh" : "h-[min(860px,88vh)] min-h-[580px]")}>
                         <ToastProvider>
                             <TopBar className={layout.bar} open={menu} menuId={menuId} onMenu={() => setMenu(true)} buttonRef={menuButton} />
                             <div className={layout.side}>
                                 <Sidebar active={active} path={path} />
                             </div>
                             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                                <div ref={sheetRef} className={cx("flex min-h-0 flex-1 overflow-hidden rounded-t-2xl bg-canvas", layout.panel)}>
+                                <div ref={sheetRef} className={cx("flex min-h-0 flex-1 overflow-hidden rounded-t-2xl border border-b-0 border-line bg-canvas", layout.panel)}>
                                     <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
                                         <div className={cx("mx-auto max-w-[1600px]", mode === "full" ? "p-4 md:p-7 lg:p-8" : "p-4 md:p-6")}>{children}</div>
                                     </main>
