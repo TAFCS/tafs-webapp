@@ -7,7 +7,7 @@ import {
     MessageSquare, Database, Briefcase, Clock, CalendarCheck,
     CalendarClock, ClipboardList, ClipboardCheck, Bell,
     Fingerprint, CreditCard, Wallet, Building2, Megaphone, ScrollText, ClipboardPlus,
-    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, ListTree, FileCode2, UserX, Trophy, ListOrdered, NotebookPen,
+    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, ListTree, FileCode2, UserX, Trophy, ListOrdered, NotebookPen, ClipboardPen,
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
@@ -155,6 +155,7 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "student.section_allocation": SlidersHorizontal,
     "student.house_balancer": Shuffle,
     "student.exam_documents": ScrollText,
+    "student.admission_tests": ClipboardPen,
     "finance.financial_reports": FileText,
     "finance.class_fee_schedule": CalendarDays,
     "finance.student_overrides": UserCog,
@@ -241,7 +242,7 @@ export const NAV_MODULES: NavModule[] = [
             "students.registration.view", "students.enrollment.view",
             "students.directory.view", "students.families.view",
             "academic.transfers.view", "academic.bulk_promote.execute",
-            "students.exam_documents.view",
+            "students.exam_documents.view", "students.admission_tests.view",
         ],
         items: [
             { id: "student.quick_registration", name: "Quick Registration", description: "Unconfirmed admission intake", href: "/identity/quick-registration", icon: ClipboardPlus, permission: "students.registration.view" },
@@ -254,6 +255,7 @@ export const NAV_MODULES: NavModule[] = [
             { id: "student.transfers", name: "Transfers", description: "Inter-school movements", href: "/transfers", icon: ArrowLeftRight, permission: "academic.transfers.view" },
             { id: "student.academic_actions", name: "Academic Actions", description: "Bulk promotions and actions", href: "/bulk-promote", icon: TrendingUp, permission: "academic.bulk_promote.execute" },
             { id: "student.section_allocation", name: "Section Allocation Rules", description: "Capacity and gender limits per campus/class/section", href: "/campuses/allocation-rules", icon: SlidersHorizontal, permission: "academic.campuses.view" },
+            { id: "student.admission_tests", name: "Admission Tests", description: "Book Saturday admission tests, record results and set each class's test", href: "/admission-tests", icon: ClipboardPen, permission: "students.admission_tests.view" },
             { id: "student.exam_documents", name: "Exam Documents", description: "Exam schedules, admit cards and statements of entry for students with dues cleared", href: "/exam-documents", icon: ScrollText, permission: "students.exam_documents.view" },
             { id: "student.house_balancer", name: "House Balancer", description: "Random evenly balanced house redistribution", href: "/house-balancer", icon: Shuffle, permission: "academic.campuses.view" },
         ],
