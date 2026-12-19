@@ -251,6 +251,14 @@ Every page in the app has the same skeleton, in this order:
     when a page moves onto `PageHeader`.
   - The docking slot (`SideSlotContext`) takes no room until a page's filters
     panel opens in it.
+  - On desktop the app's sidebar folds to a 72px icon rail and back. A click
+    on its empty grey space toggles it; links, buttons and the user card
+    keep their own job (`data-sidebar-keep`). The grey shows a pointer, and a
+    round handle on the sidebar's edge appears on hover and on keyboard
+    focus: it is the keyboard way. On the rail, labels become tooltips and
+    stay for screen readers. The choice is kept per browser
+    (`tafs_sidebar_collapsed`). The phone drawer never folds, and the
+    portfolio's sidebar does not fold.
 - **One primary action per page**, top right. Everything else is secondary or
   lives in the row / toolbar.
 - Content max width: 1200px for tables, 720px for forms, 65ch for prose.
