@@ -230,18 +230,14 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
         ? user.fullName.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase()
         : "?";
 
-    // The logo always sits on white: a white brand card at the top of the
-    // sidebar. In the drawer it stops short of the close button.
-    const sidebarBody = (drawer: boolean) => (
+    // The logo sits straight on the frame: no tile or card behind it.
+    const sidebarBody = (
         <div className="flex w-full flex-col gap-6 px-3 pb-4 pt-5">
-            <Link
-                href="/home"
-                className={`flex items-center gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 transition-colors duration-100 hover:border-line-strong ${drawer ? "mr-12" : ""}`}
-            >
+            <Link href="/home" className="flex items-center gap-3 px-2">
                 <Image src={LogoImage} alt="" className="h-10 w-10 shrink-0 object-contain" priority unoptimized />
                 <span className="min-w-0 leading-none">
                     <span className="block truncate text-[17px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
-                    <span className="mt-1 block truncate text-[11px] text-ink-3">All-in-one portal</span>
+                    <span className="mt-1 block truncate text-[11px] text-ink-2">All-in-one portal</span>
                 </span>
             </Link>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
@@ -297,8 +293,8 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                     >
                         <Menu className="h-5 w-5" aria-hidden />
                     </button>
-                    <Link href="/home" className="flex h-9 min-w-0 items-center gap-2 rounded-[10px] border border-line bg-canvas pl-1 pr-3">
-                        <Image src={LogoImage} alt="" className="h-7 w-7 shrink-0 object-contain" priority unoptimized />
+                    <Link href="/home" className="flex min-w-0 items-center gap-2">
+                        <Image src={LogoImage} alt="" className="h-8 w-8 shrink-0 object-contain" priority unoptimized />
                         <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
                     </Link>
                     <span
@@ -310,7 +306,7 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <nav aria-label="Modules" className="hidden w-[232px] shrink-0 md:flex">
-                    {sidebarBody(false)}
+                    {sidebarBody}
                 </nav>
 
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-2xl border border-b-0 border-line bg-canvas md:my-3 md:mr-3 md:rounded-2xl md:border-b">
@@ -355,13 +351,13 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                                 if ((e.target as HTMLElement).closest("a")) closeMenu();
                             }}
                         >
-                            {sidebarBody(true)}
+                            {sidebarBody}
                             <button
                                 type="button"
                                 autoFocus
                                 onClick={closeMenu}
                                 aria-label="Close the menu"
-                                className="absolute right-3 top-[33px] flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas text-ink-2 transition-colors duration-100 hover:text-ink"
+                                className="absolute right-3 top-[22px] flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas text-ink-2 transition-colors duration-100 hover:text-ink"
                             >
                                 <X className="h-4 w-4" strokeWidth={2.5} aria-hidden />
                             </button>

@@ -28,9 +28,9 @@ dense, obvious where the work is risky. Hierarchy comes from **type, spacing and
 alignment**. Never from colour, effects or decoration.
 
 The look: a light grey frame holding the sidebar, and the page on one white
-rounded panel inside it; the logo always sits on white. Bold ink titles, a
-row of flat tinted **stat tiles** under the header, grey pill controls that turn navy when chosen, and orange
-for the page's one main action. Filters stay out of the way: a search, at most
+rounded panel inside it. Bold ink titles, a row of flat tinted **stat
+tiles** under the header, grey pill controls that turn navy when chosen, and
+orange for the page's one main action. Filters stay out of the way: a search, at most
 three quick pills, and an **All filters** panel that opens only when asked.
 The system font. Flat and opaque, always.
 
@@ -151,14 +151,14 @@ the outside and the inside read apart. Never navy or any blue.
 
 | Token | Value | Use |
 |---|---|---|
-| `--color-frame` | `#ECECF0` | The ground behind the sidebar and around the page panel; the phone bar and the drawer |
-| `--color-frame-2` | `#E2E2E7` | Hover on sidebar rows, the menu button and Sign out |
+| `--color-frame` | `#F3F3F6` | The ground behind the sidebar and around the page panel; the phone bar and the drawer |
+| `--color-frame-2` | `#E8E8ED` | Hover on sidebar rows, the menu button and Sign out |
 
-- On the frame: text `ink`, secondary text `ink-2` (`ink-3` drops below
+- On the frame: text `ink`, secondary text `ink-2` (`ink-3` is only just
   4.5:1 on `frame`).
-- **The logo is always on white.** At the top of the sidebar it sits in a
-  white brand card (`canvas`, 1px `line`) with the wordmark; in the phone bar,
-  in a white pill. Never straight on `frame` or on any colour.
+- **The logo sits straight on the frame**, with the wordmark beside it: no
+  tile, card or pill behind it (the PNG is transparent). Top of the sidebar,
+  the phone bar and the drawer alike.
 - The open sidebar row is a white card (`canvas`, `shadow-thumb`) with `ink`
   text and a `brand` icon; the signed-in user's card is white with a 1px
   `line`.

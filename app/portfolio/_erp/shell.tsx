@@ -73,20 +73,17 @@ function SideItem({ href, label, icon: Icon, active, sub }: { href: string; labe
 
 /**
  * The sidebar: brand, modules (the open one lists its live pages), then the
- * signed-in user and sign out at the foot. The logo always sits on white: a
- * white brand card, which in the drawer stops short of the close button.
+ * signed-in user and sign out at the foot. The logo sits straight on the
+ * frame: no tile or card behind it.
  */
-function Sidebar({ active, path, className = "w-[232px]", drawer = false }: { active: string | null; path: string; className?: string; drawer?: boolean }) {
+function Sidebar({ active, path, className = "w-[232px]" }: { active: string | null; path: string; className?: string }) {
     return (
         <nav aria-label="Modules" className={cx("flex shrink-0 flex-col gap-6 px-3 pb-4 pt-5", className)}>
-            <Link
-                href={erpLink("/home")}
-                className={cx("flex items-center gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 transition-colors duration-100 hover:border-line-strong", drawer && "mr-12")}
-            >
+            <Link href={erpLink("/home")} className="flex items-center gap-3 px-2">
                 <Image src={LogoImage} alt="" className="h-10 w-10 shrink-0 object-contain" priority unoptimized />
                 <span className="min-w-0 leading-none">
                     <span className="block truncate text-[17px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
-                    <span className="mt-1 block truncate text-[11px] text-ink-3">All-in-one portal</span>
+                    <span className="mt-1 block truncate text-[11px] text-ink-2">All-in-one portal</span>
                 </span>
             </Link>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
@@ -142,8 +139,8 @@ function TopBar({ className, open, menuId, onMenu, buttonRef }: { className: str
             >
                 <Menu className="h-5 w-5" aria-hidden />
             </button>
-            <Link href={erpLink("/home")} className="flex h-9 min-w-0 items-center gap-2 rounded-[10px] border border-line bg-canvas pl-1 pr-3">
-                <Image src={LogoImage} alt="" className="h-7 w-7 shrink-0 object-contain" priority unoptimized />
+            <Link href={erpLink("/home")} className="flex min-w-0 items-center gap-2">
+                <Image src={LogoImage} alt="" className="h-8 w-8 shrink-0 object-contain" priority unoptimized />
                 <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
             </Link>
             <span title={`${DEMO_USER.fullName} · ${DEMO_USER.roleLabel}`} className="ml-auto mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[11px] font-semibold text-white">
@@ -175,13 +172,13 @@ function MenuDrawer({ id, active, path, onClose }: { id: string; active: string 
                     if ((e.target as HTMLElement).closest("a")) onClose();
                 }}
             >
-                <Sidebar active={active} path={path} className="w-full min-w-0" drawer />
+                <Sidebar active={active} path={path} className="w-full min-w-0" />
                 <button
                     type="button"
                     autoFocus
                     onClick={onClose}
                     aria-label="Close the menu"
-                    className="absolute right-3 top-[33px] flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas text-ink-2 transition-colors duration-100 hover:text-ink"
+                    className="absolute right-3 top-[22px] flex h-9 w-9 items-center justify-center rounded-full border border-line bg-canvas text-ink-2 transition-colors duration-100 hover:text-ink"
                 >
                     <X className="h-4 w-4" strokeWidth={2.5} aria-hidden />
                 </button>
