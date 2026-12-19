@@ -67,16 +67,27 @@ const subscribeRail = (onChange: () => void) => {
     };
 };
 
-/** On the folded rail only the icon shows; the label becomes its tooltip. */
-function SideItem({ href, label, icon: Icon, active, sub, rail = false }: { href: string; label: string; icon: typeof Home; active: boolean; sub?: boolean; rail?: boolean }) {
+/**
+ * The fold's motion (DESIGN.md §7): the width slides and labels fade, 200ms.
+ * On only once the person has toggled, so a remembered fold never animates
+ * on load.
+ */
+const foldMotion = (on: boolean, props: string) => (on ? `${props} duration-200 ease-out motion-reduce:transition-none` : "");
+
+/**
+ * Every icon sits on one column, 36px in, the centre of the 72px rail, so
+ * folding moves nothing but the labels: on the rail they fade out and the
+ * tooltip takes over; screen readers still read them.
+ */
+function SideItem({ href, label, icon: Icon, active, sub, rail = false, motion = false }: { href: string; label: string; icon: typeof Home; active: boolean; sub?: boolean; rail?: boolean; motion?: boolean }) {
     return (
         <Link
             href={href}
             aria-current={active ? "page" : undefined}
             title={rail ? label : undefined}
             className={cx(
-                "flex items-center rounded-[10px] text-[13px] transition-colors duration-100",
-                sub ? "h-8 gap-3 pl-10 pr-3" : rail ? "h-10 justify-center font-medium" : "h-10 gap-3 px-3 font-medium",
+                "flex items-center gap-3 overflow-hidden rounded-[10px] text-[13px] transition-colors duration-100",
+                sub ? "h-8 pl-10 pr-3" : "h-10 pl-[15px] pr-3 font-medium",
                 active
                     ? sub
                         ? "font-semibold text-ink"
@@ -88,7 +99,7 @@ function SideItem({ href, label, icon: Icon, active, sub, rail = false }: { href
         >
             {!sub && <Icon className={cx("h-[18px] w-[18px] shrink-0", active && "text-brand")} aria-hidden />}
             {sub && <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", active ? "bg-highlight" : "bg-line-strong")} aria-hidden />}
-            <span className={rail ? "sr-only" : "truncate"}>{label}</span>
+            <span className={cx("truncate", rail && "opacity-0", foldMotion(motion, "transition-opacity"))}>{label}</span>
         </Link>
     );
 }
@@ -99,9 +110,10 @@ function SideItem({ href, label, icon: Icon, active, sub, rail = false }: { href
  * frame: no tile or card behind it. With `onToggle` (beside the panel, not in
  * the drawer) a click on its empty grey space folds it to a 72px icon rail
  * and back; links, buttons and `data-sidebar-keep` keep their own job. On the
- * rail the open module's pages hide; unfold to reach them.
+ * rail the open module's pages fold away; unfold to reach them. `motion`
+ * slides the fold (see `foldMotion`).
  */
-function Sidebar({ active, path, rail = false, onToggle, className }: { active: string | null; path: string; rail?: boolean; onToggle?: () => void; className?: string }) {
+function Sidebar({ active, path, rail = false, motion = false, onToggle, className }: { active: string | null; path: string; rail?: boolean; motion?: boolean; onToggle?: () => void; className?: string }) {
     return (
         <nav
             aria-label="Modules"
@@ -113,62 +125,72 @@ function Sidebar({ active, path, rail = false, onToggle, className }: { active: 
                       }
                     : undefined
             }
-            className={cx("flex shrink-0 flex-col gap-6 px-3 pb-4 pt-5", onToggle && "group/side relative cursor-pointer", className ?? (rail ? "w-[72px]" : "w-[232px]"))}
+            className={cx("relative flex shrink-0", onToggle && "group/side cursor-pointer", className ?? (rail ? "w-[72px]" : "w-[232px]"), foldMotion(motion, "transition-[width]"))}
         >
-            <Link href={erpLink("/home")} title={rail ? "TAFSync home" : undefined} className={cx("flex items-center gap-3", rail ? "justify-center" : "px-2")}>
-                <Image src={LogoImage} alt="" className="h-10 w-10 shrink-0 object-contain" priority unoptimized />
-                <span className={rail ? "sr-only" : "min-w-0 leading-none"}>
-                    <span className="block truncate text-[17px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
-                    <span className="mt-1 block truncate text-[11px] text-ink-2">All-in-one portal</span>
-                </span>
-            </Link>
-            <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-                <SideItem href={erpLink("/home")} label="Home" icon={Home} active={active === "home"} rail={rail} />
-                {MODULES.map((m) => {
-                    const open = active === m.id;
-                    const live = m.items.filter((i) => LIVE_PATHS.has(i.href));
-                    return (
-                        <div key={m.id}>
-                            <SideItem href={erpLink(`/dashboard?module=${m.id}`)} label={m.rail} icon={m.icon} active={open} rail={rail} />
-                            {open && !rail && live.length > 0 && (
-                                <div className="mb-1 mt-1 space-y-0.5">
-                                    {live.map((i) => (
-                                        <SideItem key={i.href} href={erpLink(i.href)} label={i.name} icon={i.icon} active={path === i.href} sub />
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-            {/* Who is signed in, then sign out, at the foot of the sidebar. */}
-            <div className="space-y-2">
-                {rail ? (
-                    <span
-                        data-sidebar-keep
-                        title={`${DEMO_USER.fullName} · ${DEMO_USER.roleLabel}`}
-                        className="mx-auto flex h-9 w-9 cursor-default items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white"
-                    >
-                        {initials(DEMO_USER.fullName)}
+            {/* The body clips what the fold squeezes; the handle sits outside it. */}
+            <div className="flex w-full min-w-0 flex-col gap-6 overflow-hidden px-3 pb-4 pt-5">
+                <Link href={erpLink("/home")} title={rail ? "TAFSync home" : undefined} className="flex items-center gap-3 px-1">
+                    <Image src={LogoImage} alt="" className="h-10 w-10 shrink-0 object-contain" priority unoptimized />
+                    <span className={cx("min-w-0 leading-none", rail && "opacity-0", foldMotion(motion, "transition-opacity"))}>
+                        <span className="block truncate text-[17px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
+                        <span className="mt-1 block truncate text-[11px] text-ink-2">All-in-one portal</span>
                     </span>
-                ) : (
-                    <div data-sidebar-keep className="flex cursor-default items-center gap-3 rounded-xl border border-line bg-canvas p-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials(DEMO_USER.fullName)}</span>
-                        <span className="min-w-0 leading-tight">
+                </Link>
+                <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+                    <SideItem href={erpLink("/home")} label="Home" icon={Home} active={active === "home"} rail={rail} motion={motion} />
+                    {MODULES.map((m) => {
+                        const open = active === m.id;
+                        const live = m.items.filter((i) => LIVE_PATHS.has(i.href));
+                        return (
+                            <div key={m.id}>
+                                <SideItem href={erpLink(`/dashboard?module=${m.id}`)} label={m.rail} icon={m.icon} active={open} rail={rail} motion={motion} />
+                                {/* The open module's pages fold away on the rail (height to 0, out of tab order). */}
+                                {open && live.length > 0 && (
+                                    <div inert={rail} className={cx("grid", rail ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]", foldMotion(motion, "transition-[grid-template-rows,opacity]"))}>
+                                        <div className="min-h-0 overflow-hidden">
+                                            <div className="mb-1 mt-1 space-y-0.5">
+                                                {live.map((i) => (
+                                                    <SideItem key={i.href} href={erpLink(i.href)} label={i.name} icon={i.icon} active={path === i.href} sub />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+                {/* Who is signed in, then sign out, at the foot of the sidebar. */}
+                <div className="space-y-2">
+                    {/* On the rail the card's white and hairline fade and the
+                        avatar glides 7px onto the icon column. */}
+                    <div
+                        data-sidebar-keep
+                        title={rail ? `${DEMO_USER.fullName} · ${DEMO_USER.roleLabel}` : undefined}
+                        className={cx(
+                            "flex cursor-default items-center gap-3 overflow-hidden rounded-xl border p-3",
+                            rail ? "border-transparent bg-transparent" : "border-line bg-canvas",
+                            foldMotion(motion, "transition-[background-color,border-color]"),
+                        )}
+                    >
+                        <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white", rail && "-translate-x-[7px]", foldMotion(motion, "transition-transform"))}>
+                            {initials(DEMO_USER.fullName)}
+                        </span>
+                        <span className={cx("min-w-0 leading-tight", rail && "opacity-0", foldMotion(motion, "transition-opacity"))}>
                             <span className="block truncate text-[13px] font-semibold text-ink">{DEMO_USER.fullName}</span>
                             <span className="block truncate text-[12px] text-ink-3">{DEMO_USER.roleLabel}</span>
                         </span>
                     </div>
-                )}
-                <Link
-                    href="/portfolio"
-                    title="Sign out of the demo and go back to the portfolio"
-                    className={cx("flex h-10 items-center rounded-[10px] text-[13px] font-medium text-ink-2 transition-colors duration-100 hover:bg-frame-2 hover:text-ink", rail ? "justify-center" : "gap-3 px-3")}
-                >
-                    <LogOut className="h-[18px] w-[18px]" aria-hidden />
-                    <span className={rail ? "sr-only" : undefined}>Sign out</span>
-                </Link>
-                <p className={rail ? "sr-only" : "px-3 text-[11px] text-ink-2"}>Mini ERP · made-up data</p>
+                    <Link
+                        href="/portfolio"
+                        title="Sign out of the demo and go back to the portfolio"
+                        className="flex h-10 items-center gap-3 overflow-hidden rounded-[10px] pl-[15px] pr-3 text-[13px] font-medium text-ink-2 transition-colors duration-100 hover:bg-frame-2 hover:text-ink"
+                    >
+                        <LogOut className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                        <span className={cx("truncate", rail && "opacity-0", foldMotion(motion, "transition-opacity"))}>Sign out</span>
+                    </Link>
+                    <p className={cx("truncate px-3 text-[11px] text-ink-2", rail && "opacity-0", foldMotion(motion, "transition-opacity"))}>Mini ERP · made-up data</p>
+                </div>
             </div>
             {onToggle && (
                 <button
@@ -314,7 +336,9 @@ function ShellFrame({ children, mode, active, path }: { children: ReactNode; mod
     const storedRail = useSyncExternalStore(subscribeRail, readRail, () => false);
     const [ownRail, setOwnRail] = useState<boolean | null>(null);
     const rail = ownRail ?? (mode === "full" ? storedRail : false);
+    const [railMoves, setRailMoves] = useState(false);
     const toggleRail = useCallback(() => {
+        setRailMoves(true);
         if (mode === "full") {
             try {
                 window.localStorage.setItem(RAIL_KEY, rail ? "0" : "1");
@@ -335,7 +359,7 @@ function ShellFrame({ children, mode, active, path }: { children: ReactNode; mod
                         <ToastProvider>
                             <TopBar className={layout.bar} open={menu} menuId={menuId} onMenu={() => setMenu(true)} buttonRef={menuButton} />
                             <div className={layout.side}>
-                                <Sidebar active={active} path={path} rail={rail} onToggle={toggleRail} />
+                                <Sidebar active={active} path={path} rail={rail} motion={railMoves} onToggle={toggleRail} />
                             </div>
                             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                                 <div ref={sheetRef} className={cx("flex min-h-0 flex-1 overflow-hidden rounded-t-2xl border border-b-0 border-line bg-canvas", layout.panel)}>
