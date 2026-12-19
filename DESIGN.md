@@ -27,10 +27,10 @@ like a well-made instrument, not a landing page: quiet, dense where the work is
 dense, obvious where the work is risky. Hierarchy comes from **type, spacing and
 alignment**. Never from colour, effects or decoration.
 
-The look: a navy frame holding the sidebar, and the page on one white
-rounded panel inside it. Bold ink titles, a row of flat tinted **stat tiles**
-under the header, grey pill controls that turn navy when chosen, and orange
-for the page's one main action. Filters stay out of the way: a search, at most
+The look: a light grey frame holding the sidebar, and the page on one white
+rounded panel inside it. Bold ink titles, a row of flat tinted **stat
+tiles** under the header, grey pill controls that turn navy when chosen, and
+orange for the page's one main action. Filters stay out of the way: a search, at most
 three quick pills, and an **All filters** panel that opens only when asked.
 The system font. Flat and opaque, always.
 
@@ -120,7 +120,7 @@ confidence, but flat: solid fills, never gradients, never glows.
 | Token | Value | Use |
 |---|---|---|
 | `--color-brand` | `#255A94` | Hero bands, primary buttons, the selected item |
-| `--color-brand-ink` | `#0F2A47` | App sidebar, dark sections, display headings on tint |
+| `--color-brand-ink` | `#0F2A47` | Dark sections (the ink band), display headings on tint |
 | `--color-brand-ink-2` | `#183A60` | Hover / active item on `brand-ink` |
 | `--color-brand-line` | `#2A4E77` | Borders on `brand-ink` |
 | `--color-brand-tint` | `#EEF3F9` | Page bands, selected rows, avatar backgrounds |
@@ -142,6 +142,27 @@ confidence, but flat: solid fills, never gradients, never glows.
   (a bar, a dot), and text is white or `on-brand`.
 - Blue fills a whole band or a whole control. It is never a tinted wash over a
   photo or another colour.
+
+## 2c. The frame
+
+The app and the portfolio's mini ERP share one frame (§5): a light grey
+ground with the sidebar on it, and the page in a white panel. Two shades, so
+the outside and the inside read apart. Never navy or any blue.
+
+| Token | Value | Use |
+|---|---|---|
+| `--color-frame` | `#F3F3F6` | The ground behind the sidebar and around the page panel; the phone bar and the drawer |
+| `--color-frame-2` | `#E8E8ED` | Hover on sidebar rows, the menu button and Sign out |
+
+- On the frame: text `ink`, secondary text `ink-2` (`ink-3` is only just
+  4.5:1 on `frame`).
+- **The logo sits straight on the frame**, with the wordmark beside it: no
+  tile, card or pill behind it (the PNG is transparent). Top of the sidebar,
+  the phone bar and the drawer alike.
+- The open sidebar row is a white card (`canvas`, `shadow-thumb`) with `ink`
+  text and a `brand` icon; the signed-in user's card is white with a 1px
+  `line`.
+- The page panel is `canvas` with a 1px `line` border.
 
 ---
 
@@ -178,7 +199,7 @@ without a typewriter look. Mono is for code only.
   (card, stat tile, menu, popover, filters panel), `14px` sheets (modal,
   drawer), `16px` the ink band and the app panel. `rounded-full` for avatars,
   status dots, switches, close buttons and filter capsules.
-- Surfaces: the page sits on the white app panel inside the navy frame.
+- Surfaces: the page sits on the white app panel inside the grey frame (§2c).
   Tables and lists sit in white `rounded-xl` cards with a 1px `line` border.
   One level of card; never a card inside a card.
 - Borders: 1px `line`, inputs included (white with a hairline, §6).
@@ -213,7 +234,7 @@ Every page in the app has the same skeleton, in this order:
 └──────────────────────────────────────────┴───────────────┘
 ```
 
-- **The frame.** A `brand-ink` frame holds the sidebar (brand, the signed-in
+- **The frame.** A light grey `frame` (§2c) holds the sidebar (brand, the signed-in
   user, modules with the open module's pages, sign out) and one white panel,
   16px radius, inset 12px, that the page scrolls in, with a right sidebar
   slot a page's filters panel docks into. No top bar: the page header carries
@@ -230,6 +251,14 @@ Every page in the app has the same skeleton, in this order:
     when a page moves onto `PageHeader`.
   - The docking slot (`SideSlotContext`) takes no room until a page's filters
     panel opens in it.
+  - On desktop the app's sidebar folds to a 72px icon rail and back. A click
+    on its empty grey space toggles it; links, buttons and the user card
+    keep their own job (`data-sidebar-keep`). The grey shows a pointer, and a
+    round handle on the sidebar's edge appears on hover and on keyboard
+    focus: it is the keyboard way. On the rail, labels become tooltips and
+    stay for screen readers. The choice is kept per browser
+    (`tafs_sidebar_collapsed`). The phone drawer never folds, and the
+    portfolio's sidebar does not fold.
 - **One primary action per page**, top right. Everything else is secondary or
   lives in the row / toolbar.
 - Content max width: 1200px for tables, 720px for forms, 65ch for prose.
@@ -245,9 +274,9 @@ Every page works from 375px wide up. Write Tailwind mobile first (the base
 class is the phone, then `sm:` 640, `md:` 768, `lg:` 1024, `xl:` 1280).
 
 - **The frame.** Below `md` the sidebar folds away, in the app and the
-  portfolio alike: a slim navy bar (menu button, the brand, the user's
+  portfolio alike: a slim grey bar (menu button, the brand, the user's
   initials) sits above the white panel, which runs full width with only its
-  top corners rounded. The menu button opens the sidebar as a navy drawer.
+  top corners rounded. The menu button opens the sidebar as a grey drawer.
   The page gets the full width less 16px each side (343px at 375).
   The filters panel docks only when the content row is 1080px or wider;
   otherwise it opens as a sheet over the page.
@@ -433,7 +462,7 @@ working app, within these rules:
 - **Display type.** One display headline per page (48–64px). Below it, the
   normal scale.
 - **The app window.** Product shots are the real UI running live inside a
-  window frame (title bar, URL, the `brand-ink` sidebar). It may overlap the
+  window frame (title bar, URL, the grey-framed sidebar). It may overlap the
   band above it and carries `shadow-window`. Never a static screenshot, never
   a fake 3D tilt.
 - **Eyebrows.** A 12px uppercase label in `highlight-ink` above a section
