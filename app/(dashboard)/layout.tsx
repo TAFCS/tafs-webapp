@@ -48,22 +48,30 @@ const ROLE_NAMES: Record<string, string> = {
 const SIDEBAR_COLLAPSED_KEY = "tafs_sidebar_collapsed";
 
 /**
- * One sidebar row, as in the portfolio's sidebar: white card when it is the
- * open one. On the folded rail only the icon shows; the label becomes its
- * tooltip and stays for screen readers.
+ * The fold's motion (DESIGN.md §7): the width slides and labels fade, 200ms.
+ * On only once the person has toggled, so a remembered fold never animates
+ * on load.
  */
-function SideItem({ href, label, icon: Icon, active, badge, rail = false }: { href: string; label: string; icon: LucideIcon; active: boolean; badge?: "bad" | "warn" | null; rail?: boolean }) {
+const foldMotion = (on: boolean, props: string) => (on ? `${props} duration-200 ease-out motion-reduce:transition-none` : "");
+
+/**
+ * One sidebar row, as in the portfolio's sidebar: white card when it is the
+ * open one. Every icon sits on one column, 36px in, the centre of the 72px
+ * rail, so folding moves nothing but the labels: on the rail they fade out
+ * and the tooltip takes over; screen readers still read them.
+ */
+function SideItem({ href, label, icon: Icon, active, badge, rail = false, motion = false }: { href: string; label: string; icon: LucideIcon; active: boolean; badge?: "bad" | "warn" | null; rail?: boolean; motion?: boolean }) {
     return (
         <Link
             href={href}
             aria-current={active ? "page" : undefined}
             title={rail ? label : undefined}
-            className={`relative flex h-10 items-center rounded-[10px] text-[13px] font-medium transition-colors duration-100 ${rail ? "justify-center" : "gap-3 px-3"} ${
+            className={`relative flex h-10 items-center gap-3 overflow-hidden rounded-[10px] pl-[15px] pr-3 text-[13px] font-medium transition-colors duration-100 ${
                 active ? "bg-canvas font-semibold text-ink shadow-thumb" : "text-ink-2 hover:bg-frame-2 hover:text-ink"
             }`}
         >
             <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-brand" : ""}`} aria-hidden />
-            <span className={rail ? "sr-only" : "truncate"}>{label}</span>
+            <span className={`truncate ${rail ? "opacity-0" : ""} ${foldMotion(motion, "transition-opacity")}`}>{label}</span>
             {badge && (
                 <span
                     className={`${rail ? "absolute right-2 top-2" : "ml-auto"} h-2 w-2 shrink-0 rounded-full ${badge === "bad" ? "bg-bad" : "bg-highlight"}`}
@@ -110,10 +118,12 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     // grey space toggles it, as does the round handle on its edge (the
     // keyboard way). Read after mount so the server render never mismatches.
     const [collapsed, setCollapsed] = useState(false);
+    const [foldMoves, setFoldMoves] = useState(false);
     useEffect(() => {
         if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1") setCollapsed(true);
     }, []);
     const toggleSidebar = useCallback(() => {
+        setFoldMoves(true);
         setCollapsed((was) => {
             localStorage.setItem(SIDEBAR_COLLAPSED_KEY, was ? "0" : "1");
             return !was;
@@ -262,16 +272,16 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     // `data-sidebar-keep` marks what a click on the grey must not fold through.
     const roleName = ROLE_NAMES[user?.role ?? ""] ?? user?.role ?? "";
     const sidebarBody = (rail: boolean) => (
-        <div className="flex w-full min-w-0 flex-col gap-6 px-3 pb-4 pt-5">
-            <Link href="/home" title={rail ? "TAFSync home" : undefined} className={`flex items-center gap-3 ${rail ? "justify-center" : "px-2"}`}>
+        <div className="flex w-full min-w-0 flex-col gap-6 overflow-hidden px-3 pb-4 pt-5">
+            <Link href="/home" title={rail ? "TAFSync home" : undefined} className="flex items-center gap-3 px-1">
                 <Image src={LogoImage} alt="" className="h-10 w-10 shrink-0 object-contain" priority unoptimized />
-                <span className={rail ? "sr-only" : "min-w-0 leading-none"}>
+                <span className={`min-w-0 leading-none ${rail ? "opacity-0" : ""} ${foldMotion(foldMoves, "transition-opacity")}`}>
                     <span className="block truncate text-[17px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
                     <span className="mt-1 block truncate text-[11px] text-ink-2">All-in-one portal</span>
                 </span>
             </Link>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-                <SideItem href="/home" label="Home" icon={Home} active={highlightedId === "home"} rail={rail} />
+                <SideItem href="/home" label="Home" icon={Home} active={highlightedId === "home"} rail={rail} motion={foldMoves} />
                 {visibleModules.map((module) => (
                     <SideItem
                         key={module.id}
@@ -281,36 +291,33 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                         active={module.id === highlightedId}
                         badge={badgeFor(module.id)}
                         rail={rail}
+                        motion={foldMoves}
                     />
                 ))}
             </div>
             {/* Who is signed in, then sign out, at the foot of the sidebar. */}
             <div className="space-y-2">
-                {rail ? (
-                    <span
-                        data-sidebar-keep
-                        title={`${user?.fullName ?? user?.username ?? ""} · ${roleName}`}
-                        className="mx-auto flex h-9 w-9 cursor-default items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white"
-                    >
-                        {initials}
+                {/* On the rail the card's white and hairline fade and the
+                    avatar glides 7px onto the icon column. */}
+                <div
+                    data-sidebar-keep
+                    title={rail ? `${user?.fullName ?? user?.username ?? ""} · ${roleName}` : undefined}
+                    className={`flex cursor-default items-center gap-3 overflow-hidden rounded-xl border p-3 ${rail ? "border-transparent bg-transparent" : "border-line bg-canvas"} ${foldMotion(foldMoves, "transition-[background-color,border-color]")}`}
+                >
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white ${rail ? "-translate-x-[7px]" : ""} ${foldMotion(foldMoves, "transition-transform")}`}>{initials}</span>
+                    <span className={`min-w-0 leading-tight ${rail ? "opacity-0" : ""} ${foldMotion(foldMoves, "transition-opacity")}`}>
+                        <span className="block truncate text-[13px] font-semibold text-ink">{user?.fullName ?? user?.username ?? ""}</span>
+                        <span className="block truncate text-[12px] text-ink-3">{roleName}</span>
                     </span>
-                ) : (
-                    <div data-sidebar-keep className="flex cursor-default items-center gap-3 rounded-xl border border-line bg-canvas p-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white">{initials}</span>
-                        <span className="min-w-0 leading-tight">
-                            <span className="block truncate text-[13px] font-semibold text-ink">{user?.fullName ?? user?.username ?? ""}</span>
-                            <span className="block truncate text-[12px] text-ink-3">{roleName}</span>
-                        </span>
-                    </div>
-                )}
+                </div>
                 <button
                     type="button"
                     onClick={() => logout()}
                     title={rail ? "Sign out" : undefined}
-                    className={`flex h-10 w-full items-center rounded-[10px] text-[13px] font-medium text-ink-2 transition-colors duration-100 hover:bg-frame-2 hover:text-ink ${rail ? "justify-center" : "gap-3 px-3"}`}
+                    className="flex h-10 w-full items-center gap-3 overflow-hidden rounded-[10px] pl-[15px] pr-3 text-[13px] font-medium text-ink-2 transition-colors duration-100 hover:bg-frame-2 hover:text-ink"
                 >
-                    <LogOut className="h-[18px] w-[18px]" aria-hidden />
-                    <span className={rail ? "sr-only" : undefined}>Sign out</span>
+                    <LogOut className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                    <span className={`truncate ${rail ? "opacity-0" : ""} ${foldMotion(foldMoves, "transition-opacity")}`}>Sign out</span>
                 </button>
             </div>
         </div>
@@ -355,7 +362,7 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                         if ((e.target as HTMLElement).closest("a, button, [data-sidebar-keep]")) return;
                         toggleSidebar();
                     }}
-                    className={`group/side relative hidden shrink-0 cursor-pointer md:flex ${collapsed ? "w-[72px]" : "w-[232px]"}`}
+                    className={`group/side relative hidden shrink-0 cursor-pointer md:flex ${collapsed ? "w-[72px]" : "w-[232px]"} ${foldMotion(foldMoves, "transition-[width]")}`}
                 >
                     {sidebarBody(collapsed)}
                     <button

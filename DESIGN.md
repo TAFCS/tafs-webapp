@@ -256,11 +256,13 @@ Every page in the app has the same skeleton, in this order:
     links, buttons and the user card keep their own job
     (`data-sidebar-keep`). The grey shows a pointer, and a round handle on
     the sidebar's edge appears on hover and on keyboard focus: it is the
-    keyboard way. On the rail, labels become tooltips and stay for screen
-    readers; the portfolio's open-module pages hide until it unfolds. The
-    choice is kept per browser (`tafs_sidebar_collapsed`, and
-    `tafs_portfolio_sidebar_collapsed` for the full-screen mini ERP); a
-    case-study window always opens unfolded. The phone drawer never folds.
+    keyboard way. Folding slides, 200ms (§7), with every icon held on one
+    column 36px in, so only the labels move. On the rail, labels fade into
+    tooltips and stay for screen readers; the portfolio's open-module pages
+    fold away until it unfolds. The choice is kept per browser
+    (`tafs_sidebar_collapsed`, and `tafs_portfolio_sidebar_collapsed` for
+    the full-screen mini ERP); a case-study window always opens unfolded.
+    The phone drawer never folds.
 - **One primary action per page**, top right. Everything else is secondary or
   lives in the row / toolbar.
 - Content max width: 1200px for tables, 720px for forms, 65ch for prose.
@@ -433,9 +435,12 @@ and a status dot. Errors say what to do next.
 
 - Allowed: colour, background and opacity transitions, 120ms ease-out, on
   hover/focus/press. Drawers and popovers may slide/fade in 150ms.
+- The sidebar fold (§5) slides its width and fades the labels, 200ms
+  ease-out, and only when the person toggles it: a fold remembered from last
+  time is there on load, never animated in. Icons hold still on one column.
 - Not allowed: entrance animations, scroll-triggered effects, parallax,
   counters that count up, looping animation, framer-motion for decoration.
-- Respect `prefers-reduced-motion`: drop the drawer slide.
+- Respect `prefers-reduced-motion`: drop the drawer slide and the fold's.
 
 ---
 
