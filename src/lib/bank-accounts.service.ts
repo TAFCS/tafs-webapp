@@ -41,4 +41,25 @@ export const bankAccountsService = {
     async delete(id: number): Promise<void> {
         await api.delete(`/v1/bank-accounts/${id}`);
     },
+
+    /**
+     * TAFSD-774: which banks the parent app lists under IBFT / Online Transfer
+     * Details on a challan. SUPER_ADMIN only (the API refuses everyone else).
+     * `saved` is false until a super admin first changes it; until then the
+     * default bank is shown.
+     */
+    async getAppBanks(): Promise<AppIbftBanks> {
+        const { data } = await api.get<ApiEnvelope<AppIbftBanks>>("/v1/app-config/app-ibft-banks");
+        return data.data;
+    },
+
+    async setAppBanks(bankIds: number[]): Promise<AppIbftBanks> {
+        const { data } = await api.put<ApiEnvelope<AppIbftBanks>>("/v1/app-config/app-ibft-banks", { bank_ids: bankIds });
+        return data.data;
+    },
 };
+
+export interface AppIbftBanks {
+    bank_ids: number[];
+    saved: boolean;
+}
