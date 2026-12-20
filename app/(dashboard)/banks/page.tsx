@@ -44,8 +44,8 @@ export default function BanksManagement() {
     // const [appBankSaving, setAppBankSaving] = useState<number | null>(null);
 
     // TAFSD-803: how parents pay a challan in the app. Super admins only.
-    const [paySteps, setPaySteps] = useState<{ ubl_steps: string; other_bank_steps: string } | null>(null);
-    const [payStepsSaved, setPayStepsSaved] = useState<{ ubl_steps: string; other_bank_steps: string } | null>(null);
+    const [paySteps, setPaySteps] = useState<{ branch_steps: string; ubl_steps: string; other_bank_steps: string } | null>(null);
+    const [payStepsSaved, setPayStepsSaved] = useState<{ branch_steps: string; ubl_steps: string; other_bank_steps: string } | null>(null);
     const [payStepsSaving, setPayStepsSaving] = useState(false);
 
     // Form State
@@ -104,7 +104,7 @@ export default function BanksManagement() {
         bankAccountsService
             .getPaymentSteps()
             .then((r) => {
-                const v = { ubl_steps: r.ubl_steps ?? "", other_bank_steps: r.other_bank_steps ?? "" };
+                const v = { branch_steps: r.branch_steps ?? "", ubl_steps: r.ubl_steps ?? "", other_bank_steps: r.other_bank_steps ?? "" };
                 setPaySteps(v);
                 setPayStepsSaved(v);
             })
@@ -113,14 +113,16 @@ export default function BanksManagement() {
 
     const payStepsChanged =
         !!paySteps && !!payStepsSaved &&
-        (paySteps.ubl_steps !== payStepsSaved.ubl_steps || paySteps.other_bank_steps !== payStepsSaved.other_bank_steps);
+        (paySteps.branch_steps !== payStepsSaved.branch_steps ||
+            paySteps.ubl_steps !== payStepsSaved.ubl_steps ||
+            paySteps.other_bank_steps !== payStepsSaved.other_bank_steps);
 
     const savePaySteps = async () => {
         if (!paySteps) return;
         setPayStepsSaving(true);
         try {
             const r = await bankAccountsService.setPaymentSteps(paySteps);
-            const v = { ubl_steps: r.ubl_steps ?? "", other_bank_steps: r.other_bank_steps ?? "" };
+            const v = { branch_steps: r.branch_steps ?? "", ubl_steps: r.ubl_steps ?? "", other_bank_steps: r.other_bank_steps ?? "" };
             setPaySteps(v);
             setPayStepsSaved(v);
             toast.success("Saved. Parents see these steps the next time they open a challan.");
@@ -276,11 +278,20 @@ export default function BanksManagement() {
                         </Button>
                     }
                 >
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                        <Field label="Pay at a UBL branch" htmlFor="pay-steps-branch" hint="Shown first. No number under this: the parent brings the challan. Leave empty to hide this part.">
+                            <textarea
+                                id="pay-steps-branch"
+                                className={cx(inputBox, "min-h-[132px] w-full px-3 py-2")}
+                                value={paySteps.branch_steps}
+                                onChange={(e) => setPaySteps({ ...paySteps, branch_steps: e.target.value })}
+                                maxLength={1000}
+                            />
+                        </Field>
                         <Field label="Pay in the UBL app" htmlFor="pay-steps-ubl" hint="The student's CC number shows under this, with a copy button. Leave empty to hide this part.">
                             <textarea
                                 id="pay-steps-ubl"
-                                className={cx(inputBox, "min-h-[96px] w-full px-3 py-2")}
+                                className={cx(inputBox, "min-h-[132px] w-full px-3 py-2")}
                                 value={paySteps.ubl_steps}
                                 onChange={(e) => setPaySteps({ ...paySteps, ubl_steps: e.target.value })}
                                 maxLength={1000}
@@ -289,7 +300,7 @@ export default function BanksManagement() {
                         <Field label="Pay from any other bank (1LINK / 1Bill)" htmlFor="pay-steps-other" hint="The student's 1Bill consumer number shows under this, with a copy button. Leave empty to hide this part.">
                             <textarea
                                 id="pay-steps-other"
-                                className={cx(inputBox, "min-h-[96px] w-full px-3 py-2")}
+                                className={cx(inputBox, "min-h-[132px] w-full px-3 py-2")}
                                 value={paySteps.other_bank_steps}
                                 onChange={(e) => setPaySteps({ ...paySteps, other_bank_steps: e.target.value })}
                                 maxLength={1000}
