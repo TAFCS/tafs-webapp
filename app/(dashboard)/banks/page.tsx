@@ -18,13 +18,14 @@ import {
     X,
     AlertCircle,
     ShieldAlert,
+    Smartphone,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { bankAccountsService, BankAccount } from "@/lib/bank-accounts.service";
 import { useDeleteGuard } from "@/hooks/use-delete-guard";
 import { useBanksAccess } from "@/hooks/use-banks-access";
 import { useAuthState } from "@/context/AuthContext";
-import { Switch } from "@/components/ui";
+import { Block, Button, Field, cx, inputBox } from "@/components/ui";
 
 export default function BanksManagement() {
     const access = useBanksAccess();
@@ -35,11 +36,17 @@ export default function BanksManagement() {
     const [isSaving, setIsSaving] = useState(false);
     const [editingBank, setEditingBank] = useState<BankAccount | null>(null);
     const deleteGuard = useDeleteGuard("bank-accounts");
-    // TAFSD-774: which banks the parent app shows for IBFT. Super admins only.
     const { user } = useAuthState();
     const isSuperAdmin = user?.role === "SUPER_ADMIN";
-    const [appBankIds, setAppBankIds] = useState<number[] | null>(null);
-    const [appBankSaving, setAppBankSaving] = useState<number | null>(null);
+    // TAFSD-774 "Show in app" switch, commented out by TAFSD-803: the app shows
+    // payment steps instead of account details. The backend setting is kept.
+    // const [appBankIds, setAppBankIds] = useState<number[] | null>(null);
+    // const [appBankSaving, setAppBankSaving] = useState<number | null>(null);
+
+    // TAFSD-803: how parents pay a challan in the app. Super admins only.
+    const [paySteps, setPaySteps] = useState<{ ubl_steps: string; other_bank_steps: string } | null>(null);
+    const [payStepsSaved, setPayStepsSaved] = useState<{ ubl_steps: string; other_bank_steps: string } | null>(null);
+    const [payStepsSaving, setPayStepsSaving] = useState(false);
 
     // Form State
     const [formData, setFormData] = useState({
@@ -56,29 +63,29 @@ export default function BanksManagement() {
         fetchBanks();
     }, []);
 
-    useEffect(() => {
-        if (!isSuperAdmin) return;
-        bankAccountsService
-            .getAppBanks()
-            .then((r) => setAppBankIds(r.bank_ids))
-            .catch(() => toast.error("Couldn't load which banks the app shows"));
-    }, [isSuperAdmin]);
-
-    const toggleAppBank = async (bankId: number, on: boolean) => {
-        if (!appBankIds) return;
-        const next = on ? [...appBankIds.filter((id) => id !== bankId), bankId] : appBankIds.filter((id) => id !== bankId);
-        setAppBankSaving(bankId);
-        try {
-            const r = await bankAccountsService.setAppBanks(next);
-            setAppBankIds(r.bank_ids);
-            toast.success(on ? "Parents now see this bank on a challan in the app." : "Parents no longer see this bank in the app.");
-        } catch (err) {
-            const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
-            toast.error(typeof msg === "string" ? msg : "Couldn't change what the app shows");
-        } finally {
-            setAppBankSaving(null);
-        }
-    };
+    // useEffect(() => {
+    //     if (!isSuperAdmin) return;
+    //     bankAccountsService
+    //         .getAppBanks()
+    //         .then((r) => setAppBankIds(r.bank_ids))
+    //         .catch(() => toast.error("Couldn't load which banks the app shows"));
+    // }, [isSuperAdmin]);
+    //
+    // const toggleAppBank = async (bankId: number, on: boolean) => {
+    //     if (!appBankIds) return;
+    //     const next = on ? [...appBankIds.filter((id) => id !== bankId), bankId] : appBankIds.filter((id) => id !== bankId);
+    //     setAppBankSaving(bankId);
+    //     try {
+    //         const r = await bankAccountsService.setAppBanks(next);
+    //         setAppBankIds(r.bank_ids);
+    //         toast.success(on ? "Parents now see this bank on a challan in the app." : "Parents no longer see this bank in the app.");
+    //     } catch (err) {
+    //         const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+    //         toast.error(typeof msg === "string" ? msg : "Couldn't change what the app shows");
+    //     } finally {
+    //         setAppBankSaving(null);
+    //     }
+    // };
 
     const fetchBanks = async () => {
         setIsLoading(true);
@@ -89,6 +96,39 @@ export default function BanksManagement() {
             toast.error("Failed to fetch bank accounts");
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (!isSuperAdmin) return;
+        bankAccountsService
+            .getPaymentSteps()
+            .then((r) => {
+                const v = { ubl_steps: r.ubl_steps ?? "", other_bank_steps: r.other_bank_steps ?? "" };
+                setPaySteps(v);
+                setPayStepsSaved(v);
+            })
+            .catch(() => toast.error("Couldn't load the payment steps"));
+    }, [isSuperAdmin]);
+
+    const payStepsChanged =
+        !!paySteps && !!payStepsSaved &&
+        (paySteps.ubl_steps !== payStepsSaved.ubl_steps || paySteps.other_bank_steps !== payStepsSaved.other_bank_steps);
+
+    const savePaySteps = async () => {
+        if (!paySteps) return;
+        setPayStepsSaving(true);
+        try {
+            const r = await bankAccountsService.setPaymentSteps(paySteps);
+            const v = { ubl_steps: r.ubl_steps ?? "", other_bank_steps: r.other_bank_steps ?? "" };
+            setPaySteps(v);
+            setPayStepsSaved(v);
+            toast.success("Saved. Parents see these steps the next time they open a challan.");
+        } catch (err) {
+            const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+            toast.error(typeof msg === "string" ? msg : "Couldn't save the payment steps");
+        } finally {
+            setPayStepsSaving(false);
         }
     };
 
@@ -225,6 +265,40 @@ export default function BanksManagement() {
                 </div>
             </div>
 
+            {/* TAFSD-803: how to pay, shown on challans in the parent app. Super admins only. */}
+            {isSuperAdmin && paySteps && (
+                <Block
+                    icon={Smartphone}
+                    title="Payment steps in the app"
+                    aside={
+                        <Button variant="primary" onClick={savePaySteps} disabled={!payStepsChanged || payStepsSaving} title={!payStepsChanged ? "No changes to save" : undefined}>
+                            {payStepsSaving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Save steps
+                        </Button>
+                    }
+                >
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                        <Field label="Pay in the UBL app" htmlFor="pay-steps-ubl" hint="The student's CC number shows under this, with a copy button. Leave empty to hide this part.">
+                            <textarea
+                                id="pay-steps-ubl"
+                                className={cx(inputBox, "min-h-[96px] w-full px-3 py-2")}
+                                value={paySteps.ubl_steps}
+                                onChange={(e) => setPaySteps({ ...paySteps, ubl_steps: e.target.value })}
+                                maxLength={1000}
+                            />
+                        </Field>
+                        <Field label="Pay from any other bank (1LINK / 1Bill)" htmlFor="pay-steps-other" hint="The student's 1Bill consumer number shows under this, with a copy button. Leave empty to hide this part.">
+                            <textarea
+                                id="pay-steps-other"
+                                className={cx(inputBox, "min-h-[96px] w-full px-3 py-2")}
+                                value={paySteps.other_bank_steps}
+                                onChange={(e) => setPaySteps({ ...paySteps, other_bank_steps: e.target.value })}
+                                maxLength={1000}
+                            />
+                        </Field>
+                    </div>
+                </Block>
+            )}
+
             {/* Banks Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                 {isLoading ? (
@@ -296,6 +370,7 @@ export default function BanksManagement() {
                             </div>
                         </div>
 
+                        {/* TAFSD-774 "Show in app" switch, commented out by TAFSD-803 (see above).
                         {isSuperAdmin && appBankIds && (
                             <div className="mt-4 flex items-center justify-between gap-4 rounded-[20px] border border-line px-4 py-3">
                                 <div className="min-w-0">
@@ -311,6 +386,7 @@ export default function BanksManagement() {
                                 />
                             </div>
                         )}
+                        */}
 
                         {/* Actions Overlay */}
                         <div className="mt-8 pt-8 border-t border-zinc-50 flex items-center justify-between">
