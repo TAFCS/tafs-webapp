@@ -59,22 +59,23 @@ export const bankAccountsService = {
     },
 
     /**
-     * TAFSD-803: how parents pay a challan in the app, in two parts (UBL app
-     * by CC number, other banks by 1Bill number). SUPER_ADMIN only. Null means
-     * the part is hidden in the app.
+     * TAFSD-803: how parents pay a challan in the app, in three parts (at a
+     * UBL branch, the UBL app by CC number, other banks by 1Bill number).
+     * SUPER_ADMIN only. Null means the part is hidden in the app.
      */
     async getPaymentSteps(): Promise<PaymentSteps> {
         const { data } = await api.get<ApiEnvelope<PaymentSteps>>("/v1/app-config/payment-steps/manage");
         return data.data;
     },
 
-    async setPaymentSteps(steps: { ubl_steps: string; other_bank_steps: string }): Promise<PaymentSteps> {
+    async setPaymentSteps(steps: { branch_steps: string; ubl_steps: string; other_bank_steps: string }): Promise<PaymentSteps> {
         const { data } = await api.put<ApiEnvelope<PaymentSteps>>("/v1/app-config/payment-steps", steps);
         return data.data;
     },
 };
 
 export interface PaymentSteps {
+    branch_steps: string | null;
     ubl_steps: string | null;
     other_bank_steps: string | null;
 }
