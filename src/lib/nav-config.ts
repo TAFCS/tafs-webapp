@@ -8,6 +8,7 @@ import {
     CalendarClock, ClipboardList, ClipboardCheck, Bell,
     Fingerprint, CreditCard, Wallet, Building2, Megaphone, ScrollText, ClipboardPlus,
     Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, ListTree, FileCode2, UserX, Trophy, ListOrdered, NotebookPen, ClipboardPen,
+    Smartphone,
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
@@ -217,6 +218,7 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "school-setup.fee_types": Tags,
     "school-setup.discount_presets": HandCoins,
     "school-setup.banks": Landmark,
+    "school-setup.ibft_accounts": Smartphone,
     "system.people_access": UserCog,
     "system.access_packs": ShieldCheck,
     "system.activity_logs": ScrollText,
@@ -399,6 +401,8 @@ export const NAV_MODULES: NavModule[] = [
             { id: "school-setup.fee_types", name: "Fee Types", description: "Fee head definitions", href: "/fee-types", icon: Tags, permission: "fee_admin.fee_types.view" },
             { id: "school-setup.discount_presets", name: "Discount Presets", description: "Standard discount templates", href: "/discount-presets", icon: HandCoins, permission: "fee_admin.fee_types.view" },
             { id: "school-setup.banks", name: "Banks", description: "Banking relationships", href: "/banks", icon: Landmark, permission: "finance.banks.view" },
+            // TAFSD-774: super admins only (superAdminOnly in the manifest too).
+            { id: "school-setup.ibft_accounts", name: "App Bank Details", description: "The IBFT / online transfer accounts parents see on a challan in the app", href: "/app-bank-details", icon: Smartphone, permission: "finance.ibft_accounts.view", superAdminOnly: true },
         ],
     },
     {
