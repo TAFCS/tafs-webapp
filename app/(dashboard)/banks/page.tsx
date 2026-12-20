@@ -23,6 +23,8 @@ import toast from "react-hot-toast";
 import { bankAccountsService, BankAccount } from "@/lib/bank-accounts.service";
 import { useDeleteGuard } from "@/hooks/use-delete-guard";
 import { useBanksAccess } from "@/hooks/use-banks-access";
+import { useAuthState } from "@/context/AuthContext";
+import { Switch } from "@/components/ui";
 
 export default function BanksManagement() {
     const access = useBanksAccess();
@@ -33,6 +35,11 @@ export default function BanksManagement() {
     const [isSaving, setIsSaving] = useState(false);
     const [editingBank, setEditingBank] = useState<BankAccount | null>(null);
     const deleteGuard = useDeleteGuard("bank-accounts");
+    // TAFSD-774: which banks the parent app shows for IBFT. Super admins only.
+    const { user } = useAuthState();
+    const isSuperAdmin = user?.role === "SUPER_ADMIN";
+    const [appBankIds, setAppBankIds] = useState<number[] | null>(null);
+    const [appBankSaving, setAppBankSaving] = useState<number | null>(null);
 
     // Form State
     const [formData, setFormData] = useState({
@@ -48,6 +55,30 @@ export default function BanksManagement() {
     useEffect(() => {
         fetchBanks();
     }, []);
+
+    useEffect(() => {
+        if (!isSuperAdmin) return;
+        bankAccountsService
+            .getAppBanks()
+            .then((r) => setAppBankIds(r.bank_ids))
+            .catch(() => toast.error("Couldn't load which banks the app shows"));
+    }, [isSuperAdmin]);
+
+    const toggleAppBank = async (bankId: number, on: boolean) => {
+        if (!appBankIds) return;
+        const next = on ? [...appBankIds.filter((id) => id !== bankId), bankId] : appBankIds.filter((id) => id !== bankId);
+        setAppBankSaving(bankId);
+        try {
+            const r = await bankAccountsService.setAppBanks(next);
+            setAppBankIds(r.bank_ids);
+            toast.success(on ? "Parents now see this bank on a challan in the app." : "Parents no longer see this bank in the app.");
+        } catch (err) {
+            const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+            toast.error(typeof msg === "string" ? msg : "Couldn't change what the app shows");
+        } finally {
+            setAppBankSaving(null);
+        }
+    };
 
     const fetchBanks = async () => {
         setIsLoading(true);
@@ -264,6 +295,22 @@ export default function BanksManagement() {
                                 <p className="text-xs font-mono font-bold tracking-wider ml-6.5 text-zinc-300">{bank.iban || "NOT PROVIDED"}</p>
                             </div>
                         </div>
+
+                        {isSuperAdmin && appBankIds && (
+                            <div className="mt-4 flex items-center justify-between gap-4 rounded-[20px] border border-line px-4 py-3">
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-ink">Show in app</p>
+                                    <p className="text-[12px] text-ink-3">IBFT / online transfer details on a challan in the parent app</p>
+                                </div>
+                                <Switch
+                                    checked={appBankIds.includes(bank.id)}
+                                    onChange={(v) => toggleAppBank(bank.id, v)}
+                                    disabled={appBankSaving !== null}
+                                    title={appBankSaving !== null ? "Saving…" : undefined}
+                                    label={`Show ${bank.bank_name} in the app`}
+                                />
+                            </div>
+                        )}
 
                         {/* Actions Overlay */}
                         <div className="mt-8 pt-8 border-t border-zinc-50 flex items-center justify-between">
