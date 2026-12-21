@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-export const metadata: Metadata = { title: "Single Voucher Issuance" };
+export const metadata: Metadata = { title: "Fee Challan" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }

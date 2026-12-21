@@ -9,8 +9,6 @@
  * the caller sends `pay_immediately_custom_dates: true` when `custom` is on.
  * The watermark applies either way.
  */
-import { AlertCircle } from "lucide-react";
-
 export function PayImmediateDatesNote({
     defaultDate,
     custom,
@@ -25,30 +23,28 @@ export function PayImmediateDatesNote({
     subject?: string;
 }) {
     return (
-        <div className="flex items-start gap-2.5 rounded-lg bg-bad-tint px-3 py-2.5 text-[12px] leading-[18px] text-ink-2" role="status">
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-bad" aria-hidden />
-            <div className="min-w-0 space-y-1.5">
-                <p title="This student hasn't paid their last two vouchers. The PAY IMMEDIATELY watermark is printed either way.">
-                    <span className="font-semibold text-bad">Pay immediately.</span>{" "}
-                    {custom ? (
-                        <>Using your own due and valid-till dates (default {defaultDate}).</>
-                    ) : (
-                        <>
-                            By default {subject} is due and expires on <span className="tabular-nums">{defaultDate}</span>: issue date + 4 days, Monday if that&apos;s a Sunday.
-                        </>
-                    )}
-                </p>
-                <label className="flex cursor-pointer select-none items-center gap-2 text-ink">
-                    <input
-                        type="checkbox"
-                        className="h-3.5 w-3.5 cursor-pointer accent-[var(--color-bad)] disabled:cursor-not-allowed"
-                        checked={custom}
-                        disabled={disabled}
-                        onChange={(e) => onCustomChange(e.target.checked)}
-                    />
-                    Use my own due and valid-till dates
-                </label>
-            </div>
+        <div className="text-[11px] font-bold text-rose-700 bg-rose-50 dark:bg-rose-950/30 dark:text-rose-300 border border-rose-100 dark:border-rose-900/40 rounded-xl px-3 py-2 leading-snug space-y-2">
+            <p>
+                PAY IMMEDIATELY — this student hasn&apos;t paid their last two vouchers.{" "}
+                {custom ? (
+                    <>Using your own due and valid-till dates (default would be {defaultDate}).</>
+                ) : (
+                    <>
+                        By default {subject} is due and expires on {defaultDate}: issue date + 4 days, moved
+                        to Monday if that&apos;s a Sunday.
+                    </>
+                )}
+            </p>
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 accent-rose-600"
+                    checked={custom}
+                    disabled={disabled}
+                    onChange={(e) => onCustomChange(e.target.checked)}
+                />
+                Use my own due and valid-till dates
+            </label>
         </div>
     );
 }
