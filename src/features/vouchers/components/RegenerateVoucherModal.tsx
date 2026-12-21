@@ -159,18 +159,18 @@ export default function RegenerateVoucherModal({
     };
 
     return (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in p-4">
-            <div className="bg-white dark:bg-zinc-950 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-                <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30 p-4">
+            <div className="bg-canvas rounded-xl border border-line w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-line">
                     <div className="flex items-center gap-3">
-                        <span className="p-2 bg-zinc-100 dark:bg-zinc-900 rounded-xl">
-                            <RefreshCw className="h-5 w-5 text-zinc-600 dark:text-zinc-300" />
+                        <span className="p-2 bg-fill rounded-xl">
+                            <RefreshCw className="h-5 w-5 text-ink-2" />
                         </span>
                         <div>
-                            <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                            <h2 className="text-base font-semibold text-ink">
                                 Regenerate voucher VCH-{voucher.id}
                             </h2>
-                            <p className="text-xs text-zinc-400">
+                            <p className="text-xs text-ink-3">
                                 {voucher.students?.full_name} · CC-{studentCc}
                             </p>
                         </div>
@@ -179,25 +179,25 @@ export default function RegenerateVoucherModal({
                         onClick={onClose}
                         disabled={submitting}
                         aria-label="Close"
-                        className="p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                        className="p-2 rounded-lg hover:bg-fill transition-colors disabled:opacity-50"
                     >
-                        <X className="h-4 w-4 text-zinc-400" />
+                        <X className="h-4 w-4 text-ink-3" />
                     </button>
                 </div>
 
                 <div className="px-6 py-5 space-y-5">
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Period</p>
-                            <p className="mt-1 font-bold text-zinc-800 dark:text-zinc-200">{periodLabel}</p>
+                        <div className="rounded-xl border border-line p-3">
+                            <p className="text-[12px] font-semibold text-ink-3">Period</p>
+                            <p className="mt-1 font-semibold text-ink">{periodLabel}</p>
                         </div>
-                        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Fee date</p>
-                            <p className="mt-1 font-bold font-mono text-zinc-800 dark:text-zinc-200">{feeDate || "—"}</p>
+                        <div className="rounded-xl border border-line p-3">
+                            <p className="text-[12px] font-semibold text-ink-3">Fee date</p>
+                            <p className="mt-1 font-semibold font-mono text-ink">{feeDate || "—"}</p>
                         </div>
-                        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 col-span-2 sm:col-span-1">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Heads</p>
-                            <p className="mt-1 font-bold text-zinc-800 dark:text-zinc-200">
+                        <div className="rounded-xl border border-line p-3 col-span-2 sm:col-span-1">
+                            <p className="text-[12px] font-semibold text-ink-3">Heads</p>
+                            <p className="mt-1 font-semibold text-ink">
                                 {voucher.voucher_heads?.length ?? 0} on this voucher
                             </p>
                         </div>
@@ -205,7 +205,7 @@ export default function RegenerateVoucherModal({
 
                     {/* SHARED with /fee-challan, bulk held-back and both split modals —
                         see the banner in VoucherSettingsPanel.tsx. */}
-                    <div className="bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+                    <div className="bg-sunken border border-line rounded-xl p-4">
                         <VoucherSettingsPanel
                             value={settings}
                             onChange={setSettings}
@@ -217,7 +217,7 @@ export default function RegenerateVoucherModal({
                             datesNote={
                                 <>
                                     {issueTooEarly && (
-                                        <p className="text-[11px] font-bold text-rose-600 ml-0.5">
+                                        <p className="text-[11px] font-semibold text-bad ml-0.5">
                                             The issue date can&apos;t be before the current voucher&apos;s ({oldIssue}).
                                         </p>
                                     )}
@@ -235,7 +235,7 @@ export default function RegenerateVoucherModal({
                     </div>
 
                     <div className="flex items-center justify-between gap-4 pt-1">
-                        <p className="text-[11px] text-zinc-500 max-w-sm">
+                        <p className="text-[11px] text-ink-3 max-w-sm">
                             A new voucher is issued for the same fee date and heads
                             {bankName ? ` (${bankName})` : ""}, arrears and surcharges are worked out again,
                             and VCH-{voucher.id} is voided. Deleting the new voucher brings this one back.
@@ -244,14 +244,14 @@ export default function RegenerateVoucherModal({
                             <button
                                 onClick={onClose}
                                 disabled={submitting}
-                                className="px-4 py-2 text-sm font-semibold border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                                className="px-4 py-2 text-sm font-semibold border border-line rounded-xl hover:bg-sunken transition-colors disabled:opacity-50"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleConfirm}
                                 disabled={submitting || issueTooEarly}
-                                className="flex items-center gap-2 px-5 py-2 text-sm font-bold text-white bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 hover:bg-zinc-800 rounded-xl transition-colors disabled:opacity-50"
+                                className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-brand-ink hover:bg-brand-ink rounded-xl transition-colors disabled:opacity-50"
                             >
                                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                                 {submitting ? "Regenerating…" : "Regenerate"}

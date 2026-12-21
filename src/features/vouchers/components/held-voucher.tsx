@@ -32,8 +32,8 @@ export function RevisedBadge({ compact = false, className = "" }: { compact?: bo
     return (
         <span
             title="This voucher replaces an earlier one and prints a diagonal REVISED stamp"
-            className={`inline-flex items-center rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-black uppercase tracking-wider ${
-                compact ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[10px]"
+            className={`inline-flex items-center rounded-full border border-brand-tint bg-brand-tint text-brand font-semibold ${
+                compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-0.5 text-[12px]"
             } ${className}`}
         >
             Revised
@@ -53,8 +53,8 @@ export function UnreleasedBadge({
     return (
         <span
             title="Held — not yet released to parents (invisible & silent until an admin releases it)"
-            className={`inline-flex items-center gap-1 rounded-full border font-black uppercase tracking-widest bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-900/20 dark:text-violet-300 dark:border-violet-800 ${
-                compact ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[10px]"
+            className={`inline-flex items-center gap-1 rounded-full border font-semibold bg-brand-tint text-brand border-brand-tint ${
+                compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-0.5 text-[12px]"
             } ${className}`}
         >
             {withIcon && <Lock className={compact ? "h-2.5 w-2.5" : "h-3 w-3"} />}
