@@ -622,7 +622,8 @@ function DirectoryContent() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                {/* TAFSD-451: Student Reports sits under this page's address, so it has the directory's access. */}
+                {/* TAFSD-811: Student Reports has its own grant, not the directory's view. */}
+                {access.can("reports.view") && (
                 <Link
                     href="/identity/students/reports"
                     className="flex items-center gap-1.5 px-4 h-9 text-[11px] font-bold text-primary bg-primary/5 border border-primary/20 rounded-xl hover:bg-primary/10 transition-colors"
@@ -630,8 +631,9 @@ function DirectoryContent() {
                     <BarChart3 className="h-3.5 w-3.5" />
                     REPORTS
                 </Link>
-                {/* TAFSD-483: CC-named photo batches; each becomes the current photo, older ones stay in the progression. */}
-                {access.can("identity.edit") && (
+                )}
+                {/* TAFSD-483: CC-named photo batches; each becomes the current photo, older ones stay in the progression. TAFSD-811: own grant. */}
+                {access.can("photos.bulk") && (
                     <Link
                         href="/identity/students/photos"
                         className="flex items-center gap-1.5 px-4 h-9 text-[11px] font-bold text-zinc-700 bg-white border border-zinc-200 rounded-xl hover:bg-zinc-50 transition-colors"

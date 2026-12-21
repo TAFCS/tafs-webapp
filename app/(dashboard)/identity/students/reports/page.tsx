@@ -509,6 +509,20 @@ function OwnFiltersPage({ active, subtitle, children }: { active: "movement" | "
 function ReportsRouter() {
     const searchParams = useSearchParams();
     const report = searchParams.get("report");
+    const access = useStudentAccess();
+    // TAFSD-811: Student Reports has its own grant (super admins until given).
+    if (!access.can("reports.view")) {
+        return (
+            <div className="p-8 max-w-xl">
+                <Link href="/identity/students" className="inline-flex items-center gap-1.5 text-[12px] font-bold text-zinc-500 hover:text-zinc-800">
+                    <ArrowLeft className="h-3.5 w-3.5" /> Student Directory
+                </Link>
+                <p className="mt-6 text-[14px] text-zinc-600">
+                    You need the Student Directory&apos;s Student reports permission. Ask a super admin to grant it in People &amp; Access.
+                </p>
+            </div>
+        );
+    }
     if (report === "movement")
         return (
             <OwnFiltersPage active="movement" subtitle="Who joined and who left, by campus or class, month by month or session by session">

@@ -105,7 +105,8 @@ function csvOf(items: Item[]) {
 
 export default function BulkStudentPhotosPage() {
     const access = useStudentAccess();
-    const canUpload = access.can("identity.edit");
+    // TAFSD-811: its own grant, held by super admins until given to someone.
+    const canUpload = access.can("photos.bulk");
 
     const [items, setItems] = useState<Item[]>([]);
     const [checking, setChecking] = useState(false);
@@ -249,7 +250,7 @@ export default function BulkStudentPhotosPage() {
                     <ArrowLeft className="h-3.5 w-3.5" /> Student Directory
                 </Link>
                 <p className="mt-6 text-[14px] text-zinc-600">
-                    You need permission to edit student photos to use bulk upload.
+                    You need the Student Directory&apos;s Bulk photo upload permission. Ask a super admin to grant it in People &amp; Access.
                 </p>
             </div>
         );
