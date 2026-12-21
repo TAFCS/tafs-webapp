@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, MessageCircle, Printer } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, Drawer, Tag, buttonCls, cx, num } from "@/components/ui";
+import { Button, Drawer, Field, Modal, Tag, buttonCls, cx, inputCls, num } from "@/components/ui";
 import { admissionErrMsg, admissionTestsService, clock12, openPdf, plainDate, shortDate, type Application, type ApplicationRow } from "@/lib/admission-tests.service";
 import { ApplicationStatusWord } from "./application-status";
 import { PhotoCapture } from "./photo-capture";
@@ -35,12 +35,45 @@ function Linked({ row, onOpen }: { row: ApplicationRow; onOpen: (id: number) => 
  * TAFSD-750: one application. Its facts, the test as booked, the photo, the
  * slip to reprint and the WhatsApp button. Results come in TAFSD-751.
  */
-export function ApplicationDrawer({ id, canBook, onClose, onOpen, onChanged }: { id: number; canBook: boolean; onClose: () => void; onOpen: (id: number) => void; onChanged: () => void }) {
+export function ApplicationDrawer({
+    id,
+    canBook,
+    canOverride,
+    onClose,
+    onOpen,
+    onChanged,
+}: {
+    id: number;
+    canBook: boolean;
+    /** Close and Reopen need “Change a recorded result”. */
+    canOverride: boolean;
+    onClose: () => void;
+    onOpen: (id: number) => void;
+    onChanged: () => void;
+}) {
     const [app, setApp] = useState<Application | null>(null);
     const [failed, setFailed] = useState(false);
     const [photo, setPhoto] = useState<Blob | null>(null);
     const [uploading, setUploading] = useState(false);
     const [printing, setPrinting] = useState(false);
+    const [closing, setClosing] = useState(false);
+    const [closeNote, setCloseNote] = useState("");
+    const [busy, setBusy] = useState(false);
+
+    const change = async (fn: () => Promise<Application>, done: string) => {
+        setBusy(true);
+        try {
+            setApp(await fn());
+            toast.success(done);
+            onChanged();
+            return true;
+        } catch (err) {
+            toast.error(admissionErrMsg(err, "Couldn't save"));
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    };
 
     useEffect(() => {
         let live = true;
@@ -96,6 +129,16 @@ export function ApplicationDrawer({ id, canBook, onClose, onOpen, onChanged }: {
             footer={
                 app && (
                     <>
+                        {canOverride && app.status === "CLOSED" && (
+                            <Button variant="ghost" className="mr-auto" disabled={busy} onClick={() => void change(() => admissionTestsService.reopen(app.id), `${app.app_no} reopened`)}>
+                                Reopen
+                            </Button>
+                        )}
+                        {canOverride && app.status !== "CLOSED" && app.status !== "REGISTERED" && (
+                            <Button variant="ghost" className="mr-auto" disabled={busy} onClick={() => setClosing(true)}>
+                                Close application
+                            </Button>
+                        )}
                         {app.whatsapp_url ? (
                             <a href={app.whatsapp_url} target="_blank" rel="noreferrer" className={buttonCls("secondary")} title="Opens WhatsApp with the message. Attach the slip PDF there.">
                                 <MessageCircle className="h-4 w-4" aria-hidden />
@@ -132,6 +175,34 @@ export function ApplicationDrawer({ id, canBook, onClose, onOpen, onChanged }: {
                         {app.is_retake && <Tag>Retake</Tag>}
                         {app.is_overseas && <Tag>Overseas</Tag>}
                     </div>
+
+                    {(app.status === "PASSED" || app.status === "FAILED" || (app.score && app.score.missing.length < app.marks.length)) && (
+                        <section>
+                            <h3 className="text-[13px] font-semibold text-ink">Result</h3>
+                            <dl className="mt-1 divide-y divide-line">
+                                {app.marks.map((m) => (
+                                    <Fact key={m.subject_id} label={m.name}>
+                                        <span className="tabular-nums">
+                                            {m.marks ?? "—"} / {m.max_marks}
+                                        </span>
+                                    </Fact>
+                                ))}
+                                {app.score && app.score.percent != null && (
+                                    <Fact label="Total">
+                                        <span className="tabular-nums">
+                                            {app.score.obtained} / {app.score.max} ({app.score.percent}%)
+                                        </span>
+                                    </Fact>
+                                )}
+                                {app.offered_class && (
+                                    <Fact label="Offered class">
+                                        {app.offered_class.code}
+                                        {app.result_note ? <span className="text-ink-2"> · {app.result_note}</span> : null}
+                                    </Fact>
+                                )}
+                            </dl>
+                        </section>
+                    )}
 
                     <section>
                         <h3 className="text-[13px] font-semibold text-ink">Test</h3>
@@ -205,6 +276,35 @@ export function ApplicationDrawer({ id, canBook, onClose, onOpen, onChanged }: {
                         </section>
                     )}
                 </div>
+            )}
+            {closing && app && (
+                <Modal
+                    title={`Close ${app.app_no}?`}
+                    subtitle={`${app.full_name}'s application stops here. It can be reopened later.`}
+                    onClose={() => setClosing(false)}
+                    closeOnBackdrop={false}
+                    footer={
+                        <>
+                            <Button onClick={() => setClosing(false)}>Cancel</Button>
+                            <Button
+                                variant="danger"
+                                disabled={busy || !closeNote.trim()}
+                                onClick={async () => {
+                                    if (await change(() => admissionTestsService.close(app.id, closeNote.trim()), `${app.app_no} closed`)) {
+                                        setClosing(false);
+                                        setCloseNote("");
+                                    }
+                                }}
+                            >
+                                Close application
+                            </Button>
+                        </>
+                    }
+                >
+                    <Field label="Why" htmlFor="close-note" hint="For example: family declined, or chose another school.">
+                        <input id="close-note" className={inputCls} value={closeNote} onChange={(e) => setCloseNote(e.target.value)} maxLength={500} />
+                    </Field>
+                </Modal>
             )}
         </Drawer>
     );
