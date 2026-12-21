@@ -834,6 +834,18 @@ export interface PayrollRunLine extends AttendanceLineBase {
   payroll_flags?: PayrollFlag[];
   /** TAFSD-726: paid or recovered on top of net pay, in this payroll. */
   adjustments?: PayrollAdjustment[];
+  /** TAFSD-814: the salary was paid in transactions. Null when paid in one go. */
+  salary_payments?: SalaryPaymentsSummary | null;
+}
+
+/** TAFSD-814: a line paid in transactions: how many, paid so far, due, and the balance owed. */
+export interface SalaryPaymentsSummary {
+  count: number;
+  total_paid: number;
+  due: number;
+  balance: number;
+  /** A balance is still owed. */
+  partly_paid: boolean;
 }
 
 export type PayrollAdjustmentKind = 'NPD_RETURN' | 'OVERTIME' | 'DEDUCTION_CORRECTION' | 'OTHER';
@@ -1178,7 +1190,7 @@ export interface PayrollRun {
   _count?: { payroll_run_lines: number };
   totals?: { net_pay: number | null; total_deductions: number | null; unresolved_days: number | null };
   /** TAFSD-720: list only. Lines on the run, how many are finalized, and how many are paid (disbursed). */
-  progress?: { lines: number; finalized: number; paid: number; adjustments_due?: number };
+  progress?: { lines: number; finalized: number; paid: number; adjustments_due?: number; partly_paid?: number };
   /** TAFSD-726: entered on this run, paid in a later payroll. */
   carried_adjustments?: PayrollAdjustment[];
   /** Only present on the response from finalizePayrollRun ("Finalize All"). */

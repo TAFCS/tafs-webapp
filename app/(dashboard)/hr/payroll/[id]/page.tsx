@@ -18,14 +18,17 @@ import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { serializeIds, toggleId } from "@/components/filters/filter-params";
 
 /** TAFSD-723: where a line stands on being paid; the run page filters by it. */
-type PaymentState = "paid" | "adjustment_due" | "to_pay" | "pending";
+type PaymentState = "paid" | "partly_paid" | "adjustment_due" | "to_pay" | "pending";
 const PAYMENT_STATES: { id: PaymentState; label: string }[] = [
   { id: "paid", label: "Paid" },
+  { id: "partly_paid", label: "Partly paid (balance owed)" },
   { id: "adjustment_due", label: "Paid, adjustment still to pay" },
   { id: "to_pay", label: "To pay (finalized, not paid)" },
   { id: "pending", label: "Not finalized" },
 ];
 function paymentStateOf(line: PayrollRunLine): PaymentState {
+  // TAFSD-814: salary taken in parts and a balance still owed.
+  if (line.disbursed_at && line.salary_payments?.partly_paid) return "partly_paid";
   // TAFSD-726: salary paid, but an adjustment on top still isn't.
   if (line.disbursed_at && (line.adjustments ?? []).some((a) => a.status === "APPLIED")) return "adjustment_due";
   if (line.disbursed_at) return "paid";
@@ -325,12 +328,18 @@ function PayrollRunDetail() {
   const adjustmentsDueTotal = lines.reduce((sum, l) => sum + adjustmentsDue(l), 0);
   const adjustmentsPaidTotal = lines.reduce((sum, l) => sum + adjustmentsPaid(l), 0);
   const adjustmentDueLines = lines.filter((l) => paymentStateOf(l) === "adjustment_due").length;
+  // TAFSD-814: a salary paid in transactions counts what the transactions add
+  // up to (they already cover its paid adjustments); the rest is still owed.
+  const paidInParts = lines.filter((l) => l.disbursed_at && l.salary_payments);
+  const partlyPaidCount = lines.filter((l) => paymentStateOf(l) === "partly_paid").length;
+  const partlyPaidOwed = paidInParts.reduce((sum, l) => sum + Math.max(l.salary_payments!.balance, 0), 0);
   const payment = {
     counts: {
       lines: lines.length,
       finalized: lines.filter((l) => l.finalized_at).length,
       // Fully paid: salary and every adjustment on the line.
       paid: lines.filter((l) => paymentStateOf(l) === "paid").length,
+      partly_paid: partlyPaidCount,
     },
     paidNet: netOf((l) => !!l.disbursed_at),
     // What actually went out: a settlement can add overtime and a cash bonus
@@ -339,10 +348,18 @@ function PayrollRunDetail() {
     paidOut:
       lines
         .filter((l) => l.disbursed_at)
-        .reduce((sum, l) => sum + Number(l.payroll_settlements?.net_paid ?? l.net_pay), 0) + adjustmentsPaidTotal,
+        .reduce(
+          (sum, l) =>
+            sum +
+            (l.salary_payments
+              ? l.salary_payments.total_paid - adjustmentsPaid(l)
+              : Number(l.payroll_settlements?.net_paid ?? l.net_pay)),
+          0,
+        ) + adjustmentsPaidTotal,
     adjustmentsPaid: adjustmentsPaidTotal,
-    // Still owed: the net pay of everyone not paid yet, finalized or not, and adjustments not paid.
-    balance: netOf((l) => !l.disbursed_at) + adjustmentsDueTotal,
+    // Still owed: the net pay of everyone not paid yet, finalized or not,
+    // adjustments not paid, and what is left on salaries paid in part.
+    balance: netOf((l) => !l.disbursed_at) + adjustmentsDueTotal + partlyPaidOwed,
     toPayNet: netOf((l) => !!l.finalized_at && !l.disbursed_at) + lines.filter((l) => l.finalized_at).reduce((s, l) => s + adjustmentsDue(l), 0),
     pendingNet: netOf((l) => !l.finalized_at) + lines.filter((l) => !l.finalized_at).reduce((s, l) => s + adjustmentsDue(l), 0),
   };
@@ -1090,9 +1107,11 @@ function PayrollRunDetail() {
               value={formatPkr(payment.paidOut)}
               accent={payment.paidOut > 0 ? "emerald" : undefined}
               sub={
-                Math.abs(payment.paidOut - payment.paidNet) >= 0.01
-                  ? `incl. ${formatPkr(payment.paidOut - payment.paidNet)} overtime / bonus / adjustments`
-                  : `${payment.counts.paid} of ${lines.length} employees`
+                partlyPaidCount > 0
+                  ? `${payment.counts.paid} paid in full, ${partlyPaidCount} partly paid`
+                  : Math.abs(payment.paidOut - payment.paidNet) >= 0.01
+                    ? `incl. ${formatPkr(payment.paidOut - payment.paidNet)} overtime / bonus / adjustments`
+                    : `${payment.counts.paid} of ${lines.length} employees`
               }
               title="What has been paid out on settled lines, including any overtime or bonus added at settlement"
             />
@@ -1101,11 +1120,13 @@ function PayrollRunDetail() {
               value={formatPkr(payment.balance)}
               accent={payment.balance > 0 ? "amber" : "emerald"}
               sub={
-                adjustmentsDueTotal !== 0
-                  ? `incl. ${formatPkr(adjustmentsDueTotal)} adjustments`
-                  : `${lines.length - payment.counts.paid} employee${lines.length - payment.counts.paid === 1 ? "" : "s"} not paid yet`
+                partlyPaidOwed > 0
+                  ? `incl. ${formatPkr(partlyPaidOwed)} owed on ${partlyPaidCount} partly paid`
+                  : adjustmentsDueTotal !== 0
+                    ? `incl. ${formatPkr(adjustmentsDueTotal)} adjustments`
+                    : `${lines.length - payment.counts.paid} employee${lines.length - payment.counts.paid === 1 ? "" : "s"} not paid yet`
               }
-              title="Net pay of every employee not paid yet, finalized or not, plus adjustments still to pay"
+              title="Net pay of every employee not paid yet, finalized or not, plus adjustments still to pay and the balance on salaries paid in part"
             />
           </>
         )}
@@ -1119,8 +1140,14 @@ function PayrollRunDetail() {
             <PaymentStatusBadge counts={payment.counts} />
           </div>
           <PaymentBar counts={payment.counts} showCounts={false} />
-          {(adjustmentDueLines > 0 || carriedCount > 0) && (
+          {(adjustmentDueLines > 0 || carriedCount > 0 || partlyPaidCount > 0) && (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {partlyPaidCount > 0 && (
+                <span className="text-orange-700 dark:text-orange-400 font-semibold">
+                  {partlyPaidCount} employee{partlyPaidCount === 1 ? " was" : "s were"} paid in part, {formatPkr(partlyPaidOwed)} still owed.
+                  Disburse All does not pay it: record the rest as a salary transaction.{" "}
+                </span>
+              )}
               {adjustmentDueLines > 0 && (
                 <span className="text-amber-700 dark:text-amber-400 font-semibold">
                   {adjustmentDueLines} paid employee{adjustmentDueLines === 1 ? " has" : "s have"} an adjustment still to pay.{" "}
@@ -1133,7 +1160,7 @@ function PayrollRunDetail() {
               )}
             </p>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={`grid grid-cols-1 gap-3 ${partlyPaidCount > 0 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
             <PaymentStat
               dot="bg-emerald-500"
               label="Paid"
@@ -1142,10 +1169,21 @@ function PayrollRunDetail() {
               amount={payment.paidOut}
               amountLabel="paid"
             />
+            {partlyPaidCount > 0 && (
+              <PaymentStat
+                dot="bg-orange-400"
+                label="Partly paid"
+                count={partlyPaidCount}
+                of={lines.length}
+                amount={partlyPaidOwed}
+                amountLabel="still owed"
+                hint="Record the rest on each line's payment"
+              />
+            )}
             <PaymentStat
               dot="bg-sky-400"
               label="Finalized, to pay"
-              count={payment.counts.finalized - payment.counts.paid}
+              count={payment.counts.finalized - payment.counts.paid - partlyPaidCount}
               of={lines.length}
               amount={payment.toPayNet}
               hint="Settle Payment on each line, or Disburse All"
@@ -1468,6 +1506,9 @@ function PayrollRunDetail() {
           line={settlingLine}
           canEdit={access.can("line_manage")}
           canUndo={access.isSuperAdmin}
+          onPaymentsChanged={() => {
+            hrService.getPayrollRun(run.id).then(setRun).catch(() => undefined);
+          }}
           onClose={() => setSettlingLine(null)}
           onSettled={handleSettled}
           onUndone={(updated) => {
@@ -1669,6 +1710,16 @@ function PayrollLineRow({
             >
               {new Date(line.disbursed_at!).toLocaleDateString()}
             </button>
+            {/* TAFSD-814: paid in part, a balance still owed. */}
+            {line.salary_payments?.partly_paid && (
+              <button
+                onClick={onSettle}
+                title={`Partly paid: ${formatPkr(line.salary_payments.total_paid)} of ${formatPkr(line.salary_payments.due)} in ${line.salary_payments.count} transaction${line.salary_payments.count === 1 ? "" : "s"}`}
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400 hover:opacity-80"
+              >
+                partly paid · {formatPkr(line.salary_payments.balance)} owed
+              </button>
+            )}
             {/* TAFSD-747: adjustments paid on their own, after the salary, each on its own date. */}
             {adjustmentPaidDates(line).map((d) => (
               <button

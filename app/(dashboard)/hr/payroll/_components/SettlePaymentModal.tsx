@@ -16,6 +16,8 @@ interface Props {
   /** TAFSD-722: super admins may undo a payment recorded by mistake. */
   canUndo: boolean;
   onUndone: (run: PayrollRun) => void;
+  /** TAFSD-814: a salary transaction was recorded or removed; the run's paid / owed figures changed. */
+  onPaymentsChanged?: () => void;
 }
 
 const HISTORY_LABEL: Record<PayrollLineHistoryEntry["action"], string> = {
@@ -55,7 +57,7 @@ function formatPkr(value: number): string {
   return `₨ ${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, canUndo, onUndone }: Props) {
+export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, canUndo, onUndone, onPaymentsChanged }: Props) {
   const emp = line.employee_profiles;
   const name = emp?.full_name ?? `Employee #${line.employee_id}`;
   // TAFSD-722: paid means disbursed_at is set. A line paid with Disburse All
@@ -269,7 +271,9 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
               <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-100 text-emerald-800 rounded-2xl p-4 text-sm dark:bg-emerald-950/20 dark:border-emerald-900/30 dark:text-emerald-400">
                 <CheckCircle2 className="h-5 w-5 text-emerald-500 flex-shrink-0" />
                 <p className="flex-1">
-                  Paid on <strong>{formatDate(paidOn)}</strong>
+                  {/* TAFSD-814: taken in parts with a balance left: not paid yet. */}
+                  {line.salary_payments?.partly_paid ? "Partly paid. Marked paid on " : "Paid on "}
+                  <strong>{formatDate(paidOn)}</strong>
                   {settlement ? " with Settle Payment." : " with Disburse All."}
                 </p>
               </div>
@@ -294,7 +298,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                   </div>
                 )}
                 <div className="flex justify-between text-sm pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                  <span className="font-bold text-zinc-700 dark:text-zinc-300">Total paid</span>
+                  <span className="font-bold text-zinc-700 dark:text-zinc-300">{line.salary_payments ? "Total due" : "Total paid"}</span>
                   <span className="font-black text-zinc-900 dark:text-white">{formatPkr(totalPaid)}</span>
                 </div>
                 {settlement && settlement.cash_bonus_amount > 0 && (
@@ -307,7 +311,10 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                 runId={runId}
                 employeeId={line.employee_id}
                 canManage={canUndo}
-                onChanged={() => setHistoryVersion((v) => v + 1)}
+                onChanged={() => {
+                  setHistoryVersion((v) => v + 1);
+                  onPaymentsChanged?.();
+                }}
               />
               {line.disbursement_notes && (
                 <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 p-3">
