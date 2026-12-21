@@ -20,7 +20,7 @@ export function SeverityBar({ rows }: { rows: SeverityDistributionRow[] }) {
 
   return (
     <div className="space-y-2">
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-fill">
         {rows.map((row) => {
           const spec = SEVERITY_BANDS.find((b) => b.id === row.band);
           if (!spec || row.student_count === 0) return null;
@@ -34,7 +34,7 @@ export function SeverityBar({ rows }: { rows: SeverityDistributionRow[] }) {
           );
         })}
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-ink-3">
         {rows.map((row) => {
           const spec = SEVERITY_BANDS.find((b) => b.id === row.band);
           if (!spec) return null;
@@ -42,7 +42,7 @@ export function SeverityBar({ rows }: { rows: SeverityDistributionRow[] }) {
             <span key={row.band} className="flex items-center gap-1.5">
               <span className={`h-2.5 w-2.5 rounded-sm ${spec.bar}`} />
               {spec.label} · {spec.monthsLabel}
-              <span className="font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
+              <span className="font-semibold tabular-nums text-ink-2">
                 {row.student_count.toLocaleString()}
               </span>
               <span className="tabular-nums">

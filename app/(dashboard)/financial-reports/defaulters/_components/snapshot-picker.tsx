@@ -66,17 +66,17 @@ export function SnapshotPicker({
         onChange={(v) => onChange({ day: v, snap: "" })}
       />
       {day && options.length > 0 && (
-        <div role="group" aria-label={`${label}: which saved list`} className="flex flex-wrap gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 w-fit">
+        <div role="group" aria-label={`${label}: which saved list`} className="flex flex-wrap gap-1 p-1 rounded-xl bg-fill w-fit">
           {options.map((o) => (
             <button
               key={o.id}
               type="button"
               aria-pressed={chosen === o.id}
               onClick={() => onChange({ day, snap: o.id === "live" ? "" : String(o.id) })}
-              className={`h-8 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                 chosen === o.id
-                  ? "bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 shadow-sm"
-                  : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                  ? "bg-canvas text-ink"
+                  : "text-ink-3 hover:text-ink"
               }`}
             >
               {o.label}
@@ -85,9 +85,9 @@ export function SnapshotPicker({
         </div>
       )}
       {day && !isToday && options.length === 0 && catalog && (
-        <span className="text-xs font-medium text-zinc-400 ml-1">No list was saved on this day.</span>
+        <span className="text-xs font-medium text-ink-3 ml-1">No list was saved on this day.</span>
       )}
-      {!day && placeholder && <span className="text-xs font-medium text-zinc-400 ml-1">{placeholder}</span>}
+      {!day && placeholder && <span className="text-xs font-medium text-ink-3 ml-1">{placeholder}</span>}
     </div>
   );
 }

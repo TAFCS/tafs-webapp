@@ -18,7 +18,7 @@ export default function FinancialReportsPage() {
 
   if (user && !first) {
     return (
-      <p className="py-24 text-center text-sm font-bold text-zinc-500">
+      <p className="py-24 text-center text-sm font-semibold text-ink-3">
         You don&apos;t have access to any financial report. Ask an administrator if you need one.
       </p>
     );

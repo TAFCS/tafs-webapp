@@ -360,7 +360,7 @@ export function StudentAttendanceCycleWidget() {
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{label}</h2>
                     <div className="flex items-center gap-1">
                         <button
@@ -379,7 +379,7 @@ export function StudentAttendanceCycleWidget() {
                             <ChevronRight className="h-3.5 w-3.5" />
                         </button>
                     </div>
-                    <div className="flex items-center gap-1.5 ml-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
                         <input
                             type="date"
                             value={periodStart}

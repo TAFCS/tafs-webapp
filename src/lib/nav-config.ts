@@ -1,16 +1,17 @@
 import {
-    Award,
+    Award, ChartNoAxesCombined,
     Users, UserPlus, ArrowLeftRight, UserCircle, Banknote, BadgePercent,
     Settings, Landmark, UserCog, ShieldCheck, LandPlot, BookOpen,
     LayoutGrid, TrendingUp, UserCheck, Contact, Tags, CalendarDays,
     FilePlus2, HandCoins, Printer, FileText, History, Layers,
     MessageSquare, Database, Briefcase, Clock, CalendarCheck,
-    CalendarClock, ClipboardList, ClipboardCheck, Bell,
+    CalendarClock, ClipboardList, Bell,
     Fingerprint, CreditCard, Wallet, Building2, Megaphone, ScrollText, ClipboardPlus,
     Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, ListTree, FileCode2, UserX, Trophy, ListOrdered, NotebookPen, ClipboardPen,
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
+import { studentReportTabs } from "./student-report-tabs";
 import type { StaffUser } from "@/store/slices/authSlice";
 
 export interface NavItem {
@@ -229,6 +230,11 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "system.user_guide": BookOpen,
 };
 
+const studentReports: NavItem = {
+    id: "student.reports", name: "Student Reports", href: "/student-reports", icon: ChartNoAxesCombined,
+    description: "Strength, admissions, withdrawals, special categories, attendance and documents",
+};
+
 export const NAV_MODULES: NavModule[] = [
     {
         id: "student",
@@ -249,6 +255,7 @@ export const NAV_MODULES: NavModule[] = [
             { id: "student.registration", name: "Registration", description: "New student intake", href: "/identity/register", icon: UserPlus, permission: "students.registration.view" },
             { id: "student.enrollments", name: "Enrollments", description: "Class and section assignment", href: "/enrollments", icon: UserCheck, permission: "students.enrollment.view" },
             { id: "student.directory", name: "Student Directory", description: "Search all students", href: "/identity/students", icon: Users, permission: "students.directory.view" },
+            studentReports,
             { id: "student.documents", name: "Student Documents", description: "Every document on a student, with old versions kept", href: "/identity/documents", icon: FolderOpen, permission: "students.directory.view" },
             { id: "student.families", name: "Families", description: "Guardian and contact info", href: "/families", icon: Contact, permission: "students.families.view" },
             { id: "student.parent_change_requests", name: "Parent Change Requests", description: "Profile update approvals", href: "/parent-change-requests", icon: ShieldCheck, permission: "students.families.view" },
@@ -462,17 +469,23 @@ export function mergeNavModules(catalog: AccessCatalog | null | undefined): NavM
     const tilesByModule = new Map(catalog.modules.map((m) => [m.id, m.tiles]));
     return NAV_MODULES.map((mod) => {
         const tiles = tilesByModule.get(mod.id);
-        if (!tiles) return { ...mod, items: [] };
-        return { ...mod, items: tiles.map(catalogTileToNavItem) };
+        const items = (tiles ?? []).map(catalogTileToNavItem);
+        // The catalog contains grants. Like a folder, the reports tile groups
+        // those grants for navigation only, never for the grant pickers.
+        if (mod.id === "student" && !items.some((i) => i.id === studentReports.id)) {
+            items.splice(items.findIndex((i) => i.id === "student.directory") + 1, 0, studentReports);
+        }
+        return { ...mod, items };
     });
 }
 
 export function isTileVisible(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
     item: NavItem,
     tileIdSet?: Set<string>,
 ): boolean {
     if (!user) return false;
+    if (item.id === studentReports.id) return studentReportTabs(user).length > 0;
     // Developer Settings stays super-admin-only. ZK Device Logs used to be here too,
     // which hid it from anyone a super admin delegated the tile to; it now follows
     // the tile like every other (a super admin still always sees it).
@@ -502,7 +515,7 @@ export function isTileVisible(
 }
 
 export function visibleModulesForUser(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
     modules: NavModule[] = NAV_MODULES,
 ): NavModule[] {
     if (!user) return [];
@@ -542,7 +555,7 @@ export function tileIdsForPath(pathname: string, modules: NavModule[]): string[]
  * the menu; this stops the page opening when its URL is typed directly.
  */
 export function canOpenPath(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
     pathname: string,
     modules: NavModule[],
 ): boolean {

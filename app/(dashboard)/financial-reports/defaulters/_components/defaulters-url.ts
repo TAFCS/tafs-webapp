@@ -85,7 +85,7 @@ export const DEFAULTERS_QUICK_REPORTS: QuickReport<DefaultersValues>[] = [
   sheet("d-alevel", "A Level only (AS, A2)", "Heading reads …FOR A LEVEL STUDIES.", { campus: [GEJ], class: [AS, A2] }),
   sheet("d-mixed", "Mixed classes (VIII + AS)", "The classes are listed under the school name.", { campus: [GEJ], class: [VIII, AS] }),
   sheet("d-heads", "Fee-head breakdown inside each month", "Each month cell lists every head owed with its amount.", { campus: [GEJ], class: [AS, A2], breakdown: true }),
-  sheet("d-short", "Chosen columns — GR, Name, Level, Amount", "A short list for calling parents.", { campus: [GEJ], cols: ["sno", "gr", "level", "name", "amount"] }),
+  sheet("d-short", "Chosen columns — G.R., Name, Level, Amount", "A short list for calling parents.", { campus: [GEJ], cols: ["sno", "gr", "level", "name", "amount"] }),
   sheet("d-months", "Chosen columns — months only, totals per month", "Month columns with a total under each.", { campus: [GEJ], cols: ["sno", "gr", "name", "months"] }),
   sheet("d-3plus", "Three or more months behind", "Only students 3+ months behind.", { campus: [GEJ], min: "3" }),
   sheet("d-former", "Former students — Left and Expelled", "Recovery list of students who left or were expelled.", { campus: [GEJ], student_status: ["LEFT", "EXPELLED"] }),

@@ -3,13 +3,12 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  Activity, AlertTriangle, ArrowLeftRight, FileSpreadsheet, Filter, LayoutDashboard, Loader2, Lock, Scale, Search,
-  Trash2, Upload, X,
-} from "lucide-react";
+import { Activity, AlertTriangle, FileSpreadsheet, LayoutDashboard, Loader2, Lock, Scale, Trash2, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthState } from "@/context/AuthContext";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
+import { ReportToolbar, choices, fieldFilter } from "@/components/reports/report-toolbar";
+import { SearchPill, buttonCls, Button } from "@/components/ui";
+import { FinancialHeader } from "../_components/report-tabs";
 import { serializeIds, toggleId } from "@/components/filters/filter-params";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
 import {
@@ -27,14 +26,14 @@ import { TotalTile } from "../_components/total-tile";
 import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
 import { currentMonthRange, formatRs, type PaginationMeta } from "../_components/report-utils";
 import { SettlementUploadDialog } from "./_components/settlement-upload-dialog";
-import { DateRange, ExportButton, FilterCard, FilterRow } from "../_components/report-filter-bar";
+import { DateRange, ExportButton } from "../_components/report-filter-bar";
 
 const TONE: Record<string, string> = {
-  emerald: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-900/40",
-  amber: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-900/40",
-  sky: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-900/40",
-  rose: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-900/40",
-  zinc: "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-800",
+  emerald: "bg-ok-tint text-ok border-ok/20",
+  amber: "bg-warn-tint text-warn border-warn/20",
+  sky: "bg-brand-tint text-brand border-brand/20",
+  rose: "bg-bad-tint text-bad border-bad/20",
+  zinc: "bg-fill text-ink-2 border-line",
 };
 const STATUS_META = Object.fromEntries(UBL_RECON_STATUSES.map((s) => [s.value, s])) as Record<
   UblReconStatus,
@@ -46,7 +45,7 @@ const channelLabel = (c: string | null) => (c ? CHANNEL_LABEL[c] ?? c : "—");
 function StatusBadge({ status }: { status: UblReconStatus }) {
   const meta = STATUS_META[status];
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-bold whitespace-nowrap ${TONE[meta?.tone ?? "zinc"]}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${TONE[meta?.tone ?? "zinc"]}`}>
       {meta?.label ?? status}
     </span>
   );
@@ -194,9 +193,9 @@ function UblCollectionsContent() {
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
-        <LayoutDashboard className="h-12 w-12 text-zinc-300 mb-4" />
-        <h2 className="text-xl font-bold text-zinc-800 dark:text-zinc-100">Access Restricted</h2>
-        <p className="text-zinc-500 mt-2 max-w-md">You do not have permission to view financial reports.</p>
+        <LayoutDashboard className="h-12 w-12 text-ink-3 mb-4" />
+        <h2 className="text-xl font-semibold text-ink">Access restricted</h2>
+        <p className="text-ink-3 mt-2 max-w-md">You do not have permission to view financial reports.</p>
       </div>
     );
   }
@@ -204,8 +203,8 @@ function UblCollectionsContent() {
   if (forbidden) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
-        <Lock className="h-8 w-8 text-zinc-300 dark:text-zinc-700" />
-        <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{forbidden}</p>
+        <Lock className="h-8 w-8 text-ink-3" />
+        <p className="text-sm font-semibold text-ink-2">{forbidden}</p>
       </div>
     );
   }
@@ -213,103 +212,28 @@ function UblCollectionsContent() {
   const differenceOff = (totals?.difference ?? 0) !== 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">UBL Collections</h1>
-          <p className="text-sm font-medium text-zinc-400 mt-1">
-            Every payment UBL posted to TAFS, matched against the settlement statements UBL sends.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/financial-reports/ubl/api-log"
-            className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <Activity className="h-3.5 w-3.5" />
-            API log
-          </Link>
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => setUploading(true)}
-              className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 transition-colors"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Upload settlement
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="min-w-0 space-y-5">
+      <FinancialHeader title="UBL collections" subtitle="Match UBL payments in TAFS against bank settlement statements."
+        actions={<>
+          <Link href="/financial-reports/ubl/api-log" className={buttonCls()}><Activity size={16} />API log</Link>
+          {canManage && <Button variant="cta" onClick={() => setUploading(true)}><Upload size={16} />Upload settlement</Button>}
+        </>} />
+      <ReportToolbar page="ubl-collections"
+        period={<DateRange label="Paid at UBL" from={fromDate} to={toDate} onChange={({ from, to }) => {
+          setFromDate(from);
+          setToDate(to);
+        }} />}
+        search={<SearchPill value={searchInput} onChange={setSearchInput} label="Search" placeholder="Transaction ID, C.C., student, voucher or receipt" />}
+        filters={[
+          choices("Status", statuses, statusOptions, setStatuses, "All statuses"),
+          choices("Channel", channels, UBL_CHANNELS.map((c) => ({ id: c.value as string, label: c.label })), setChannels, "All channels"),
+          fieldFilter("Search", searchInput, () => { setSearchInput(""); setQ(""); }),
+        ]}
+        onClear={clearFilters}
+        exportSlot={access.can("export") && <ExportButton label="Excel" onClick={handleExport} disabled={isExporting} busy={isExporting} />}
+      />
 
-      <FilterCard>
-        <FilterRow label="Period">
-          <DateRange
-            label="Paid at UBL between"
-            from={fromDate}
-            to={toDate}
-            onChange={({ from, to }) => {
-              setFromDate(from);
-              setToDate(to);
-            }}
-          />
-        </FilterRow>
-        <FilterRow label="Who">
-          <div className="min-w-[220px]">
-            <FilterDropdown<string>
-              label="Status"
-              icon={Filter}
-              value={statuses}
-              options={statusOptions}
-              placeholder="All statuses"
-              onToggle={(id) => setStatuses((prev) => toggleId(prev, id))}
-              onSetValue={setStatuses}
-              onClear={() => setStatuses([])}
-            />
-          </div>
-          <div className="min-w-[200px]">
-            <FilterDropdown<string>
-              label="Channel"
-              icon={ArrowLeftRight}
-              value={channels}
-              options={UBL_CHANNELS.map((c) => ({ id: c.value as string, label: c.label }))}
-              placeholder="All channels"
-              onToggle={(id) => setChannels((prev) => toggleId(prev, id))}
-              onSetValue={setChannels}
-              onClear={() => setChannels([])}
-            />
-          </div>
-          <label className="flex flex-col gap-1.5 flex-1 min-w-[240px]">
-            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400 ml-1">Search</span>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-              <input
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Transaction id, CC, student, voucher or receipt"
-                className="h-11 w-full pl-9 pr-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
-              />
-            </div>
-          </label>
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="flex items-center gap-1.5 h-11 px-3 rounded-xl text-xs font-bold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
-            >
-              <X className="h-4 w-4" />
-              Clear filters
-            </button>
-          )}
-        </FilterRow>
-        {access.can("export") && (
-          <FilterRow label="Export">
-            <ExportButton label="Excel" onClick={handleExport} disabled={isExporting} busy={isExporting} />
-          </FilterRow>
-        )}
-      </FilterCard>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <TotalTile
           label="Booked at TAFS"
           value={formatRs(totals?.tafs_booked)}
@@ -354,9 +278,9 @@ function UblCollectionsContent() {
                 key={s.value}
                 type="button"
                 onClick={() => setStatuses((prev) => toggleId(prev, s.value))}
-                className={`flex items-center gap-2 px-3 h-8 rounded-xl border text-[11px] font-bold transition-opacity ${TONE[s.tone]} ${
+                className={`flex items-center gap-2 px-3 h-8 rounded-xl border text-xs font-semibold transition-opacity ${TONE[s.tone]} ${
                   n === 0 && !on ? "opacity-40" : ""
-                } ${on ? "ring-2 ring-offset-1 ring-zinc-400 dark:ring-offset-zinc-950" : ""}`}
+                } ${on ? "ring-2 ring-offset-1 ring-line-strong" : ""}`}
               >
                 {s.label}
                 <span className="tabular-nums">{n}</span>
@@ -367,8 +291,8 @@ function UblCollectionsContent() {
       )}
 
       {imports.length === 0 && !isLoading && (
-        <div className="flex items-start gap-3 rounded-2xl p-4 text-sm border bg-sky-50 border-sky-100 text-sky-900 dark:bg-sky-950/20 dark:border-sky-900/30 dark:text-sky-200">
-          <FileSpreadsheet className="h-5 w-5 text-sky-500 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-brand-tint border-brand/20 text-brand">
+          <FileSpreadsheet className="h-5 w-5 text-brand flex-shrink-0 mt-0.5" />
           <p>
             No UBL settlement has been uploaded yet, so every payment shows as not settled.
             {canManage ? " Use Upload settlement with the statement UBL sends." : " Ask whoever handles the UBL account to upload UBL's statement."}
@@ -376,33 +300,33 @@ function UblCollectionsContent() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-4">
-          <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+        <div className="px-6 py-4 border-b border-line flex items-center justify-between gap-4">
+          <span className="text-sm font-semibold text-ink-2">
             {isLoading ? "Loading…" : `${(pagination?.total ?? 0).toLocaleString()} transactions`}
           </span>
-          <span className="text-[11px] font-medium text-zinc-400">
+          <span className="text-xs font-medium text-ink-3">
             Matched on UBL&apos;s transaction id. TAFS expects the fee amount; 1Bill keeps its own charge.
           </span>
         </div>
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-            <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Matching UBL payments…</p>
+            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
+            <p className="text-xs font-medium text-ink-3">Matching UBL payments…</p>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-zinc-400">
+          <div className="py-24 text-center text-sm text-ink-3">
             {q || hasFilters ? "No transaction matches these filters." : "No UBL payments or settlement lines in this range."}
           </div>
         ) : (
           <div className="overflow-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
+            <table className="w-full border-collapse text-[13px] tabular-nums">
+              <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
                 <tr>
-                  {["Status", "Date", "UBL transaction id", "Channel", "CC", "Student", "Voucher", "Receipt", "Booked", "UBL settled", "Difference"].map((h) => (
+                  {["Status", "Date", "UBL transaction id", "Channel", "C.C.", "Student", "Voucher", "Receipt", "Booked", "UBL settled", "Difference"].map((h) => (
                     <th
                       key={h}
-                      className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${["Booked", "UBL settled", "Difference"].includes(h) ? "text-right" : "text-left"}`}
+                      className={`px-4 py-3 text-xs font-medium text-ink-3 ${["Booked", "UBL settled", "Difference"].includes(h) ? "text-right" : "text-left"}`}
                     >
                       {h}
                     </th>
@@ -411,38 +335,38 @@ function UblCollectionsContent() {
               </thead>
               <tbody>
                 {items.map((row) => (
-                  <tr key={row.transaction_id} className="border-t border-zinc-100 dark:border-zinc-800 align-top">
+                  <tr key={row.transaction_id} className="border-t border-line align-top">
                     <td className="px-4 py-3">
                       <StatusBadge status={row.status} />
-                      {row.note && <span className="block mt-1 text-[11px] text-zinc-500">{row.note}</span>}
+                      {row.note && <span className="block mt-1 text-xs text-ink-3">{row.note}</span>}
                     </td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.date ?? "—"}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-700 dark:text-zinc-200">{row.transaction_id}</td>
-                    <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.date ?? "—"}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-ink-2">{row.transaction_id}</td>
+                    <td className="px-4 py-3 text-ink-2 whitespace-nowrap">
                       {channelLabel(row.channel)}
-                      {row.payment_method && <span className="block text-[11px] text-zinc-400">{row.payment_method.replace(/_/g, " ").toLowerCase()}</span>}
+                      {row.payment_method && <span className="block text-xs text-ink-3">{row.payment_method.replace(/_/g, " ").toLowerCase()}</span>}
                     </td>
-                    <td className="px-4 py-3 font-bold text-zinc-700 dark:text-zinc-200">{row.cc ?? "—"}</td>
-                    <td className="px-4 py-3 text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                    <td className="px-4 py-3 font-semibold text-ink-2">{row.cc ?? "—"}</td>
+                    <td className="px-4 py-3 text-ink whitespace-nowrap">
                       {row.student_name ?? "—"}
-                      {row.campus && <span className="block text-[11px] text-zinc-400">{row.campus}</span>}
+                      {row.campus && <span className="block text-xs text-ink-3">{row.campus}</span>}
                     </td>
-                    <td className="px-4 py-3 text-zinc-500">{row.voucher_number ?? "—"}</td>
-                    <td className="px-4 py-3 text-zinc-500">
+                    <td className="px-4 py-3 text-ink-3">{row.voucher_number ?? "—"}</td>
+                    <td className="px-4 py-3 text-ink-3">
                       {row.deposit_id ?? "—"}
-                      {row.deposit_reversed && <span className="block text-[11px] font-semibold text-rose-600">reversed</span>}
+                      {row.deposit_reversed && <span className="block text-xs font-semibold text-bad">reversed</span>}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums font-bold">
+                    <td className="px-4 py-3 text-right tabular-nums font-semibold">
                       {money(row.tafs_booked)}
                       {(row.channel_fee ?? 0) > 0 && (
-                        <span className="block text-[11px] font-medium text-zinc-400">+{formatRs(row.channel_fee)} 1Bill charge</span>
+                        <span className="block text-xs font-medium text-ink-3">+{formatRs(row.channel_fee)} 1Bill charge</span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {money(row.ubl_amount)}
-                      {row.ubl_settlement_date && <span className="block text-[11px] text-zinc-400">settled {row.ubl_settlement_date}</span>}
+                      {row.ubl_settlement_date && <span className="block text-xs text-ink-3">settled {row.ubl_settlement_date}</span>}
                     </td>
-                    <td className={`px-4 py-3 text-right tabular-nums font-bold ${row.difference === 0 ? "text-zinc-400" : "text-amber-600"}`}>
+                    <td className={`px-4 py-3 text-right tabular-nums font-semibold ${row.difference === 0 ? "text-ink-3" : "text-warn"}`}>
                       {signed(row.difference)}
                     </td>
                   </tr>
@@ -461,20 +385,20 @@ function UblCollectionsContent() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center gap-2">
-            <Scale className="h-4 w-4 text-zinc-400" />
-            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Daily totals by channel</span>
+        <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+          <div className="px-6 py-4 border-b border-line flex items-center gap-2">
+            <Scale className="h-4 w-4 text-ink-3" />
+            <span className="text-sm font-semibold text-ink-2">Daily totals by channel</span>
           </div>
           {daily.length === 0 ? (
-            <div className="py-12 text-center text-sm text-zinc-400">Nothing in this range.</div>
+            <div className="py-12 text-center text-sm text-ink-3">Nothing in this range.</div>
           ) : (
             <div className="overflow-auto max-h-[420px]">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-900">
+                <thead className="sticky top-0 bg-sunken">
                   <tr>
                     {["Date", "Channel", "TAFS", "UBL", "Difference"].map((h) => (
-                      <th key={h} className={`px-4 py-2 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${["TAFS", "UBL", "Difference"].includes(h) ? "text-right" : "text-left"}`}>
+                      <th key={h} className={`px-4 py-2 text-xs font-medium text-ink-3 ${["TAFS", "UBL", "Difference"].includes(h) ? "text-right" : "text-left"}`}>
                         {h}
                       </th>
                     ))}
@@ -482,16 +406,16 @@ function UblCollectionsContent() {
                 </thead>
                 <tbody>
                   {daily.map((d) => (
-                    <tr key={`${d.date}-${d.channel}`} className="border-t border-zinc-100 dark:border-zinc-800">
-                      <td className="px-4 py-2 text-zinc-500 whitespace-nowrap">{d.date}</td>
-                      <td className="px-4 py-2 text-zinc-600 dark:text-zinc-300">{channelLabel(d.channel)}</td>
+                    <tr key={`${d.date}-${d.channel}`} className="border-t border-line">
+                      <td className="px-4 py-2 text-ink-3 whitespace-nowrap">{d.date}</td>
+                      <td className="px-4 py-2 text-ink-2">{channelLabel(d.channel)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">
-                        {formatRs(d.tafs_amount)} <span className="text-[11px] text-zinc-400">({d.tafs_count})</span>
+                        {formatRs(d.tafs_amount)} <span className="text-xs text-ink-3">({d.tafs_count})</span>
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">
-                        {formatRs(d.ubl_amount)} <span className="text-[11px] text-zinc-400">({d.ubl_count})</span>
+                        {formatRs(d.ubl_amount)} <span className="text-xs text-ink-3">({d.ubl_count})</span>
                       </td>
-                      <td className={`px-4 py-2 text-right tabular-nums font-bold ${d.difference === 0 ? "text-zinc-400" : "text-amber-600"}`}>
+                      <td className={`px-4 py-2 text-right tabular-nums font-semibold ${d.difference === 0 ? "text-ink-3" : "text-warn"}`}>
                         {signed(d.difference)}
                       </td>
                     </tr>
@@ -500,25 +424,25 @@ function UblCollectionsContent() {
               </table>
             </div>
           )}
-          <p className="px-6 py-3 text-[11px] text-zinc-400 border-t border-zinc-100 dark:border-zinc-800">
+          <p className="px-6 py-3 text-xs text-ink-3 border-t border-line">
             Each side is dated on its own day, so a payment taken late in the evening and settled the next day shows on both days.
           </p>
         </div>
 
-        <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center gap-2">
-            <FileSpreadsheet className="h-4 w-4 text-zinc-400" />
-            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Settlement uploads</span>
+        <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+          <div className="px-6 py-4 border-b border-line flex items-center gap-2">
+            <FileSpreadsheet className="h-4 w-4 text-ink-3" />
+            <span className="text-sm font-semibold text-ink-2">Settlement uploads</span>
           </div>
           {imports.length === 0 ? (
-            <div className="py-12 text-center text-sm text-zinc-400">None yet.</div>
+            <div className="py-12 text-center text-sm text-ink-3">None yet.</div>
           ) : (
             <div className="overflow-auto max-h-[420px]">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-900">
+                <thead className="sticky top-0 bg-sunken">
                   <tr>
                     {["File", "Covers", "Lines", "Amount", "Uploaded", ""].map((h) => (
-                      <th key={h} className={`px-4 py-2 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${["Lines", "Amount"].includes(h) ? "text-right" : "text-left"}`}>
+                      <th key={h} className={`px-4 py-2 text-xs font-medium text-ink-3 ${["Lines", "Amount"].includes(h) ? "text-right" : "text-left"}`}>
                         {h}
                       </th>
                     ))}
@@ -526,16 +450,16 @@ function UblCollectionsContent() {
                 </thead>
                 <tbody>
                   {imports.map((imp) => (
-                    <tr key={imp.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                      <td className="px-4 py-2 text-zinc-700 dark:text-zinc-200 max-w-[180px] truncate" title={imp.file_name}>{imp.file_name}</td>
-                      <td className="px-4 py-2 text-zinc-500 whitespace-nowrap">
+                    <tr key={imp.id} className="border-t border-line">
+                      <td className="px-4 py-2 text-ink-2 max-w-[180px] truncate" title={imp.file_name}>{imp.file_name}</td>
+                      <td className="px-4 py-2 text-ink-3 whitespace-nowrap">
                         {imp.first_date ? (imp.first_date === imp.last_date ? imp.first_date : `${imp.first_date} – ${imp.last_date}`) : "—"}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{imp.row_count.toLocaleString()}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{formatRs(imp.total_amount)}</td>
-                      <td className="px-4 py-2 text-zinc-500 whitespace-nowrap">
+                      <td className="px-4 py-2 text-ink-3 whitespace-nowrap">
                         {new Date(imp.uploaded_at).toLocaleDateString()}
-                        <span className="block text-[11px] text-zinc-400">{imp.uploaded_by}</span>
+                        <span className="block text-xs text-ink-3">{imp.uploaded_by}</span>
                       </td>
                       <td className="px-4 py-2 text-right">
                         {canManage && (
@@ -543,7 +467,7 @@ function UblCollectionsContent() {
                             type="button"
                             onClick={() => removeImport(imp)}
                             title="Remove this upload"
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            className="p-1.5 rounded-lg text-ink-3 hover:text-bad hover:bg-bad-tint"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -559,8 +483,8 @@ function UblCollectionsContent() {
       </div>
 
       {(totals?.status_counts?.NOT_AT_TAFS ?? 0) + (totals?.status_counts?.REVERSED_BUT_SETTLED ?? 0) > 0 && (
-        <div className="flex items-start gap-3 rounded-2xl p-4 text-sm border bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/20 dark:border-rose-900/40 dark:text-rose-200">
-          <AlertTriangle className="h-5 w-5 text-rose-500 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-bad-tint border-bad/20 text-bad">
+          <AlertTriangle className="h-5 w-5 text-bad flex-shrink-0 mt-0.5" />
           <p>
             UBL settled money that TAFS has not booked against any student. Find the payer from UBL&apos;s transaction id
             before recording it, so it isn&apos;t credited twice.
@@ -583,7 +507,7 @@ export default function UblCollectionsPage() {
     <Suspense
       fallback={
         <div className="flex items-center justify-center py-24">
-          <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
+          <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
         </div>
       }
     >
