@@ -2,15 +2,12 @@
 
 import { useState, useEffect, useMemo } from "react";
 import {
-    ChevronRight, ChevronLeft, Loader2,
-    CreditCard, Check, GitMerge, CalendarDays,
+    X, ChevronRight, ChevronLeft, Loader2,
+    CreditCard, CheckCircle2, List, Layers, Plus,
+    GitMerge, CalendarDays
 } from "lucide-react";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
-import { Button, EmptyState, FieldLabel, Modal, Select, Tag, cx, inputCls, num, th, td } from "@/components/ui";
-
-/** The kit's header cell, right-aligned for money (th carries text-left, so it is swapped, not layered). */
-const thNum = `${th.replace("text-left", "text-right")} tabular-nums`;
 
 const MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
@@ -35,19 +32,6 @@ function parseAcademicYear(ay: string): [number, number] {
 }
 
 interface SelectedMonth { year: number; month: number; }
-
-const fmt = (n: number) => n.toLocaleString();
-
-/** The per-part figure, shown beside step 3's list. */
-function PerPart({ label, count, per, rem }: { label: string; count: number; per: number; rem: number }) {
-    return (
-        <div className="shrink-0 rounded-xl bg-sunken px-4 py-3 text-right">
-            <p className="text-[12px] text-ink-3">{label}</p>
-            <p className="text-[20px] font-bold tabular-nums tracking-[-0.01em] text-ink">Rs {count > 0 ? fmt(per) : "—"}</p>
-            {rem > 0 && <p className="text-[12px] tabular-nums text-ink-3">+{rem} on the last</p>}
-        </div>
-    );
-}
 
 type Mode = "merge" | "standalone";
 
@@ -193,322 +177,408 @@ export default function InstallmentModal({
         step === 4;
 
     const stepLabels = ["Details", "Mode", "Configure", "Review"];
-    const blockedWhy =
-        step === 1 ? "Pick a fee head and enter the total" : step === 2 ? "Pick how to split it" : step === 3 ? (mode === "merge" ? "Tick at least one head" : "Pick at least one month") : undefined;
 
     return (
-        <Modal
-            closeOnBackdrop={false}
-            title="Installment plan"
-            subtitle={`${studentName} · CC ${studentId}`}
-            icon={CreditCard}
-            onClose={onClose}
-            width={880}
-            footer={
-                <>
-                    <Button onClick={onClose}>Cancel</Button>
-                    {step > 1 && (
-                        <Button onClick={() => setStep(s => s - 1)}>
-                            <ChevronLeft className="h-4 w-4" /> Previous
-                        </Button>
-                    )}
-                    <Button
-                        variant="primary"
-                        disabled={!canProceed || isLoading}
-                        title={!canProceed ? blockedWhy : undefined}
-                        onClick={() => step === 4 ? handleConfirm() : setStep(s => s + 1)}
-                    >
-                        {isLoading ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : step === 4 ? (
-                            "Process installments"
-                        ) : (
-                            <>Continue <ChevronRight className="h-4 w-4" /></>
-                        )}
-                    </Button>
-                </>
-            }
-        >
-            {/* Steps */}
-            <ol className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
-                {stepLabels.map((label, i) => {
-                    const s = i + 1;
-                    return (
-                        <li key={s} className="flex items-center gap-2" aria-current={step === s ? "step" : undefined}>
-                            <span
-                                className={cx(
-                                    "flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums",
-                                    step === s ? "bg-highlight-ink text-white" : step > s ? "bg-brand-ink text-white" : "bg-fill text-ink-3",
-                                )}
-                            >
-                                {step > s ? <Check className="h-3.5 w-3.5" aria-hidden /> : s}
-                            </span>
-                            <span className={cx("text-[13px]", step === s ? "font-semibold text-ink" : "text-ink-3")}>{label}</span>
-                            {s < 4 && <span className="h-px w-6 bg-line" aria-hidden />}
-                        </li>
-                    );
-                })}
-            </ol>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+            <div className="bg-white dark:bg-zinc-950 rounded-[32px] shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-300 border border-white/10">
 
-            {/* ── Step 1: Fee type + total + academic year ── */}
-            {step === 1 && (
-                <div className="max-w-md space-y-4">
+                {/* Header */}
+                <div className="px-8 py-6 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
                     <div>
-                        <FieldLabel htmlFor="inst-fee">Fee head</FieldLabel>
-                        <Select id="inst-fee" value={selectedFeeTypeId} onChange={v => setSelectedFeeTypeId(Number(v))}>
-                            <option value="" disabled>Select a fee head…</option>
-                            {feeTypes.map(ft => (
-                                <option key={ft.id} value={ft.id}>{ft.description}</option>
-                            ))}
-                        </Select>
+                        <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                            <CreditCard className="h-5 w-5 text-primary" />
+                            Installment Breakdown
+                        </h2>
+                        <p className="text-xs font-semibold text-zinc-400 mt-0.5 uppercase tracking-widest">
+                            Student: {studentName} (CC: {studentId})
+                        </p>
                     </div>
-                    <div>
-                        <FieldLabel htmlFor="inst-total">Total amount (Rs)</FieldLabel>
-                        <input
-                            id="inst-total"
-                            type="number"
-                            value={totalAmount || ""}
-                            onChange={e => setTotalAmount(Number(e.target.value))}
-                            className={cx(inputCls, "tabular-nums")}
-                            placeholder="0"
-                        />
-                    </div>
-                    <div>
-                        <FieldLabel htmlFor="inst-year">Academic year</FieldLabel>
-                        <Select id="inst-year" value={selectedYear} onChange={setSelectedYear}>
-                            {getAcademicYearOptions().map(y => (
-                                <option key={y} value={y}>{y}</option>
-                            ))}
-                        </Select>
-                    </div>
+                    <button onClick={onClose} className="p-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-full transition-colors">
+                        <X className="h-5 w-5 text-zinc-400" />
+                    </button>
                 </div>
-            )}
 
-            {/* ── Step 2: Mode selection ── */}
-            {step === 2 && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="How to split it">
-                    {([
-                        {
-                            key: "merge" as Mode,
-                            icon: GitMerge,
-                            title: "Merge into existing heads",
-                            desc: "Split the total across heads already on the schedule.",
-                        },
-                        {
-                            key: "standalone" as Mode,
-                            icon: CalendarDays,
-                            title: "Standalone heads",
-                            desc: "Create a new head in each month you pick, equal parts.",
-                        },
-                    ] as const).map(opt => {
-                        const Icon = opt.icon;
-                        const active = mode === opt.key;
+                {/* Progress */}
+                <div className="flex px-10 py-5 bg-white dark:bg-zinc-950 border-b border-zinc-50 dark:border-zinc-900 overflow-x-auto gap-4 no-scrollbar">
+                    {stepLabels.map((label, i) => {
+                        const s = i + 1;
                         return (
-                            <button
-                                key={opt.key}
-                                type="button"
-                                role="radio"
-                                aria-checked={active}
-                                onClick={() => setMode(opt.key)}
-                                className={cx(
-                                    "flex items-start gap-3 rounded-xl border p-4 text-left transition-colors duration-100",
-                                    active ? "border-transparent bg-brand-tint ring-2 ring-inset ring-brand-ink" : "border-line hover:border-line-strong",
-                                )}
-                            >
-                                <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]", active ? "bg-brand-ink text-white" : "bg-fill text-ink-2")}>
-                                    <Icon className="h-[18px] w-[18px]" aria-hidden />
+                            <div key={s} className="flex items-center gap-3 flex-shrink-0">
+                                <div className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                                    step === s ? "bg-primary text-white shadow-lg shadow-primary/20 scale-110" :
+                                    step > s ? "bg-emerald-500 text-white" : "bg-zinc-100 dark:bg-zinc-900 text-zinc-400"
+                                }`}>
+                                    {step > s ? <CheckCircle2 className="h-4 w-4" /> : s}
+                                </div>
+                                <span className={`text-[11px] font-black uppercase tracking-widest ${
+                                    step === s ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-300"
+                                }`}>
+                                    {label}
                                 </span>
-                                <span>
-                                    <span className="block text-[15px] font-semibold text-ink">{opt.title}</span>
-                                    <span className="mt-0.5 block text-[13px] text-ink-2">{opt.desc}</span>
-                                </span>
-                            </button>
+                                {s < 4 && <div className="w-6 h-px bg-zinc-100 dark:bg-zinc-800" />}
+                            </div>
                         );
                     })}
                 </div>
-            )}
 
-            {/* ── Step 3: Merge — head selection ── */}
-            {step === 3 && mode === "merge" && (
-                <div className="space-y-4">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                            <h3 className="text-[15px] font-semibold text-ink">Heads to merge into</h3>
-                            <p className="text-[13px] text-ink-2">The total is split equally across the heads you tick.</p>
-                        </div>
-                        <PerPart label="Per head" count={mergeCount} per={perMerge} rem={mergeRem} />
-                    </div>
+                {/* Content */}
+                <div className="flex-1 overflow-y-auto p-10 bg-white dark:bg-zinc-950">
 
-                    {mergeableHeads.length === 0 ? (
-                        <EmptyState title="No pending heads to merge into">Go back and pick standalone heads.</EmptyState>
-                    ) : (
-                        <div className="overflow-x-auto rounded-xl border border-line">
-                            <table className="w-full min-w-[520px] border-collapse">
-                                <thead>
-                                    <tr>
-                                        <th className={cx(th, "w-10")}>
-                                            <input
-                                                type="checkbox"
-                                                aria-label="Select every head"
-                                                checked={mergeCount === mergeableHeads.length && mergeableHeads.length > 0}
-                                                onChange={e => {
-                                                    if (e.target.checked) setSelectedHeadIds(new Set(mergeableHeads.map(h => h.dbId)));
-                                                    else setSelectedHeadIds(new Set());
-                                                }}
-                                                className="h-4 w-4 cursor-pointer accent-[var(--color-brand)]"
-                                            />
-                                        </th>
-                                        <th className={th}>Fee head</th>
-                                        <th className={th}>Period</th>
-                                        <th className={thNum}>Current (Rs)</th>
-                                        <th className={thNum}>Share (Rs)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {mergeableHeads.map(h => {
-                                        const checked = selectedHeadIds.has(h.dbId);
-                                        return (
-                                            <tr
-                                                key={h.dbId}
-                                                onClick={() => setSelectedHeadIds(prev => {
-                                                    const next = new Set(prev);
-                                                    if (next.has(h.dbId)) next.delete(h.dbId);
-                                                    else next.add(h.dbId);
-                                                    return next;
-                                                })}
-                                                className={cx("cursor-pointer", checked ? "bg-brand-tint" : "hover:bg-sunken")}
-                                            >
-                                                <td className={td}>
-                                                    <input type="checkbox" checked={checked} readOnly tabIndex={-1} aria-hidden className="pointer-events-none h-4 w-4 accent-[var(--color-brand)]" />
-                                                </td>
-                                                <td className={td}>
-                                                    <p className="font-medium">{h.feeDescription}</p>
-                                                    {h.description_prefix && <p className="text-[12px] text-ink-3">{h.description_prefix}</p>}
-                                                </td>
-                                                <td className={td}><span className="text-ink-2">{h.month || h.fee_date || "—"}</span></td>
-                                                <td className={cx(td, num)}>
-                                                    <span className="text-ink-2">{parseInt(h.amount).toLocaleString()}</span>
-                                                </td>
-                                                <td className={cx(td, num)}>
-                                                    {checked ? <span className="font-semibold">{fmt(perMerge)}</span> : <span className="text-ink-3">—</span>}
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {/* ── Step 3: Standalone — month calendar ── */}
-            {step === 3 && mode === "standalone" && (
-                <div className="space-y-4">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                            <h3 className="text-[15px] font-semibold text-ink">Months</h3>
-                            <p className="text-[13px] text-ink-2">Click a month to add or remove it. The total is split equally.</p>
-                        </div>
-                        <PerPart label="Per month" count={standaloneCount} per={perStandalone} rem={standaloneRem} />
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        {calendarYears.map(year => (
-                            <div key={year} className="rounded-xl border border-line p-3">
-                                <p className="mb-2 text-[13px] font-semibold tabular-nums text-ink">{year}</p>
-                                <div className="grid grid-cols-4 gap-1.5">
-                                    {MONTH_NAMES.map((name, i) => {
-                                        const month = i + 1;
-                                        const selected = isMonthSelected(year, month);
-                                        return (
-                                            <button
-                                                key={month}
-                                                type="button"
-                                                aria-pressed={selected}
-                                                onClick={() => toggleMonth(year, month)}
-                                                className={cx(
-                                                    "h-8 rounded-full text-[13px] font-semibold transition-colors duration-100",
-                                                    selected ? "bg-brand-ink text-white hover:bg-brand-ink-2" : "bg-fill text-ink hover:bg-fill-2",
-                                                )}
-                                            >
-                                                {name.slice(0, 3)}
-                                            </button>
-                                        );
-                                    })}
+                    {/* ── Step 1: Fee type + total + academic year ── */}
+                    {step === 1 && (
+                        <div className="max-w-md mx-auto space-y-8 animate-in slide-in-from-bottom-4 duration-300">
+                            <div className="text-center">
+                                <div className="h-16 w-16 bg-primary/10 rounded-3xl flex items-center justify-center mx-auto mb-4">
+                                    <List className="h-8 w-8 text-primary" />
+                                </div>
+                                <h3 className="text-lg font-bold">Installment Details</h3>
+                                <p className="text-sm text-zinc-500 font-medium mt-1">Choose the fee type, enter the total, and select the academic year.</p>
+                            </div>
+                            <div className="space-y-5">
+                                <div>
+                                    <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1 block mb-2">Fee Type</label>
+                                    <select
+                                        value={selectedFeeTypeId}
+                                        onChange={e => setSelectedFeeTypeId(Number(e.target.value))}
+                                        className="w-full px-5 py-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-sm font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all appearance-none cursor-pointer"
+                                    >
+                                        <option value="" disabled>Select a fee type…</option>
+                                        {feeTypes.map(ft => (
+                                            <option key={ft.id} value={ft.id}>{ft.description}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1 block mb-2">Total Amount (PKR)</label>
+                                    <input
+                                        type="number"
+                                        value={totalAmount || ""}
+                                        onChange={e => setTotalAmount(Number(e.target.value))}
+                                        className="w-full px-5 py-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-2xl font-black text-primary placeholder:text-zinc-300 outline-none focus:ring-4 focus:ring-primary/10 transition-all"
+                                        placeholder="0"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1 block mb-2">Academic Year</label>
+                                    <select
+                                        value={selectedYear}
+                                        onChange={e => setSelectedYear(e.target.value)}
+                                        className="w-full px-5 py-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-sm font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all appearance-none cursor-pointer"
+                                    >
+                                        {getAcademicYearOptions().map(y => (
+                                            <option key={y} value={y}>{y}</option>
+                                        ))}
+                                    </select>
                                 </div>
                             </div>
-                        ))}
-                    </div>
+                        </div>
+                    )}
 
-                    {selectedMonths.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="mr-1 text-[13px] text-ink-2">
-                                {selectedMonths.length} month{selectedMonths.length !== 1 ? "s" : ""}:
-                            </span>
-                            {selectedMonths.map(m => (
-                                <Tag key={`${m.year}-${m.month}`} tone="brand">
-                                    {MONTH_NAMES[m.month - 1].slice(0, 3)} {m.year}
-                                </Tag>
-                            ))}
+                    {/* ── Step 2: Mode selection ── */}
+                    {step === 2 && (
+                        <div className="max-w-2xl mx-auto space-y-8 animate-in slide-in-from-right-4 duration-300">
+                            <div className="text-center">
+                                <h3 className="text-lg font-bold">Distribution Mode</h3>
+                                <p className="text-sm text-zinc-500 font-medium mt-1">How should the installments be applied?</p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-5">
+                                {([
+                                    {
+                                        key: "merge" as Mode,
+                                        icon: GitMerge,
+                                        title: "Merge into Existing",
+                                        desc: "Split the total across already-created fee heads. Select which rows absorb the installment amounts.",
+                                    },
+                                    {
+                                        key: "standalone" as Mode,
+                                        icon: CalendarDays,
+                                        title: "Standalone Heads",
+                                        desc: "Create new independent fee rows. Pick months from a calendar — the total is divided equally across selected months.",
+                                    },
+                                ] as const).map(opt => {
+                                    const Icon = opt.icon;
+                                    const active = mode === opt.key;
+                                    return (
+                                        <button
+                                            key={opt.key}
+                                            onClick={() => setMode(opt.key)}
+                                            className={`flex flex-col gap-5 p-8 rounded-[28px] border-2 transition-all text-left ${
+                                                active
+                                                    ? "border-primary bg-primary/5 shadow-lg shadow-primary/10"
+                                                    : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
+                                            }`}
+                                        >
+                                            <div className={`h-14 w-14 rounded-2xl flex items-center justify-center ${active ? "bg-primary/20" : "bg-zinc-100 dark:bg-zinc-800"}`}>
+                                                <Icon className={`h-7 w-7 ${active ? "text-primary" : "text-zinc-400"}`} />
+                                            </div>
+                                            <div className="flex-1">
+                                                <p className={`text-base font-black ${active ? "text-primary" : "text-zinc-900 dark:text-zinc-100"}`}>{opt.title}</p>
+                                                <p className="text-xs text-zinc-400 font-medium mt-1 leading-relaxed">{opt.desc}</p>
+                                            </div>
+                                            {active && <CheckCircle2 className="h-5 w-5 text-primary self-end" />}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ── Step 3: Merge — head selection ── */}
+                    {step === 3 && mode === "merge" && (
+                        <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <h3 className="text-lg font-bold">Select Fee Heads to Merge Into</h3>
+                                    <p className="text-sm text-zinc-500 font-medium">
+                                        Check the rows that should absorb the installment. Total ÷ selected count.
+                                    </p>
+                                </div>
+                                <div className="bg-primary/5 px-6 py-3 rounded-2xl border border-primary/10 text-right shrink-0">
+                                    <p className="text-[10px] font-black text-primary uppercase tracking-widest">Per Head</p>
+                                    <p className="text-xl font-black text-primary">PKR {mergeCount > 0 ? perMerge.toLocaleString() : "—"}</p>
+                                    {mergeRem > 0 && <p className="text-[9px] text-primary/60 font-bold">+{mergeRem} on last</p>}
+                                </div>
+                            </div>
+
+                            {mergeableHeads.length === 0 ? (
+                                <div className="text-center py-20 text-zinc-400">
+                                    <p className="font-bold">No existing fee heads found.</p>
+                                    <p className="text-sm mt-1">Go back and switch to Standalone mode.</p>
+                                </div>
+                            ) : (
+                                <div className="border border-zinc-100 dark:border-zinc-800 rounded-3xl overflow-hidden">
+                                    <table className="w-full text-left">
+                                        <thead className="bg-zinc-50 dark:bg-zinc-900/50 border-b border-zinc-100 dark:border-zinc-800">
+                                            <tr>
+                                                <th className="px-5 py-4 w-10">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={mergeCount === mergeableHeads.length && mergeableHeads.length > 0}
+                                                        onChange={e => {
+                                                            if (e.target.checked) setSelectedHeadIds(new Set(mergeableHeads.map(h => h.dbId)));
+                                                            else setSelectedHeadIds(new Set());
+                                                        }}
+                                                        className="h-4 w-4 rounded border-zinc-300 text-primary cursor-pointer"
+                                                    />
+                                                </th>
+                                                {["Fee Head", "Period", "Current Amount", "Installment Share"].map(h => (
+                                                    <th key={h} className="px-5 py-4 text-[10px] font-black text-zinc-400 uppercase tracking-widest">{h}</th>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-zinc-50 dark:divide-zinc-800">
+                                            {mergeableHeads.map(h => {
+                                                const checked = selectedHeadIds.has(h.dbId);
+                                                return (
+                                                    <tr
+                                                        key={h.dbId}
+                                                        onClick={() => setSelectedHeadIds(prev => {
+                                                            const next = new Set(prev);
+                                                            if (next.has(h.dbId)) next.delete(h.dbId);
+                                                            else next.add(h.dbId);
+                                                            return next;
+                                                        })}
+                                                        className={`cursor-pointer transition-colors ${
+                                                            checked ? "bg-primary/[0.03] dark:bg-primary/10" : "hover:bg-zinc-50/50 dark:hover:bg-zinc-900/30"
+                                                        }`}
+                                                    >
+                                                        <td className="px-5 py-3.5">
+                                                            <input type="checkbox" checked={checked} readOnly className="h-4 w-4 rounded border-zinc-300 text-primary pointer-events-none" />
+                                                        </td>
+                                                        <td className="px-5 py-3.5">
+                                                            <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{h.feeDescription}</p>
+                                                            {h.description_prefix && <p className="text-[10px] text-zinc-400">{h.description_prefix}</p>}
+                                                        </td>
+                                                        <td className="px-5 py-3.5 text-sm text-zinc-500">{h.month || h.fee_date || "—"}</td>
+                                                        <td className="px-5 py-3.5 text-sm font-mono text-zinc-700 dark:text-zinc-300">
+                                                            {parseInt(h.amount).toLocaleString()}
+                                                        </td>
+                                                        <td className="px-5 py-3.5">
+                                                            {checked ? (
+                                                                <span className="text-sm font-black text-primary">PKR {perMerge.toLocaleString()}</span>
+                                                            ) : (
+                                                                <span className="text-xs text-zinc-300">—</span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* ── Step 3: Standalone — month calendar ── */}
+                    {step === 3 && mode === "standalone" && (
+                        <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <h3 className="text-lg font-bold">Select Months</h3>
+                                    <p className="text-sm text-zinc-500 font-medium">
+                                        Click months to toggle. Total ÷ selected months — equal split.
+                                    </p>
+                                </div>
+                                <div className="bg-primary/5 px-6 py-3 rounded-2xl border border-primary/10 text-right shrink-0">
+                                    <p className="text-[10px] font-black text-primary uppercase tracking-widest">Per Month</p>
+                                    <p className="text-xl font-black text-primary">PKR {standaloneCount > 0 ? perStandalone.toLocaleString() : "—"}</p>
+                                    {standaloneRem > 0 && <p className="text-[9px] text-primary/60 font-bold">+{standaloneRem} on last</p>}
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {calendarYears.map(year => (
+                                    <div key={year} className="border border-zinc-100 dark:border-zinc-800 rounded-3xl overflow-hidden">
+                                        <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900/50 border-b border-zinc-100 dark:border-zinc-800">
+                                            <p className="text-sm font-black text-zinc-700 dark:text-zinc-300">{year}</p>
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-2 p-4">
+                                            {MONTH_NAMES.map((name, i) => {
+                                                const month = i + 1;
+                                                const selected = isMonthSelected(year, month);
+                                                return (
+                                                    <button
+                                                        key={month}
+                                                        onClick={() => toggleMonth(year, month)}
+                                                        className={`py-3 px-2 rounded-xl text-xs font-black transition-all ${
+                                                            selected
+                                                                ? "bg-primary text-white shadow-md shadow-primary/20 scale-105"
+                                                                : "bg-zinc-50 dark:bg-zinc-900 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-100 dark:border-zinc-800"
+                                                        }`}
+                                                    >
+                                                        {name.slice(0, 3)}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {selectedMonths.length > 0 && (
+                                <div className="p-4 bg-primary/5 border border-primary/10 rounded-2xl">
+                                    <p className="text-[10px] font-black text-primary uppercase tracking-widest mb-2">
+                                        {selectedMonths.length} month{selectedMonths.length !== 1 ? "s" : ""} selected
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {selectedMonths.map(m => (
+                                            <span key={`${m.year}-${m.month}`} className="text-[11px] font-bold text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
+                                                {MONTH_NAMES[m.month - 1].slice(0, 3)} {m.year}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* ── Step 4: Review ── */}
+                    {step === 4 && (
+                        <div className="max-w-2xl mx-auto space-y-8 animate-in slide-in-from-right-4 duration-300">
+                            <div className="text-center">
+                                <div className="h-16 w-16 bg-emerald-100 dark:bg-emerald-900/30 rounded-3xl flex items-center justify-center mx-auto mb-4">
+                                    <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+                                </div>
+                                <h3 className="text-xl font-bold font-mono tracking-tight text-emerald-600">Final Review</h3>
+                                <p className="text-sm text-zinc-500 font-medium mt-1">Review before committing to the database.</p>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-4">
+                                {[
+                                    { label: "Total", value: `PKR ${totalAmount.toLocaleString()}` },
+                                    { label: "Fee Type", value: feeTypes.find(f => f.id === selectedFeeTypeId)?.description || "N/A" },
+                                    { label: "Mode", value: mode === "merge" ? "Merge into Existing" : "Standalone Heads" },
+                                ].map(c => (
+                                    <div key={c.label} className="p-5 bg-zinc-50 dark:bg-zinc-900 rounded-[20px] border border-zinc-100 dark:border-zinc-800">
+                                        <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">{c.label}</p>
+                                        <p className="text-sm font-black text-zinc-900 dark:text-zinc-100 truncate">{c.value}</p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="space-y-2">
+                                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3 ml-1">
+                                    {mode === "merge"
+                                        ? `${mergeCount} head${mergeCount !== 1 ? "s" : ""} selected`
+                                        : `${standaloneCount} month${standaloneCount !== 1 ? "s" : ""} selected`}
+                                </p>
+
+                                {mode === "merge"
+                                    ? selectedMergeHeads.map((h, i) => {
+                                        const amt = i === selectedMergeHeads.length - 1 ? perMerge + mergeRem : perMerge;
+                                        return (
+                                            <div key={h.dbId} className="flex items-center justify-between p-4 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="h-8 w-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center">
+                                                        <Layers className="h-4 w-4 text-emerald-600" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{h.feeDescription}</p>
+                                                        <p className="text-[10px] text-zinc-400">{h.month || h.fee_date}</p>
+                                                    </div>
+                                                </div>
+                                                <p className="text-sm font-black text-zinc-900 dark:text-zinc-100">PKR {amt.toLocaleString()}</p>
+                                            </div>
+                                        );
+                                    })
+                                    : selectedMonths.map((m, i) => {
+                                        const amt = i === selectedMonths.length - 1 ? perStandalone + standaloneRem : perStandalone;
+                                        return (
+                                            <div key={`${m.year}-${m.month}`} className="flex items-center justify-between p-4 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="h-8 w-8 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
+                                                        <Plus className="h-4 w-4 text-blue-600" />
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{MONTH_NAMES[m.month - 1]} {m.year}</p>
+                                                        <p className="text-[10px] text-zinc-400">{m.year}-{String(m.month).padStart(2, "0")}-01</p>
+                                                    </div>
+                                                </div>
+                                                <p className="text-sm font-black text-zinc-900 dark:text-zinc-100">PKR {amt.toLocaleString()}</p>
+                                            </div>
+                                        );
+                                    })
+                                }
+                            </div>
                         </div>
                     )}
                 </div>
-            )}
 
-            {/* ── Step 4: Review ── */}
-            {step === 4 && (
-                <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {[
-                            { label: "Total", value: `Rs ${fmt(totalAmount)}` },
-                            { label: "Fee head", value: feeTypes.find(f => f.id === selectedFeeTypeId)?.description || "N/A" },
-                            { label: "Mode", value: mode === "merge" ? "Merge into existing" : "Standalone heads" },
-                        ].map(c => (
-                            <div key={c.label} className="rounded-xl bg-sunken px-4 py-3">
-                                <p className="text-[12px] text-ink-3">{c.label}</p>
-                                <p className="truncate text-[15px] font-semibold tabular-nums text-ink">{c.value}</p>
-                            </div>
-                        ))}
-                    </div>
-
-                    <div>
-                        <p className="mb-2 text-[13px] text-ink-2">
-                            {mode === "merge"
-                                ? `${mergeCount} head${mergeCount !== 1 ? "s" : ""} selected`
-                                : `${standaloneCount} month${standaloneCount !== 1 ? "s" : ""} selected`}
-                        </p>
-                        <ul className="divide-y divide-line rounded-xl border border-line">
-                            {mode === "merge"
-                                ? selectedMergeHeads.map((h, i) => {
-                                    const amt = i === selectedMergeHeads.length - 1 ? perMerge + mergeRem : perMerge;
-                                    return (
-                                        <li key={h.dbId} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                                            <span className="min-w-0">
-                                                <span className="block truncate text-[13px] font-medium text-ink">{h.feeDescription}</span>
-                                                <span className="block text-[12px] text-ink-3">{h.month || h.fee_date}</span>
-                                            </span>
-                                            <span className="text-[13px] font-semibold tabular-nums text-ink">Rs {fmt(amt)}</span>
-                                        </li>
-                                    );
-                                })
-                                : selectedMonths.map((m, i) => {
-                                    const amt = i === selectedMonths.length - 1 ? perStandalone + standaloneRem : perStandalone;
-                                    return (
-                                        <li key={`${m.year}-${m.month}`} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                                            <span className="min-w-0">
-                                                <span className="block text-[13px] font-medium text-ink">{MONTH_NAMES[m.month - 1]} {m.year}</span>
-                                                <span className="block text-[12px] tabular-nums text-ink-3">{m.year}-{String(m.month).padStart(2, "0")}-01</span>
-                                            </span>
-                                            <span className="text-[13px] font-semibold tabular-nums text-ink">Rs {fmt(amt)}</span>
-                                        </li>
-                                    );
-                                })
-                            }
-                        </ul>
+                {/* Footer */}
+                <div className="px-10 py-8 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex gap-4">
+                    <button
+                        onClick={onClose}
+                        className="h-16 px-10 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 text-sm font-black rounded-2xl transition-all active:scale-95"
+                    >
+                        Cancel
+                    </button>
+                    <div className="flex-1 flex justify-end gap-3">
+                        {step > 1 && (
+                            <button
+                                onClick={() => setStep(s => s - 1)}
+                                className="h-16 px-10 border border-zinc-200 dark:border-zinc-800 text-sm font-black rounded-2xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all active:scale-95 flex items-center gap-2"
+                            >
+                                <ChevronLeft className="h-4 w-4" />
+                                Previous
+                            </button>
+                        )}
+                        <button
+                            disabled={!canProceed || isLoading}
+                            onClick={() => step === 4 ? handleConfirm() : setStep(s => s + 1)}
+                            className="h-16 px-12 bg-primary hover:bg-primary/90 text-white text-sm font-black rounded-2xl shadow-2xl shadow-primary/20 transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2"
+                        >
+                            {isLoading ? (
+                                <Loader2 className="h-5 w-5 animate-spin" />
+                            ) : step === 4 ? (
+                                "Process Installments"
+                            ) : (
+                                <>Continue <ChevronRight className="h-5 w-5" /></>
+                            )}
+                        </button>
                     </div>
                 </div>
-            )}
-        </Modal>
+            </div>
+        </div>
     );
 }
