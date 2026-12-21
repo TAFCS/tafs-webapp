@@ -175,6 +175,8 @@ export interface ApplicationRow {
     test_time: string | null;
     photo_url: string | null;
     is_retake: boolean;
+    /** TAFSD-752: the first print of the offer letter. */
+    offer_issued_at: string | null;
     campus: { id: number; name: string; code: string };
     class: { id: number; code: string; name: string };
     created_at: string;
@@ -231,6 +233,8 @@ export interface Application extends ApplicationRow {
     retakes: ApplicationRow[];
     /** Null when the parent's phone can't take WhatsApp (a landline). */
     whatsapp_url: string | null;
+    /** TAFSD-752: the last day to register, once the offer letter is printed. */
+    offer_deadline: string | null;
 }
 
 export interface CreateApplicationBody {
@@ -272,6 +276,8 @@ export interface RosterRow {
     gender: string | null;
     status: ApplicationStatus;
     is_retake: boolean;
+    /** TAFSD-752: the first print of the offer letter. */
+    offer_issued_at: string | null;
     photo_url: string | null;
     campus: { id: number; name: string };
     class: { id: number; code: string };
@@ -291,7 +297,45 @@ export interface Roster {
     rows: RosterRow[];
 }
 
+// ─── TAFSD-752: offer letter ────────────────────────────────────────────────
+
+export interface OfferLetterSettings {
+    body_text: string;
+    next_steps_text: string;
+    closing_text: string;
+    validity_days: number;
+    signatory_name: string;
+    signatory_title: string;
+    show_marks: boolean;
+}
+
+export interface OfferLetterSettingsView {
+    settings: OfferLetterSettings;
+    defaults: OfferLetterSettings;
+    /** Placeholder → what it prints. */
+    placeholders: Record<string, string>;
+    updated_at: string | null;
+    updated_by: string | null;
+}
+
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
+
+/** A PDF request. An error's body comes back as a Blob too: read it as JSON so its message reaches the toast. */
+async function pdf(p: Promise<{ data: unknown }>): Promise<Blob> {
+    try {
+        return (await p).data as Blob;
+    } catch (err) {
+        const res = (err as { response?: { data?: unknown } })?.response;
+        if (res?.data instanceof Blob) {
+            try {
+                res.data = JSON.parse(await res.data.text());
+            } catch {
+                // Not JSON: the fallback message stands.
+            }
+        }
+        throw err;
+    }
+}
 
 export const admissionTestsService = {
     listClasses: () => data<ClassSetupSummary[]>(api.get("/v1/admission-tests/settings/classes")),
@@ -344,11 +388,16 @@ export const admissionTestsService = {
     close: (id: number, note: string) => data<Application>(api.post(`/v1/admission-tests/applications/${id}/close`, { note })),
     reopen: (id: number) => data<Application>(api.post(`/v1/admission-tests/applications/${id}/reopen`, {})),
 
+    // TAFSD-752
+    offerSettings: () => data<OfferLetterSettingsView>(api.get("/v1/admission-tests/settings/offer-letter")),
+    saveOfferSettings: (body: OfferLetterSettings) => data<OfferLetterSettingsView>(api.put("/v1/admission-tests/settings/offer-letter", body)),
+    /** A letter for a made-up child, from the settings as typed, marked SAMPLE. */
+    offerSample: (body: OfferLetterSettings) => pdf(api.post("/v1/admission-tests/settings/offer-letter/sample", body, { responseType: "blob" })),
+    /** Prints the offer letter; the first print stamps the issue date. */
+    offerLetter: (id: number) => pdf(api.post(`/v1/admission-tests/applications/${id}/offer-letter`, {}, { responseType: "blob" })),
+
     /** The test slip PDF. */
-    slip: async (id: number) => {
-        const res = await api.get(`/v1/admission-tests/applications/${id}/slip`, { responseType: "blob" });
-        return res.data as Blob;
-    },
+    slip: (id: number) => pdf(api.get(`/v1/admission-tests/applications/${id}/slip`, { responseType: "blob" })),
 };
 
 /**

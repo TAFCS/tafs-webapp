@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, MessageCircle, Printer } from "lucide-react";
+import { FileCheck2, Loader2, MessageCircle, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, Drawer, Field, Modal, Tag, buttonCls, cx, inputCls, num } from "@/components/ui";
 import { admissionErrMsg, admissionTestsService, clock12, openPdf, plainDate, shortDate, type Application, type ApplicationRow } from "@/lib/admission-tests.service";
@@ -35,10 +35,14 @@ function Linked({ row, onOpen }: { row: ApplicationRow; onOpen: (id: number) => 
  * TAFSD-750: one application. Its facts, the test as booked, the photo, the
  * slip to reprint and the WhatsApp button. Results come in TAFSD-751.
  */
+/** The Karachi date of a timestamp, as yyyy-mm-dd. */
+const karachiDay = (ts: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date(ts));
+
 export function ApplicationDrawer({
     id,
     canBook,
     canOverride,
+    canIssueOffer,
     onClose,
     onOpen,
     onChanged,
@@ -47,6 +51,8 @@ export function ApplicationDrawer({
     canBook: boolean;
     /** Close and Reopen need “Change a recorded result”. */
     canOverride: boolean;
+    /** Printing the offer letter needs “Issue the offer letter”. */
+    canIssueOffer: boolean;
     onClose: () => void;
     onOpen: (id: number) => void;
     onChanged: () => void;
@@ -118,7 +124,26 @@ export function ApplicationDrawer({
         }
     };
 
+    const [printingOffer, setPrintingOffer] = useState(false);
+    const printOffer = async () => {
+        if (!app) return;
+        setPrintingOffer(true);
+        try {
+            await openPdf(() => admissionTestsService.offerLetter(app.id), `offer-letter-${app.app_no}.pdf`);
+            // The first print stamps the date and the deadline; WhatsApp now carries them.
+            if (!app.offer_issued_at) {
+                setApp(await admissionTestsService.getApplication(app.id));
+                onChanged();
+            }
+        } catch (err) {
+            toast.error(admissionErrMsg(err, "Couldn't open the offer letter"));
+        } finally {
+            setPrintingOffer(false);
+        }
+    };
+
     const snap = app?.setup_snapshot ?? null;
+    const offerable = (app?.status === "PASSED" || app?.status === "REGISTERED") && !!app?.offered_class;
     const photoLocked = app?.status === "REGISTERED" || app?.status === "CLOSED";
     return (
         <Drawer
@@ -140,7 +165,13 @@ export function ApplicationDrawer({
                             </Button>
                         )}
                         {app.whatsapp_url ? (
-                            <a href={app.whatsapp_url} target="_blank" rel="noreferrer" className={buttonCls("secondary")} title="Opens WhatsApp with the message. Attach the slip PDF there.">
+                            <a
+                                href={app.whatsapp_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={buttonCls("secondary")}
+                                title={offerable ? "Opens WhatsApp with the offer message. Attach the offer letter PDF there." : "Opens WhatsApp with the message. Attach the slip PDF there."}
+                            >
                                 <MessageCircle className="h-4 w-4" aria-hidden />
                                 Send on WhatsApp
                             </a>
@@ -150,10 +181,21 @@ export function ApplicationDrawer({
                                 Send on WhatsApp
                             </Button>
                         )}
-                        <Button variant="primary" onClick={() => void print()} disabled={printing}>
+                        <Button variant={offerable ? "secondary" : "primary"} onClick={() => void print()} disabled={printing}>
                             {printing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Printer className="h-4 w-4" aria-hidden />}
                             Print test slip
                         </Button>
+                        {offerable && (
+                            <Button
+                                variant="primary"
+                                onClick={() => void printOffer()}
+                                disabled={printingOffer || !canIssueOffer}
+                                title={canIssueOffer ? undefined : "Printing the offer letter needs “Issue the offer letter”"}
+                            >
+                                {printingOffer ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileCheck2 className="h-4 w-4" aria-hidden />}
+                                {app.offer_issued_at ? "Reprint offer letter" : "Print offer letter"}
+                            </Button>
+                        )}
                     </>
                 )
             }
@@ -198,6 +240,18 @@ export function ApplicationDrawer({
                                     <Fact label="Offered class">
                                         {app.offered_class.code}
                                         {app.result_note ? <span className="text-ink-2"> · {app.result_note}</span> : null}
+                                    </Fact>
+                                )}
+                                {offerable && (
+                                    <Fact label="Offer letter">
+                                        {app.offer_issued_at ? (
+                                            <>
+                                                Issued {shortDate(karachiDay(app.offer_issued_at))}
+                                                {app.offer_deadline ? <span className="text-ink-2"> · register by {shortDate(app.offer_deadline)}</span> : null}
+                                            </>
+                                        ) : (
+                                            <span className="text-ink-2">Not printed yet</span>
+                                        )}
                                     </Fact>
                                 )}
                             </dl>

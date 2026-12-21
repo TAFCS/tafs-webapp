@@ -9,14 +9,15 @@ import { Button, EmptyState, buttonCls, PageHeader, Panel, Status, StatusPill, T
 import { useAdmissionTestsAccess } from "@/hooks/use-admission-tests-access";
 import { admissionErrMsg, admissionTestsService, type CampusRule, type ClassSetupSummary } from "@/lib/admission-tests.service";
 import { CampusRules } from "./_components/campus-rules";
+import { OfferLetterSettings } from "./_components/offer-letter";
 import { ClassSetupDrawer } from "./_components/class-setup-drawer";
 
-type Tab = "classes" | "campuses";
+type Tab = "classes" | "campuses" | "offer";
 
 /**
  * TAFSD-749: Admission Tests → Settings. Each class's test (subjects, max
  * marks, syllabus, result mode, pass mark, disciplines) and each campus's test
- * day. Booking (TAFSD-750) reads both.
+ * day. Booking (TAFSD-750) reads both. The offer letter's wording (TAFSD-752).
  */
 function SettingsPage() {
     const access = useAdmissionTestsAccess();
@@ -24,7 +25,8 @@ function SettingsPage() {
     const router = useRouter();
     const pathname = usePathname();
     const params = useSearchParams();
-    const tab: Tab = params.get("tab") === "campuses" ? "campuses" : "classes";
+    const tabParam = params.get("tab");
+    const tab: Tab = tabParam === "campuses" || tabParam === "offer" ? tabParam : "classes";
     const openClass = Number(params.get("class")) || null;
 
     const [classes, setClasses] = useState<ClassSetupSummary[] | null>(null);
@@ -115,7 +117,7 @@ function SettingsPage() {
             <PageHeader
                 eyebrow="Student & Profiling / Admission Tests"
                 title="Admission test settings"
-                subtitle="What each class is tested on, and when and where each campus holds its Saturday tests."
+                subtitle="What each class is tested on, when and where each campus holds its Saturday tests, and what the offer letter says."
                 actions={
                     <Link href="/admission-tests" className={buttonCls("secondary")}>
                         Applications
@@ -127,12 +129,15 @@ function SettingsPage() {
                 tabs={[
                     { id: "classes", label: "Classes", count: classes?.length },
                     { id: "campuses", label: "Campuses", count: campuses?.length },
+                    { id: "offer", label: "Offer letter" },
                 ]}
                 value={tab}
                 onChange={(t) => setParams({ tab: t === "classes" ? null : t, class: null })}
             />
 
-            {failed && !classes ? (
+            {tab === "offer" ? (
+                <OfferLetterSettings canEdit={canEdit} />
+            ) : failed && !classes ? (
                 <Panel className="px-4 py-6">
                     <p className="text-[13px] text-ink-2">Couldn&apos;t load the admission test settings.</p>
                     <Button className="mt-3" onClick={() => void load()}>
