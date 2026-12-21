@@ -1,10 +1,11 @@
 "use client";
 
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ClipboardPen } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, EmptyState, PageHeader, Panel, Status, StatusPill, Tabs, cx, num, rowCls, td, th, thNum } from "@/components/ui";
+import { Button, EmptyState, buttonCls, PageHeader, Panel, Status, StatusPill, Tabs, cx, num, rowCls, td, th, thNum } from "@/components/ui";
 import { useAdmissionTestsAccess } from "@/hooks/use-admission-tests-access";
 import { admissionErrMsg, admissionTestsService, type CampusRule, type ClassSetupSummary } from "@/lib/admission-tests.service";
 import { CampusRules } from "./_components/campus-rules";
@@ -115,6 +116,11 @@ function SettingsPage() {
                 eyebrow="Student & Profiling / Admission Tests"
                 title="Admission test settings"
                 subtitle="What each class is tested on, and when and where each campus holds its Saturday tests."
+                actions={
+                    <Link href="/admission-tests" className={buttonCls("secondary")}>
+                        Applications
+                    </Link>
+                }
             />
 
             <Tabs<Tab>

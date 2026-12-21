@@ -2,8 +2,9 @@ import api from "./api";
 
 /**
  * TAFSD-733: admission tests. Step 1 (TAFSD-749): each class's test setup and
- * each campus's test-day rules. Every rule is the backend's; this only carries
- * requests.
+ * each campus's test-day rules. Step 2 (TAFSD-750): booking, the photo, the
+ * suggested Saturday, the test slip and the applications list. Every rule is
+ * the backend's; this only carries requests.
  */
 
 export type ResultMode = "MARKS" | "PASS_FAIL";
@@ -102,6 +103,146 @@ export interface SubjectHit {
     subject_type: "ACADEMIC" | "CO_CURRICULAR" | "ACTIVITY";
 }
 
+// ─── TAFSD-750: booking and applications ────────────────────────────────────
+
+export type ApplicationStatus = "BOOKED" | "ABSENT" | "PASSED" | "FAILED" | "REGISTERED" | "CLOSED";
+
+export const APPLICATION_STATUSES: { id: ApplicationStatus; label: string }[] = [
+    { id: "BOOKED", label: "Booked" },
+    { id: "ABSENT", label: "Absent" },
+    { id: "PASSED", label: "Passed" },
+    { id: "FAILED", label: "Failed" },
+    { id: "REGISTERED", label: "Registered" },
+    { id: "CLOSED", label: "Closed" },
+];
+
+export interface BookingCampus {
+    id: number;
+    code: string;
+    name: string;
+    min_gap_days: number;
+    test_time: string;
+    venue: string | null;
+    max_per_saturday: number | null;
+}
+
+export interface BookingClass {
+    id: number;
+    code: string;
+    name: string;
+    segment: string | null;
+    current_session: string;
+    is_set_up: boolean;
+    disciplines: string[];
+    /** The campuses that offer this class. */
+    campus_ids: number[];
+}
+
+export interface BookingOptions {
+    today: string;
+    sessions: string[];
+    campuses: BookingCampus[];
+    classes: BookingClass[];
+}
+
+export interface SkippedSaturday {
+    date: string;
+    reason: "HOLIDAY" | "FULL";
+    note: string | null;
+}
+
+export interface DateSuggestion {
+    today: string;
+    suggested: string | null;
+    skipped: SkippedSaturday[];
+    booked_on_suggested: number | null;
+    rule: { min_gap_days: number; test_time: string; venue: string | null; max_per_saturday: number | null };
+    checked: null | { date: string; booked: number; warnings: string[] };
+}
+
+export interface ApplicationRow {
+    id: number;
+    app_no: string;
+    session: string;
+    full_name: string;
+    dob: string | null;
+    gender: string | null;
+    parent_name: string | null;
+    parent_phone: string | null;
+    discipline: string | null;
+    status: ApplicationStatus;
+    test_date: string | null;
+    test_time: string | null;
+    photo_url: string | null;
+    is_retake: boolean;
+    campus: { id: number; name: string; code: string };
+    class: { id: number; code: string; name: string };
+    created_at: string;
+    created_by: string | null;
+}
+
+export interface DuplicateRow extends ApplicationRow {
+    kind: "RETAKE" | "SAME_FAMILY";
+}
+
+export interface SetupSnapshot {
+    class_code: string;
+    class_name: string;
+    discipline: string | null;
+    result_mode: ResultMode;
+    pass_mark: number | null;
+    subjects: { subject_id: number; name: string; code: string | null; max_marks: number; syllabus_text: string | null }[];
+    total_marks: number;
+    test_time: string;
+    venue: string | null;
+    instructions_text: string | null;
+    campus_name: string;
+    booked_at: string;
+}
+
+export interface Application extends ApplicationRow {
+    is_overseas: boolean;
+    venue: string | null;
+    result_note: string | null;
+    updated_at: string;
+    updated_by: string | null;
+    setup_snapshot: SetupSnapshot | null;
+    previous: ApplicationRow | null;
+    retakes: ApplicationRow[];
+    /** Null when the parent's phone can't take WhatsApp (a landline). */
+    whatsapp_url: string | null;
+}
+
+export interface CreateApplicationBody {
+    session: string;
+    campus_id: number;
+    class_id: number;
+    discipline?: string | null;
+    full_name: string;
+    dob: string;
+    gender: "Male" | "Female";
+    parent_name: string;
+    parent_phone: string;
+    is_overseas: boolean;
+    test_date: string;
+    previous_application_id?: number | null;
+}
+
+/** The list's filters. Each is a list; empty means all (CLAUDE.md Rule 1). */
+export interface ApplicationFilters {
+    campus_id?: number[];
+    class_id?: number[];
+    status?: ApplicationStatus[];
+    test_date?: string[];
+}
+
+/** Comma-joined, and left out when empty. */
+function filterParams(f: ApplicationFilters): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(f)) if (Array.isArray(v) && v.length) out[k] = v.join(",");
+    return out;
+}
+
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 
 export const admissionTestsService = {
@@ -116,7 +257,85 @@ export const admissionTestsService = {
     /** Server-side search of the subject catalogue (CLAUDE.md Rule 2). Empty q: []. */
     searchSubjects: (q: string) =>
         q.trim() ? data<SubjectHit[]>(api.get("/v1/admission-tests/subjects/search-simple", { params: { q: q.trim() } })) : Promise.resolve([]),
+
+    // TAFSD-750
+    bookingOptions: () => data<BookingOptions>(api.get("/v1/admission-tests/booking/options")),
+    /** The suggested Saturday; with `date`, the warnings for that date. */
+    suggestDate: (campusId: number, date?: string) =>
+        data<DateSuggestion>(api.get("/v1/admission-tests/booking/suggest-date", { params: { campus_id: campusId, ...(date ? { date } : {}) } })),
+    duplicates: (q: { full_name?: string; dob?: string; parent_phone?: string }) =>
+        data<DuplicateRow[]>(api.get("/v1/admission-tests/applications/duplicates", { params: q })),
+    createApplication: (body: CreateApplicationBody) => data<Application>(api.post("/v1/admission-tests/applications", body)),
+    uploadPhoto: (id: number, photo: Blob) => {
+        const form = new FormData();
+        form.append("file", photo, "photo.jpg");
+        return data<Application>(api.post(`/v1/admission-tests/applications/${id}/photo`, form, { headers: { "Content-Type": "multipart/form-data" } }));
+    },
+    listApplications: (f: ApplicationFilters, page: { limit: number; offset: number }) =>
+        data<{ rows: ApplicationRow[]; total: number; limit: number; offset: number }>(
+            api.get("/v1/admission-tests/applications", { params: { ...filterParams(f), ...page } }),
+        ),
+    testDates: () => data<{ date: string; count: number }[]>(api.get("/v1/admission-tests/applications/test-dates")),
+    /** Server-side search (CLAUDE.md Rule 2): AT number, name, parent phone, narrowed by the page's filters. Empty q: []. */
+    searchApplications: (q: string, f: ApplicationFilters) =>
+        q.trim()
+            ? data<ApplicationRow[]>(api.get("/v1/admission-tests/applications/search-simple", { params: { q: q.trim(), ...filterParams(f) } }))
+            : Promise.resolve([]),
+    getApplication: (id: number) => data<Application>(api.get(`/v1/admission-tests/applications/${id}`)),
+    /** The test slip PDF. */
+    slip: async (id: number) => {
+        const res = await api.get(`/v1/admission-tests/applications/${id}/slip`, { responseType: "blob" });
+        return res.data as Blob;
+    },
 };
+
+/**
+ * Opens a PDF in a new tab. The tab is opened before the PDF is fetched, so the
+ * browser counts it as the click's own window and does not block it.
+ */
+export async function openPdf(load: () => Promise<Blob>, filename: string, opened?: Window | null) {
+    // A tab opened later than the click (after an await) is blocked, so a caller that awaits first opens it up front.
+    const win = opened !== undefined ? opened : window.open("", "_blank");
+    try {
+        const blob = await load();
+        const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+        if (win) win.location.href = url;
+        else {
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            a.click();
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+        win?.close();
+        throw err;
+    }
+}
+
+/** "2026-12-26" → "Sat 26 Dec 2026" */
+export function shortDate(iso: string | null | undefined): string {
+    if (!iso) return "—";
+    const d = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return iso;
+    return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(d);
+}
+
+/** "2015-03-04" → "4 Mar 2015" */
+export function plainDate(iso: string | null | undefined): string {
+    if (!iso) return "—";
+    const d = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return iso;
+    return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(d);
+}
+
+/** "09:00" → "9:00 AM" */
+export function clock12(hhmm: string | null | undefined): string {
+    const m = /^(\d{2}):(\d{2})$/.exec(hhmm ?? "");
+    if (!m) return hhmm ?? "";
+    const h = Number(m[1]);
+    return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+}
 
 export function admissionErrMsg(err: unknown, fallback: string): string {
     const m = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
