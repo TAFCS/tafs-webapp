@@ -454,7 +454,7 @@ export default function BulkVoucherPage() {
             return;
         }
 
-        const headers = ["Student Name", "CC", "PDF URL", "Status", "Notes/Reason"];
+        const headers = ["Student Name", "C.C.", "PDF URL", "Status", "Notes/Reason"];
         const rows = (job.report as any[]).map(item => [
             item.student_name,
             item.cc,
@@ -768,7 +768,7 @@ export default function BulkVoucherPage() {
                                                                 <table className="w-full text-left">
                                                                     <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-800 z-10">
                                                                         <tr>
-                                                                            <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">CC</th>
+                                                                            <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">C.C.</th>
                                                                             <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Student</th>
                                                                             <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Status</th>
                                                                             <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Notes</th>
@@ -1235,7 +1235,7 @@ export default function BulkVoucherPage() {
                                         <div>
                                             <p className="text-[14px] font-black text-zinc-900 dark:text-zinc-100">{student.student_full_name}</p>
                                             <div className="flex items-center gap-2 mt-0.5">
-                                                <p className="text-[11px] font-bold text-primary">CC: {student.cc} • GR: {student.gr_number}</p>
+                                                <p className="text-[11px] font-bold text-primary">C.C.: {student.cc} • G.R.: {student.gr_number}</p>
                                                 <span className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase ${student.status === 'ENROLLED' ? 'bg-emerald-50 text-emerald-600' : 'bg-zinc-100 text-zinc-500'}`}>
                                                     {student.status}
                                                 </span>
@@ -1671,7 +1671,7 @@ export default function BulkVoucherPage() {
                                         <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-900 z-10 border-b border-zinc-100 dark:border-zinc-800">
                                             <tr>
                                                 <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Student</th>
-                                                <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest w-20">CC</th>
+                                                <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest w-20">C.C.</th>
                                                 <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest w-40">Result</th>
                                                 <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">What happened</th>
                                                 {showHeldBackCols && (

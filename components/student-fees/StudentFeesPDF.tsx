@@ -157,7 +157,7 @@ export function StudentFeesPDF({ data }: { data: StudentFeesPrintData }) {
     const hasScholarship = totalScholarship > 0;
 
     return (
-        <Document title={`STUDENTWISE FEES — ${toUpper(data.name)} (CC ${data.cc}) ${toUpper(data.academicYear)}`} author="TAFSync">
+        <Document title={`STUDENTWISE FEES — ${toUpper(data.name)} (C.C. ${data.cc}) ${toUpper(data.academicYear)}`} author="TAFSync">
             <Page size="A4" style={s.page}>
                 {/* ── HEADER ── */}
                 <View style={s.header}>
@@ -181,11 +181,11 @@ export function StudentFeesPDF({ data }: { data: StudentFeesPrintData }) {
                 {/* ── STRIP ── */}
                 <View style={s.strip}>
                     <View style={s.stripItem}>
-                        <Text style={s.stripLabel}>CC:</Text>
+                        <Text style={s.stripLabel}>C.C.:</Text>
                         <Text style={[s.stripValue, s.bold]}>{toUpper(String(data.cc))}</Text>
                     </View>
                     <View style={s.stripItem}>
-                        <Text style={s.stripLabel}>GR:</Text>
+                        <Text style={s.stripLabel}>G.R.:</Text>
                         <Text style={[s.stripValue, s.bold]}>{toUpper(data.gr)}</Text>
                     </View>
                     <View style={s.stripItem}>
@@ -203,7 +203,7 @@ export function StudentFeesPDF({ data }: { data: StudentFeesPrintData }) {
                     <Text style={s.sectionTitle}>1. STUDENT</Text>
                     <View style={s.grid}>
                         <Field label="FULL NAME" value={toUpper(data.name)} bold />
-                        <Field label="GR NUMBER" value={toUpper(data.gr)} bold />
+                        <Field label="G.R. NUMBER" value={toUpper(data.gr)} bold />
                         <Field label="CLASS / SECTION" value={toUpper(data.klass)} bold />
                         <Field label="CAMPUS" value={toUpper(data.campusName)} bold />
                     </View>

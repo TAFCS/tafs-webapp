@@ -8,7 +8,7 @@ import type { BankPaySteps, PayNumberKind } from "@/lib/bank-accounts.service";
 /** TAFSD-803: the numbers a part can show under its steps, with a copy button. */
 const NUMBER_OPTIONS: Array<{ value: PayNumberKind; label: string }> = [
     { value: "none", label: "No number" },
-    { value: "cc", label: "Student's CC number (5 digits)" },
+    { value: "cc", label: "Student's C.C. number (5 digits)" },
     { value: "ubl_1bill", label: "UBL 1Bill consumer number" },
     { value: "challan", label: "Challan number" },
 ];

@@ -14,7 +14,7 @@ export const DEFAULTER_EXPORT_COLUMNS = [
   { key: "sno", label: "S#" },
   { key: "cc", label: "C.C." },
   { key: "gr", label: "G.R. #" },
-  { key: "link_to_gr", label: "Link to GR (siblings)" },
+  { key: "link_to_gr", label: "Link to G.R. (siblings)" },
   { key: "level", label: "Level" },
   { key: "name", label: "Student name" },
   { key: "status", label: "Status" },

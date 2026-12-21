@@ -108,7 +108,7 @@ export function MissingTab({
         setExporting(true);
         try {
             const all = await studentDocumentsService.missing({ q: params.get("mq") ?? undefined, campus_ids: campusIds, class_ids: classIds, section_ids: sectionIds, type_ids: typeIds, statuses, all: true });
-            const head = ["CC", "GR", "Name", "Campus", "Class", "Section", "Status", "On file", "Required", "Missing"];
+            const head = ["C.C.", "G.R.", "Name", "Campus", "Class", "Section", "Status", "On file", "Required", "Missing"];
             const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
             const lines = [head.map(cell).join(",")].concat(
                 all.items.map((r) => [r.cc, r.gr_number, r.full_name, r.campus_name, r.class_name, r.section_name, r.status, r.on_file, r.required, r.missing.map((m) => m.label).join("; ")].map(cell).join(",")),

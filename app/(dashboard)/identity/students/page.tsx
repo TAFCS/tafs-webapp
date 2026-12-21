@@ -33,8 +33,8 @@ interface ColumnOption {
 
 const STUDENT_COLUMNS: ColumnOption[] = [
     { key: "student_name", label: "Student Name" },
-    { key: "cc", label: "CC" },
-    { key: "gr", label: "GR" },
+    { key: "cc", label: "C.C." },
+    { key: "gr", label: "G.R." },
     { key: "cnic", label: "Student CNIC" },
     { key: "dob", label: "Date of Birth" },
     { key: "gender", label: "Gender" },
