@@ -11,6 +11,7 @@ import {
     CalendarDays,
     CheckCircle2,
     Download,
+    Filter,
     GraduationCap,
     Home,
     Layers,
@@ -56,6 +57,7 @@ import {
 } from "@/lib/student-reports.service";
 import { MovementReport } from "./_components/MovementReport";
 import { AtAGlance } from "./_components/AtAGlance";
+import { FunnelReport } from "./_components/FunnelReport";
 import { StrengthTable } from "./_components/StrengthTable";
 import { PaperPicker, loadSavedPaper, savePaper, type PdfPaper } from "@/app/(dashboard)/financial-reports/_components/pdf-paper";
 import { CellStudentsPanel } from "./_components/CellStudentsPanel";
@@ -100,6 +102,7 @@ const REPORT_TABS = [
     { id: "categories", label: "Special Categories", icon: UsersRound },
     { id: "movement", label: "Admissions & Withdrawals", icon: ArrowLeftRight },
     { id: "glance", label: "At a Glance", icon: CalendarDays },
+    { id: "funnel", label: "Admissions Funnel", icon: Filter },
 ] as const;
 type ReportTab = (typeof REPORT_TABS)[number]["id"];
 
@@ -353,7 +356,9 @@ function StrengthReport() {
 
             <ReportTabs
                 active={report}
-                onPick={(id) => (id === "movement" || id === "glance" ? router.replace(`${pathname}?report=${id}`, { scroll: false }) : switchReport(id))}
+                onPick={(id) =>
+                    id === "movement" || id === "glance" || id === "funnel" ? router.replace(`${pathname}?report=${id}`, { scroll: false }) : switchReport(id)
+                }
             />
 
             {/* Layout */}
@@ -485,7 +490,7 @@ function StrengthReport() {
 }
 
 /** TAFSD-453 / TAFSD-730 / TAFSD-734: reports with their own filters, each its own component under the same tabs. */
-function OwnFiltersPage({ active, subtitle, children }: { active: "movement" | "glance"; subtitle: string; children: ReactNode }) {
+function OwnFiltersPage({ active, subtitle, children }: { active: "movement" | "glance" | "funnel"; subtitle: string; children: ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
     return (
@@ -533,6 +538,12 @@ function ReportsRouter() {
         return (
             <OwnFiltersPage active="glance" subtitle="Every student action day by day (admissions, enrolments, leavers, graduates…), by class, section or campus">
                 <AtAGlance />
+            </OwnFiltersPage>
+        );
+    if (report === "funnel")
+        return (
+            <OwnFiltersPage active="funnel" subtitle="Admission tests booked, sat, passed, registered and enrolled, by campus, class and month of booking">
+                <FunnelReport />
             </OwnFiltersPage>
         );
     return <StrengthReport />;

@@ -318,3 +318,57 @@ export const studentReportsService = {
         return data.data;
     },
 };
+
+// ─── TAFSD-754: Admissions Funnel ────────────────────────────────────────────
+
+/** Campus × class × month of booking. Empty campus / class means all. */
+export interface FunnelFilters {
+    campus_id: number[];
+    class_id: number[];
+    /** Booked from / to, YYYY-MM-DD. */
+    from: string;
+    to: string;
+}
+
+export interface FunnelColumn {
+    key: string;
+    label: string;
+    group?: string;
+    subtotal?: boolean;
+}
+
+export interface FunnelRow {
+    key: string;
+    level: "campus" | "month";
+    campus_id: number;
+    campus: string;
+    class_id: number | null;
+    class_name: string | null;
+    month: string | null;
+    label: string;
+    counts: Record<string, number>;
+}
+
+export interface FunnelGrid {
+    columns: FunnelColumn[];
+    rows: FunnelRow[];
+    totals: Record<string, number>;
+    application_count: number;
+    skip_count: number;
+    from: string;
+    to: string;
+}
+
+export function funnelParams(f: FunnelFilters): Record<string, string> {
+    const p: Record<string, string> = { from: f.from, to: f.to };
+    if (f.campus_id.length) p.campus_id = f.campus_id.join(",");
+    if (f.class_id.length) p.class_id = f.class_id.join(",");
+    return p;
+}
+
+export const funnelService = {
+    async grid(f: FunnelFilters): Promise<FunnelGrid> {
+        const { data } = await api.get("/v1/student-reports/funnel", { params: funnelParams(f) });
+        return data.data;
+    },
+};
