@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { X, Loader2, AlertCircle, CheckCircle2, Clock, Banknote, FileText, ExternalLink, History, Undo2 } from "lucide-react";
 import { hrService, OvertimeRateType, PayrollLineHistoryEntry, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { adjustmentsDue, adjustmentsPaid } from "./LineAdjustmentsModal";
+import { SalaryTransactionsPanel } from "./SalaryTransactionsPanel";
 
 interface Props {
   runId: number;
@@ -23,6 +24,8 @@ const HISTORY_LABEL: Record<PayrollLineHistoryEntry["action"], string> = {
   SETTLEMENT_ADDED: "Details & payslip added",
   SETTLEMENT_EDITED: "Settlement corrected",
   PAYMENT_UNDONE: "Payment undone",
+  SALARY_PAYMENT_RECORDED: "Transaction recorded",
+  SALARY_PAYMENT_REMOVED: "Transaction removed",
 };
 
 function formatDateTime(iso: string): string {
@@ -67,6 +70,8 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
   const [undoing, setUndoing] = useState(false);
   const [undoReason, setUndoReason] = useState("");
   const [history, setHistory] = useState<PayrollLineHistoryEntry[] | null>(null);
+  // TAFSD-814: a recorded or removed transaction adds a history entry.
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   useEffect(() => {
     if (!paidOn) return;
@@ -82,7 +87,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
     return () => {
       cancelled = true;
     };
-  }, [paidOn, runId, line.employee_id]);
+  }, [paidOn, runId, line.employee_id, historyVersion]);
 
   const [addOvertime, setAddOvertime] = useState(!!line.payroll_settlements?.overtime_rate_type);
   const [rateType, setRateType] = useState<OvertimeRateType>(line.payroll_settlements?.overtime_rate_type ?? "PER_HOUR");
@@ -298,6 +303,12 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                   </p>
                 )}
               </div>
+              <SalaryTransactionsPanel
+                runId={runId}
+                employeeId={line.employee_id}
+                canManage={canUndo}
+                onChanged={() => setHistoryVersion((v) => v + 1)}
+              />
               {line.disbursement_notes && (
                 <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 p-3">
                   <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Notes</p>

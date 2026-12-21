@@ -1295,10 +1295,51 @@ export interface SettlePayrollLinePayload {
 /** TAFSD-722: one entry in a payroll line's payment history (from the audit log). */
 export interface PayrollLineHistoryEntry {
   id: number;
-  action: "DISBURSED" | "SETTLED" | "SETTLEMENT_ADDED" | "SETTLEMENT_EDITED" | "PAYMENT_UNDONE";
+  action: "DISBURSED" | "SETTLED" | "SETTLEMENT_ADDED" | "SETTLEMENT_EDITED" | "PAYMENT_UNDONE" | "SALARY_PAYMENT_RECORDED" | "SALARY_PAYMENT_REMOVED";
   changed_by: string;
   changed_at: string;
   note: string | null;
+}
+
+/** TAFSD-814: how a transaction of a salary paid in parts was paid. */
+export type SalaryPaymentMethod = "CASH" | "BANK_TRANSFER" | "CHEQUE" | "ONLINE" | "OTHER";
+
+export const SALARY_PAYMENT_METHODS: { value: SalaryPaymentMethod; label: string }[] = [
+  { value: "CASH", label: "Cash" },
+  { value: "BANK_TRANSFER", label: "Bank transfer" },
+  { value: "CHEQUE", label: "Cheque" },
+  { value: "ONLINE", label: "Online" },
+  { value: "OTHER", label: "Other" },
+];
+
+/** TAFSD-814: one transaction of a salary paid in parts. */
+export interface SalaryPayment {
+  id: number;
+  paid_on: string;
+  amount: number;
+  method: SalaryPaymentMethod;
+  method_label: string;
+  reference: string | null;
+  notes: string | null;
+  recorded_by: string | null;
+  created_at: string;
+}
+
+/** TAFSD-814: what a paid line is due, what its transactions add up to, and each one. */
+export interface SalaryPayments {
+  line_paid: boolean;
+  due: number;
+  total_paid: number;
+  balance: number;
+  payments: SalaryPayment[];
+}
+
+export interface RecordSalaryPaymentPayload {
+  paid_on: string;
+  amount: number;
+  method: SalaryPaymentMethod;
+  reference?: string;
+  notes?: string;
 }
 
 interface ApiEnvelope<T> {
@@ -2270,6 +2311,24 @@ export const hrService = {
   async getPayrollLineHistory(runId: number, employeeId: number): Promise<PayrollLineHistoryEntry[]> {
     const { data } = await api.get<ApiEnvelope<PayrollLineHistoryEntry[]>>(
       `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/history`,
+    );
+    return data.data;
+  },
+  /** TAFSD-814: the transactions a paid salary was taken in. */
+  async getSalaryPayments(runId: number, employeeId: number): Promise<SalaryPayments> {
+    const { data } = await api.get<ApiEnvelope<SalaryPayments>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/payments`);
+    return data.data;
+  },
+  /** TAFSD-814: super admin only; the payslip is regenerated to list it. */
+  async recordSalaryPayment(runId: number, employeeId: number, payload: RecordSalaryPaymentPayload): Promise<SalaryPayments> {
+    const { data } = await api.post<ApiEnvelope<SalaryPayments>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/payments`, payload);
+    return data.data;
+  },
+  /** TAFSD-814: super admin only; the payslip is reissued as Revised. */
+  async removeSalaryPayment(runId: number, employeeId: number, paymentId: number, reason: string): Promise<SalaryPayments> {
+    const { data } = await api.post<ApiEnvelope<SalaryPayments>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/payments/${paymentId}/remove`,
+      { reason },
     );
     return data.data;
   },
