@@ -3,8 +3,9 @@
 import { Suspense, useState, useEffect, useCallback, useMemo } from "react";
 import {
   Check, ChevronDown, ChevronRight, Copy, Eye, Link2, Smartphone,
-  UserCheck, UserMinus, UserPlus, UserRoundCog, Users, X,
+  Trash2, UserCheck, UserMinus, UserPlus, UserRoundCog, Users, X,
 } from "lucide-react";
+import { DeleteStaffAccountModal } from "@/components/staff/DeleteStaffAccountModal";
 import axios from "axios";
 import Link from "next/link";
 import api from "@/lib/api";
@@ -323,6 +324,7 @@ function PeopleAccess() {
   const [scopeOptions, setScopeOptions] = useState<ScopeOptions | null>(null);
 
   const [revealUser, setRevealUser] = useState<StaffUser | null>(null);
+  const [deletingUser, setDeletingUser] = useState<StaffUser | null>(null);
   const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [revealError, setRevealError] = useState<string | null>(null);
@@ -660,6 +662,11 @@ function PeopleAccess() {
       toast.error("Failed to toggle status");
     }
   };
+
+  // TAFSD-809: delete an account created by mistake. Super admin only, never
+  // their own login or another super admin (the backend refuses those too).
+  const canDeleteAccount = (u: StaffUser) => isSuperAdmin && u.id !== caller?.id && u.role !== "SUPER_ADMIN";
+  const deletingRef = useMemo(() => (deletingUser ? { kind: "user" as const, id: deletingUser.id } : null), [deletingUser]);
 
   // TAFSD-361: super admin only, never another super admin or an inactive
   // account (the backend refuses those too). Not while already impersonating.
@@ -1065,6 +1072,9 @@ function PeopleAccess() {
                             {peopleAccess.can("identity.edit") && peopleAccess.mayChange(u) && (
                               <IconButton icon={u.is_active ? UserMinus : UserCheck} label={u.is_active ? "Deactivate" : "Activate"} onClick={() => toggleUserActive(u)} />
                             )}
+                            {canDeleteAccount(u) && (
+                              <IconButton icon={Trash2} label="Delete account" className="hover:text-bad" onClick={() => setDeletingUser(u)} />
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1366,6 +1376,18 @@ function PeopleAccess() {
         </Drawer>
       )}
 
+      {deletingUser && deletingRef && (
+        <DeleteStaffAccountModal
+          account={deletingRef}
+          name={deletingUser.full_name}
+          onClose={() => setDeletingUser(null)}
+          onDeleted={() => {
+            setUsers((prev) => prev.filter((u) => u.id !== deletingUser.id));
+            setDeletingUser(null);
+            toast.success("Account deleted");
+          }}
+        />
+      )}
       {revealUser && (
         <Modal title={`Password for ${revealUser.username}`} onClose={() => setRevealUser(null)} width={400}>
           {revealing && <p className="text-[13px] text-ink-3">Revealing…</p>}
