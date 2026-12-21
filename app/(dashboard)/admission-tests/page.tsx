@@ -397,6 +397,7 @@ function ApplicationsPage() {
                     id={openId}
                     canBook={canBook}
                     canOverride={access.can("override")}
+                    canIssueOffer={access.can("issue_offer")}
                     onClose={() => setParams({ app: null })}
                     onOpen={(id) => setParams({ app: String(id) })}
                     onChanged={() => setReload((r) => r + 1)}
