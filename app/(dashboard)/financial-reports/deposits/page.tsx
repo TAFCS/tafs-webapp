@@ -14,6 +14,7 @@ import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar, DateRange, ExportButton } from "../_components/report-filter-bar";
 import { StudentPick } from "../_components/student-pick";
+import { DefaulterCriteriaFilters, NO_DEFAULTER_CRITERIA, defaulterCriteriaActive, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { groupParam } from "../_components/export-dialog";
@@ -110,6 +111,7 @@ function DepositsReport() {
     payment_method: f.method.length ? f.method.join(",") : undefined,
     bank_name: f.bank.length ? f.bank.join(",") : undefined,
     student_id: f.student.length ? f.student.join(",") : undefined,
+    ...defaulterCriteriaParams(f),
   }), [f, fromDate, toDate]);
   const buildParams = useCallback(() => filterParams, [filterParams]);
 
@@ -300,11 +302,12 @@ function DepositsReport() {
                 campusId={f.campus.length === 1 ? f.campus[0] : undefined}
               />
             </div>
+            <DefaulterCriteriaFilters idPrefix="deposits-defaulters" values={f} set={set} today={todayPk()} />
           </>
         }
-        moreActive={f.bank.length > 0 || f.student.length > 0}
+        moreActive={f.bank.length > 0 || f.student.length > 0 || defaulterCriteriaActive(f)}
         whoActive={f.method.length > 0}
-        onClear={() => set({ method: [], bank: [], student: [] })}
+        onClear={() => set({ method: [], bank: [], student: [], ...NO_DEFAULTER_CRITERIA })}
         exportSlot={
           access.can("export") ? (
             <>

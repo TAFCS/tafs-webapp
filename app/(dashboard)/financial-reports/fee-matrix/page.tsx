@@ -11,6 +11,7 @@ import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
 import { STUDENT_FILTER_SCHEMA, studentFilterParams, todayPk, type Schema } from "@/lib/report-url-params";
 import { ReportFilterBar, ExportButton } from "../_components/report-filter-bar";
+import { DEFAULTER_CRITERIA_SCHEMA, DefaulterCriteriaFilters, NO_DEFAULTER_CRITERIA, defaulterCriteriaActive, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
@@ -129,6 +130,8 @@ const FEE_MATRIX_SCHEMA = {
   to: { kind: "text" },
   fee_status: { kind: "list", allowed: FEE_STATUSES.map((s) => s.id) },
   cc: { kind: "text" },
+  // TAFSD-813: the Defaulters filters: who is behind, and by how much.
+  ...DEFAULTER_CRITERIA_SCHEMA,
 } as const satisfies Schema;
 
 export default function FeeMatrixReportPage() {
@@ -222,6 +225,7 @@ function FeeMatrixReport() {
     to_month: toMonth,
     cc: selectedCc ?? undefined,
     status: f.fee_status.length ? f.fee_status.join(",") : undefined,
+    ...defaulterCriteriaParams(f),
   }), [f, fromMonth, toMonth, selectedCc]);
 
   useEffect(() => {
@@ -420,8 +424,10 @@ function FeeMatrixReport() {
           </>
         }
         whoActive={f.fee_status.length > 0 || selectedCc != null}
+        more={<DefaulterCriteriaFilters idPrefix="fee-matrix-defaulters" values={f} set={set} today={todayPk()} />}
+        moreActive={defaulterCriteriaActive(f)}
         onClear={() => {
-          set({ fee_status: [] });
+          set({ fee_status: [], ...NO_DEFAULTER_CRITERIA });
           clearStudent();
         }}
         exportSlot={
