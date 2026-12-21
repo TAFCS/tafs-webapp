@@ -34,8 +34,8 @@ const SEVERITY_STYLES: Record<PinLookupWarning["severity"], string> = {
 };
 
 const IDENTITY_REASON_LABEL: Record<string, string> = {
-    PIN_EQUALS_CC: "PIN equals their CC",
-    PIN_EQUALS_GR: "PIN equals their GR number",
+    PIN_EQUALS_CC: "PIN equals their C.C. #",
+    PIN_EQUALS_GR: "PIN equals their G.R. #",
     PIN_EQUALS_EMPLOYEE_CODE: "PIN equals their employee code",
 };
 
@@ -207,7 +207,7 @@ export function PinLookupTab({ active }: { active: boolean }) {
                     <p className="text-sm">Enter a device PIN to see who it is linked to.</p>
                     <p className="text-xs max-w-md text-center">
                         Shows every mapping carrying that PIN, who its stored scans are actually credited to, the name
-                        the device itself reports, and any person whose CC, GR number or employee code equals the PIN.
+                        the device itself reports, and any person whose C.C. #, G.R. # or employee code equals the PIN.
                     </p>
                 </div>
             )}
@@ -451,7 +451,7 @@ export function PinLookupTab({ active }: { active: boolean }) {
                         <SectionCard
                             title="People whose own ID equals this PIN"
                             icon={<AlertTriangle className="w-4 h-4 text-zinc-400" />}
-                            subtitle="CC, GR numbers and employee codes share a numeric space with PINs — this is how a PIN ends up on the wrong person."
+                            subtitle="C.C. #, G.R. #s and employee codes share a numeric space with PINs — this is how a PIN ends up on the wrong person."
                         >
                             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
                                 {result.identity_matches.map((p, i) => (

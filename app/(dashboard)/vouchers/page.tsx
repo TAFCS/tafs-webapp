@@ -279,7 +279,7 @@ function PartiallyPaidModal({
                                 Partially Paid Voucher — VCH-{voucher.id}
                             </h2>
                             <p className="text-xs text-ink-3">
-                                {voucher.students?.full_name} · CC-{voucher.students?.cc}
+                                {voucher.students?.full_name} · C.C. # {voucher.students?.cc}
                             </p>
                         </div>
                     </div>
@@ -647,11 +647,11 @@ function VoucherRow({
                     </span>
                     <div className="flex items-center gap-2">
                         <span className="text-[12px] font-semibold bg-fill text-ink-3 px-2 py-0.5 rounded-md">
-                            CC-{voucher.students?.cc}
+                            C.C. # {voucher.students?.cc}
                         </span>
                         {voucher.students?.gr_number && (
                             <span className="text-[12px] font-semibold text-ink-3">
-                                GR: {voucher.students.gr_number}
+                                G.R. # {voucher.students.gr_number}
                             </span>
                         )}
                     </div>
@@ -1073,7 +1073,7 @@ export default function VouchersPage() {
         }
         
         // Don't search again if it's already selected
-        if (searchQuery.includes("CC:")) return;
+        if (searchQuery.includes("C.C. #")) return;
 
         setIsSearching(true);
         const timer = setTimeout(async () => {
@@ -1091,7 +1091,7 @@ export default function VouchersPage() {
     }, [searchQuery]);
 
     const handleSelectStudent = (s: SimpleStudentSearchResult) => {
-        setSearchQuery(`${s.full_name ?? ""} (CC: ${s.cc})`);
+        setSearchQuery(`${s.full_name ?? ""} (C.C. # ${s.cc})`);
         setSelectedCc(s.cc.toString());
         setShowSearchDropdown(false);
     };
@@ -1387,7 +1387,7 @@ export default function VouchersPage() {
                                             >
                                                 <div className="flex flex-col items-start text-left min-w-0">
                                                     <span className="text-[13px] font-semibold text-ink group-hover:text-brand transition-colors">{s.full_name}</span>
-                                                    <span className="text-[12px] font-medium text-ink-3">GR: {s.gr_number || "N/A"}</span>
+                                                    <span className="text-[12px] font-medium text-ink-3">G.R. # {s.gr_number || "N/A"}</span>
                                                     <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
                                                 </div>
                                                 <span className="text-[11px] font-semibold bg-fill text-ink-2 px-3 py-1 rounded-full group-hover:bg-brand group-hover:text-white transition-all">{s.cc}</span>

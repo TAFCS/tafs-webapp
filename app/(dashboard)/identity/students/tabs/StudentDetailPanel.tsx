@@ -198,7 +198,7 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
 
     const handleConfirmEnroll = async () => {
         if (!cc || !finalGr || !finalHouseId) {
-            toast.error("Please provide GR number and House");
+            toast.error("Please provide G.R. # and House");
             return;
         }
         setIsEnrolling(true);
@@ -291,7 +291,7 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
                         {student ? (
                             <>
                                 <h2 className="text-[18px] font-black text-zinc-900 dark:text-zinc-100 tracking-tight">{student.full_name}</h2>
-                                <p className="text-[11px] text-zinc-400 font-mono mt-0.5">CC {student.cc}{student.gr_number ? ` · GR ${student.gr_number}` : ""}{student.class_name || student.class_description ? ` · ${student.class_name || student.class_description}` : ""}{student.section_name ? ` · Sec ${student.section_name}` : ""}</p>
+                                <p className="text-[11px] text-zinc-400 font-mono mt-0.5">C.C. # {student.cc}{student.gr_number ? ` · G.R. # ${student.gr_number}` : ""}{student.class_name || student.class_description ? ` · ${student.class_name || student.class_description}` : ""}{student.section_name ? ` · Sec ${student.section_name}` : ""}</p>
                             </>
                         ) : (
                             <div className="space-y-1.5">
@@ -483,7 +483,7 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
                                         {/* GR Number */}
                                         <div className="space-y-2">
                                             <div className="flex items-center justify-between ml-1">
-                                                <label className="text-xs font-black uppercase tracking-wider text-zinc-500">Assigned GR Number</label>
+                                                <label className="text-xs font-black uppercase tracking-wider text-zinc-500">Assigned G.R. #</label>
                                                 <span className="text-[10px] font-black text-primary uppercase tracking-widest bg-primary/10 px-2 py-0.5 rounded-full">Recommended</span>
                                             </div>
                                             <div className="relative">
@@ -502,7 +502,7 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
                                             </div>
                                             {suggestions?.min_gr && (
                                                 <p className="text-[10px] text-zinc-400 font-bold ml-1 italic">
-                                                    Minimum GR for this campus is <span className="text-zinc-500">{suggestions.min_gr}</span>. Sequence integrity is enforced.
+                                                    Minimum G.R. # for this campus is <span className="text-zinc-500">{suggestions.min_gr}</span>. Sequence integrity is enforced.
                                                 </p>
                                             )}
                                         </div>
@@ -623,7 +623,7 @@ export function StudentDetailPanel({ cc, onClose, onSwitchStudent, classes = [],
                             <p className="text-zinc-500 font-bold mb-8">Registration Complete for {enrolledReport?.full_name}</p>
                             <div className="bg-zinc-50 dark:bg-zinc-900 rounded-[30px] p-6 space-y-4 mb-8 border border-zinc-100 dark:border-zinc-800">
                                 <div className="flex justify-between items-center text-xs font-black uppercase tracking-wider">
-                                    <span className="text-zinc-400">GR Number</span>
+                                    <span className="text-zinc-400">G.R. #</span>
                                     <span className="text-zinc-900 dark:text-zinc-100">{enrolledReport?.gr_number}</span>
                                 </div>
                                 <div className="flex justify-between items-center text-xs font-black uppercase tracking-wider">

@@ -334,11 +334,11 @@ export function MovementStudentsPanel({
                                     <tr key={`${s.cc}-${s.type}-${i}`} className="border-t border-zinc-100 dark:border-zinc-800 align-top">
                                         <td className="px-4 py-2">
                                             <Link href={`/identity/students?cc=${s.cc}`} className="font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary">
-                                                {s.full_name || `CC ${s.cc}`}
+                                                {s.full_name || `C.C. # ${s.cc}`}
                                             </Link>
                                             <div className="text-[11px] text-zinc-400">
-                                                CC {s.cc}
-                                                {s.gr_number ? ` · GR ${s.gr_number}` : ""} · now {s.status.replace(/_/g, " ").toLowerCase()}
+                                                C.C. # {s.cc}
+                                                {s.gr_number ? ` · G.R. # ${s.gr_number}` : ""} · now {s.status.replace(/_/g, " ").toLowerCase()}
                                             </div>
                                         </td>
                                         <td className="px-2 py-2 text-zinc-600 dark:text-zinc-400">

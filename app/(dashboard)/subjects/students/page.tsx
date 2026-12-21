@@ -332,7 +332,7 @@ function StudentSubjects() {
             const result = await subjectTreesService.resolveStudentGr({ class_id: grid.class.id, year: grid.academic_year, gr_numbers: grs });
             setPaste((p) => (p ? { ...p, result, checking: false } : p));
         } catch (err) {
-            toast.error(subjectErrMsg(err, "Couldn't look up those G.R. numbers"));
+            toast.error(subjectErrMsg(err, "Couldn't look up those G.R. #s"));
             setPaste((p) => (p ? { ...p, checking: false } : p));
         }
     };
@@ -394,7 +394,7 @@ function StudentSubjects() {
                         <input
                             value={q}
                             onChange={(e) => setQ(e.target.value)}
-                            placeholder="Name, G.R. or CC"
+                            placeholder="Name, G.R. # or C.C. #"
                             aria-label="Search students"
                             className="h-9 w-64 rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-sm dark:border-zinc-700 dark:bg-zinc-900"
                             disabled={!classId}
@@ -417,7 +417,7 @@ function StudentSubjects() {
                             disabled={busy}
                             className={`${btn} border border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200`}
                         >
-                            <ClipboardPaste className="h-4 w-4" /> Paste GR numbers
+                            <ClipboardPaste className="h-4 w-4" /> Paste G.R. #s
                         </button>
                     )}
                 </div>
@@ -620,7 +620,7 @@ function StudentSubjects() {
                                                         <div>
                                                             <div className="font-semibold text-zinc-800 dark:text-zinc-100">{s.full_name}</div>
                                                             <div className="text-xs text-zinc-400">
-                                                                CC {s.cc}{s.gr_number ? ` · ${s.gr_number}` : ""}{s.section ? ` · ${s.section}` : ""}
+                                                                C.C. # {s.cc}{s.gr_number ? ` · ${s.gr_number}` : ""}{s.section ? ` · ${s.section}` : ""}
                                                             </div>
                                                         </div>
                                                     </div>
@@ -736,9 +736,9 @@ function StudentSubjects() {
                 return (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
                         <div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900">
-                            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">Paste GR numbers</h2>
+                            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">Paste G.R. #s</h2>
                             <p className="text-sm text-zinc-500">
-                                Add one elective to the {grid.class.description} students whose G.R. numbers you paste, from any campus or section of the class.
+                                Add one elective to the {grid.class.description} students whose G.R. #s you paste, from any campus or section of the class.
                                 One per line, or separated by commas or spaces, as copied from Excel.
                             </p>
                             <label className="block space-y-1">
@@ -755,13 +755,13 @@ function StudentSubjects() {
                                 </select>
                             </label>
                             <label className="block space-y-1">
-                                <span className="block text-xs font-bold uppercase text-zinc-400">G.R. numbers{count ? ` (${count})` : ""}</span>
+                                <span className="block text-xs font-bold uppercase text-zinc-400">G.R. #s{count ? ` (${count})` : ""}</span>
                                 <textarea
                                     value={paste.text}
                                     onChange={(ev) => setPaste({ ...paste, text: ev.target.value, result: null })}
                                     rows={6}
                                     autoFocus
-                                    aria-label="G.R. numbers"
+                                    aria-label="G.R. #s"
                                     placeholder={"K-1-1021\nK-1-1034\n…"}
                                     className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-900"
                                 />
@@ -775,7 +775,7 @@ function StudentSubjects() {
                                     {e && notOffered.length > 0 && (
                                         <div className="text-amber-700 dark:text-amber-300">
                                             {e.label} is not offered at the campus of {plural(notOffered.length, "student")}, skipped:{" "}
-                                            <span className="font-mono">{notOffered.map((s) => s.gr_number ?? `CC ${s.cc}`).join(", ")}</span>
+                                            <span className="font-mono">{notOffered.map((s) => s.gr_number ?? `C.C. # ${s.cc}`).join(", ")}</span>
                                         </div>
                                     )}
                                     {paste.result.not_found.length > 0 && (

@@ -1992,7 +1992,7 @@ function RollCallPageInner() {
                         </p>
                         <div className="flex flex-wrap items-center gap-2 mt-0.5">
                           <span className="text-xs text-zinc-400 font-mono">
-                            GR# {row.student.gr_number ?? "—"}
+                            G.R. # {row.student.gr_number ?? "—"}
                           </span>
                           {wasPresentOnSource && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 px-2 py-0.5 rounded-md">

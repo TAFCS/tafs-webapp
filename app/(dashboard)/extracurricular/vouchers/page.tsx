@@ -376,8 +376,8 @@ function EcVouchersInner() {
                                         <td className="py-3 px-2">
                                             <div className="font-medium text-zinc-900 dark:text-zinc-100">{v.student.full_name}</div>
                                             <div className="text-[11px] text-zinc-400">
-                                                C.C. {v.student.cc}
-                                                {v.student.gr_number ? ` · G.R. ${v.student.gr_number}` : ""}
+                                                C.C. # {v.student.cc}
+                                                {v.student.gr_number ? ` · G.R. # ${v.student.gr_number}` : ""}
                                             </div>
                                         </td>
                                         <td className="py-3 px-2 text-zinc-600 dark:text-zinc-300">

@@ -393,9 +393,9 @@ function StudentSearch({ onSelect }: { onSelect: (cc: number) => void }) {
                                         <div className="flex-1 min-w-0">
                                             <p className="text-sm font-black text-zinc-900 dark:text-zinc-100 truncate">{s.full_name}</p>
                                             <div className="flex items-center gap-2 text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-                                                <span>CC: {s.cc}</span>
+                                                <span>C.C. # {s.cc}</span>
                                                 <span className="w-1 h-1 rounded-full bg-zinc-200" />
-                                                <span>GR: {s.gr_number || "N/A"}</span>
+                                                <span>G.R. # {s.gr_number || "N/A"}</span>
                                             </div>
                                             <StudentMatchReason matchedOn={s.matched_on} className="mt-0.5" />
                                         </div>
@@ -492,8 +492,8 @@ export default function PaymentHistoryPage() {
                                     </div>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-bold text-zinc-500 uppercase tracking-widest">
-                                    <div className="flex items-center gap-1.5"><Hash className="h-3 w-3" /> CC: {data.student.cc}</div>
-                                    <div className="flex items-center gap-1.5"><FileText className="h-3 w-3" /> GR: {data.student.gr_number}</div>
+                                    <div className="flex items-center gap-1.5"><Hash className="h-3 w-3" /> C.C. # {data.student.cc}</div>
+                                    <div className="flex items-center gap-1.5"><FileText className="h-3 w-3" /> G.R. # {data.student.gr_number}</div>
                                     <div className="flex items-center gap-1.5"><Building2 className="h-3 w-3" /> {data.student.campuses?.campus_name}</div>
                                     <div className="flex items-center gap-1.5"><GraduationCap className="h-3 w-3" /> {data.student.classes?.description} • {data.student.sections?.description}</div>
                                 </div>
@@ -542,7 +542,7 @@ export default function PaymentHistoryPage() {
                             {loading ? "Loading Deposit Ledger..." : "Select a Student to Begin"}
                         </h3>
                         <p className="text-zinc-400 text-sm mt-1 max-w-sm mx-auto">
-                            Search by Name, Computer Code or G.R. Number above to view the full deposit history.
+                            Search by Name, C.C. # or G.R. # above to view the full deposit history.
                         </p>
                     </div>
                 </div>

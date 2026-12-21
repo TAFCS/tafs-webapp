@@ -523,7 +523,7 @@ function FeeHeadsReport() {
           </div>
         ) : view === "student" ? (
           <RollupTable
-            headers={["CC", "GR", "Name", "Campus", "Class", "Section", "Heads", "Amount", "Paid", "Waived", "Outstanding"]}
+            headers={["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Heads", "Amount", "Paid", "Waived", "Outstanding"]}
             rightAlignFrom={6}
             rows={studentItems.map((row) => [
               row.cc,
@@ -607,7 +607,7 @@ function FeeHeadsReport() {
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
                 <tr>
-                  {["CC", "GR", "Name", "Campus", "Class", "Section", "Fee type", "Period", "Fee date", "Status", "Amount", "Paid", "Waived", "Outstanding"].map((h) => (
+                  {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Fee type", "Period", "Fee date", "Status", "Amount", "Paid", "Waived", "Outstanding"].map((h) => (
                     <th
                       key={h}
                       className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${["Amount", "Paid", "Waived", "Outstanding"].includes(h) ? "text-right" : "text-left"}`}

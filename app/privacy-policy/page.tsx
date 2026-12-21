@@ -290,7 +290,7 @@ export default function PrivacyPolicyPage() {
                             </p>
                             <ul className="list-disc pl-5 space-y-1.5 mb-2">
                                 <li>Your full name and the app you use (TAFSync or TAFSync Staff);</li>
-                                <li>Your username, student GR number, or employee code; and</li>
+                                <li>Your username, student G.R. #, or employee code; and</li>
                                 <li>That you are requesting deletion of your account and personal data.</li>
                             </ul>
                             <p className="mb-2">

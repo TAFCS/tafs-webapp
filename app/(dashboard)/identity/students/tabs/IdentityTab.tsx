@@ -414,7 +414,7 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <Field label="Full Name"><Input value={personal.full_name} onChange={p("full_name")} /></Field>
-                            <Field label="GR Number">
+                            <Field label="G.R. #">
                                 <Input
                                     value={personal.gr_number}
                                     placeholder={grPrefix || "e.g. 6564"}
@@ -515,8 +515,8 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
                             <div className="space-y-1">
                                 <h4 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 leading-tight uppercase">{student.full_name}</h4>
                                 <p className="text-[12px] font-mono text-zinc-400">
-                                    CC {student.cc}
-                                    {student.gr_number ? ` · GR ${student.gr_number}` : ""}
+                                    C.C. # {student.cc}
+                                    {student.gr_number ? ` · G.R. # ${student.gr_number}` : ""}
                                     {student.class_name || student.class_description ? ` · ${student.class_name || student.class_description}` : ""}
                                     {student.section_name ? ` · Sec ${student.section_name}` : ""}
                                 </p>
@@ -557,7 +557,7 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
                         {/* Right column details */}
                         <div className="flex-1 grid grid-cols-2 gap-y-5 gap-x-4 w-full">
                             <div>
-                                <p className="text-[12px] font-bold text-zinc-400 uppercase tracking-tight">GR Number</p>
+                                <p className="text-[12px] font-bold text-zinc-400 uppercase tracking-tight">G.R. #</p>
                                 <p className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200 font-mono mt-0.5">{student.gr_number || "N/A"}</p>
                             </div>
                             <div>

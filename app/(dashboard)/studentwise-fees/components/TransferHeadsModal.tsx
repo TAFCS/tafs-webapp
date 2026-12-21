@@ -197,7 +197,7 @@ export function TransferHeadsModal({
                     <div className="min-w-0">
                         <h3 className="text-lg font-semibold text-ink">Transfer Fee Heads to Another Year</h3>
                         <p className="text-[12px] font-semibold text-ink-3 mt-0.5">
-                            {studentName ?? "Student"}{grNumber ? ` — GR ${grNumber}` : ""} · from {currentAcademicYear}
+                            {studentName ?? "Student"}{grNumber ? ` — G.R. # ${grNumber}` : ""} · from {currentAcademicYear}
                         </p>
                     </div>
                 </div>

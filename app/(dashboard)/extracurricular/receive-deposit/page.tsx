@@ -135,7 +135,7 @@ function EcReceiveDepositInner() {
                 <div className="space-y-6">
                     {mode === "voucher" && picked && (
                         <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                            {picked.full_name} · C.C. {picked.cc}
+                            {picked.full_name} · C.C. # {picked.cc}
                             {picked.class_name ? ` · ${picked.class_name}` : ""}
                         </p>
                     )}
@@ -322,7 +322,7 @@ function VoucherFinder({ onPick }: { onPick: (hit: EcVoucherSearchHit) => void }
                                 <div>
                                     <div className="text-sm font-semibold">{h.voucher_number}</div>
                                     <div className="text-xs text-zinc-500">
-                                        {h.full_name} · C.C. {h.student_id} · {h.class_name} · balance {ecRs(h.balance)}
+                                        {h.full_name} · C.C. # {h.student_id} · {h.class_name} · balance {ecRs(h.balance)}
                                     </div>
                                 </div>
                                 <EcStateBadge state={h.state} />

@@ -42,7 +42,7 @@ export function AuditLogSubjects({
   const parts =
     employees.length > 0
       ? [listOf(employees.map((e) => [e.name, e.code].filter(Boolean).join(" ") || `#${e.id}`), max)]
-      : [entityIds.length > 0 ? listOf(entityIds.map((id) => `#${id}`), max) : "", studentIds.length > 0 ? listOf(studentIds.map((cc) => `CC ${cc}`), max) : ""].filter(Boolean);
+      : [entityIds.length > 0 ? listOf(entityIds.map((id) => `#${id}`), max) : "", studentIds.length > 0 ? listOf(studentIds.map((cc) => `C.C. # ${cc}`), max) : ""].filter(Boolean);
   if (parts.length === 0) return null;
   const text = parts.join(" · ");
   return (
@@ -72,7 +72,7 @@ export function AuditLogSubjectLine({ log }: { log: AuditLog }) {
   }
 
   if (log.student_id) {
-    return <span className="text-[12px] font-medium tabular-nums text-brand">CC {log.student_id}</span>;
+    return <span className="text-[12px] font-medium tabular-nums text-brand">C.C. # {log.student_id}</span>;
   }
 
   return <span className="text-[12px] tabular-nums text-ink-3">#{log.entity_id}</span>;

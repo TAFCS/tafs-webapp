@@ -54,7 +54,7 @@ export default function TransferOrderPage() {
                     <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-100">
                         Transfer Order{" "}
                         <span className="text-xs bg-zinc-100 dark:bg-zinc-900 px-2 py-1 rounded-lg text-zinc-400">
-                            CC #{cc}
+                            C.C. # {cc}
                         </span>
                     </h1>
                 </div>

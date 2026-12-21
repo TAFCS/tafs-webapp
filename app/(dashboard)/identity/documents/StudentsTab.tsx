@@ -151,7 +151,7 @@ export function StudentsTab({
                             value={q}
                             onChange={(e) => setQ(e.target.value)}
                             onKeyDown={onKeyDown}
-                            placeholder="Name, GR, CC, B-Form or parent's phone"
+                            placeholder="Name, G.R. #, C.C. #, B-Form or parent's phone"
                             className="h-11 w-full rounded-2xl border border-zinc-200 bg-zinc-50 pl-9 pr-16 text-sm font-medium text-zinc-900 outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:focus:ring-indigo-950"
                             aria-label="Search students"
                         />
@@ -178,7 +178,7 @@ export function StudentsTab({
                         )}
                         {!debounced && recent.length === 0 && (
                             <p className="px-2 pb-3 text-xs leading-relaxed text-zinc-400">
-                                Type a name, GR number or CC. Arrow keys move through results, Enter opens one.
+                                Type a name, G.R. # or C.C. #. Arrow keys move through results, Enter opens one.
                             </p>
                         )}
                         <ul className="max-h-[60vh] space-y-0.5 overflow-y-auto" role="listbox">
@@ -210,7 +210,7 @@ export function StudentsTab({
                                             <span className="min-w-0 flex-1">
                                                 <span className="block truncate text-sm font-bold">{s.full_name}</span>
                                                 <span className={`block truncate text-[11px] ${selected ? "text-indigo-100" : "text-zinc-500"}`}>
-                                                    {s.gr_number ? `GR ${s.gr_number}` : `CC ${s.cc}`}
+                                                    {s.gr_number ? `G.R. # ${s.gr_number}` : `C.C. # ${s.cc}`}
                                                     {s.class_name ? ` · ${s.class_name}${s.section_name ? ` ${s.section_name}` : ""}` : ""}
                                                     {match && match !== "Name" ? ` · ${match}` : ""}
                                                 </span>

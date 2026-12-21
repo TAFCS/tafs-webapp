@@ -748,7 +748,7 @@ export default function QuickRegistrationPage() {
                                     <p className="text-[15px] font-black text-emerald-700">Record saved!</p>
                                     {generatedCc && (
                                         <p className="text-[13px] text-emerald-600 font-bold">
-                                            CC #{generatedCc} · Deposit slip opened
+                                            C.C. # {generatedCc} · Deposit slip opened
                                         </p>
                                     )}
                                 </div>

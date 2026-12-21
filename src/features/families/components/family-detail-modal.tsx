@@ -980,7 +980,7 @@ export function FamilyDetailModal({ familyId, onClose }: FamilyDetailModalProps)
                       className="h-8 px-3 text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-lg outline-none focus:border-indigo-500 text-zinc-800 dark:text-zinc-200 font-medium"
                     >
                       {family.students.map(s => (
-                        <option key={s.cc} value={s.cc}>{s.full_name} (CC {s.cc})</option>
+                        <option key={s.cc} value={s.cc}>{s.full_name} (C.C. # {s.cc})</option>
                       ))}
                     </select>
                   </div>
@@ -1230,7 +1230,7 @@ function StudentRow({ student }: { student: FamilyStudent }) {
             {studentName}
           </a>
           <p className="text-xs text-zinc-400">
-            CC: {student.cc} · {student.campuses?.campus_name ?? "No campus"}
+            C.C. # {student.cc} · {student.campuses?.campus_name ?? "No campus"}
           </p>
         </div>
       </div>

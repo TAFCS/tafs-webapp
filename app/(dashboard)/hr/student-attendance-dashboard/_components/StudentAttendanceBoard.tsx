@@ -227,7 +227,7 @@ function StudentSearch({ onSelect }: { onSelect: (cc: number) => void }) {
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200 truncate">{s.full_name}</p>
-                                            <p className="text-xs text-zinc-400">CC: {s.cc} · GR: {s.gr_number ?? "—"}</p>
+                                            <p className="text-xs text-zinc-400">C.C. # {s.cc} · G.R. # {s.gr_number ?? "—"}</p>
                                             <StudentMatchReason matchedOn={s.matched_on} className="mt-0.5" />
                                         </div>
                                         <ChevronRight className="h-4 w-4 text-zinc-300" />

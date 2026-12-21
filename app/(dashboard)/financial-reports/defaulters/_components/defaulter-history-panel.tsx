@@ -160,7 +160,7 @@ export function DefaulterAsOfPanel({
             <table className="w-full border-collapse text-sm">
               <thead className="bg-zinc-50 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-zinc-800">
                 <tr>
-                  {["CC", "GR", "Name", "Campus", "Class", "Section", "Status", "Behind", "Arrear months"].map((h) => (
+                  {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Status", "Behind", "Arrear months"].map((h) => (
                     <th key={h} className={th}>{h}</th>
                   ))}
                   <th className={thRight}>Arrears</th>
@@ -231,7 +231,7 @@ function ChangeTable({
           <table className="w-full border-collapse text-sm">
             <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
               <tr>
-                {["CC", "GR", "Name", "Campus", "Class", "Section", "Before", "After"].map((h) => (
+                {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Before", "After"].map((h) => (
                   <th key={h} className={th}>{h}</th>
                 ))}
                 <th className={thRight}>Arrears before</th>

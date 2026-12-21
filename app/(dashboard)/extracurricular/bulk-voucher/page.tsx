@@ -268,7 +268,7 @@ function EcBulkVoucherInner() {
                                         <tr key={`${r.cc}-${r.academic_year}`} className="border-t border-zinc-100 dark:border-zinc-900">
                                             <td className="py-2 px-3">
                                                 <div className="font-medium">{r.full_name}</div>
-                                                <div className="text-[11px] text-zinc-400">C.C. {r.cc}</div>
+                                                <div className="text-[11px] text-zinc-400">C.C. # {r.cc}</div>
                                             </td>
                                             <td className="py-2 px-3">{[r.class_name, r.section_name].filter(Boolean).join(" ")}</td>
                                             <td className="py-2 px-3">{r.academic_year}</td>
@@ -342,7 +342,7 @@ function EcBulkVoucherInner() {
                             </div>
                             {failed.slice(0, 50).map((f, i) => (
                                 <div key={`${f.cc}-${i}`}>
-                                    C.C. {f.cc}: {"reason" in f ? f.reason : ""}
+                                    C.C. # {f.cc}: {"reason" in f ? f.reason : ""}
                                 </div>
                             ))}
                         </div>

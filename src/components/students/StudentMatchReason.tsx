@@ -5,9 +5,9 @@
  * matches are self-explanatory and stay hidden.
  */
 
-export const STUDENT_SEARCH_PLACEHOLDER = "Search name, CC, GR, phone, CNIC or guardian…";
+export const STUDENT_SEARCH_PLACEHOLDER = "Search name, C.C. #, G.R. #, phone, CNIC or guardian…";
 
-const OBVIOUS = new Set(["C.C.", "Name"]);
+const OBVIOUS = new Set(["C.C. #", "Name"]);
 
 export function StudentMatchReason({ matchedOn, className = "" }: { matchedOn?: string | null; className?: string }) {
     if (!matchedOn || OBVIOUS.has(matchedOn)) return null;

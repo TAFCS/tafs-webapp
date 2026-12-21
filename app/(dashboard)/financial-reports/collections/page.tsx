@@ -296,7 +296,7 @@ function CollectionsSummary() {
                 names={studentNames}
                 campusId={f.campus.length === 1 ? f.campus[0] : undefined}
                 onAdd={(s) => {
-                  setStudentNames((prev) => ({ ...prev, [s.cc]: s.full_name ?? `CC ${s.cc}` }));
+                  setStudentNames((prev) => ({ ...prev, [s.cc]: s.full_name ?? `C.C. # ${s.cc}` }));
                   if (!studentIds.includes(s.cc)) set({ student: [...studentIds, s.cc] });
                 }}
                 onRemove={(cc) => set({ student: studentIds.filter((x) => x !== cc) })}
@@ -402,7 +402,7 @@ function CollectionsSummary() {
   );
 }
 
-const LEAD_HEADERS = ["Received on", "CC", "GR", "Name", "Class", "Method", "Fee months paid"];
+const LEAD_HEADERS = ["Received on", "C.C. #", "G.R. #", "Name", "Class", "Method", "Fee months paid"];
 const MONEY_HEADERS = ["Received", "Current month", "Defaulters", "Advance", "Late fee"];
 
 /**
@@ -591,7 +591,7 @@ function StudentSearch({
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          placeholder="Name, CC, GR number or parent phone"
+          placeholder="Name, C.C. #, G.R. # or parent phone"
           className="w-full h-10 pl-9 pr-3 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
         {open && query.trim().length > 0 && (
@@ -611,10 +611,10 @@ function StudentSearch({
                   className="w-full text-left px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-900 border-b border-zinc-100 dark:border-zinc-800 last:border-0"
                 >
                   <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {s.full_name ?? "—"} <span className="font-medium text-zinc-400">· CC {s.cc}</span>
+                    {s.full_name ?? "—"} <span className="font-medium text-zinc-400">· C.C. # {s.cc}</span>
                   </span>
                   <span className="block text-[11px] text-zinc-500">
-                    {[s.gr_number && `GR ${s.gr_number}`, s.classes?.description, s.sections?.description, s.campuses?.campus_name]
+                    {[s.gr_number && `G.R. # ${s.gr_number}`, s.classes?.description, s.sections?.description, s.campuses?.campus_name]
                       .filter(Boolean)
                       .join(" · ")}
                     {s.matched_on ? ` — ${s.matched_on}` : ""}
@@ -629,11 +629,11 @@ function StudentSearch({
         <div className="flex flex-wrap gap-1.5">
           {selected.map((cc) => (
             <span key={cc} className="inline-flex items-center gap-1 pl-2.5 pr-1 h-7 rounded-lg bg-primary/10 text-primary text-[11px] font-bold">
-              {names[cc] ? `${names[cc]} · CC ${cc}` : `CC ${cc}`}
+              {names[cc] ? `${names[cc]} · C.C. # ${cc}` : `C.C. # ${cc}`}
               <button
                 type="button"
                 onClick={() => onRemove(cc)}
-                aria-label={`Remove CC ${cc}`}
+                aria-label={`Remove C.C. # ${cc}`}
                 className="p-0.5 rounded hover:bg-primary/20"
               >
                 <X className="h-3 w-3" />

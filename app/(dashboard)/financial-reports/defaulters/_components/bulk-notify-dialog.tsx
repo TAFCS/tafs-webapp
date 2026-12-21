@@ -191,7 +191,7 @@ export function BulkNotifyDefaultersDialog({
                   {students.slice(0, 15).map((s) => (
                     <div key={s.cc} className="px-2.5 py-1.5 flex items-center justify-between gap-2">
                       <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
-                        {s.student_name} <span className="text-zinc-400 font-normal text-[11px]">(CC {s.cc})</span>
+                        {s.student_name} <span className="text-zinc-400 font-normal text-[11px]">(C.C. # {s.cc})</span>
                       </span>
                       {s.arrears_outstanding != null && (
                         <span className="font-bold text-zinc-600 dark:text-zinc-400 shrink-0">
@@ -265,7 +265,7 @@ export function BulkNotifyDefaultersDialog({
                   <div className="max-h-40 overflow-y-auto rounded-xl border border-rose-200 dark:border-rose-900/40 bg-rose-50/50 dark:bg-rose-950/20 p-2 space-y-1 text-xs">
                     {failures.map((f) => (
                       <div key={f.cc} className="flex items-start justify-between gap-2 text-rose-800 dark:text-rose-300">
-                        <span className="font-semibold truncate">{f.name} (CC {f.cc})</span>
+                        <span className="font-semibold truncate">{f.name} (C.C. # {f.cc})</span>
                         <span className="text-[11px] text-rose-600 dark:text-rose-400 shrink-0">{f.error}</span>
                       </div>
                     ))}

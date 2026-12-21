@@ -402,9 +402,9 @@ export default function ParentChangeRequestsPage() {
                                                             req.families.students.map((s: any) => (
                                                                 <span key={s.cc} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[10px] font-black text-zinc-600 dark:text-zinc-300">
                                                                     <School className="h-2.5 w-2.5 text-primary" />
-                                                                    CC {s.cc}
+                                                                    C.C. # {s.cc}
                                                                     {s.gr_number && (
-                                                                        <span className="text-zinc-400 dark:text-zinc-500 font-bold">· GR {s.gr_number}</span>
+                                                                        <span className="text-zinc-400 dark:text-zinc-500 font-bold">· G.R. # {s.gr_number}</span>
                                                                     )}
                                                                 </span>
                                                             ))
@@ -600,11 +600,11 @@ export default function ParentChangeRequestsPage() {
                                                                 const student = selectedRequest.families?.students?.find(
                                                                     (s: any) => s.cc === Number(selectedRequest.requested_data.student_cc)
                                                                 );
-                                                                return student ? student.full_name : `CC: ${selectedRequest.requested_data.student_cc}`;
+                                                                return student ? student.full_name : `C.C. # ${selectedRequest.requested_data.student_cc}`;
                                                             })()}
                                                         </h4>
                                                         <p className="text-[11px] text-zinc-500 font-medium mt-0.5">
-                                                            CC Code: <span className="font-bold text-primary">{selectedRequest.requested_data.student_cc}</span>
+                                                            C.C. # <span className="font-bold text-primary">{selectedRequest.requested_data.student_cc}</span>
                                                         </p>
                                                     </div>
                                                 </div>
@@ -651,7 +651,7 @@ export default function ParentChangeRequestsPage() {
                                                                 </span>
                                                             </div>
                                                             <span className="text-[10px] font-black text-zinc-400 shrink-0 ml-2">
-                                                                CC {s.cc}
+                                                                C.C. # {s.cc}
                                                             </span>
                                                         </div>
                                                     ))}

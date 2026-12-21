@@ -480,9 +480,9 @@ function NoticeBoardContent() {
                 const list = res.data?.data ?? res.data ?? [];
                 const match = list.find((s: any) => s.cc === cc);
                 if (match) resolved.push(match);
-                else resolved.push({ cc, full_name: `CC ${cc}`, gr_number: "" });
+                else resolved.push({ cc, full_name: `C.C. # ${cc}`, gr_number: "" });
             } catch {
-                resolved.push({ cc, full_name: `CC ${cc}`, gr_number: "" });
+                resolved.push({ cc, full_name: `C.C. # ${cc}`, gr_number: "" });
             }
         }
         setSelectedStudents(prev => [...prev, ...resolved]);
@@ -670,7 +670,7 @@ function NoticeBoardContent() {
                             value={boardQuery}
                             onChange={(e) => setBoardQuery(e.target.value)}
                             onKeyDown={(e) => { if (e.key === "Escape") setBoardQuery(""); }}
-                            placeholder="Search C.C., GR, family, class, title or text"
+                            placeholder="Search C.C. #, G.R. #, family, class, title or text"
                             aria-label="Search notices"
                             className="w-full h-8 pl-8 pr-8 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
                         />
@@ -950,7 +950,7 @@ function NoticeBoardContent() {
                                                     {studentSearchResults.map(s => (
                                                         <button
                                                             key={s.cc}
-                                                            onClick={() => addStudent({ cc: s.cc, full_name: s.full_name ?? `CC ${s.cc}`, gr_number: s.gr_number ?? "" })}
+                                                            onClick={() => addStudent({ cc: s.cc, full_name: s.full_name ?? `C.C. # ${s.cc}`, gr_number: s.gr_number ?? "" })}
                                                             disabled={selectedStudents.some(x => x.cc === s.cc)}
                                                             className="w-full text-left px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between disabled:opacity-40"
                                                         >
@@ -958,7 +958,7 @@ function NoticeBoardContent() {
                                                                 <span className="block text-sm font-medium text-zinc-800 dark:text-zinc-100">{s.full_name}</span>
                                                                 <StudentMatchReason matchedOn={s.matched_on} />
                                                             </span>
-                                                            <span className="text-xs text-zinc-400 shrink-0 ml-2">{s.gr_number ? `GR ${s.gr_number}` : `CC ${s.cc}`}</span>
+                                                            <span className="text-xs text-zinc-400 shrink-0 ml-2">{s.gr_number ? `G.R. # ${s.gr_number}` : `C.C. # ${s.cc}`}</span>
                                                         </button>
                                                     ))}
                                                 </div>
@@ -1217,8 +1217,8 @@ function NoticeBoardContent() {
                                                     <p className="text-zinc-500 font-medium mt-0.5">Family: <span className="font-bold">{s.household_name || "Unknown"}</span></p>
                                                 </div>
                                                 <div className="text-right">
-                                                    <p className="font-bold text-primary">CC {s.cc}</p>
-                                                    {s.gr_number && <p className="text-zinc-450 font-bold mt-0.5">GR {s.gr_number}</p>}
+                                                    <p className="font-bold text-primary">C.C. # {s.cc}</p>
+                                                    {s.gr_number && <p className="text-zinc-450 font-bold mt-0.5">G.R. # {s.gr_number}</p>}
                                                 </div>
                                             </div>
                                         ))}
@@ -1268,7 +1268,7 @@ function NoticeBoardContent() {
                                                     </div>
                                                     <div className="text-right flex flex-col items-end gap-1">
                                                         <div className="flex items-center gap-1.5">
-                                                            <span className="font-bold text-primary">CC {s.cc}</span>
+                                                            <span className="font-bold text-primary">C.C. # {s.cc}</span>
                                                             {s.read_at ? (
                                                                 <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 rounded font-black text-[9px] uppercase tracking-wider">READ</span>
                                                             ) : (
@@ -1278,7 +1278,7 @@ function NoticeBoardContent() {
                                                         {s.read_at ? (
                                                             <span className="text-[10px] text-zinc-400 font-medium">Read {formatDistanceToNow(new Date(s.read_at), { addSuffix: true })}</span>
                                                         ) : (
-                                                            s.gr_number && <span className="text-[10px] text-zinc-400 font-bold">GR {s.gr_number}</span>
+                                                            s.gr_number && <span className="text-[10px] text-zinc-400 font-bold">G.R. # {s.gr_number}</span>
                                                         )}
                                                     </div>
                                                 </div>

@@ -416,8 +416,8 @@ export default function BulkPromotePage() {
       } catch {
         toast.error(
           opts.aLevel
-            ? "Could not load suggested A-Level GR numbers."
-            : "Could not load suggested GR numbers for the destination campus.",
+            ? "Could not load suggested A-Level G.R. #s."
+            : "Could not load suggested G.R. #s for the destination campus.",
         );
       } finally {
         setGrSuggestionsLoading(false);
@@ -589,7 +589,7 @@ export default function BulkPromotePage() {
     // Warn if any entered IDs were not found but don't block
     const notFound = parsedStudentIds.filter((id) => resolvedIds.get(id) === "not_found");
     if (notFound.length > 0 && parsedStudentIds.length > 0) {
-      toast(`Warning: ${notFound.length} CC(s) not found in system: ${notFound.slice(0, 5).join(", ")}`, { icon: "⚠️" });
+      toast(`Warning: ${notFound.length} C.C. #s not found in system: ${notFound.slice(0, 5).join(", ")}`, { icon: "⚠️" });
     }
     return true;
   };
@@ -842,7 +842,7 @@ export default function BulkPromotePage() {
           {/* CC field with live resolution */}
           <div className="space-y-3">
             <label htmlFor="student-ids" className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
-              Specific CC Numbers{" "}
+              Specific C.C. #s{" "}
               <span className="text-zinc-400 font-normal">(optional — leave blank to target ALL students in the From Class)</span>
             </label>
             <textarea
@@ -868,7 +868,7 @@ export default function BulkPromotePage() {
                   {isResolvingIds ? (
                     <><RefreshCw className="h-3 w-3 animate-spin" /> Resolving students…</>
                   ) : (
-                    <><Search className="h-3 w-3" /> {parsedStudentIds.length} CC(s) entered — results below:</>
+                    <><Search className="h-3 w-3" /> {parsedStudentIds.length} C.C. #s entered — results below:</>
                   )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-1">
@@ -1003,15 +1003,15 @@ export default function BulkPromotePage() {
                         {isPromotingToALevel && (
                           <p className="w-full text-xs text-amber-800 dark:text-amber-200">
                             {destHasConfiguredSeries || selectedSourceCampus?.gr_prefix
-                              ? "Promoting to A-Level — each student not already in the A-Level class's G.R. series gets the next available GR in it (a sub-campus such as TAFSAL may have its own series). Review or edit below before submitting."
-                              : "Promoting to A-Level — each student gets the next available GR in the campus A- series (not a prefix of their old O-Level GR). Review or edit below before submitting."}
+                              ? "Promoting to A-Level — each student not already in the A-Level class's G.R. series gets the next available G.R. # in it (a sub-campus such as TAFSAL may have its own series). Review or edit below before submitting."
+                              : "Promoting to A-Level — each student gets the next available G.R. # in the campus A- series (not a prefix of their old O-Level G.R. #). Review or edit below before submitting."}
                           </p>
                         )}
                         {needsDestSeriesGr && !isPromotingToALevel && (
                           <p className="w-full text-xs text-amber-800 dark:text-amber-200">
                             {destHasConfiguredSeries
-                              ? `Moving to ${selectedToCampus?.campus_name ?? "another campus"} — each student from another campus whose GR is not in its ${selectedToCampus?.gr_prefix ?? ""}… series gets the next available GR in it. Campus will change to the target campus. Review or edit below before submitting.`
-                              : "Moving to Johar — each student from GKF/NN gets the next available GR in Johar's no-prefix series. Campus will change to the target campus. Review or edit below before submitting."}
+                              ? `Moving to ${selectedToCampus?.campus_name ?? "another campus"} — each student from another campus whose G.R. # is not in its ${selectedToCampus?.gr_prefix ?? ""}… series gets the next available G.R. # in it. Campus will change to the target campus. Review or edit below before submitting.`
+                              : "Moving to Johar — each student from GKF/NN gets the next available G.R. # in Johar's no-prefix series. Campus will change to the target campus. Review or edit below before submitting."}
                           </p>
                         )}
                         {needsAutoGr ? (
@@ -1079,10 +1079,10 @@ export default function BulkPromotePage() {
                     <table className="w-full text-sm">
                       <thead className="bg-zinc-50 dark:bg-zinc-900/60 text-xs text-zinc-500 dark:text-zinc-400 sticky top-0">
                         <tr>
-                          <th className="text-left px-4 py-3 font-medium">CC / ID</th>
+                          <th className="text-left px-4 py-3 font-medium">C.C. # / ID</th>
                           <th className="text-left px-4 py-3 font-medium">Full Name</th>
-                          <th className="text-left px-4 py-3 font-medium">GR Number</th>
-                          {showGrOverrides && <th className="text-left px-4 py-3 font-medium">New GR</th>}
+                          <th className="text-left px-4 py-3 font-medium">G.R. #</th>
+                          {showGrOverrides && <th className="text-left px-4 py-3 font-medium">New G.R. #</th>}
                           <th className="text-left px-4 py-3 font-medium">Current Class</th>
                           <th className="text-left px-4 py-3 font-medium">Section</th>
                           <th className="text-left px-4 py-3 font-medium">Campus</th>
@@ -1150,13 +1150,13 @@ export default function BulkPromotePage() {
               <table className="w-full text-sm">
                 <thead className="bg-zinc-50 dark:bg-zinc-900/60 text-xs text-zinc-500 dark:text-zinc-400">
                   <tr>
-                    <th className="text-left px-4 py-3 font-medium">CC</th>
+                    <th className="text-left px-4 py-3 font-medium">C.C. #</th>
                     <th className="text-left px-4 py-3 font-medium">Status</th>
                     <th className="text-left px-4 py-3 font-medium">Reason</th>
                     <th className="text-left px-4 py-3 font-medium">From Class</th>
                     <th className="text-left px-4 py-3 font-medium">To Class</th>
                     <th className="text-left px-4 py-3 font-medium">Campus</th>
-                    <th className="text-left px-4 py-3 font-medium">GR</th>
+                    <th className="text-left px-4 py-3 font-medium">G.R. #</th>
                     <th className="text-left px-4 py-3 font-medium">Academic Year</th>
                     <th className="text-left px-4 py-3 font-medium">Message</th>
                   </tr>
@@ -1385,7 +1385,7 @@ function ConfirmationModal({
             <div className="flex justify-between">
               <span className="text-zinc-500">Scope</span>
               <span className="font-medium">
-                {specificIds.length > 0 ? `${specificIds.length} specific CC(s)` : `All in class (${targetCount || "unknown"} found)`}
+                {specificIds.length > 0 ? `${specificIds.length} specific C.C. #s` : `All in class (${targetCount || "unknown"} found)`}
               </span>
             </div>
           </div>

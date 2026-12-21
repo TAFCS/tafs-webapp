@@ -809,7 +809,7 @@ export default function CalendarPage() {
                             <ul className="space-y-1">
                               {row.failures.map((f, i) => (
                                 <li key={`${f.student_cc}-${i}`} className="text-[11px] text-rose-800 dark:text-rose-200">
-                                  CC {f.student_cc}
+                                  C.C. # {f.student_cc}
                                   {f.student_name ? ` · ${f.student_name}` : ""}
                                   {f.reason ? ` — ${f.reason}` : ""}
                                 </li>

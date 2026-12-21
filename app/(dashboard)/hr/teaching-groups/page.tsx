@@ -614,7 +614,7 @@ function TeachingGroupCard({
                       {c.section && (
                         <span className="text-xs text-zinc-400">· {c.section}</span>
                       )}
-                      <span className="text-xs text-zinc-400 ml-auto">GR# {c.gr_number ?? "—"}</span>
+                      <span className="text-xs text-zinc-400 ml-auto">G.R. # {c.gr_number ?? "—"}</span>
                     </label>
                   ))}
                   {filteredCandidates.length === 0 && (

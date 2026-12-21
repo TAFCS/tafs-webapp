@@ -419,7 +419,7 @@ function DepositsReport() {
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
                 <tr>
-                  {["ID", "Date", "CC", "GR", "Name", "Campus", "Class", "Section", "Method", "Bank", "Reference", "Total", "Fee heads", "Late fee", "Surcharge"].map((h) => (
+                  {["ID", "Date", "C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Method", "Bank", "Reference", "Total", "Fee heads", "Late fee", "Surcharge"].map((h) => (
                     <th
                       key={h}
                       className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${["Total", "Fee heads", "Late fee", "Surcharge"].includes(h) ? "text-right" : "text-left"}`}

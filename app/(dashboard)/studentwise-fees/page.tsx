@@ -1382,7 +1382,7 @@ function StudentwiseFeeEditor() {
     // ── Saving ──────────────────────────────────────────────────────────
     const handleSave = async () => {
         if (!studentId.trim()) {
-            setSaveStatus({ type: "error", message: "Please enter a Computer Code before saving." });
+            setSaveStatus({ type: "error", message: "Please enter a C.C. # before saving." });
             return;
         }
 
@@ -1983,7 +1983,7 @@ function StudentwiseFeeEditor() {
                                         >
                                             <div className="flex min-w-0 flex-col items-start text-left">
                                                 <span className="text-[13px] font-semibold text-ink group-hover:text-brand transition-colors">{s.full_name}</span>
-                                                <span className="text-[12px] font-medium text-ink-3">GR: {s.gr_number || "N/A"}</span>
+                                                <span className="text-[12px] font-medium text-ink-3">G.R. # {s.gr_number || "N/A"}</span>
                                                 <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
                                             </div>
                                             <span className="text-[11px] font-semibold bg-fill text-ink-2 px-3 py-1 rounded-full group-hover:bg-brand group-hover:text-white transition-all">{s.cc}</span>
@@ -3453,7 +3453,7 @@ function StudentwiseFeeEditor() {
                         {/* Body */}
                         <div className="px-7 pb-6 space-y-4">
                             <p className="text-sm font-semibold text-ink-2">
-                                This will permanently perform the following actions for <span className="font-semibold text-ink">{searchQuery.split(/\s\(/)[0] || `Student CC ${studentId}`}</span>:
+                                This will permanently perform the following actions for <span className="font-semibold text-ink">{searchQuery.split(/\s\(/)[0] || `Student C.C. # ${studentId}`}</span>:
                             </p>
                             <ul className="space-y-2.5">
                                 {[

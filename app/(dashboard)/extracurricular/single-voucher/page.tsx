@@ -398,9 +398,9 @@ function EcSingleVoucherInner() {
                                                 <div className="flex-1">
                                                     <div className="flex items-center justify-between">
                                                         <p className="text-[14px] font-black text-zinc-900 dark:text-zinc-100">{res.full_name}</p>
-                                                        <span className="text-[10px] font-black bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-lg text-zinc-500">GR: {res.gr_number ?? "—"}</span>
+                                                        <span className="text-[10px] font-black bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-lg text-zinc-500">G.R. # {res.gr_number ?? "—"}</span>
                                                     </div>
-                                                    <p className="text-[11px] text-primary font-bold mt-0.5">COMPUTER CODE: {res.cc}</p>
+                                                    <p className="text-[11px] text-primary font-bold mt-0.5">C.C. # {res.cc}</p>
                                                     <StudentMatchReason matchedOn={res.matched_on} className="mt-0.5" />
                                                 </div>
                                             </button>
@@ -427,8 +427,8 @@ function EcSingleVoucherInner() {
                                                     <Building2 className="h-3 w-3" /> {student.campus_name}
                                                 </span>
                                             )}
-                                            <span className="px-3 py-1 rounded-full bg-primary/10 text-primary text-[10px] font-black uppercase tracking-tight">CC: {student.cc}</span>
-                                            <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-[10px] font-black uppercase tracking-tight">GR: {student.gr_number ?? "—"}</span>
+                                            <span className="px-3 py-1 rounded-full bg-primary/10 text-primary text-[10px] font-black uppercase tracking-tight">C.C. # {student.cc}</span>
+                                            <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-[10px] font-black uppercase tracking-tight">G.R. # {student.gr_number ?? "—"}</span>
                                             {student.class_name && (
                                                 <span className="px-3 py-1 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-500 text-[10px] font-black uppercase tracking-tight">
                                                     {student.class_name}
@@ -822,7 +822,7 @@ function EcSingleVoucherInner() {
                         <div className="px-7 py-4 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/20">
                             <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-bold">
                                 <span className="text-zinc-700 dark:text-zinc-300 font-black">{student.full_name}</span>
-                                <span className="text-primary">GR {student.gr_number ?? "—"}</span>
+                                <span className="text-primary">G.R. # {student.gr_number ?? "—"}</span>
                                 <span className="text-zinc-400">Fee Date: {previewGroup.fee_date}</span>
                                 <span className="text-zinc-400">Year: {year}</span>
                             </div>

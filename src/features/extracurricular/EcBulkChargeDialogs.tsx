@@ -377,8 +377,8 @@ function StudentCell({ name, cc, gr }: { name: string | null; cc: number; gr: st
         <div>
             <div className="font-medium text-zinc-800 dark:text-zinc-100">{name ?? `Student ${cc}`}</div>
             <div className="text-[11px] text-zinc-400">
-                C.C. {cc}
-                {gr ? ` · G.R. ${gr}` : ""}
+                C.C. # {cc}
+                {gr ? ` · G.R. # ${gr}` : ""}
             </div>
         </div>
     );

@@ -543,8 +543,8 @@ function IssuedDocuments() {
                                         <td className="py-2.5 px-3">
                                             <div className="font-semibold text-zinc-900 dark:text-zinc-100">{d.student_name}</div>
                                             <div className="text-xs text-zinc-500">
-                                                C.C. {d.cc}
-                                                {d.gr_number ? ` · G.R. ${d.gr_number}` : ""}
+                                                C.C. # {d.cc}
+                                                {d.gr_number ? ` · G.R. # ${d.gr_number}` : ""}
                                             </div>
                                         </td>
                                         <td className="py-2.5 px-3 text-xs">

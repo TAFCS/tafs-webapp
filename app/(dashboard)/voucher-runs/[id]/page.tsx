@@ -183,9 +183,9 @@ function RunDetail() {
     };
 
     const leaveOut = (cc: number, name: string) => {
-        const reason = window.prompt(`Leave ${name} (CC ${cc}) out of the ${run?.month} Run? They will get no voucher from it.\n\nReason:`);
+        const reason = window.prompt(`Leave ${name} (C.C. # ${cc}) out of the ${run?.month} Run? They will get no voucher from it.\n\nReason:`);
         if (!reason?.trim()) return;
-        void act(`ex-${cc}`, () => voucherRunsService.exclude(runId, cc, reason.trim()), `CC ${cc} left out`);
+        void act(`ex-${cc}`, () => voucherRunsService.exclude(runId, cc, reason.trim()), `C.C. # ${cc} left out`);
     };
 
     const closeRun = () => {
@@ -289,7 +289,7 @@ function RunDetail() {
                     <ul className="mt-3 divide-y divide-rose-100 dark:divide-rose-900/50">
                         {run.uncovered.map((u) => (
                             <li key={u.cc} className="flex items-center justify-between gap-3 py-2 text-sm">
-                                <span><span className="font-semibold">{u.student_name}</span> <span className="text-zinc-500">CC {u.cc} · {u.gr_number ?? "-"} · {u.campus_name} · {u.class_name}{u.section_name ? ` ${u.section_name}` : ""}</span></span>
+                                <span><span className="font-semibold">{u.student_name}</span> <span className="text-zinc-500">C.C. # {u.cc} · {u.gr_number ?? "-"} · {u.campus_name} · {u.class_name}{u.section_name ? ` ${u.section_name}` : ""}</span></span>
                                 {open && access.can("manage") && (
                                     <button onClick={() => leaveOut(u.cc, u.student_name)} disabled={busy === `ex-${u.cc}`} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50">
                                         <UserMinus className="h-3.5 w-3.5" /> Leave out
@@ -319,7 +319,7 @@ function RunDetail() {
                 <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 p-4 dark:border-zinc-800">
                     <div className="relative min-w-[16rem] flex-1">
                         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, CC or G.R." className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, C.C. # or G.R. #" className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
                     </div>
                     <FilterDropdown<RunStudentStatus>
                         label="Status" icon={Tag} placeholder="All statuses" value={statuses}
@@ -357,7 +357,7 @@ function RunDetail() {
                                     <tr key={s.cc}>
                                         <td className="px-4 py-2.5">
                                             <div className="font-semibold text-zinc-900 dark:text-zinc-100">{s.student_name}</div>
-                                            <div className="text-xs text-zinc-500">CC {s.cc} · {s.gr_number ?? "-"}</div>
+                                            <div className="text-xs text-zinc-500">C.C. # {s.cc} · {s.gr_number ?? "-"}</div>
                                         </td>
                                         <td className="px-4 py-2.5 text-xs text-zinc-600 dark:text-zinc-300">{s.campus_name} · {s.class_name}{s.section_name ? ` ${s.section_name}` : ""}</td>
                                         <td className="px-4 py-2.5">
@@ -378,12 +378,12 @@ function RunDetail() {
                                                 </button>
                                             )}
                                             {open && access.can("manage") && s.status === "EXCLUDED" && (
-                                                <button onClick={() => void act(`in-${s.cc}`, () => voucherRunsService.include(runId, s.cc), `CC ${s.cc} put back`)} disabled={busy === `in-${s.cc}`} className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 text-xs font-semibold text-zinc-600 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700">
+                                                <button onClick={() => void act(`in-${s.cc}`, () => voucherRunsService.include(runId, s.cc), `C.C. # ${s.cc} put back`)} disabled={busy === `in-${s.cc}`} className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 text-xs font-semibold text-zinc-600 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700">
                                                     <UserPlus className="h-3.5 w-3.5" /> Put back
                                                 </button>
                                             )}
                                             {!open && access.can("manage") && s.status === "HELD" && s.issue_attempts >= 3 && (
-                                                <button onClick={() => void act(`re-${s.cc}`, () => voucherRunsService.retry(runId, s.cc), `Retrying CC ${s.cc}`)} disabled={busy === `re-${s.cc}`} className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 text-xs font-semibold text-zinc-600 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700">
+                                                <button onClick={() => void act(`re-${s.cc}`, () => voucherRunsService.retry(runId, s.cc), `Retrying C.C. # ${s.cc}`)} disabled={busy === `re-${s.cc}`} className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 text-xs font-semibold text-zinc-600 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700">
                                                     <RotateCcw className="h-3.5 w-3.5" /> Retry
                                                 </button>
                                             )}

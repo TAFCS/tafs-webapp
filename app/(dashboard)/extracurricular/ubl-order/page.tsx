@@ -113,7 +113,7 @@ function EcUblOrderInner() {
             <EcPageHeader
                 icon={ListOrdered}
                 title="EC UBL Payment Order"
-                description="Which open extracurricular voucher UBL collects first when a family pays by the student's CC or 1Bill number."
+                description="Which open extracurricular voucher UBL collects first when a family pays by the student's C.C. # or 1Bill number."
                 actions={
                     data && order.length > 0 ? (
                         <>
@@ -133,7 +133,7 @@ function EcUblOrderInner() {
                 <ul className="space-y-1 list-disc ml-4">
                     <li>UBL always collects the school-fee voucher first. While one is pending (unpaid, expired unpaid, or not yet released), UBL is never shown an EC voucher.</li>
                     <li>After that, UBL collects these EC vouchers one at a time, top first, and moves to the next once one is paid in full.</li>
-                    <li>This works by the CC number at UBL and by the 1Bill consumer number; 1Bill adds its charge on top.</li>
+                    <li>This works by the C.C. # at UBL and by the 1Bill consumer number; 1Bill adds its charge on top.</li>
                     <li>A voucher issued after you save goes to the end, oldest first. A reissued voucher keeps its place.</li>
                 </ul>
             </div>

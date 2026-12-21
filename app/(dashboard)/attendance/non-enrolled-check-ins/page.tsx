@@ -338,8 +338,8 @@ function NonEnrolledCheckInsInner() {
                                         <td className="py-3 px-4">
                                             <div className="font-semibold text-zinc-900 dark:text-zinc-100">{r.full_name ?? "—"}</div>
                                             <div className="text-xs text-zinc-500">
-                                                C.C. {r.student_cc}
-                                                {r.gr_number ? ` · G.R. ${r.gr_number}` : ""}
+                                                C.C. # {r.student_cc}
+                                                {r.gr_number ? ` · G.R. # ${r.gr_number}` : ""}
                                                 {r.class_name ? ` · ${r.class_name}` : ""}
                                             </div>
                                         </td>

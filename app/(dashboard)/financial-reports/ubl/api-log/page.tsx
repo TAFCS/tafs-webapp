@@ -232,7 +232,7 @@ function UblApiLogContent() {
               <input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="CC, consumer number or UBL transaction id"
+                placeholder="C.C. #, consumer number or UBL transaction id"
                 className="h-11 w-full pl-9 pr-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
               />
             </div>

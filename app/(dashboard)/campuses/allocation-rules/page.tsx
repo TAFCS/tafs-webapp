@@ -684,7 +684,7 @@ export default function SectionAllocationRulesPage() {
                                 <input
                                     value={rosterSearch}
                                     onChange={(event) => setRosterSearch(event.target.value)}
-                                    placeholder="Search by student name, CC, or GR number"
+                                    placeholder="Search by student name, C.C. #, or G.R. #"
                                     className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-950"
                                 />
                             </div>
@@ -729,8 +729,8 @@ export default function SectionAllocationRulesPage() {
                                                         {student.student_full_name}
                                                     </div>
                                                     <div className="text-xs text-slate-500">
-                                                        CC {student.cc}
-                                                        {student.gr_number ? ` · GR ${student.gr_number}` : ""}
+                                                        C.C. # {student.cc}
+                                                        {student.gr_number ? ` · G.R. # ${student.gr_number}` : ""}
                                                         {student.campus ? ` · ${student.campus}` : ""}
                                                     </div>
                                                 </td>

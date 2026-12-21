@@ -18,7 +18,7 @@ export default function AdmissionOrderPage() {
                     <ArrowLeft className="h-6 w-6 text-zinc-500" />
                 </button>
                 <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-100">
-                    Admission Order <span className="text-xs bg-zinc-100 dark:bg-zinc-900 px-2 py-1 rounded-lg text-zinc-400">CC #{cc}</span>
+                    Admission Order <span className="text-xs bg-zinc-100 dark:bg-zinc-900 px-2 py-1 rounded-lg text-zinc-400">C.C. # {cc}</span>
                 </h1>
             </div>
 

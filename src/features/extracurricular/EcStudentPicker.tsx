@@ -57,8 +57,8 @@ export function EcStudentPicker({
                     <div className="min-w-0 flex-1">
                         <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{value.full_name ?? `Student ${value.cc}`}</div>
                         <div className="text-xs text-zinc-500 truncate">
-                            C.C. {value.cc}
-                            {value.gr_number ? ` · G.R. ${value.gr_number}` : ""}
+                            C.C. # {value.cc}
+                            {value.gr_number ? ` · G.R. # ${value.gr_number}` : ""}
                             {value.class_name ? ` · ${value.class_name}${value.section_name ? ` ${value.section_name}` : ""}` : ""}
                             {value.campus_name ? ` · ${value.campus_name}` : ""}
                         </div>
@@ -123,8 +123,8 @@ export function EcStudentPicker({
                             >
                                 <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{h.full_name}</div>
                                 <div className="text-xs text-zinc-500">
-                                    C.C. {h.cc}
-                                    {h.gr_number ? ` · G.R. ${h.gr_number}` : ""}
+                                    C.C. # {h.cc}
+                                    {h.gr_number ? ` · G.R. # ${h.gr_number}` : ""}
                                     {h.classes?.description ? ` · ${h.classes.description}${h.sections?.description ? ` ${h.sections.description}` : ""}` : ""}
                                     {h.campuses?.campus_name ? ` · ${h.campuses.campus_name}` : ""}
                                 </div>

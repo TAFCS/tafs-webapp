@@ -225,7 +225,7 @@ export default function PendingReleasePage() {
                     />
                     <div className="flex flex-col gap-1.5">
                         <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
-                            <Hash className="h-3 w-3" /> Student CC
+                            <Hash className="h-3 w-3" /> Student C.C. #
                         </label>
                         <input
                             type="text"
@@ -237,13 +237,13 @@ export default function PendingReleasePage() {
                     </div>
                     <div className="flex flex-col gap-1.5">
                         <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
-                            <Users className="h-3 w-3" /> GR Number
+                            <Users className="h-3 w-3" /> G.R. #
                         </label>
                         <input
                             type="text"
                             value={gr}
                             onChange={(e) => { setPage(1); setGr(e.target.value); }}
-                            placeholder="Search GR"
+                            placeholder="Search G.R. #"
                             className="h-11 px-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/10"
                         />
                     </div>
@@ -332,7 +332,7 @@ export default function PendingReleasePage() {
                                                     <td className="px-4 py-3 text-sm font-bold text-zinc-900 dark:text-zinc-100">#{v.id}</td>
                                                     <td className="px-4 py-3">
                                                         <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{v.students?.full_name}</p>
-                                                        <p className="text-[11px] text-zinc-400">CC {v.students?.cc} / GR {v.students?.gr_number || "N/A"}</p>
+                                                        <p className="text-[11px] text-zinc-400">C.C. # {v.students?.cc} / G.R. # {v.students?.gr_number || "N/A"}</p>
                                                     </td>
                                                     <td className="px-4 py-3 text-sm text-zinc-600 dark:text-zinc-400">
                                                         {v.campuses?.campus_name}

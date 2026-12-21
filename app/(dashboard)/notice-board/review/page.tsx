@@ -229,7 +229,7 @@ export default function NoticeReviewPage() {
                                 {post.targeted_students && post.targeted_students.length > 0 && (
                                     <p className="text-xs text-zinc-500">
                                         <span className="font-semibold">Students:</span>{" "}
-                                        {post.targeted_students.map(s => `${s.full_name} (GR ${s.gr_number || s.cc})`).join(", ")}
+                                        {post.targeted_students.map(s => `${s.full_name} (G.R. # ${s.gr_number || s.cc})`).join(", ")}
                                     </p>
                                 )}
 

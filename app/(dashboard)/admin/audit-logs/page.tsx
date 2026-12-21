@@ -268,7 +268,7 @@ export default function AdminAuditLogsPage() {
           </div>
 
           <div className="space-y-1">
-            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest pl-1">Student CC</label>
+            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest pl-1">Student C.C. #</label>
             <input
               type="number"
               placeholder="e.g. 5040"

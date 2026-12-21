@@ -794,7 +794,7 @@ function EcStudentChargesEditor() {
                                             >
                                                 <div className="flex min-w-0 flex-col items-start text-left">
                                                     <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{s.full_name}</span>
-                                                    <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">GR: {s.gr_number || "N/A"}</span>
+                                                    <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">G.R. # {s.gr_number || "N/A"}</span>
                                                     <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
                                                 </div>
                                                 <span className="text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full group-hover:bg-primary group-hover:text-white transition-all">{s.cc}</span>
@@ -933,7 +933,7 @@ function EcStudentChargesEditor() {
                         </p>
                         <p className="text-sm text-zinc-500 dark:text-zinc-400 font-medium leading-relaxed">
                             {!studentCc
-                                ? "Search for a student by name, C.C. or GR to view or customize their extracurricular charges."
+                                ? "Search for a student by name, C.C. # or G.R. # to view or customize their extracurricular charges."
                                 : hadSavedCharges
                                     ? `You have removed every charge for ${selectedYear}. Saving now removes them from this student.`
                                     : templateRows.length > 0

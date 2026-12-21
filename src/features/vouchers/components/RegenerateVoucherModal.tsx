@@ -171,7 +171,7 @@ export default function RegenerateVoucherModal({
                                 Regenerate voucher VCH-{voucher.id}
                             </h2>
                             <p className="text-xs text-ink-3">
-                                {voucher.students?.full_name} · CC-{studentCc}
+                                {voucher.students?.full_name} · C.C. # {studentCc}
                             </p>
                         </div>
                     </div>

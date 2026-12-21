@@ -153,7 +153,7 @@ function FeeMatrixReport() {
   const selectedCc = /^\d+$/.test(f.cc) ? Number(f.cc) : null;
   const setSelectedCc = (cc: number | null) => set({ cc: cc == null ? "" : String(cc) });
 
-  const [searchQuery, setSearchQuery] = useState(() => (selectedCc != null ? `CC: ${selectedCc}` : ""));
+  const [searchQuery, setSearchQuery] = useState(() => (selectedCc != null ? `C.C. # ${selectedCc}` : ""));
   const [searchResults, setSearchResults] = useState<StudentSearchResult[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
@@ -187,7 +187,7 @@ function FeeMatrixReport() {
       if (selectedCc != null) setSelectedCc(null);
       return;
     }
-    if (searchQuery.includes("CC:")) return;
+    if (searchQuery.includes("C.C. #")) return;
 
     setIsSearching(true);
     const timer = setTimeout(async () => {
@@ -205,7 +205,7 @@ function FeeMatrixReport() {
   }, [searchQuery]);
 
   const handleSelectStudent = (s: StudentSearchResult) => {
-    setSearchQuery(`${s.full_name ?? ""} (CC: ${s.cc})`);
+    setSearchQuery(`${s.full_name ?? ""} (C.C. # ${s.cc})`);
     setSelectedCc(s.cc);
     setShowSearchDropdown(false);
   };
@@ -407,7 +407,7 @@ function FeeMatrixReport() {
                       >
                         <div className="flex flex-col items-start text-left min-w-0">
                           <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{s.full_name}</span>
-                          <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">GR: {s.gr_number || "N/A"}</span>
+                          <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">G.R. # {s.gr_number || "N/A"}</span>
                           <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
                         </div>
                         <span className="text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-2.5 py-1 rounded-full group-hover:bg-primary group-hover:text-white transition-all">{s.cc}</span>
@@ -547,7 +547,7 @@ function FeeMatrixReport() {
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
                 <tr>
-                  {["CC", "GR", "Name", "Campus", "Class", "Section"].map((h) => (
+                  {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section"].map((h) => (
                     <th key={h} className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-left whitespace-nowrap">
                       {h}
                     </th>

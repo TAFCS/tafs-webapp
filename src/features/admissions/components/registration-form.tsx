@@ -951,7 +951,7 @@ export function RegistrationForm() {
         setIsDeletingRecord(true);
         try {
             await api.delete(`/v1/staff-editing/students/${prefillCc}/hard-delete`);
-            toast.success(`Quick Admission CC #${prefillCc} permanently deleted.`);
+            toast.success(`Quick Admission C.C. # ${prefillCc} permanently deleted.`);
             handleReset();
             router.push("/identity/students");
         } catch (error: any) {
@@ -1003,7 +1003,7 @@ export function RegistrationForm() {
     const enterLegacyMode = () => {
         if (prefillCc) {
             setPrefillCc(null);
-            toast("Quick Admission prefill cleared — legacy students use a paper-record CC.");
+            toast("Quick Admission prefill cleared — legacy students use a paper-record C.C. #.");
         }
         setIsLegacyMode(true);
     };
@@ -1102,7 +1102,7 @@ export function RegistrationForm() {
             }));
 
             setPrefillCc(cc);
-            toast.success(`Prefilled from Quick Admission CC #${cc}. Review and complete the remaining fields.`);
+            toast.success(`Prefilled from Quick Admission C.C. # ${cc}. Review and complete the remaining fields.`);
         } catch (error: any) {
             const status = error?.response?.status;
             toast.error(status === 404 ? "No quick admission found for this record." : "Failed to fetch quick admission details.");
@@ -1156,7 +1156,7 @@ export function RegistrationForm() {
             }
 
             if (isLegacyMode && !isLegacyCcGrValid()) {
-                setSubmitError("Enter the student's original Computer Code and G.R. Number in Office Records.");
+                setSubmitError("Enter the student's original C.C. # and G.R. # in Office Records.");
                 return;
             }
 
@@ -1187,14 +1187,14 @@ export function RegistrationForm() {
             if (parseLegacyCc() == null) {
                 const num = Number(legacyCc.trim());
                 if (num > 2147483647) {
-                    setSubmitError("Legacy student Computer Code cannot exceed 2,147,483,647.");
+                    setSubmitError("Legacy student C.C. # cannot exceed 2,147,483,647.");
                 } else {
-                    setSubmitError("Legacy student Computer Code must be a positive whole number.");
+                    setSubmitError("Legacy student C.C. # must be a positive whole number.");
                 }
                 return;
             }
             if (!legacyGr.trim()) {
-                setSubmitError("Legacy student G.R. Number is required.");
+                setSubmitError("Legacy student G.R. # is required.");
                 return;
             }
         }
@@ -1535,7 +1535,7 @@ export function RegistrationForm() {
                     {isLegacyMode && (
                         <>
                             <div>
-                                <label className="block text-[10px] font-black text-zinc-700 dark:text-zinc-300 mb-1 uppercase tracking-widest">Computer Code</label>
+                                <label className="block text-[10px] font-black text-zinc-700 dark:text-zinc-300 mb-1 uppercase tracking-widest">C.C. #</label>
                                 <input
                                     type="text"
                                     inputMode="numeric"
@@ -1546,7 +1546,7 @@ export function RegistrationForm() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-[10px] font-black text-zinc-700 dark:text-zinc-300 mb-1 uppercase tracking-widest">G.R. Number</label>
+                                <label className="block text-[10px] font-black text-zinc-700 dark:text-zinc-300 mb-1 uppercase tracking-widest">G.R. #</label>
                                 <div className="flex rounded border border-amber-300 dark:border-amber-800 overflow-hidden focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
                                     {currentCampusPrefix && (
                                         <span className="inline-flex items-center px-2.5 py-1.5 text-xs font-bold font-mono bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-r border-amber-300 dark:border-amber-800 select-none shrink-0">
@@ -1612,13 +1612,13 @@ export function RegistrationForm() {
                         </p>
                         {isLegacyMode && (
                             <p className="text-[11px] font-black text-amber-700 dark:text-amber-400 uppercase tracking-widest mt-1">
-                                Legacy student — enter original CC and G.R. They will be enrolled immediately.
+                                Legacy student — enter original C.C. # and G.R. #. They will be enrolled immediately.
                             </p>
                         )}
                         {prefillCc && !isLegacyMode && (
                             <div className="flex items-center gap-3 mt-1">
                                 <p className="text-[11px] font-black text-emerald-600 uppercase tracking-widest">
-                                    Completing Quick Admission CC #{prefillCc}
+                                    Completing Quick Admission C.C. # {prefillCc}
                                 </p>
                                 <button
                                     type="button"
@@ -1657,7 +1657,7 @@ export function RegistrationForm() {
                         ) : isLegacyMode ? (
                             <span
                                 className="flex items-center gap-2 px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-zinc-400 text-xs font-black uppercase tracking-wider cursor-not-allowed"
-                                title="Quick Admissions cannot be mixed with a legacy CC"
+                                title="Quick Admissions cannot be mixed with a legacy C.C. #"
                             >
                                 Pending Quick Admissions
                             </span>
@@ -3186,9 +3186,9 @@ export function RegistrationForm() {
                             </div>
                             <p className="text-emerald-700 mt-0.5">
                                 {isLegacyMode ? (
-                                    <>Enrolled with CC <span className="font-mono font-bold text-base">{submitSuccess.cc_number || submitSuccess.cc}</span> and GR <span className="font-mono font-bold text-base">{submitSuccess.gr_number || "—"}</span>.</>
+                                    <>Enrolled with C.C. # <span className="font-mono font-bold text-base">{submitSuccess.cc_number || submitSuccess.cc}</span> and G.R. # <span className="font-mono font-bold text-base">{submitSuccess.gr_number || "—"}</span>.</>
                                 ) : (
-                                    <>CC assigned: <span className="font-mono font-bold text-base">{submitSuccess.gr_number || submitSuccess.cc_number}</span>. The student record is now <span className="font-medium">PENDING</span> review.</>
+                                    <>C.C. # assigned: <span className="font-mono font-bold text-base">{submitSuccess.gr_number || submitSuccess.cc_number}</span>. The student record is now <span className="font-medium">PENDING</span> review.</>
                                 )}
                             </p>
                             {docFiling && <DocumentFilingReport state={docFiling} />}
@@ -3297,14 +3297,14 @@ export function RegistrationForm() {
                             <div>
                                 <p className="text-sm font-black text-zinc-900 dark:text-zinc-100 uppercase">Permanently Delete This Record</p>
                                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
-                                    This will permanently remove Quick Admission CC #{prefillCc} and all associated data. This cannot be undone.
+                                    This will permanently remove Quick Admission C.C. # {prefillCc} and all associated data. This cannot be undone.
                                 </p>
                             </div>
                         </div>
 
                         <div className="space-y-2">
                             <label className="block text-[10px] font-black text-rose-600 uppercase tracking-wider">
-                                Type CC <span className="font-mono">#{prefillCc}</span> to confirm
+                                Type C.C. # <span className="font-mono">{prefillCc}</span> to confirm
                             </label>
                             <input
                                 type="text"

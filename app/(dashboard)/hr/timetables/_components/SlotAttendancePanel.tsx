@@ -321,8 +321,8 @@ export function SlotAttendancePanel({
                         {row.student.full_name}
                       </span>
                       <span className="text-xs text-zinc-500">
-                        CC {row.student.cc}
-                        {row.student.gr_number ? ` · GR ${row.student.gr_number}` : ''}
+                        C.C. # {row.student.cc}
+                        {row.student.gr_number ? ` · G.R. # ${row.student.gr_number}` : ''}
                       </span>
                     </span>
                     <span

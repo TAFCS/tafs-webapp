@@ -40,7 +40,7 @@ function SiblingLink({ m, note }: { m: SiblingRef; note?: string }) {
     return (
         <div>
             <Link href={`/identity/students?cc=${m.cc}`} className="hover:text-primary">
-                {m.full_name || `CC ${m.cc}`}
+                {m.full_name || `C.C. # ${m.cc}`}
             </Link>
             <span className="text-zinc-400"> · {note ?? ([m.class_name, m.section].filter(Boolean).join(" ") || "—")}</span>
         </div>
@@ -127,11 +127,11 @@ export function CellStudentsPanel({
                                     <tr key={s.cc} className="border-t border-zinc-100 dark:border-zinc-800">
                                         <td className="px-4 py-2">
                                             <Link href={`/identity/students?cc=${s.cc}`} className="font-bold text-zinc-800 dark:text-zinc-200 hover:text-primary">
-                                                {s.full_name || `CC ${s.cc}`}
+                                                {s.full_name || `C.C. # ${s.cc}`}
                                             </Link>
                                             <div className="text-[11px] text-zinc-400">
-                                                CC {s.cc}
-                                                {s.gr_number ? ` · GR ${s.gr_number}` : ""} · {s.age}
+                                                C.C. # {s.cc}
+                                                {s.gr_number ? ` · G.R. # ${s.gr_number}` : ""} · {s.age}
                                             </div>
                                         </td>
                                         <td className="px-2 py-2 text-zinc-600 dark:text-zinc-400">

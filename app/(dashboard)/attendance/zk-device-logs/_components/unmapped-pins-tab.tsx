@@ -192,7 +192,7 @@ function SuggestedStudentCell({
                     {match.full_name}
                 </span>
                 <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
-                    <span className="font-mono">CC {match.cc}</span>
+                    <span className="font-mono">C.C. # {match.cc}</span>
                     {match.classes?.description ? ` · Class ${match.classes.description}` : ""}
                     {match.sections?.description ? ` · Sec ${match.sections.description}` : ""}
                 </span>

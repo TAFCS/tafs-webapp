@@ -17,7 +17,7 @@ export default function AdmissionOrderPage() {
           <div className="flex items-center justify-center h-full">
             <div className="text-center">
               <h2 className="text-2xl font-semibold text-gray-700 mb-2">Select a Student</h2>
-              <p className="text-gray-500">Use the sidebar to search and select a student by CC to view their admission order.</p>
+              <p className="text-gray-500">Use the sidebar to search and select a student by C.C. # to view their admission order.</p>
             </div>
           </div>
         )}

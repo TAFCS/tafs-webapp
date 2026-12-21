@@ -242,9 +242,9 @@ export function NeedsYouPanel({
                             {/* On phones the benefit and its status drop under the name. */}
                             <Link href={`/studentwise-fees?cc=${n.student_id}`} className={cx(rowCls, "group flex-wrap gap-y-1 sm:flex-nowrap")}>
                                 <span className="min-w-0 flex-1 basis-full sm:basis-0">
-                                    <span className="block truncate text-[13px] font-medium text-ink group-hover:text-brand">{n.student_name || `CC ${n.student_id}`}</span>
+                                    <span className="block truncate text-[13px] font-medium text-ink group-hover:text-brand">{n.student_name || `C.C. # ${n.student_id}`}</span>
                                     <span className={subCls}>
-                                        CC {n.student_id}
+                                        C.C. # {n.student_id}
                                         {n.current_class ? ` · ${n.current_class}` : ""} · until {n.until}
                                     </span>
                                 </span>
@@ -272,7 +272,7 @@ export function NeedsYouPanel({
                         <span className="min-w-0 flex-1">
                             <span className="block truncate text-[13px] font-medium text-ink">{n.student_name}</span>
                             <span className={subCls}>
-                                CC {n.student_id} · {n.current_class}
+                                C.C. # {n.student_id} · {n.current_class}
                             </span>
                         </span>
                         <button type="button" onClick={() => promotions.markDone(n)} disabled={promotions.processing === n.id} title="Mark this flag as done" className={buttonCls("secondary", "sm")}>

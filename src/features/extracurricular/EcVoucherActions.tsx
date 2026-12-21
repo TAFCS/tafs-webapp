@@ -78,7 +78,7 @@ function VoucherHeader({ v }: { v: EcVoucherDetail }) {
             <div>
                 <div className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-400">Student</div>
                 <div className="font-semibold">{v.student.full_name}</div>
-                <div className="text-xs text-zinc-500">C.C. {v.student.cc}</div>
+                <div className="text-xs text-zinc-500">C.C. # {v.student.cc}</div>
             </div>
             <div className="text-right">
                 <div className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-400">Balance</div>

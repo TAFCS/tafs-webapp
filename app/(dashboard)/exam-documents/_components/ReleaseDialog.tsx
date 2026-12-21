@@ -232,7 +232,7 @@ export function ReleaseDialog({
                                             <b className="block text-base leading-tight">{sample.full_name}</b>
                                             <span className="text-xs text-[#4C617F]">
                                                 {sample.class_name}
-                                                {sample.section_name ? ` – ${sample.section_name}` : ""} · C.C. {sample.cc}
+                                                {sample.section_name ? ` – ${sample.section_name}` : ""} · C.C. # {sample.cc}
                                             </span>
                                         </div>
                                         <time className="text-[11px] text-[#021A54]/45">now</time>

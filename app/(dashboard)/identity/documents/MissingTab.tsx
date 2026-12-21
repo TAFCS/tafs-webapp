@@ -108,7 +108,7 @@ export function MissingTab({
         setExporting(true);
         try {
             const all = await studentDocumentsService.missing({ q: params.get("mq") ?? undefined, campus_ids: campusIds, class_ids: classIds, section_ids: sectionIds, type_ids: typeIds, statuses, all: true });
-            const head = ["CC", "GR", "Name", "Campus", "Class", "Section", "Status", "On file", "Required", "Missing"];
+            const head = ["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Status", "On file", "Required", "Missing"];
             const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
             const lines = [head.map(cell).join(",")].concat(
                 all.items.map((r) => [r.cc, r.gr_number, r.full_name, r.campus_name, r.class_name, r.section_name, r.status, r.on_file, r.required, r.missing.map((m) => m.label).join("; ")].map(cell).join(",")),
@@ -143,7 +143,7 @@ export function MissingTab({
                         <input
                             value={q}
                             onChange={(e) => setQ(e.target.value)}
-                            placeholder="Name, GR or CC"
+                            placeholder="Name, G.R. # or C.C. #"
                             className="h-11 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-sm shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
                             aria-label="Search the report"
                         />
@@ -274,7 +274,7 @@ function Row({ row, onOpen }: { row: MissingRow; onOpen: () => void }) {
                 <span className="min-w-0">
                     <span className="block truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">{row.full_name}</span>
                     <span className="block truncate text-[11px] text-zinc-500">
-                        {row.gr_number ? `GR ${row.gr_number}` : `CC ${row.cc}`}
+                        {row.gr_number ? `G.R. # ${row.gr_number}` : `C.C. # ${row.cc}`}
                         <span className="md:hidden">{row.class_name ? ` · ${row.class_name} ${row.section_name ?? ""}` : ""}</span>
                     </span>
                 </span>

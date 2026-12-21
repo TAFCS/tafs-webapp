@@ -659,14 +659,14 @@ function DefaultersReport() {
             </label>
             <label className="flex flex-col gap-1.5">
               <span className={`${smallLabel} flex items-center gap-1.5`}>
-                <Search className="h-3 w-3" /> One student (CC)
+                <Search className="h-3 w-3" /> One student (C.C. #)
               </span>
               <input
                 type="text"
                 inputMode="numeric"
                 value={ccSearch}
                 onChange={(e) => set({ cc: e.target.value.replace(/\D/g, "") })}
-                placeholder="Student CC"
+                placeholder="Student C.C. #"
                 className="h-11 w-32 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
               />
             </label>
@@ -1069,8 +1069,8 @@ function StudentsTable({
               <td className={TD}>
                 <p className="font-bold text-zinc-900 dark:text-zinc-50">{row.student_name}</p>
                 <p className="text-[11px] text-zinc-400">
-                  CC {row.cc}
-                  {row.gr_number ? ` · GR ${row.gr_number}` : ""} · {row.campus}
+                  C.C. # {row.cc}
+                  {row.gr_number ? ` · G.R. # ${row.gr_number}` : ""} · {row.campus}
                 </p>
               </td>
               <td className={TD}>

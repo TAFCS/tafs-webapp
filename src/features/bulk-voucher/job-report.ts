@@ -95,7 +95,7 @@ export function downloadJobReportCsv(
 ) {
     const headers = [
         "Student Name",
-        "CC",
+        "C.C. #",
         "Status",
         "Notes",
         "Class / Section",

@@ -60,7 +60,7 @@ type SortKey = "class" | "gr" | "name" | "present" | "absent" | "excused" | "lat
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
     { value: "class",      label: "Class & Section" },
-    { value: "gr",         label: "GR Number" },
+    { value: "gr",         label: "G.R. #" },
     { value: "name",       label: "Name" },
     { value: "present",    label: "Present Days" },
     { value: "absent",     label: "Absent Days" },
@@ -406,7 +406,7 @@ export function StudentAttendanceCycleWidget() {
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search by name, GR, class..."
+                            placeholder="Search by name, G.R. #, class..."
                             className="h-9 w-64 pl-8 pr-8 border rounded-xl text-sm bg-white dark:bg-zinc-950 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
                         />
                         {search && (

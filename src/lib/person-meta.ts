@@ -25,7 +25,7 @@ export function personMetaLine(p: PersonMetaSource | null | undefined): string {
         return p.employee_code ? `Code ${p.employee_code}` : "";
     }
     return [
-        p.gr_number ? `GR ${p.gr_number}` : `CC #${p.cc}`,
+        p.gr_number ? `G.R. # ${p.gr_number}` : `C.C. # ${p.cc}`,
         // Labelled, because a bare "B" next to a class code reads as noise.
         p.classes?.description ? `Class ${p.classes.description}` : null,
         p.sections?.description ? `Sec ${p.sections.description}` : null,

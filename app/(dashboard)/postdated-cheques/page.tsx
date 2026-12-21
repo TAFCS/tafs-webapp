@@ -554,7 +554,7 @@ export default function PostdatedChequesPage() {
                                     >
                                         <div>
                                             <p className="font-bold text-zinc-900 dark:text-zinc-100">{s.full_name}</p>
-                                            <p className="text-[10px] text-zinc-400 mt-0.5">GR: {s.gr_number} · CC: {s.cc}</p>
+                                            <p className="text-[10px] text-zinc-400 mt-0.5">G.R. # {s.gr_number} · C.C. # {s.cc}</p>
                                             <StudentMatchReason matchedOn={s.matched_on} className="mt-0.5" />
                                         </div>
                                         {s.campuses && (
@@ -639,7 +639,7 @@ export default function PostdatedChequesPage() {
                                                 <div className="flex flex-col gap-0.5">
                                                     <span className="font-bold text-zinc-950 dark:text-zinc-100">{c.students?.full_name}</span>
                                                     <span className="text-[10px] text-violet-500 dark:text-violet-400 bg-violet-500/5 px-2 py-0.5 rounded w-fit font-black tracking-wider">
-                                                        CC-{c.students?.cc}
+                                                        C.C. # {c.students?.cc}
                                                     </span>
                                                 </div>
                                             </td>
@@ -758,7 +758,7 @@ export default function PostdatedChequesPage() {
                                         <div className="flex items-center justify-between p-4 bg-violet-500/5 border border-violet-500/20 rounded-2xl">
                                             <div>
                                                 <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{selectedModalStudent.full_name}</p>
-                                                <p className="text-[10px] text-zinc-500 font-semibold mt-0.5">CC-{selectedModalStudent.cc} · GR-{selectedModalStudent.gr_number}</p>
+                                                <p className="text-[10px] text-zinc-500 font-semibold mt-0.5">C.C. # {selectedModalStudent.cc} · G.R. # {selectedModalStudent.gr_number}</p>
                                             </div>
                                             <button
                                                 type="button"
@@ -801,7 +801,7 @@ export default function PostdatedChequesPage() {
                                                 >
                                                     <div>
                                                         <p className="font-bold text-zinc-900 dark:text-zinc-100">{s.full_name}</p>
-                                                        <p className="text-[10px] text-zinc-400 mt-0.5">GR: {s.gr_number} · CC: {s.cc}</p>
+                                                        <p className="text-[10px] text-zinc-400 mt-0.5">G.R. # {s.gr_number} · C.C. # {s.cc}</p>
                                                         <StudentMatchReason matchedOn={s.matched_on} className="mt-0.5" />
                                                     </div>
                                                 </button>
@@ -924,7 +924,7 @@ export default function PostdatedChequesPage() {
                                         Cheque: <span className="font-mono text-zinc-950 dark:text-zinc-100">{activeCheque.cheque_number}</span>
                                     </p>
                                     <p className="text-xs text-zinc-500 font-medium">
-                                        Student: {activeCheque.students?.full_name} (CC-{activeCheque.students?.cc})
+                                        Student: {activeCheque.students?.full_name} (C.C. # {activeCheque.students?.cc})
                                     </p>
                                     <p className="text-xs text-zinc-950 dark:text-zinc-100 font-black">
                                         Amount: Rs. {Number(activeCheque.amount).toLocaleString()}

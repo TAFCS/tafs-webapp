@@ -57,7 +57,7 @@ export function EntityCell({ log, muted = false }: { log: AuditLog; muted?: bool
             ) : (
                 <>
                     <span className="text-[12px] tabular-nums text-ink-3">#{log.entity_id}</span>
-                    {log.student_id ? <span className="text-[12px] font-medium tabular-nums text-brand">CC {log.student_id}</span> : null}
+                    {log.student_id ? <span className="text-[12px] font-medium tabular-nums text-brand">C.C. # {log.student_id}</span> : null}
                 </>
             )}
         </div>

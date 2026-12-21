@@ -37,7 +37,7 @@ export default function RegisterSelectionPage() {
                         </div>
                         <h2 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-700 transition-colors mb-3">Admission Form</h2>
                         <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed">
-                            Form #2. Comprehensive admission form requiring a pre-existing Computer Code (CC). Captures in-depth family backgrounds and agreements.
+                            Form #2. Comprehensive admission form requiring a pre-existing C.C. #. Captures in-depth family backgrounds and agreements.
                         </p>
                     </div>
                 </Link>
@@ -52,7 +52,7 @@ export default function RegisterSelectionPage() {
                         </div>
                         <h2 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-700 transition-colors mb-3">Admission Order</h2>
                         <p className="text-zinc-500 dark:text-zinc-400 text-sm leading-relaxed">
-                            Form #3. Generate and print official admission order documents for enrolled students using their Computer Code (CC).
+                            Form #3. Generate and print official admission order documents for enrolled students using their C.C. #.
                         </p>
                     </div>
                 </Link>

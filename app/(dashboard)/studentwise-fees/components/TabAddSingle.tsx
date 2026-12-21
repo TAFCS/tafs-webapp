@@ -195,7 +195,7 @@ export function TabAddSingle() {
                                         />
                                     </th>
                                     <th className="p-2 text-left font-semibold text-ink-3">Student</th>
-                                    <th className="p-2 text-left font-semibold text-ink-3">GR#</th>
+                                    <th className="p-2 text-left font-semibold text-ink-3">G.R. #</th>
                                     <th className="p-2 text-left font-semibold text-ink-3">Class</th>
                                     <th className="p-2 text-left font-semibold text-ink-3">Status</th>
                                 </tr>

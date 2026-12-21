@@ -235,7 +235,7 @@ export const movementService = {
 export const GLANCE_ACTIONS = [
     { id: "ADMITTED", label: "Admitted", hint: "By date of admission, in the class joined" },
     { id: "SOFT_ADMISSION", label: "Soft admission", hint: "Form #1 registered" },
-    { id: "ENROLLED", label: "Enrolled", hint: "Soft admission confirmed with a GR number" },
+    { id: "ENROLLED", label: "Enrolled", hint: "Soft admission confirmed with a G.R. #" },
     { id: "READMITTED", label: "Readmitted", hint: "Came back after leaving, as a new admission" },
     { id: "REINSTATED", label: "Reinstated", hint: "A departure undone" },
     { id: "TRANSFERRED", label: "Transferred", hint: "Moved to another campus" },

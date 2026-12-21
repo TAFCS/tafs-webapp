@@ -38,7 +38,7 @@ export function AuditLogEntityCell({ log, muted = false }: { log: AuditLog; mute
           <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">#{log.entity_id}</span>
           {log.student_id ? (
             <span className="text-[10px] font-mono text-blue-500 bg-blue-50 dark:bg-blue-950/30 px-1 rounded">
-              CC {log.student_id}
+              C.C. # {log.student_id}
             </span>
           ) : null}
         </>

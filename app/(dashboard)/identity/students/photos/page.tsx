@@ -51,8 +51,8 @@ const STATUS_META: Record<BulkPhotoStatus | "too_large", { label: string; tone: 
     uploaded: { label: "Uploaded", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" },
     already_uploaded: { label: "Already uploaded", tone: "bg-zinc-100 text-zinc-600 border-zinc-200" },
     invalid_name: { label: "Bad file name", tone: "bg-amber-50 text-amber-700 border-amber-200" },
-    not_found: { label: "No such CC", tone: "bg-red-50 text-red-700 border-red-200" },
-    duplicate_cc: { label: "CC used twice", tone: "bg-amber-50 text-amber-700 border-amber-200" },
+    not_found: { label: "No such C.C. #", tone: "bg-red-50 text-red-700 border-red-200" },
+    duplicate_cc: { label: "C.C. # used twice", tone: "bg-amber-50 text-amber-700 border-amber-200" },
     error: { label: "Failed", tone: "bg-red-50 text-red-700 border-red-200" },
     too_large: { label: "Over 10 MB", tone: "bg-amber-50 text-amber-700 border-amber-200" },
 };
@@ -264,7 +264,7 @@ export default function BulkStudentPhotosPage() {
                     </Link>
                     <h1 className="text-[22px] font-black tracking-tight text-zinc-900 mt-1">Bulk photo upload</h1>
                     <p className="text-[13px] text-zinc-500 mt-0.5 max-w-2xl">
-                        Name each photo by the student&apos;s CC, for example <code className="font-mono text-zinc-700">1234.jpg</code> or{" "}
+                        Name each photo by the student&apos;s C.C. #, for example <code className="font-mono text-zinc-700">1234.jpg</code> or{" "}
                         <code className="font-mono text-zinc-700">1234.png</code>. Each one becomes the student&apos;s current photo, and their
                         previous photos stay in their photo progression.
                     </p>
@@ -451,7 +451,7 @@ export default function BulkStudentPhotosPage() {
                                                 <td className="px-4 py-2 font-mono text-[12px] text-zinc-700">
                                                     {it.file.name}
                                                     {!NAME_RULE.test(it.file.name) && (
-                                                        <div className="text-[10px] text-amber-600 font-sans">Rename to the CC, e.g. 1234.jpg</div>
+                                                        <div className="text-[10px] text-amber-600 font-sans">Rename to the C.C. #, e.g. 1234.jpg</div>
                                                     )}
                                                 </td>
                                                 <td className="px-4 py-2">
@@ -459,12 +459,12 @@ export default function BulkStudentPhotosPage() {
                                                         <>
                                                             <div className="font-bold text-zinc-900 uppercase text-[12px]">{r.student.full_name}</div>
                                                             <div className="text-[11px] font-mono text-zinc-500">
-                                                                CC {r.cc}
-                                                                {r.student.gr_number ? ` · GR ${r.student.gr_number}` : ""}
+                                                                C.C. # {r.cc}
+                                                                {r.student.gr_number ? ` · G.R. # ${r.student.gr_number}` : ""}
                                                             </div>
                                                         </>
                                                     ) : (
-                                                        <span className="text-zinc-400">{r.cc ? `CC ${r.cc}` : "—"}</span>
+                                                        <span className="text-zinc-400">{r.cc ? `C.C. # ${r.cc}` : "—"}</span>
                                                     )}
                                                 </td>
                                                 <td className="px-4 py-2 text-[12px] text-zinc-600">

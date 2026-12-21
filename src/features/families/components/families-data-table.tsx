@@ -177,7 +177,7 @@ export function FamiliesDataTable({
                     ? Number(createSelectedStudent.core.cc_number)
                     : createSelectedStudent.id;
                 if (!cc) {
-                    setCreateError("Could not determine student CC number.");
+                    setCreateError("Could not determine student C.C. #.");
                     setIsCreating(false);
                     return;
                 }
@@ -492,7 +492,7 @@ export function FamiliesDataTable({
                                         </>
                                     ) : (
                                         <>
-                                            Search for a student by <strong>name or CC number</strong>. The system will automatically build a family household using their existing guardian records (father, mother, address, home phone).
+                                            Search for a student by <strong>name or C.C. #</strong>. The system will automatically build a family household using their existing guardian records (father, mother, address, home phone).
                                         </>
                                     )}
                                 </p>
@@ -567,7 +567,7 @@ export function FamiliesDataTable({
                                         <input
                                             type="text"
                                             className="w-full pl-9 pr-4 py-2.5 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 text-sm bg-white dark:bg-zinc-900 transition-all"
-                                            placeholder="Search by name, CC number or GR..."
+                                            placeholder="Search by name, C.C. # or G.R. #..."
                                             value={createStudentSearch}
                                             onChange={e => { setCreateStudentSearch(e.target.value); setCreateSelectedStudent(null); }}
                                         />
@@ -593,7 +593,7 @@ export function FamiliesDataTable({
                                                     >
                                                         <div>
                                                             <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase">{name}</p>
-                                                            <p className="text-[10px] text-zinc-400 font-medium mt-0.5">CC: {cc ?? '—'}</p>
+                                                            <p className="text-[10px] text-zinc-400 font-medium mt-0.5">C.C. # {cc ?? '—'}</p>
                                                         </div>
                                                         {currentFamily ? (
                                                             <span className="text-[9px] font-bold text-amber-600 bg-amber-50 border border-amber-100 px-2 py-0.5 rounded-full shrink-0">Has family</span>
@@ -616,7 +616,7 @@ export function FamiliesDataTable({
                                                 <p className="text-xs font-bold text-violet-800 dark:text-violet-200 uppercase">
                                                     {createSelectedStudent.core?.full_name ?? `${createSelectedStudent.core?.first_name} ${createSelectedStudent.core?.last_name}`}
                                                 </p>
-                                                <p className="text-[10px] text-violet-500 font-medium">CC: {createSelectedStudent.core?.cc_number ?? '—'}</p>
+                                                <p className="text-[10px] text-violet-500 font-medium">C.C. # {createSelectedStudent.core?.cc_number ?? '—'}</p>
                                             </div>
                                             <button
                                                 type="button"
@@ -798,7 +798,7 @@ function AssignChildModal({
                             <input
                                 type="text"
                                 className="w-full pl-9 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-1 border-zinc-300 dark:border-zinc-700 focus:ring-primary focus:border-primary text-sm shadow-sm bg-white dark:bg-zinc-950"
-                                placeholder="Search by name, CC, or GR..."
+                                placeholder="Search by name, C.C. #, or G.R. #..."
                                 value={studentSearch}
                                 onChange={e => setStudentSearch(e.target.value)}
                             />

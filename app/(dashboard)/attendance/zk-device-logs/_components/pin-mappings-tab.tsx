@@ -589,7 +589,7 @@ export function PinMappingsTab({ active }: { active: boolean }) {
                         <input
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
-                            placeholder="Search PIN, name, GR, code or device…"
+                            placeholder="Search PIN, name, G.R. #, code or device…"
                             className="w-72 pl-9 pr-3 py-1.5 text-sm border border-zinc-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
                         />
                     </div>
@@ -626,7 +626,7 @@ export function PinMappingsTab({ active }: { active: boolean }) {
                         <p className="text-sm">{query.trim() ? `No mapping matches “${query.trim()}”.` : "No PIN mappings yet."}</p>
                         <p className="text-xs text-zinc-400 max-w-sm text-center">
                             {query.trim()
-                                ? "Try the PIN Lookup tab — it also searches scan history, device name hints and people whose CC or GR number equals the PIN."
+                                ? "Try the PIN Lookup tab — it also searches scan history, device name hints and people whose C.C. # or G.R. # equals the PIN."
                                 : "Map device PINs to staff or students from the “Unmapped PINs” tab once scans start arriving."}
                         </p>
                     </div>

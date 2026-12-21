@@ -286,7 +286,7 @@ function UblCollectionsContent() {
               <input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Transaction id, CC, student, voucher or receipt"
+                placeholder="Transaction id, C.C. #, student, voucher or receipt"
                 className="h-11 w-full pl-9 pr-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
               />
             </div>
@@ -399,7 +399,7 @@ function UblCollectionsContent() {
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
                 <tr>
-                  {["Status", "Date", "UBL transaction id", "Channel", "CC", "Student", "Voucher", "Receipt", "Booked", "UBL settled", "Difference"].map((h) => (
+                  {["Status", "Date", "UBL transaction id", "Channel", "C.C. #", "Student", "Voucher", "Receipt", "Booked", "UBL settled", "Difference"].map((h) => (
                     <th
                       key={h}
                       className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${["Booked", "UBL settled", "Difference"].includes(h) ? "text-right" : "text-left"}`}

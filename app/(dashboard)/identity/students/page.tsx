@@ -33,8 +33,8 @@ interface ColumnOption {
 
 const STUDENT_COLUMNS: ColumnOption[] = [
     { key: "student_name", label: "Student Name" },
-    { key: "cc", label: "CC" },
-    { key: "gr", label: "GR" },
+    { key: "cc", label: "C.C. #" },
+    { key: "gr", label: "G.R. #" },
     { key: "cnic", label: "Student CNIC" },
     { key: "dob", label: "Date of Birth" },
     { key: "gender", label: "Gender" },
@@ -330,8 +330,8 @@ function StudentCard({ student, onClick }: { student: Student; onClick: () => vo
                         <StatusBadge status={c.enrollment_status} />
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span className="text-[11px] text-zinc-400 font-mono font-bold">CC {c.cc_number}</span>
-                        {c.gr_number && <span className="text-[11px] text-zinc-400 font-mono font-bold">GR {c.gr_number}</span>}
+                        <span className="text-[11px] text-zinc-400 font-mono font-bold">C.C. # {c.cc_number}</span>
+                        {c.gr_number && <span className="text-[11px] text-zinc-400 font-mono font-bold">G.R. # {c.gr_number}</span>}
                         {c.cnic && <span className="text-[11px] text-zinc-400 font-mono font-bold">CNIC {c.cnic}</span>}
                         {c.primary_guardian_cnic && <span className="text-[11px] text-zinc-400 font-mono font-bold">G.CNIC {c.primary_guardian_cnic}</span>}
                     </div>
@@ -777,7 +777,7 @@ function DirectoryContent() {
                         <button
                             type="button"
                             onClick={() => { setUniformPhotoPending((on) => !on); setPage(1); }}
-                            title="New students (after CC 7525) still on their admission photo, or with no photo"
+                            title="New students (after C.C. # 7525) still on their admission photo, or with no photo"
                             className={`flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold rounded-xl transition-colors ${uniformPhotoPending
                                     ? "text-amber-800 bg-amber-100 hover:bg-amber-200"
                                     : "text-zinc-600 bg-white border border-zinc-200 hover:bg-zinc-50"

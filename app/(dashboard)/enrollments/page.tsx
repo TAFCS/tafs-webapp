@@ -188,7 +188,7 @@ export default function EnrollmentsPage() {
 
     const handleConfirmEnroll = async () => {
         if (!selectedStudent || !finalGr || !finalHouseId) {
-            toast.error("Please provide GR number and House");
+            toast.error("Please provide G.R. # and House");
             return;
         }
 
@@ -284,7 +284,7 @@ export default function EnrollmentsPage() {
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-zinc-400 group-focus-within:text-primary transition-colors" />
                         <input
                             type="text"
-                            placeholder="Search by name or CC..."
+                            placeholder="Search by name or C.C. #..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="w-full pl-12 pr-4 py-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all font-medium h-11"
@@ -348,7 +348,7 @@ export default function EnrollmentsPage() {
                                         {candidate.full_name}
                                     </h3>
                                     <p className="text-zinc-500 dark:text-zinc-400 text-sm font-medium mb-4">
-                                        Candidate CC #{candidate.cc}
+                                        Candidate C.C. # {candidate.cc}
                                     </p>
 
                                     <div className="grid grid-cols-1 gap-2">
@@ -501,7 +501,7 @@ export default function EnrollmentsPage() {
                                         {/* GR Number Field */}
                                         <div className="space-y-2">
                                             <div className="flex items-center justify-between ml-1">
-                                                <label className="text-xs font-black uppercase tracking-wider text-zinc-500">Assigned GR Number</label>
+                                                <label className="text-xs font-black uppercase tracking-wider text-zinc-500">Assigned G.R. #</label>
                                                 <span className="text-[10px] font-black text-primary uppercase tracking-widest bg-primary/10 px-2 py-0.5 rounded-full">Recommended</span>
                                             </div>
                                             <div className="relative">
@@ -520,7 +520,7 @@ export default function EnrollmentsPage() {
                                             </div>
                                             {suggestions?.min_gr && (
                                                 <p className="text-[10px] text-zinc-400 font-bold ml-1 italic">
-                                                    Minimum GR for this campus is <span className="text-zinc-500">{suggestions.min_gr}</span>. Sequence integrity is enforced.
+                                                    Minimum G.R. # for this campus is <span className="text-zinc-500">{suggestions.min_gr}</span>. Sequence integrity is enforced.
                                                 </p>
                                             )}
                                         </div>
@@ -650,7 +650,7 @@ export default function EnrollmentsPage() {
 
                             <div className="bg-zinc-50 dark:bg-zinc-900 rounded-[30px] p-6 space-y-4 mb-8 border border-zinc-100 dark:border-zinc-800">
                                 <div className="flex justify-between items-center text-xs font-black uppercase tracking-wider">
-                                    <span className="text-zinc-400">GR Number</span>
+                                    <span className="text-zinc-400">G.R. #</span>
                                     <span className="text-zinc-900 dark:text-zinc-100">{enrolledReport?.gr_number}</span>
                                 </div>
                                 <div className="flex justify-between items-center text-xs font-black uppercase tracking-wider">

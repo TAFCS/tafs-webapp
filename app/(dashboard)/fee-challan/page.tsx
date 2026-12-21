@@ -1146,11 +1146,11 @@ export default function FeeChallanGenerator() {
                             {res.full_name}
                           </p>
                           <span className="text-[12px] font-semibold bg-fill px-2 py-0.5 rounded-lg text-ink-3">
-                            GR: {res.gr_number}
+                            G.R. # {res.gr_number}
                           </span>
                         </div>
                         <p className="text-[11px] text-brand font-semibold mt-0.5">
-                          COMPUTER CODE: {res.cc}
+                          C.C. # {res.cc}
                         </p>
                         <StudentMatchReason matchedOn={res.matched_on} className="mt-0.5" />
                       </div>
@@ -1178,10 +1178,10 @@ export default function FeeChallanGenerator() {
                         <Building2 className="h-3 w-3" /> {student.campus}
                       </span>
                       <span className="px-3 py-1 rounded-full bg-brand-tint text-brand text-[12px] font-semibold tracking-tight">
-                        CC: {student.cc}
+                        C.C. # {student.cc}
                       </span>
                       <span className="px-3 py-1 rounded-full bg-ok-tint text-ok text-[12px] font-semibold tracking-tight">
-                        GR: {student.gr_number}
+                        G.R. # {student.gr_number}
                       </span>
                     </div>
                   </div>
@@ -1547,7 +1547,7 @@ export default function FeeChallanGenerator() {
             <div className="px-7 py-4 border-b border-line bg-sunken">
               <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-semibold">
                 <span className="text-ink-2 font-semibold">{student?.student_full_name}</span>
-                <span className="text-brand">GR {student?.gr_number}</span>
+                <span className="text-brand">G.R. # {student?.gr_number}</span>
                 <span className="text-ink-3">Fee Date: {contentPreviewFeeDate}</span>
                 <span className="text-ink-3">Year: {academicYear}</span>
               </div>

@@ -549,8 +549,8 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                                         <td className="py-2.5 px-3 align-top">
                                             <div className="font-semibold text-zinc-900 dark:text-zinc-100">{r.full_name}</div>
                                             <div className="text-xs text-zinc-500">
-                                                C.C. {r.cc}
-                                                {r.gr_number ? ` · G.R. ${r.gr_number}` : ""}
+                                                C.C. # {r.cc}
+                                                {r.gr_number ? ` · G.R. # ${r.gr_number}` : ""}
                                                 {r.discipline ? ` · ${r.discipline}` : ""}
                                                 {r.student_status !== "ENROLLED" ? ` · ${r.student_status.toLowerCase()}` : ""}
                                             </div>
@@ -1102,7 +1102,7 @@ function OverrideModal({ scheduleId, row, onClose, onDone }: { scheduleId: numbe
                             <ShieldAlert className="h-5 w-5 text-amber-500" /> Issue although dues are outstanding
                         </p>
                         <p className="text-sm text-zinc-500 mt-1">
-                            {row.full_name} (C.C. {row.cc}) owes <b className="text-red-600">{rs(row.owed)}</b> in fees dated on or before {fmtDate(row.fee_date)}
+                            {row.full_name} (C.C. # {row.cc}) owes <b className="text-red-600">{rs(row.owed)}</b> in fees dated on or before {fmtDate(row.fee_date)}
                             {row.not_billed_owed > 0 ? `, ${rs(row.not_billed_owed)} of it never billed` : ""}. The reason and your name are recorded on the document and in the
                             activity log.
                         </p>

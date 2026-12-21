@@ -296,7 +296,7 @@ function EcReportsInner() {
                             </button>,
                             <span key="s">
                                 {v.student.full_name}
-                                <span className="block text-[11px] text-zinc-400">C.C. {v.student.cc}</span>
+                                <span className="block text-[11px] text-zinc-400">C.C. # {v.student.cc}</span>
                             </span>,
                             `${v.class_name}${v.section_name ? ` ${v.section_name}` : ""}`,
                             ecDate(v.expiry_date),
@@ -324,7 +324,7 @@ function EcReportsInner() {
                             <span key="s">
                                 {p.student.full_name}
                                 <span className="block text-[11px] text-zinc-400">
-                                    C.C. {p.student.cc} · {p.class_name}
+                                    C.C. # {p.student.cc} · {p.class_name}
                                     {p.section_name ? ` ${p.section_name}` : ""}
                                 </span>
                             </span>,
