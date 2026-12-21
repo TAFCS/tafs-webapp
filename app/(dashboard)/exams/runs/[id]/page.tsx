@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Copy, Loader2, RotateCcw, Trash2, Undo2, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { ExamMaximumDialog } from "@/components/exams/ExamMaximumDialog";
 import { StatusChip } from "@/components/exams/StatusChip";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import {
@@ -326,6 +327,10 @@ function RunRowView({
     const [end, setEnd] = useState(mine?.end_time ?? "");
     const [marks, setMarks] = useState(row.max_marks != null ? String(row.max_marks) : "");
     const [countsAs, setCountsAs] = useState(row.counts_as != null ? String(row.counts_as) : "");
+    const [editingMaximum, setEditingMaximum] = useState(false);
+    const markParts = rows.filter((r) => row.mark_part_ids?.includes(r.node_id));
+    const owner = rows.find((r) => r.mark_part_ids?.includes(row.node_id));
+    const needsBatch = owner && (owner.marks_editable || owner.partial_marks);
     const [opening, setOpening] = useState(false);
     // Follow the saved values without remounting, so focus stays where the user moved it.
     const savedDate = mine?.paper_date ?? "";
@@ -479,7 +484,25 @@ function RunRowView({
                 ) : null}
             </td>
             <td className="px-3 py-2 text-right">
-                {row.marks_editable ? (
+                {markParts.length ? (
+                    <div className="flex flex-col items-end gap-1">
+                        <span className="text-sm font-semibold" title={scaled ? breakdown : undefined}>
+                            {row.partial_marks ? "Incomplete" : row.total != null ? fmtMarks(row.total) : "—"}
+                        </span>
+                        {canManage && campusId == null && (
+                            <button type="button" onClick={() => setEditingMaximum(true)}
+                                aria-label={`Set max marks for ${row.name}`}
+                                className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+                                {row.total == null ? "Set marks" : row.max_marks != null ? "Edit total" : "Edit split"}
+                            </button>
+                        )}
+                        {editingMaximum && <ExamMaximumDialog subject={row} parts={markParts} onSave={onSave} onClose={() => setEditingMaximum(false)} />}
+                    </div>
+                ) : needsBatch ? (
+                    <span className="text-xs text-zinc-500">
+                        {row.max_marks != null ? fmtMarks(row.max_marks) : owner.max_marks != null ? "Included" : "—"}
+                    </span>
+                ) : row.marks_editable ? (
                     <input
                         type="number"
                         min={1}
@@ -500,7 +523,7 @@ function RunRowView({
                 ) : null}
             </td>
             <td className="px-3 py-2 text-right">
-                {row.counts_as_editable ? (
+                {row.counts_as_editable && !needsBatch ? (
                     <input
                         type="number"
                         min={0.5}

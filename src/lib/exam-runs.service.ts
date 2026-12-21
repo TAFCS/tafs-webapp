@@ -67,6 +67,8 @@ export interface RunRow {
     weight_suggestion: { node_id: number; counts_as: number }[] | null;
     total: number | null;
     marks_editable: boolean;
+    mark_part_ids: number[];
+    partial_marks: boolean;
     own_slot: RunSlot | null;
     campus_slot: RunSlot | null;
     effective: { paper_date: string; start_time: string | null; end_time: string | null; source: "own" | "campus" | "parent"; paper_node_id: number } | null;
@@ -90,7 +92,7 @@ export interface RunDetail {
 }
 
 export interface CheckWarning {
-    code: "MISSING_MARKS" | "COUNTS_AS_NO_MARKS" | "NO_DATE" | "OVERLAP" | "SUNDAY" | "CLOSED_DAY";
+    code: "PARTIAL_MARKS" | "MISSING_MARKS" | "COUNTS_AS_NO_MARKS" | "NO_DATE" | "OVERLAP" | "SUNDAY" | "CLOSED_DAY";
     message: string;
     node_id?: number;
     campus_id?: number | null;
