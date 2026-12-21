@@ -144,7 +144,8 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
     };
 
     const byId = useMemo(() => new Map((detail?.rows ?? []).map((r) => [r.node_id, r])), [detail]);
-    const campusName = detail?.campuses.find((c) => c.id === campusId)?.name;
+    const shownCampus = campusId ?? detail?.campus_id ?? null;
+    const campusName = detail?.campuses.find((c) => c.id === shownCampus)?.name;
 
     if (loading && !detail) {
         return <div className="flex items-center gap-2 p-6 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
@@ -231,22 +232,22 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
 
             {detail.campuses.length > 1 && (
                 <div className="flex flex-wrap items-center gap-1 rounded-xl bg-zinc-100 p-1 text-sm font-semibold dark:bg-zinc-800" role="tablist" aria-label="Campus">
-                    {[{ id: null as number | null, name: "All campuses" }, ...detail.campuses].map((c) => (
+                    {(access.partialClass ? detail.campuses : [{ id: null as number | null, name: "All campuses" }, ...detail.campuses]).map((c) => (
                         <button
                             key={c.id ?? "all"}
                             role="tab"
-                            aria-selected={campusId === c.id}
+                            aria-selected={shownCampus === c.id}
                             onClick={() => setCampusId(c.id)}
-                            className={`rounded-lg px-3 py-1.5 ${campusId === c.id ? "bg-white text-indigo-700 shadow-sm dark:bg-zinc-900" : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300"}`}
+                            className={`rounded-lg px-3 py-1.5 ${shownCampus === c.id ? "bg-white text-indigo-700 shadow-sm dark:bg-zinc-900" : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300"}`}
                         >
                             {c.name}
                         </button>
                     ))}
                 </div>
             )}
-            {campusId != null && (
+            {shownCampus != null && (
                 <p className="text-xs text-zinc-500">
-                    Showing {campusName}. Only dates and times can change here; ticks and marks are the same at every campus. A date set here is {campusName}&apos;s own.
+                    Showing {campusName}. {canManage && "Only dates and times can change here."}
                 </p>
             )}
 
@@ -273,7 +274,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                                     key={`${r.node_id}:${campusId ?? "all"}`}
                                     row={r}
                                     paperName={r.effective?.source === "parent" ? byId.get(r.effective.paper_node_id)?.name : undefined}
-                                    campusId={campusId}
+                                    campusId={shownCampus}
                                     canManage={canManage}
                                     rows={detail.rows}
                                     onSave={save}
