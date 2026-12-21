@@ -16,6 +16,8 @@ export const DEPOSITS_SCHEMA = {
   to: { kind: "text" },
   method: { kind: "list" },
   bank: { kind: "list" },
+  // TAFSD-813: picked students (C.C. #s), as on Collections.
+  student: { kind: "ids" },
   // Consolidated Recoveries dialog.
   rc_month: { kind: "text", default: "fee", allowed: ["fee", "deposit"] },
   rc_breakdown: { kind: "flag" },

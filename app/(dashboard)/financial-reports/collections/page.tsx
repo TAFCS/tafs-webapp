@@ -1,19 +1,18 @@
 "use client";
 
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, Landmark, LayoutDashboard, Loader2, Search, Tags, X } from "lucide-react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Banknote, Landmark, LayoutDashboard, Loader2, Tags } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
 import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
-import { studentsService, type SimpleStudentSearchResult } from "@/lib/students.service";
-import { useDebounce } from "@/hooks/use-debounce";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar, DateRange, ExportButton } from "../_components/report-filter-bar";
+import { StudentPick } from "../_components/student-pick";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
@@ -115,7 +114,6 @@ function CollectionsSummary() {
   const toDate = f.to || today;
   const buckets = f.money as Bucket[];
   const studentIds = f.student;
-  const [studentNames, setStudentNames] = useState<Record<number, string>>({});
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -291,15 +289,11 @@ function CollectionsSummary() {
               />
             </div>
             <div className="w-full">
-              <StudentSearch
-                selected={studentIds}
-                names={studentNames}
+              <StudentPick
+                id="collections-student-search"
+                value={studentIds}
+                onChange={(next) => set({ student: next })}
                 campusId={f.campus.length === 1 ? f.campus[0] : undefined}
-                onAdd={(s) => {
-                  setStudentNames((prev) => ({ ...prev, [s.cc]: s.full_name ?? `C.C. # ${s.cc}` }));
-                  if (!studentIds.includes(s.cc)) set({ student: [...studentIds, s.cc] });
-                }}
-                onRemove={(cc) => set({ student: studentIds.filter((x) => x !== cc) })}
               />
             </div>
           </>
@@ -514,134 +508,5 @@ function MoneyCell({ value }: { value: number }) {
     <td className={`px-4 py-3 text-right tabular-nums ${value ? "text-zinc-700 dark:text-zinc-200" : "text-zinc-300 dark:text-zinc-600"}`}>
       {value ? formatRs(value) : "—"}
     </td>
-  );
-}
-
-/**
- * Rule 2: a server-side student search (students/search-simple, which merges
- * the caller's scope). Picked students narrow the report; the list is scoped
- * again on the server either way.
- */
-function StudentSearch({
-  selected,
-  names,
-  campusId,
-  onAdd,
-  onRemove,
-}: {
-  selected: number[];
-  names: Record<number, string>;
-  campusId?: number;
-  onAdd: (s: SimpleStudentSearchResult) => void;
-  onRemove: (cc: number) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const debounced = useDebounce(query.trim(), 350);
-  // The hits remember which query they answer, so "still searching" is derived, not set.
-  const [hits, setHits] = useState<{ q: string; items: SimpleStudentSearchResult[] } | null>(null);
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (debounced.length < 2) return;
-    let cancelled = false;
-    studentsService
-      .searchSimple({ q: debounced, campus_id: campusId })
-      .then((items) => {
-        if (!cancelled) setHits({ q: debounced, items });
-      })
-      .catch(() => {
-        if (!cancelled) setHits({ q: debounced, items: [] });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debounced, campusId]);
-
-  const searching = debounced.length >= 2 && hits?.q !== debounced;
-  const results = hits?.q === debounced ? hits.items : [];
-
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, []);
-
-  const typing = query.trim() !== debounced || searching;
-  let status: string | null = null;
-  if (query.trim().length > 0 && query.trim().length < 2) status = "Keep typing: at least 2 characters.";
-  else if (query.trim().length >= 2 && typing) status = "Searching…";
-  else if (debounced.length >= 2 && results.length === 0) status = `No student found for "${debounced}".`;
-
-  return (
-    <div className="space-y-2">
-      <label htmlFor="collections-student-search" className="block text-[11px] font-black uppercase tracking-wide text-zinc-500">
-        Student
-      </label>
-      <div ref={boxRef} className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
-        <input
-          id="collections-student-search"
-          type="search"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          placeholder="Name, C.C. #, G.R. # or parent phone"
-          className="w-full h-10 pl-9 pr-3 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-primary/30"
-        />
-        {open && query.trim().length > 0 && (
-          <div className="absolute z-20 mt-1 w-full max-h-72 overflow-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg">
-            {status ? (
-              <p className="px-3 py-3 text-xs font-medium text-zinc-400">{status}</p>
-            ) : (
-              results.map((s) => (
-                <button
-                  key={s.cc}
-                  type="button"
-                  onClick={() => {
-                    onAdd(s);
-                    setQuery("");
-                    setOpen(false);
-                  }}
-                  className="w-full text-left px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-900 border-b border-zinc-100 dark:border-zinc-800 last:border-0"
-                >
-                  <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {s.full_name ?? "—"} <span className="font-medium text-zinc-400">· C.C. # {s.cc}</span>
-                  </span>
-                  <span className="block text-[11px] text-zinc-500">
-                    {[s.gr_number && `G.R. # ${s.gr_number}`, s.classes?.description, s.sections?.description, s.campuses?.campus_name]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    {s.matched_on ? ` — ${s.matched_on}` : ""}
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        )}
-      </div>
-      {selected.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {selected.map((cc) => (
-            <span key={cc} className="inline-flex items-center gap-1 pl-2.5 pr-1 h-7 rounded-lg bg-primary/10 text-primary text-[11px] font-bold">
-              {names[cc] ? `${names[cc]} · C.C. # ${cc}` : `C.C. # ${cc}`}
-              <button
-                type="button"
-                onClick={() => onRemove(cc)}
-                aria-label={`Remove C.C. # ${cc}`}
-                className="p-0.5 rounded hover:bg-primary/20"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }

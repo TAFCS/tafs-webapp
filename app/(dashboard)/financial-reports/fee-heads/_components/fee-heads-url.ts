@@ -34,6 +34,8 @@ export const FEE_HEADS_SCHEMA = {
   from: { kind: "text" },
   to: { kind: "text" },
   fee_status: { kind: "list", allowed: FEE_STATUSES.map((s) => s.id) },
+  // TAFSD-813: picked students (C.C. #s), as on Collections.
+  student: { kind: "ids" },
   view: { kind: "text", default: "heads", allowed: VIEW_OPTIONS.map((v) => v.id) },
   // By student export options.
   breakdown: { kind: "flag" },

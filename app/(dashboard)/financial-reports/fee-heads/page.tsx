@@ -10,6 +10,7 @@ import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar, DateRange, ExportButton, Segmented, Toggle } from "../_components/report-filter-bar";
+import { StudentPick } from "../_components/student-pick";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { groupParam } from "../_components/export-dialog";
@@ -185,6 +186,7 @@ function FeeHeadsReport() {
     from_date: fromDate,
     to_date: toDate,
     status: f.fee_status.length ? f.fee_status.join(",") : undefined,
+    student_id: f.student.length ? f.student.join(",") : undefined,
   }), [f, fromDate, toDate]);
   const buildParams = useCallback(() => ({ ...filterParams, view }), [filterParams, view]);
 
@@ -375,8 +377,19 @@ function FeeHeadsReport() {
             />
           </div>
         }
+        more={
+          <div className="w-full">
+            <StudentPick
+              id="fee-heads-student-search"
+              value={f.student}
+              onChange={(next) => set({ student: next })}
+              campusId={f.campus.length === 1 ? f.campus[0] : undefined}
+            />
+          </div>
+        }
+        moreActive={f.student.length > 0}
         whoActive={f.fee_status.length > 0}
-        onClear={() => set({ fee_status: [] })}
+        onClear={() => set({ fee_status: [], student: [] })}
         show={
           <>
             <Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={(v) => set({ view: v })} />
