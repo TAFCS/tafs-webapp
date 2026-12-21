@@ -111,9 +111,12 @@ function Marks({ id }: { id: number }) {
     return <div className="space-y-5">
         <PageHeader eyebrow="Exams / Checker" title="Enter marks" actions={back}
             subtitle={roster ? `${roster.name} · ${roster.className} · ${roster.year}` : "Student marks"} />
+        {!!roster?.incompleteSubjects?.length && <p role="alert" className="text-sm text-warn">
+            Marks entry is blocked for {roster.incompleteSubjects.join(", ")}. In exam setup, set a maximum for every examined part or use one subject total.
+        </p>}
         {error ? <p role="alert">{error} <Button onClick={() => load()}>Reload</Button></p>
             : !roster ? <p role="status">Loading roster…</p>
-            : !paper ? <p>Set a maximum mark on an examined subject or paper to start entering marks.</p>
+            : !paper ? roster.incompleteSubjects?.length ? null : <p>Set a maximum mark on an examined subject or paper to start entering marks.</p>
             : <>
                 <Panel className="space-y-4 p-4">
                     <div className="grid gap-3 md:grid-cols-2">

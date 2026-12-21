@@ -13,6 +13,7 @@ export type Roster = {
     name: string;
     className: string;
     year: string;
+    incompleteSubjects?: string[];
     papers: Paper[];
     paper: Paper | null;
     rows: MarkRow[];
