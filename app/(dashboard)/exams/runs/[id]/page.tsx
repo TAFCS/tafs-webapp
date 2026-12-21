@@ -191,6 +191,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {access.can("marks.check") && <Link href={`/exams/runs/${id}/marks`} className={btnGhost}>Enter marks</Link>}
                     <Link href={`/exams/runs/${id}/timetable`} className={btnGhost}>
                         <CalendarDays className="h-4 w-4" /> Timetable
                     </Link>

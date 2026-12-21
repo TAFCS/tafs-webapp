@@ -1,3 +1,4 @@
+import type { Roster } from "./checker-marks";
 import api from "./api";
 
 /**
@@ -169,6 +170,9 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.dat
 const campusParam = (campusId?: number | null) => (campusId ? { campus_id: campusId } : {});
 
 export const examRunsService = {
+    marks: (id: number, node?: number) => data<Roster>(api.get(`/v1/exam-runs/${id}/marks`, { params: { node } })),
+    saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
+        data<{ saved: number }>(api.put(`/v1/exam-runs/${id}/marks`, body)),
     overview: (year?: string) => data<ExamOverview>(api.get("/v1/exam-runs/overview", { params: year ? { year } : {} })),
     treeRuns: (treeId: number) => data<TreeRuns>(api.get(`/v1/exam-runs/trees/${treeId}`)),
     create: (tree_id: number, name: string) => data<RunDetail>(api.post("/v1/exam-runs", { tree_id, name })),
