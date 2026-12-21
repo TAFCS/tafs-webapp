@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ClipboardPen, Plus, Settings2 } from "lucide-react";
+import { CalendarCheck, ClipboardPen, Plus, Settings2 } from "lucide-react";
 import toast from "react-hot-toast";
 import {
     AllFiltersButton,
@@ -61,6 +61,7 @@ const strs = (v: string | null) => (v ?? "").split(",").filter(Boolean);
 function ApplicationsPage() {
     const access = useAdmissionTestsAccess();
     const canBook = access.can("book");
+    const canRecord = access.can("record_results");
     const router = useRouter();
     const pathname = usePathname();
     const params = useSearchParams();
@@ -202,6 +203,12 @@ function ApplicationsPage() {
             subtitle="Children booked for a Saturday admission test, their slips and where each one stands."
             actions={
                 <>
+                    {canRecord && (
+                        <Link href="/admission-tests/test-day" className={buttonCls("secondary")}>
+                            <CalendarCheck className="h-4 w-4" aria-hidden />
+                            Test day
+                        </Link>
+                    )}
                     <Link href="/admission-tests/settings" className={buttonCls("secondary")}>
                         <Settings2 className="h-4 w-4" aria-hidden />
                         Settings
@@ -389,6 +396,7 @@ function ApplicationsPage() {
                     key={openId}
                     id={openId}
                     canBook={canBook}
+                    canOverride={access.can("override")}
                     onClose={() => setParams({ app: null })}
                     onOpen={(id) => setParams({ app: String(id) })}
                     onChanged={() => setReload((r) => r + 1)}

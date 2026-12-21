@@ -200,7 +200,27 @@ export interface SetupSnapshot {
     booked_at: string;
 }
 
+export interface Score {
+    obtained: number;
+    max: number;
+    /** Null until every mark is in. */
+    percent: number | null;
+    missing: string[];
+    /** Only with a pass mark and every mark in. A person still decides. */
+    suggestion: "PASSED" | "FAILED" | null;
+}
+
+export interface SubjectMark {
+    subject_id: number;
+    name: string;
+    max_marks: number;
+    marks: number | null;
+}
+
 export interface Application extends ApplicationRow {
+    offered_class: { id: number; code: string; name: string } | null;
+    marks: SubjectMark[];
+    score: Score | null;
     is_overseas: boolean;
     venue: string | null;
     result_note: string | null;
@@ -243,6 +263,34 @@ function filterParams(f: ApplicationFilters): Record<string, string> {
     return out;
 }
 
+// ─── TAFSD-751: test day ────────────────────────────────────────────────────
+
+export interface RosterRow {
+    id: number;
+    app_no: string;
+    full_name: string;
+    gender: string | null;
+    status: ApplicationStatus;
+    is_retake: boolean;
+    photo_url: string | null;
+    campus: { id: number; name: string };
+    class: { id: number; code: string };
+    discipline: string | null;
+    offered_class: { id: number; code: string } | null;
+    result_note: string | null;
+    result_mode: ResultMode;
+    pass_mark: number | null;
+    subjects: SubjectMark[];
+    score: Score | null;
+}
+
+export interface Roster {
+    date: string;
+    today: string;
+    classes: { id: number; code: string }[];
+    rows: RosterRow[];
+}
+
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 
 export const admissionTestsService = {
@@ -282,6 +330,20 @@ export const admissionTestsService = {
             ? data<ApplicationRow[]>(api.get("/v1/admission-tests/applications/search-simple", { params: { q: q.trim(), ...filterParams(f) } }))
             : Promise.resolve([]),
     getApplication: (id: number) => data<Application>(api.get(`/v1/admission-tests/applications/${id}`)),
+    // TAFSD-751
+    roster: (date: string, campusIds: number[]) =>
+        data<Roster>(api.get("/v1/admission-tests/test-day/roster", { params: { date, ...(campusIds.length ? { campus_id: campusIds.join(",") } : {}) } })),
+    /** `reason` only to change a recorded result (needs “Change a recorded result”). */
+    saveMarks: (id: number, marks: { subject_id: number; marks: number | null }[], reason?: string) =>
+        data<Application>(api.put(`/v1/admission-tests/applications/${id}/marks`, { marks, ...(reason ? { reason } : {}) })),
+    recordResult: (id: number, body: { result: "PASSED" | "FAILED"; offered_class_id?: number | null; note?: string | null; reason?: string }) =>
+        data<Application>(api.post(`/v1/admission-tests/applications/${id}/result`, body)),
+    markAbsent: (id: number, reason?: string) => data<Application>(api.post(`/v1/admission-tests/applications/${id}/absent`, reason ? { reason } : {})),
+    /** No date: the next open Saturday by the campus's rule. */
+    rebook: (id: number, testDate?: string) => data<Application>(api.post(`/v1/admission-tests/applications/${id}/rebook`, testDate ? { test_date: testDate } : {})),
+    close: (id: number, note: string) => data<Application>(api.post(`/v1/admission-tests/applications/${id}/close`, { note })),
+    reopen: (id: number) => data<Application>(api.post(`/v1/admission-tests/applications/${id}/reopen`, {})),
+
     /** The test slip PDF. */
     slip: async (id: number) => {
         const res = await api.get(`/v1/admission-tests/applications/${id}/slip`, { responseType: "blob" });
