@@ -134,9 +134,9 @@ export function StudentFeesPrintButton({
             onClick={print}
             disabled={busy || disabled}
             title={disabled && disabledReason ? disabledReason : "Print this student's fee schedule on A4"}
-            className={className ?? "inline-flex items-center gap-2 px-6 h-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-600 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all active:scale-95 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"}
+            className={className ?? "inline-flex items-center gap-2 px-6 h-10 bg-canvas border border-line rounded-xl text-xs font-semibold text-ink-2 hover:bg-sunken transition-all disabled:opacity-50 disabled:cursor-not-allowed"}
         >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5 text-primary" />}
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5 text-brand" />}
             {busy ? "Preparing…" : "Print A4"}
         </button>
     );

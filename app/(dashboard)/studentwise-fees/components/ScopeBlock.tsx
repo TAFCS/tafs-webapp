@@ -78,16 +78,16 @@ export function ScopeBlock({
     );
 
     const sel =
-        "w-full h-10 px-3 appearance-none bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all cursor-pointer";
+        "w-full h-10 px-3 appearance-none bg-sunken border border-line rounded-xl text-sm font-medium text-ink focus:outline-none focus:border-brand transition-all cursor-pointer";
 
     return (
         <div className="space-y-3">
-            <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Scope</p>
+            <p className="text-[12px] font-semibold text-ink-3">Scope</p>
             <div className={`grid gap-3 ${hideCampusSelect ? "grid-cols-2" : "grid-cols-3"}`}>
                 {/* Campus */}
                 {!hideCampusSelect && (
                     <div className="relative">
-                        <label className="block text-[10px] font-bold text-zinc-500 mb-1.5">Campus <span className="text-rose-500">*</span></label>
+                        <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Campus <span className="text-bad">*</span></label>
                         <div className="relative">
                             <select
                                 value={value.campusId}
@@ -100,19 +100,19 @@ export function ScopeBlock({
                                     <option key={c.id} value={String(c.id)}>{c.campus_name}</option>
                                 ))}
                             </select>
-                            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                         </div>
                     </div>
                 )}
 
                 {/* Class */}
                 <div className="relative">
-                    <label className="block text-[10px] font-bold text-zinc-500 mb-1.5">
+                    <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">
                         Class{" "}
                         {classRequired ? (
-                            <span className="text-rose-500">*</span>
+                            <span className="text-bad">*</span>
                         ) : (
-                            <span className="text-zinc-300">(optional)</span>
+                            <span className="text-line-strong">(optional)</span>
                         )}
                     </label>
                     <div className="relative">
@@ -139,18 +139,18 @@ export function ScopeBlock({
                                 );
                             })}
                         </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                     </div>
                 </div>
 
                 {/* Section */}
                 <div className="relative">
-                    <label className="block text-[10px] font-bold text-zinc-500 mb-1.5">
+                    <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">
                         Section{" "}
                         {requireClassAndSection ? (
-                            <span className="text-rose-500">*</span>
+                            <span className="text-bad">*</span>
                         ) : (
-                            <span className="text-zinc-300">(optional)</span>
+                            <span className="text-line-strong">(optional)</span>
                         )}
                     </label>
                     <div className="relative">
@@ -167,7 +167,7 @@ export function ScopeBlock({
                                 <option key={s.id} value={String(s.id)}>{s.description}</option>
                             ))}
                         </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                     </div>
                 </div>
             </div>
