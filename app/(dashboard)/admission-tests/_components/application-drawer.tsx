@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FileCheck2, Loader2, MessageCircle, Printer } from "lucide-react";
+import Link from "next/link";
+import { FileCheck2, Loader2, MessageCircle, Printer, UserPlus } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, Drawer, Field, Modal, Tag, buttonCls, cx, inputCls, num } from "@/components/ui";
 import { admissionErrMsg, admissionTestsService, clock12, openPdf, plainDate, shortDate, type Application, type ApplicationRow } from "@/lib/admission-tests.service";
@@ -43,6 +44,7 @@ export function ApplicationDrawer({
     canBook,
     canOverride,
     canIssueOffer,
+    canRegister,
     onClose,
     onOpen,
     onChanged,
@@ -53,6 +55,8 @@ export function ApplicationDrawer({
     canOverride: boolean;
     /** Printing the offer letter needs “Issue the offer letter”. */
     canIssueOffer: boolean;
+    /** Starting Form #1 needs Registration's “Register an admission”. */
+    canRegister: boolean;
     onClose: () => void;
     onOpen: (id: number) => void;
     onChanged: () => void;
@@ -242,6 +246,20 @@ export function ApplicationDrawer({
                                         {app.result_note ? <span className="text-ink-2"> · {app.result_note}</span> : null}
                                     </Fact>
                                 )}
+                                {app.student_cc != null ? (
+                                    <Fact label="Registered">C.C. # {app.student_cc}</Fact>
+                                ) : app.status === "PASSED" && app.offered_class ? (
+                                    <Fact label="Registration">
+                                        {canRegister ? (
+                                            <Link href={`/identity/register/registration-form?application=${app.id}`} className={buttonCls("secondary", "sm")}>
+                                                <UserPlus className="h-3.5 w-3.5" aria-hidden />
+                                                Start registration (Form #1)
+                                            </Link>
+                                        ) : (
+                                            <span className="text-ink-2">Starting Form #1 needs “Register an admission”</span>
+                                        )}
+                                    </Fact>
+                                ) : null}
                                 {offerable && (
                                     <Fact label="Offer letter">
                                         {app.offer_issued_at ? (

@@ -30,6 +30,7 @@ import {
     type FilterOption,
 } from "@/components/ui";
 import { useAdmissionTestsAccess } from "@/hooks/use-admission-tests-access";
+import { useRegistrationAccess } from "@/hooks/use-registration-access";
 import {
     APPLICATION_STATUSES,
     admissionErrMsg,
@@ -62,6 +63,7 @@ function ApplicationsPage() {
     const access = useAdmissionTestsAccess();
     const canBook = access.can("book");
     const canRecord = access.can("record_results");
+    const registration = useRegistrationAccess();
     const router = useRouter();
     const pathname = usePathname();
     const params = useSearchParams();
@@ -398,6 +400,7 @@ function ApplicationsPage() {
                     canBook={canBook}
                     canOverride={access.can("override")}
                     canIssueOffer={access.can("issue_offer")}
+                    canRegister={registration.can("register")}
                     onClose={() => setParams({ app: null })}
                     onOpen={(id) => setParams({ app: String(id) })}
                     onChanged={() => setReload((r) => r + 1)}

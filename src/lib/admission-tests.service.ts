@@ -235,6 +235,8 @@ export interface Application extends ApplicationRow {
     whatsapp_url: string | null;
     /** TAFSD-752: the last day to register, once the offer letter is printed. */
     offer_deadline: string | null;
+    /** TAFSD-753: the student registered from this test. */
+    student_cc: number | null;
 }
 
 export interface CreateApplicationBody {
@@ -318,6 +320,46 @@ export interface OfferLetterSettingsView {
     updated_by: string | null;
 }
 
+// ─── TAFSD-753: Form #1 from a passed test ──────────────────────────────────
+
+/** What Form #1 fills in from a passed application. */
+export interface RegistrationPrefill {
+    id: number;
+    app_no: string;
+    session: string;
+    full_name: string;
+    dob: string | null;
+    gender: string | null;
+    parent_name: string | null;
+    parent_phone: string | null;
+    campus_id: number;
+    offered_class: { id: number; code: string; name: string };
+    discipline: string | null;
+    photo_url: string | null;
+}
+
+/** A passed child not yet registered, for linking on Form #1. */
+export interface PassedChild {
+    id: number;
+    app_no: string;
+    full_name: string;
+    parent_name: string | null;
+    test_date: string | null;
+    campus: string;
+    offered_class_id: number | null;
+    offered_class: string | null;
+}
+
+/** Why a new child is registered without a passed test (student_admissions.test_skip_reason). */
+export const TEST_SKIP_REASONS = [
+    { code: "SIBLING", label: "Sibling" },
+    { code: "READMISSION", label: "Readmission" },
+    { code: "EARLY_YEARS", label: "Early Years" },
+    { code: "ALEVEL_MOVE_UP", label: "A-Level move-up" },
+    { code: "OTHER", label: "Other" },
+] as const;
+export type TestSkipCode = (typeof TEST_SKIP_REASONS)[number]["code"];
+
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 
 /** A PDF request. An error's body comes back as a Blob too: read it as JSON so its message reaches the toast. */
@@ -395,6 +437,11 @@ export const admissionTestsService = {
     offerSample: (body: OfferLetterSettings) => pdf(api.post("/v1/admission-tests/settings/offer-letter/sample", body, { responseType: "blob" })),
     /** Prints the offer letter; the first print stamps the issue date. */
     offerLetter: (id: number) => pdf(api.post(`/v1/admission-tests/applications/${id}/offer-letter`, {}, { responseType: "blob" })),
+
+    // TAFSD-753 (guarded by Registration's “Register an admission”)
+    registrationPrefill: (id: number) => data<RegistrationPrefill>(api.get(`/v1/admission-tests/registration/${id}/prefill`)),
+    /** Empty q: none. */
+    searchPassedChildren: (q: string) => data<PassedChild[]>(api.get("/v1/admission-tests/registration/passed", { params: { q } })),
 
     /** The test slip PDF. */
     slip: (id: number) => pdf(api.get(`/v1/admission-tests/applications/${id}/slip`, { responseType: "blob" })),

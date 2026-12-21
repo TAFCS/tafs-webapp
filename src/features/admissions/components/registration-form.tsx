@@ -23,6 +23,8 @@ import { useGrSeries } from "@/hooks/use-gr-series";
 import toast from "react-hot-toast";
 import { VideoDemoModal } from "@/components/VideoDemoModal";
 import { directCdnUrl } from "@/lib/media-url";
+import { admissionErrMsg, admissionTestsService, type TestSkipCode } from "@/lib/admission-tests.service";
+import { AdmissionTestGate, type GateChoice } from "./admission-test-gate";
 import {
     DocumentFilingReport,
     RegistrationDocumentsSection,
@@ -142,6 +144,33 @@ const INITIAL_FORM_DATA = {
 };
 
 import { memo } from "react";
+
+/** TAFSD-753: the passed admission test this registration comes from. */
+type LinkedTest = { id: number; app_no: string; full_name: string; offered_class: string | null; photo_url: string | null };
+
+/** The form's system and grade name for a class code (the offered class of a test). */
+function gradeForClassCode(code: string): { system: "cambridge" | "secondary" | "alevel"; name: string } | null {
+    const norm = (v: string) => v.replace(/[-\s]/g, "").toUpperCase();
+    const target = norm(code);
+    const lists = {
+        cambridge: ["EY-I", "EY-II", "EY-III", "JR-I", "JR-II", "JR-III", "JR-IV", "JR-V", "SR-I", "SR-II", "SR-III", "O-I", "O-II", "O-III"],
+        secondary: ["VI", "VII", "VIII", "IX", "X"],
+        alevel: ["AS Level", "A2 Level"],
+    } as const;
+    for (const system of ["cambridge", "secondary", "alevel"] as const) {
+        const name = lists[system].find((n) => norm(GRADE_NAME_TO_CODE[n] || n) === target || norm(n) === target);
+        if (name) return { system, name };
+    }
+    return null;
+}
+
+/** A booked phone (03001234567 or 923001234567) as the form's +92 field takes it: 3001234567. */
+function phoneForForm(phone: string | null): string | null {
+    const d = (phone ?? "").replace(/\D/g, "");
+    if (/^03\d{9}$/.test(d)) return d.slice(1);
+    if (/^923\d{9}$/.test(d)) return d.slice(2);
+    return null;
+}
 
 const RegistrationPhotoBox = memo(function RegistrationPhotoBox({ 
     label, 
@@ -934,6 +963,10 @@ export function RegistrationForm() {
     // Submitting then completes that record in place instead of allocating a new CC.
     const [prefillCc, setPrefillCc] = useState<number | null>(null);
     const [isPrefilling, setIsPrefilling] = useState(false);
+    // TAFSD-753: the passed admission test this registration comes from, or why there is none.
+    const [linkedTest, setLinkedTest] = useState<LinkedTest | null>(null);
+    const [testSkip, setTestSkip] = useState<{ code: TestSkipCode; note: string } | null>(null);
+    const [gateOpen, setGateOpen] = useState(false);
 
     // Legacy student: staff enter the original CC + GR from paper records.
     const [isLegacyMode, setIsLegacyMode] = useState(false);
@@ -973,6 +1006,8 @@ export function RegistrationForm() {
         setSubmitError(null);
         setIsProfileModalOpen(false);
         setPrefillCc(null);
+        setLinkedTest(null);
+        setTestSkip(null);
         setIsLegacyMode(false);
         setLegacyCc("");
         setLegacyGr("");
@@ -1001,6 +1036,10 @@ export function RegistrationForm() {
     const isLegacyCcGrValid = () => parseLegacyCc() != null && !!legacyGr.trim();
 
     const enterLegacyMode = () => {
+        if (linkedTest) {
+            setLinkedTest(null);
+            toast("Admission test unlinked — a legacy student is not registered from a test.");
+        }
         if (prefillCc) {
             setPrefillCc(null);
             toast("Quick Admission prefill cleared — legacy students use a paper-record C.C. #.");
@@ -1120,6 +1159,50 @@ export function RegistrationForm() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [searchParams]);
 
+    // TAFSD-753: arriving with ?application= from a passed admission test.
+    const prefillFromAdmissionTest = useCallback(async (id: number) => {
+        setIsLegacyMode(false);
+        setIsPrefilling(true);
+        try {
+            const p = await admissionTestsService.registrationPrefill(id);
+            const grade = gradeForClassCode(p.offered_class.code);
+            const [y, m, d] = (p.dob ?? "").split("-");
+            if (/^\d{4}-\d{4}$/.test(p.session)) {
+                academicYearChosenRef.current = true;
+                setAcademicYear(p.session);
+            }
+            setFormData((prev) => ({
+                ...prev,
+                campusId: String(p.campus_id),
+                candidateName: p.full_name,
+                gender: p.gender ?? prev.gender,
+                dobDay: d ?? prev.dobDay,
+                dobMonth: m ?? prev.dobMonth,
+                dobYear: y ?? prev.dobYear,
+                admissionSystem: grade?.system ?? prev.admissionSystem,
+                admissionLevel: grade?.name ?? p.offered_class.code,
+                ...(p.discipline ? { discipline: p.discipline, isDisciplineNA: false } : {}),
+                fatherName: p.parent_name ?? prev.fatherName,
+                fatherPhone: phoneForForm(p.parent_phone) ?? prev.fatherPhone,
+            }));
+            setLinkedTest({ id: p.id, app_no: p.app_no, full_name: p.full_name, offered_class: p.offered_class.code, photo_url: p.photo_url });
+            setTestSkip(null);
+            toast.success(`Prefilled from admission test ${p.app_no}. The parent is filled in as the father: move them if that's wrong.`);
+        } catch (err) {
+            toast.error(admissionErrMsg(err, "Couldn't load the admission test"));
+        } finally {
+            setIsPrefilling(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        const id = Number(searchParams.get("application"));
+        if (Number.isInteger(id) && id > 0) {
+            prefillFromAdmissionTest(id);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams]);
+
     const isStep1Valid = () => {
         const cnicRegex = /^\d{5}-\d{7}-\d{1}$/;
         
@@ -1176,7 +1259,7 @@ export function RegistrationForm() {
     const isFirstStep = currentStep === 1;
     const isLastStep = currentStep === 3;
 
-    const handleSubmit = async () => {
+    const handleSubmit = async (gate?: GateChoice) => {
         // Validation: Required fields check
         if (!formData.campusId) {
             setSubmitError("Please select a Campus before submitting.");
@@ -1229,6 +1312,23 @@ export function RegistrationForm() {
             return;
         }
 
+        // TAFSD-753: a new child needs a passed admission test, or a reason for none.
+        // Never blocks: the gate asks, and every reason is accepted.
+        const testLink: LinkedTest | null =
+            gate?.kind === "link"
+                ? { id: gate.child.id, app_no: gate.child.app_no, full_name: gate.child.full_name, offered_class: gate.child.offered_class, photo_url: null }
+                : linkedTest;
+        const skipChoice = gate?.kind === "skip" ? { code: gate.code, note: gate.note } : testSkip;
+        if (!isLegacyMode && !testLink && !skipChoice) {
+            setGateOpen(true);
+            return;
+        }
+        if (gate) {
+            setGateOpen(false);
+            if (gate.kind === "link") setLinkedTest(testLink);
+            else setTestSkip(skipChoice);
+        }
+
         setIsSubmitting(true);
         setSubmitError(null);
         setSubmitSuccess(null);
@@ -1256,6 +1356,11 @@ export function RegistrationForm() {
         const payload = {
             ...(prefillCc && !isLegacyMode ? { existing_cc: prefillCc } : {}),
             ...(isLegacyMode ? { legacy_cc: parseLegacyCc(), gr_number: legacyGr.trim() } : {}),
+            ...(!isLegacyMode && testLink
+                ? { admission_application_id: testLink.id }
+                : !isLegacyMode && skipChoice
+                  ? { test_skip_reason: skipChoice.code, ...(skipChoice.code === "OTHER" ? { test_skip_note: skipChoice.note } : {}) }
+                  : {}),
             full_name: fullName,
             cnic: sanitizeValue(formData.candidateCnic),
             dob,
@@ -1577,6 +1682,7 @@ export function RegistrationForm() {
                         <RegistrationPhotoBox 
                             label='Candidate (1.5" x 2") <br /> Light Blue BG'
                             file={formData.photographFile}
+                            existingUrl={linkedTest?.photo_url}
                             onChange={(f) => setFormData(prev => ({ ...prev, photographFile: f }))}
                             className="h-28 w-full"
                         />
@@ -1629,6 +1735,25 @@ export function RegistrationForm() {
                                     Delete This Record
                                 </button>
                             </div>
+                        )}
+                        {linkedTest && !isLegacyMode && (
+                            <div className="flex items-center gap-3 mt-1">
+                                <p className="text-[11px] font-black text-emerald-600 uppercase tracking-widest">
+                                    From admission test {linkedTest.app_no}{linkedTest.offered_class ? ` · offered ${linkedTest.offered_class}` : ""}
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => setLinkedTest(null)}
+                                    className="text-[11px] font-black text-zinc-500 hover:text-zinc-700 uppercase tracking-widest transition-colors"
+                                >
+                                    Unlink
+                                </button>
+                            </div>
+                        )}
+                        {!linkedTest && testSkip && !isLegacyMode && (
+                            <p className="text-[11px] font-black text-amber-700 dark:text-amber-400 uppercase tracking-widest mt-1">
+                                No admission test: {testSkip.code === "OTHER" ? `Other — ${testSkip.note}` : testSkip.code.replace(/_/g, " ").toLowerCase()}
+                            </p>
                         )}
                     </div>
                     <div className="flex items-center gap-3 flex-wrap">
@@ -3257,7 +3382,7 @@ export function RegistrationForm() {
                             </p>
                         )}
                         <button
-                            onClick={handleSubmit}
+                            onClick={() => void handleSubmit()}
                             disabled={isSubmitting || !!submitSuccess || !access.can("register")}
                             className="inline-flex items-center px-6 py-2 border border-transparent rounded-lg text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm shadow-emerald-600/20 transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                         >
@@ -3287,6 +3412,15 @@ export function RegistrationForm() {
             }
 
             {/* Delete Quick Admission confirmation modal */}
+            {gateOpen && (
+                <AdmissionTestGate
+                    classId={resolveClassIdFromGrade(classes, formData.admissionLevel) || null}
+                    classLabel={formData.admissionLevel || "no class yet"}
+                    childName={formData.candidateName}
+                    onClose={() => setGateOpen(false)}
+                    onChoose={(choice) => void handleSubmit(choice)}
+                />
+            )}
             {isDeleteModalOpen && prefillCc && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
                     <div className="bg-white dark:bg-zinc-950 border-2 border-rose-500 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5 animate-in zoom-in-95 duration-200">
