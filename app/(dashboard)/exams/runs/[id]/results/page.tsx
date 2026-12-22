@@ -1,6 +1,8 @@
 "use client";
 
 import { Suspense, use, useEffect, useState } from "react";
+import { JuniorReport } from "@/components/exams/JuniorReport";
+import { juniorSemester } from "@/lib/junior-report";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button, buttonCls, PageHeader, Panel, SearchPill, rowCls, td, th } from "@/components/ui";
@@ -106,6 +108,7 @@ function Results({ id }: { id: number }) {
                     setPapers([]);
                 }}
             />
+            {data && juniorSemester(data) && <JuniorReport id={id} rows={shown} />}
             {current?.error ? (
                 <p role="alert">
                     {current.error}{" "}

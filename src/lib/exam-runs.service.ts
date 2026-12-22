@@ -195,6 +195,8 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.dat
 const campusParam = (campusId?: number | null) => (campusId ? { campus_id: campusId } : {});
 
 export const examRunsService = {
+    juniorDraft: async (id: number, body: { cc: number; unitId?: number; ceId?: number }) =>
+        (await api.post<Blob>(`/v1/exam-runs/${id}/results/junior-draft`, body, { responseType: "blob" })).data,
     worklist: (mode: "marking" | "results") => data<AcademicRun[]>(api.get("/v1/exam-runs/" + mode)),
     results: (id: number, q: string) => data<FinalMarks>(api.get(`/v1/exam-runs/${id}/results`, { params: { q: q || undefined } })),
     staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
