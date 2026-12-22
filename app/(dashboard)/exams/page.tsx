@@ -17,7 +17,8 @@ const card = "rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-8
 export default function ExamsPage() {
     const [overview, setOverview] = useState<ExamOverview | null>(null);
     const [loading, setLoading] = useState(true);
-    const canManage = useExamsAccess().can("runs.manage");
+    const { can, canViewSubjects } = useExamsAccess();
+    const canManage = can("runs.manage");
 
     const load = useCallback(async (y?: string) => {
         setLoading(true);
@@ -90,7 +91,7 @@ export default function ExamsPage() {
                                                 {c.tree.published_count > 0 && <span className="text-emerald-600"> · {c.tree.published_count} published</span>}
                                             </div>
                                         </Link>
-                                    ) : (
+                                    ) : canViewSubjects ? (
                                         <Link
                                             key={c.id}
                                             href={c.tree ? `/subjects/trees/${c.tree.id}` : "/subjects"}
@@ -100,6 +101,10 @@ export default function ExamsPage() {
                                             <div className="text-base font-bold text-zinc-400">{c.description}</div>
                                             <div className="text-xs font-semibold text-amber-600">Set up subjects first</div>
                                         </Link>
+                                    ) : (
+                                        <div key={c.id} className="rounded-xl border border-line p-3 text-sm text-ink-2">
+                                            {c.description} · No subjects available
+                                        </div>
                                     ),
                                 )}
                             </div>

@@ -30,3 +30,22 @@ test("Excel round trip skips blanks and final marks and rejects wrong, stale or 
     sheet.getCell("A7").value = 1;
     await assert.rejects(importMarks(await book.xlsx.writeBuffer(), 6, paper, rows), /duplicate/);
 });
+
+test("backfill exports missing pupils only and rejects existing draft or locked CCs", async () => {
+    const { missingMarks, conceptualPapers } = await import("./checker-marks.ts");
+    const missing = missingMarks([
+        rows[0], { ...rows[1], mark: "0", revision: 1 }, { ...rows[2], mark: "AB", revision: 1 },
+        rows[3], { ...rows[0], cc: 5, mark: "", revision: 2 },
+    ]);
+    assert.deepEqual(missing, [rows[0]]);
+    const ce = { id: 9, name: "SOCIAL STUDIES", max: 20 };
+    assert.deepEqual(conceptualPapers([paper, ce, { ...ce, name: "Islamiyat" }]).length, 2);
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await workbook(10, { ...roster, paper: ce }, missing));
+    const sheet = book.getWorksheet("Marks");
+    assert.equal(sheet.rowCount, 5);
+    sheet.getCell("E5").value = 19.25;
+    assert.deepEqual(await importMarks(await book.xlsx.writeBuffer(), 10, ce, missing), { 1: "19.25" });
+    sheet.getCell("A5").value = 2;
+    await assert.rejects(importMarks(await book.xlsx.writeBuffer(), 10, ce, missing), /unmatched/);
+});

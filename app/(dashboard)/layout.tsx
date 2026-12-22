@@ -250,7 +250,9 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
             ? "home"
             : pathname === "/dashboard"
                 ? activeModuleId
-                : (URL_TO_MODULE[pathname] ?? null);
+                : (URL_TO_MODULE[pathname] ?? Object.entries(URL_TO_MODULE)
+                    .filter(([href]) => pathname.startsWith(href + "/"))
+                    .sort(([a], [b]) => b.length - a.length)[0]?.[1] ?? null);
 
     // A module that needs attention gets a dot: red for approvals waiting on
     // a super admin, orange for notices and attendance objections.

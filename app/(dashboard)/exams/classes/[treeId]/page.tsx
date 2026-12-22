@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import { useExamsAccess } from "@/hooks/use-exams-access";
+import { ExamStaffButton } from "@/components/exams/ExamStaffButton";
 import { StatusChip } from "@/components/exams/StatusChip";
 import { examErrMsg, examRunsService, fmtDate, type TreeRuns } from "@/lib/exam-runs.service";
 
@@ -20,7 +21,7 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
     const id = Number(treeId);
     const router = useRouter();
     const access = useExamsAccess();
-    const canCheck = access.can("marks.check");
+
     const canManage = access.can("runs.manage");
     const [data, setData] = useState<TreeRuns | null>(null);
     const [loading, setLoading] = useState(true);
@@ -55,6 +56,7 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
         }
     };
 
+    const showMarks = access.isSuperAdmin || data?.runs.some(r => access.canEnter(r.is_checker));
     return (
         <div className="space-y-6 p-6">
             <Link href="/exams" className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline">
@@ -124,7 +126,7 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
                                 <th className="px-4 py-2">Status</th>
                                 <th className="px-4 py-2">Papers</th>
                                 <th className="px-4 py-2">Subjects</th>
-                                {canCheck && <th className="px-4 py-2">Marks</th>}
+                                {showMarks && <th className="px-4 py-2">Marks</th>}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -140,15 +142,18 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
                                         {r.first_date ? (r.first_date === r.last_date ? fmtDate(r.first_date) : `${fmtDate(r.first_date, false)} – ${fmtDate(r.last_date)}`) : <span className="text-zinc-400">No dates yet</span>}
                                     </td>
                                     <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300">{r.subject_count}</td>
-                                    {canCheck && <td className="px-4 py-3">
-                                        <Link className={buttonCls("secondary", "sm")} href={`/exams/runs/${r.id}/marks`} onClick={e => e.stopPropagation()}>Enter marks</Link>
+                                    {showMarks && <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
+                                        <div className="flex flex-wrap gap-2">
+                                            <ExamStaffButton id={r.id} label={data.tree.class.description + " · " + r.name} onSaved={() => void load()} />
+                                            {access.canEnter(r.is_checker) && <Link className={buttonCls("secondary", "sm")} href={`/exams/runs/${r.id}/marks`}>Enter marks</Link>}
+                                        </div>
                                     </td>}
                                 </tr>
                             ))}
                         </tbody>
                     </table>
                 </div>
-            ) : null}
+            ) : <p role="alert">This class is unavailable.</p>}
         </div>
     );
 }

@@ -43,13 +43,15 @@ export default function SoeImportPage() {
  */
 function SoeImport() {
     const year = useSearchParams().get("year") ?? undefined;
-    const canManage = useExamsAccess().can("runs.manage");
+    const { can, canFillSubjects } = useExamsAccess();
+    const canManage = can("runs.manage");
     const [preview, setPreview] = useState<SoeImportPreview | null>(null);
     const [picked, setPicked] = useState<Set<number>>(new Set());
     const [open, setOpen] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<SoeImportResult | null>(null);
-    const [fill, setFill] = useState(true);
+    const [fillRequested, setFill] = useState(true);
+    const fill = canFillSubjects && fillRequested;
 
     const load = useCallback(async () => {
         try {
@@ -156,7 +158,7 @@ function SoeImport() {
                 )}
             </section>
 
-            <label className={`${card} flex cursor-pointer items-start gap-3 text-sm`}>
+            {canFillSubjects && <label className={`${card} flex cursor-pointer items-start gap-3 text-sm`}>
                 <input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} className="mt-0.5 h-4 w-4 accent-indigo-600" />
                 <span>
                     <span className="font-semibold text-zinc-900 dark:text-zinc-100">Also fill in Subjects where the SOE shows something missing</span>
@@ -167,7 +169,7 @@ function SoeImport() {
                         left alone. Everything added is listed under each class and can be changed in Subjects afterwards.
                     </span>
                 </span>
-            </label>
+            </label>}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">

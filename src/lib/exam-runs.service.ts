@@ -28,7 +28,32 @@ export interface ExamOverview {
     unsegmented_classes: ExamOverviewClass[];
 }
 
+export type AcademicRun = {
+    id: number;
+    name: string;
+    status: RunStatus;
+    year: string;
+    classId: number;
+    className: string;
+    is_checker: boolean;
+    maker?: { full_name: string; username: string } | null;
+    checker?: { full_name: string; username: string } | null;
+};
+export type FinalMarks = {
+    name: string;
+    year: string;
+    className: string;
+    rows: { cc: number; name: string; campus: string; section: string; paperId: number; paper: string; max: number; mark: string }[];
+};
+
+export type StaffAssignment = { makerId: string | null; checkerId: string | null; revision: number };
+export type StaffChoices = {
+    assignment: StaffAssignment;
+    options: { id: string; name: string; username: string; canCheck: boolean; canGrant?: boolean }[];
+};
+
 export interface RunSummary {
+    is_checker: boolean;
     id: number;
     name: string;
     status: RunStatus;
@@ -82,7 +107,7 @@ export interface RunCampus {
 }
 
 export interface RunDetail {
-    run: { id: number; name: string; status: RunStatus; notes: string | null; copied_from_run_id: number | null; published_at: string | null; published_by: string | null; updated_at: string; updated_by: string | null };
+    run: { id: number; name: string; is_checker: boolean; status: RunStatus; notes: string | null; copied_from_run_id: number | null; published_at: string | null; published_by: string | null; updated_at: string; updated_by: string | null };
     tree: { id: number; academic_year: string; class: ExamClass };
     campuses: RunCampus[];
     campus_id: number | null;
@@ -170,8 +195,14 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.dat
 const campusParam = (campusId?: number | null) => (campusId ? { campus_id: campusId } : {});
 
 export const examRunsService = {
+    juniorDraft: async (id: number, body: { cc: number; unitId?: number }) =>
+        (await api.post<Blob>(`/v1/exam-runs/${id}/results/junior-draft`, body, { responseType: "blob" })).data,
+    worklist: (mode: "marking" | "results") => data<AcademicRun[]>(api.get("/v1/exam-runs/" + mode)),
+    results: (id: number, q: string) => data<FinalMarks>(api.get(`/v1/exam-runs/${id}/results`, { params: { q: q || undefined } })),
+    staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
+    setStaff: (id: number, assignment: StaffAssignment & { grantCheckerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
     marks: (id: number, node?: number) => data<Roster>(api.get(`/v1/exam-runs/${id}/marks`, { params: { node } })),
-    saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
+    saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; backfill?: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
         data<{ saved: number }>(api.put(`/v1/exam-runs/${id}/marks`, body)),
     overview: (year?: string) => data<ExamOverview>(api.get("/v1/exam-runs/overview", { params: year ? { year } : {} })),
     treeRuns: (treeId: number) => data<TreeRuns>(api.get(`/v1/exam-runs/trees/${treeId}`)),

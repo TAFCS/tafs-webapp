@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Copy, Loader2, RotateCcw, Trash2, Undo2, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { ExamStaffButton } from "@/components/exams/ExamStaffButton";
 import { ExamMaximumDialog } from "@/components/exams/ExamMaximumDialog";
 import { StatusChip } from "@/components/exams/StatusChip";
 import { useExamsAccess } from "@/hooks/use-exams-access";
@@ -150,7 +151,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
     if (loading && !detail) {
         return <div className="flex items-center gap-2 p-6 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
     }
-    if (!detail) return null;
+    if (!detail) return <p role="alert">Exam unavailable. <Link href="/exams" className="text-brand">Back to exams</Link></p>;
     const published = detail.run.status === "PUBLISHED";
 
     return (
@@ -192,7 +193,9 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    {access.can("marks.check") && <Link href={`/exams/runs/${id}/marks`} className={btnGhost}>Enter marks</Link>}
+                    <ExamStaffButton id={id} label={detail.tree.class.description + " · " + detail.run.name} onSaved={() => void load(campusId)} />
+                    {access.canEnter(detail.run.is_checker) && <Link href={`/exams/runs/${id}/marks`} className={btnGhost}>Enter marks</Link>}
+                    {access.can("results.view") && <Link href={`/exams/runs/${id}/results`} className={btnGhost}>View results</Link>}
                     <Link href={`/exams/runs/${id}/timetable`} className={btnGhost}>
                         <CalendarDays className="h-4 w-4" /> Timetable
                     </Link>
@@ -253,7 +256,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
 
             {detail.rows.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700">
-                    {detail.tree.class.description} has no subjects{campusName ? ` at ${campusName}` : ""}. <Link href={`/subjects/trees/${detail.tree.id}`} className="font-semibold text-indigo-600 hover:underline">Set them up in Subjects</Link>.
+                    {detail.tree.class.description} has no subjects{campusName ? ` at ${campusName}` : ""}. {access.canViewSubjects && <Link href={`/subjects/trees/${detail.tree.id}`} className="font-semibold text-indigo-600 hover:underline">Set them up in Subjects</Link>}
                 </div>
             ) : (
                 <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-zinc-800">
