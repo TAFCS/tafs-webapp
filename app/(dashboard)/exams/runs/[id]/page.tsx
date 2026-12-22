@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Copy, Loader2, RotateCcw, Trash2, Undo2, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { ExamMaximumDialog } from "@/components/exams/ExamMaximumDialog";
 import { StatusChip } from "@/components/exams/StatusChip";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import {
@@ -143,7 +144,8 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
     };
 
     const byId = useMemo(() => new Map((detail?.rows ?? []).map((r) => [r.node_id, r])), [detail]);
-    const campusName = detail?.campuses.find((c) => c.id === campusId)?.name;
+    const shownCampus = campusId ?? detail?.campus_id ?? null;
+    const campusName = detail?.campuses.find((c) => c.id === shownCampus)?.name;
 
     if (loading && !detail) {
         return <div className="flex items-center gap-2 p-6 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
@@ -190,6 +192,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {access.can("marks.check") && <Link href={`/exams/runs/${id}/marks`} className={btnGhost}>Enter marks</Link>}
                     <Link href={`/exams/runs/${id}/timetable`} className={btnGhost}>
                         <CalendarDays className="h-4 w-4" /> Timetable
                     </Link>
@@ -229,22 +232,22 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
 
             {detail.campuses.length > 1 && (
                 <div className="flex flex-wrap items-center gap-1 rounded-xl bg-zinc-100 p-1 text-sm font-semibold dark:bg-zinc-800" role="tablist" aria-label="Campus">
-                    {[{ id: null as number | null, name: "All campuses" }, ...detail.campuses].map((c) => (
+                    {(access.partialClass ? detail.campuses : [{ id: null as number | null, name: "All campuses" }, ...detail.campuses]).map((c) => (
                         <button
                             key={c.id ?? "all"}
                             role="tab"
-                            aria-selected={campusId === c.id}
+                            aria-selected={shownCampus === c.id}
                             onClick={() => setCampusId(c.id)}
-                            className={`rounded-lg px-3 py-1.5 ${campusId === c.id ? "bg-white text-indigo-700 shadow-sm dark:bg-zinc-900" : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300"}`}
+                            className={`rounded-lg px-3 py-1.5 ${shownCampus === c.id ? "bg-white text-indigo-700 shadow-sm dark:bg-zinc-900" : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300"}`}
                         >
                             {c.name}
                         </button>
                     ))}
                 </div>
             )}
-            {campusId != null && (
+            {shownCampus != null && (
                 <p className="text-xs text-zinc-500">
-                    Showing {campusName}. Only dates and times can change here; ticks and marks are the same at every campus. A date set here is {campusName}&apos;s own.
+                    Showing {campusName}. {canManage && "Only dates and times can change here."}
                 </p>
             )}
 
@@ -271,7 +274,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                                     key={`${r.node_id}:${campusId ?? "all"}`}
                                     row={r}
                                     paperName={r.effective?.source === "parent" ? byId.get(r.effective.paper_node_id)?.name : undefined}
-                                    campusId={campusId}
+                                    campusId={shownCampus}
                                     canManage={canManage}
                                     rows={detail.rows}
                                     onSave={save}
@@ -326,6 +329,10 @@ function RunRowView({
     const [end, setEnd] = useState(mine?.end_time ?? "");
     const [marks, setMarks] = useState(row.max_marks != null ? String(row.max_marks) : "");
     const [countsAs, setCountsAs] = useState(row.counts_as != null ? String(row.counts_as) : "");
+    const [editingMaximum, setEditingMaximum] = useState(false);
+    const markParts = rows.filter((r) => row.mark_part_ids?.includes(r.node_id));
+    const owner = rows.find((r) => r.mark_part_ids?.includes(row.node_id));
+    const needsBatch = owner && (owner.marks_editable || owner.partial_marks);
     const [opening, setOpening] = useState(false);
     // Follow the saved values without remounting, so focus stays where the user moved it.
     const savedDate = mine?.paper_date ?? "";
@@ -479,7 +486,25 @@ function RunRowView({
                 ) : null}
             </td>
             <td className="px-3 py-2 text-right">
-                {row.marks_editable ? (
+                {markParts.length ? (
+                    <div className="flex flex-col items-end gap-1">
+                        <span className="text-sm font-semibold" title={scaled ? breakdown : undefined}>
+                            {row.partial_marks ? "Incomplete" : row.total != null ? fmtMarks(row.total) : "—"}
+                        </span>
+                        {canManage && campusId == null && (
+                            <button type="button" onClick={() => setEditingMaximum(true)}
+                                aria-label={`Set max marks for ${row.name}`}
+                                className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+                                {row.total == null ? "Set marks" : row.max_marks != null ? "Edit total" : "Edit split"}
+                            </button>
+                        )}
+                        {editingMaximum && <ExamMaximumDialog subject={row} parts={markParts} onSave={onSave} onClose={() => setEditingMaximum(false)} />}
+                    </div>
+                ) : needsBatch ? (
+                    <span className="text-xs text-zinc-500">
+                        {row.max_marks != null ? fmtMarks(row.max_marks) : owner.max_marks != null ? "Included" : "—"}
+                    </span>
+                ) : row.marks_editable ? (
                     <input
                         type="number"
                         min={1}
@@ -500,7 +525,7 @@ function RunRowView({
                 ) : null}
             </td>
             <td className="px-3 py-2 text-right">
-                {row.counts_as_editable ? (
+                {row.counts_as_editable && !needsBatch ? (
                     <input
                         type="number"
                         min={0.5}

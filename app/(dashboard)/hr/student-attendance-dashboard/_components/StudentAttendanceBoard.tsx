@@ -23,7 +23,6 @@ import {
     Save,
     Search,
     SearchX,
-    Sparkles,
     UserX,
     X,
 } from "lucide-react";
@@ -245,9 +244,11 @@ function StudentSearch({ onSelect }: { onSelect: (cc: number) => void }) {
 interface StudentAttendanceBoardProps {
     /** Shows the page-level "Student Attendance Dashboard" heading + search/actions. Off when embedded elsewhere (e.g. the main attendance module dashboard), which already has its own module header. */
     showHeader?: boolean;
+    /** The report shows the register without its marking workflow. */
+    readOnly?: boolean;
 }
 
-export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceBoardProps) {
+export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: StudentAttendanceBoardProps) {
     const dispatch = useAppDispatch();
     const router = useRouter();
     const { user } = useAuthState();
@@ -256,7 +257,7 @@ export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceB
     const isSuperAdmin = user?.role === "SUPER_ADMIN";
     const access = useStudentAttendanceAccess();
     // The tile action only ever narrows the legacy capability check.
-    const canMark =
+    const canMark = !readOnly &&
         (isSuperAdmin || !!user?.permissions?.includes("attendance.student.rollcall.mark")) &&
         access.can("mark");
     const allCampuses = useAppSelector((s) => s.campuses.items);
@@ -407,6 +408,7 @@ export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceB
 
     return (
         <div className="space-y-8 pb-16">
+            {readOnly && !showHeader && <StudentSearch onSelect={(cc) => router.push(`/hr/student-attendance-dashboard/${cc}`)} />}
             {showHeader && (
                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-2">
                     <div>
@@ -498,7 +500,7 @@ export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceB
                     allowedClassIds={scopedClassIds}
                     requireClassAndSection={false}
                 />
-                <div className="flex items-center justify-between gap-3 pt-1 border-t border-zinc-100 dark:border-zinc-900">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-zinc-100 dark:border-zinc-900">
                     <div className="flex items-center gap-3">
                         <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Date</label>
                         <input
@@ -564,9 +566,9 @@ export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceB
                         <Building2 className="w-7 h-7" />
                     </div>
                     <div className="max-w-md">
-                        <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Select a Campus to View & Mark Attendance</h3>
+                        <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">{canMark ? "Select a campus to view and mark attendance" : "Select a campus to view attendance"}</h3>
                         <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                            Choose your campus from the scope filters above to load student records, view summary statistics, and mark daily attendance.
+                            Choose a campus above to see student records and attendance totals.
                         </p>
                     </div>
                 </div>

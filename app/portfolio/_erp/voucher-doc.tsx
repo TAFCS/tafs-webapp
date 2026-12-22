@@ -53,7 +53,7 @@ export function VoucherDoc({
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-b border-line px-4 py-3 text-[12px]">
                 {[
                     ["Student", student.name],
-                    ["CC / GR", `${student.cc} / ${student.gr}`],
+                    ["C.C. / G.R.", `${student.cc} / ${student.gr}`],
                     ["Class", `${classById(student.class_id)?.description} ${student.section}`],
                     ["Campus", campusById(student.campus_id)?.name],
                     ["Fee date", fmtDate(feeDate)],

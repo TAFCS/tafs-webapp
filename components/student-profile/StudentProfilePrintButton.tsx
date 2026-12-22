@@ -341,7 +341,7 @@ export function StudentProfilePrintButton({ cc, className }: { cc: number; class
                 academicYear: (student.academic_year ?? "").toUpperCase(),
                 details: [
                     { label: "FULL NAME", value: student.full_name, bold: true },
-                    { label: "GR NUMBER", value: student.gr_number, bold: true },
+                    { label: "G.R. NUMBER", value: student.gr_number, bold: true },
                     { label: "DATE OF BIRTH", value: fmtDate(student.dob), bold: false },
                     { label: "B-FORM / CNIC", value: student.cnic, bold: false },
                     { label: "GENDER", value: student.gender, bold: false },

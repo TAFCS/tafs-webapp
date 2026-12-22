@@ -1,3 +1,4 @@
+import type { Roster } from "./checker-marks";
 import api from "./api";
 
 /**
@@ -67,6 +68,8 @@ export interface RunRow {
     weight_suggestion: { node_id: number; counts_as: number }[] | null;
     total: number | null;
     marks_editable: boolean;
+    mark_part_ids: number[];
+    partial_marks: boolean;
     own_slot: RunSlot | null;
     campus_slot: RunSlot | null;
     effective: { paper_date: string; start_time: string | null; end_time: string | null; source: "own" | "campus" | "parent"; paper_node_id: number } | null;
@@ -90,7 +93,7 @@ export interface RunDetail {
 }
 
 export interface CheckWarning {
-    code: "MISSING_MARKS" | "COUNTS_AS_NO_MARKS" | "NO_DATE" | "OVERLAP" | "SUNDAY" | "CLOSED_DAY";
+    code: "PARTIAL_MARKS" | "MISSING_MARKS" | "COUNTS_AS_NO_MARKS" | "NO_DATE" | "OVERLAP" | "SUNDAY" | "CLOSED_DAY";
     message: string;
     node_id?: number;
     campus_id?: number | null;
@@ -167,6 +170,9 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.dat
 const campusParam = (campusId?: number | null) => (campusId ? { campus_id: campusId } : {});
 
 export const examRunsService = {
+    marks: (id: number, node?: number) => data<Roster>(api.get(`/v1/exam-runs/${id}/marks`, { params: { node } })),
+    saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
+        data<{ saved: number }>(api.put(`/v1/exam-runs/${id}/marks`, body)),
     overview: (year?: string) => data<ExamOverview>(api.get("/v1/exam-runs/overview", { params: year ? { year } : {} })),
     treeRuns: (treeId: number) => data<TreeRuns>(api.get(`/v1/exam-runs/trees/${treeId}`)),
     create: (tree_id: number, name: string) => data<RunDetail>(api.post("/v1/exam-runs", { tree_id, name })),

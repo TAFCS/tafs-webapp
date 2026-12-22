@@ -18,6 +18,8 @@ Finance invariants live in `tafs-backend/CLAUDE.md`. Backend conventions live in
 
 ---
 
+Follow the TAFS ticket and session rules in [AGENTS.md](AGENTS.md). Start chat titles with `TAFS` and pass these rules to delegated sessions.
+
 ## Coral9 tickets
 This repo is Coral9 project `tafs-digital-transformation`. The coral9 MCP server is connected.
 Before any task that changes code: search_tickets, then start_work (existing ticket or a new one).
@@ -147,7 +149,7 @@ One ticket per deliverable, not per file or command. Follow-ups on the same deli
 - Done only when the work is merged to main.
 
 ### The board
-Backlog → Ready → In Progress → Shipped → Under Review → Done. `move_ticket` walks the steps and checks permission at each.
+Backlog → Ready → In Progress → Shipped → Done. `move_ticket` walks the steps and checks permission at each.
 - Change fields with `update_ticket`, people with `assign_ticket`, status with `move_ticket`, when the user asks. Then confirm.
 - `my_tickets`: everything assigned to you. `get_project`: people, modules, counts per status.
 

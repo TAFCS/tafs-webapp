@@ -1,19 +1,19 @@
 "use client";
 
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Banknote, Landmark, LayoutDashboard, Loader2, Tags } from "lucide-react";
+import { Banknote, LayoutDashboard, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { toggleId } from "@/components/filters/filter-params";
+import { choices } from "@/components/reports/report-toolbar";
+import { FinancialHeader } from "../_components/report-tabs";
 import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar, DateRange, ExportButton } from "../_components/report-filter-bar";
-import { StudentPick } from "../_components/student-pick";
-import { DefaulterCriteriaFilters, NO_DEFAULTER_CRITERIA, defaulterCriteriaActive, defaulterCriteriaParams } from "../_components/defaulter-criteria";
+import { StudentSearch, studentPickFilter } from "../_components/student-pick";
+import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
@@ -115,6 +115,7 @@ function CollectionsSummary() {
   const toDate = f.to || today;
   const buckets = f.money as Bucket[];
   const studentIds = f.student;
+  const [studentNames, setStudentNames] = useState<Record<number, string>>({});
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -205,9 +206,9 @@ function CollectionsSummary() {
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
-        <LayoutDashboard className="h-12 w-12 text-zinc-300 mb-4" />
-        <h2 className="text-xl font-bold text-zinc-800 dark:text-zinc-100">Access Restricted</h2>
-        <p className="text-zinc-500 mt-2 max-w-md">
+        <LayoutDashboard className="h-12 w-12 text-ink-3 mb-4" />
+        <h2 className="text-xl font-semibold text-ink">Access restricted</h2>
+        <p className="text-ink-3 mt-2 max-w-md">
           You do not have permission to view financial reports.
         </p>
       </div>
@@ -219,16 +220,8 @@ function CollectionsSummary() {
   ).map((name) => ({ id: name, label: name }));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-          Collections Summary
-        </h1>
-        <p className="text-sm font-medium text-zinc-400 mt-1 max-w-2xl">
-          Money received, split by what it paid for: the current month, arrears carried onto the voucher
-          (defaulters), or months not yet due (advance).
-        </p>
-      </div>
+    <div className="min-w-0 space-y-5">
+      <FinancialHeader title="Collections summary" subtitle="See how much each payment covered in current fees, arrears and advance payments." />
 
       <QuickReports
         reports={COLLECTIONS_QUICK_REPORTS}
@@ -242,67 +235,29 @@ function CollectionsSummary() {
         set={set}
         period={
           <DateRange
-            label="Money received between"
+            label="Paid"
             from={fromDate}
             to={toDate}
             onChange={({ from, to }) => set({ from: from === today ? "" : from, to: to === today ? "" : to })}
           />
         }
-        who={
-          <>
-            <div className="min-w-[190px]">
-              <FilterDropdown
-                label="Group"
-                icon={Tags}
-                value={buckets}
-                options={BUCKETS.map((b) => ({ id: b.id, label: b.label, sub: b.hint }))}
-                placeholder="All groups"
-                onToggle={(id) => set({ money: toggleId(buckets, id as Bucket) })}
-                onSetValue={(ids) => set({ money: ids })}
-                onClear={() => set({ money: [] })}
-              />
-            </div>
-            <div className="min-w-[190px]">
-              <FilterDropdown
-                label="Payment method"
-                icon={Banknote}
-                value={f.method}
-                options={PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label }))}
-                placeholder="All methods"
-                onToggle={(id) => set({ method: toggleId(f.method, id) })}
-                onSetValue={(ids) => set({ method: ids })}
-                onClear={() => set({ method: [] })}
-              />
-            </div>
-          </>
+        filters={[
+          choices("Group", buckets, BUCKETS.map((b) => ({ id: b.id, label: b.label, sub: b.hint })), (money) => set({ money }), "All groups"),
+          choices("Payment method", f.method, PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label })), (method) => set({ method }), "All methods"),
+          choices("Bank", f.bank, bankOptions, (bank) => set({ bank }), "All banks"),
+          studentPickFilter(studentIds, studentNames, (student) => set({ student })),
+          ...defaulterCriteriaFilters({ idPrefix: "collections-defaulters", values: f, set, today: today }),
+        ]}
+        search={
+          <StudentSearch
+            id="collections-student-search"
+            campusId={f.campus.length === 1 ? f.campus[0] : undefined}
+            onAdd={(s) => {
+              setStudentNames((prev) => ({ ...prev, [s.cc]: s.full_name ?? "" }));
+              if (!studentIds.includes(s.cc)) set({ student: [...studentIds, s.cc] });
+            }}
+          />
         }
-        more={
-          <>
-            <div className="min-w-[190px]">
-              <FilterDropdown
-                label="Bank"
-                icon={Landmark}
-                value={f.bank}
-                options={bankOptions}
-                placeholder="All banks"
-                onToggle={(id) => set({ bank: toggleId(f.bank, id) })}
-                onSetValue={(ids) => set({ bank: ids })}
-                onClear={() => set({ bank: [] })}
-              />
-            </div>
-            <div className="w-full">
-              <StudentPick
-                id="collections-student-search"
-                value={studentIds}
-                onChange={(next) => set({ student: next })}
-                campusId={f.campus.length === 1 ? f.campus[0] : undefined}
-              />
-            </div>
-            <DefaulterCriteriaFilters idPrefix="collections-defaulters" values={f} set={set} today={today} />
-          </>
-        }
-        moreActive={f.bank.length > 0 || studentIds.length > 0 || defaulterCriteriaActive(f)}
-        whoActive={buckets.length > 0 || f.method.length > 0}
         onClear={() => set({ money: [], method: [], bank: [], student: [], ...NO_DEFAULTER_CRITERIA })}
         exportSlot={
           access.can("export") ? (
@@ -331,7 +286,7 @@ function CollectionsSummary() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <TotalTile
           label="Total received"
           value={formatRs(received(totals))}
@@ -354,8 +309,8 @@ function CollectionsSummary() {
       </div>
 
       {totals && (totals.to_credit > 0 || totals.unallocated !== 0 || totals.discount_applied > 0) && (
-        <div className="flex items-start gap-3 rounded-2xl p-4 text-sm border bg-zinc-50 border-zinc-200 text-zinc-600 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300">
-          <Banknote className="h-5 w-5 text-zinc-400 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-sunken border-line text-ink-2">
+          <Banknote className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
           <p>
             {totals.to_credit > 0 && <>{formatRs(totals.to_credit)} of the cash was kept as family credit for later vouchers. </>}
             {totals.unallocated !== 0 && <>{formatRs(totals.unallocated)} is on payments with no fee allocation on record (old data). </>}
@@ -364,19 +319,19 @@ function CollectionsSummary() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+        <div className="px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm font-semibold text-ink-2">
             {isLoading ? "Loading…" : `${(totals?.count ?? 0).toLocaleString()} payments`}
           </span>
         </div>
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-            <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Fetching payments…</p>
+            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
+            <p className="text-xs font-medium text-ink-3">Fetching payments…</p>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-zinc-400">No payments in this range with these filters.</div>
+          <div className="py-24 text-center text-sm text-ink-3">No payments in this range with these filters.</div>
         ) : (
           <div className="overflow-auto">
             <PaymentsTable
@@ -424,11 +379,11 @@ function PaymentsTable({
   const emptyBetween = (from: number, to: number) => groups.filter((g, j) => j > from && j < to && g.count === 0);
   const last = items.length ? indexOf(items[items.length - 1].group_key) : -1;
   return (
-    <table className="w-full border-collapse text-sm">
-      <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
+    <table className="w-full border-collapse text-[13px] tabular-nums">
+      <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
         <tr>
           {[...LEAD_HEADERS, ...MONEY_HEADERS].map((h, i) => (
-            <th key={h} className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${i >= LEAD_HEADERS.length ? "text-right" : "text-left"}`}>
+            <th key={h} className={`px-4 py-3 text-xs font-medium text-ink-3 ${i >= LEAD_HEADERS.length ? "text-right" : "text-left"}`}>
               {h}
             </th>
           ))}
@@ -444,21 +399,21 @@ function PaymentsTable({
             <Fragment key={row.id}>
               {heading && emptyBetween(prev, at).map((g) => <EmptyGroup key={g.key} group={g} />)}
               {heading && <GroupHeading group={group} />}
-              <tr className="border-t border-zinc-100 dark:border-zinc-800">
-                <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{formatPktDateTime(row.deposit_date)}</td>
-                <td className="px-4 py-3 font-bold text-zinc-700 dark:text-zinc-200">{row.cc}</td>
-                <td className="px-4 py-3 text-zinc-500">{row.gr_number ?? "—"}</td>
-                <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{row.student_name}</td>
-                <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">
+              <tr className="border-t border-line">
+                <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{formatPktDateTime(row.deposit_date)}</td>
+                <td className="px-4 py-3 font-semibold text-ink-2">{row.cc}</td>
+                <td className="px-4 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
+                <td className="px-4 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
+                <td className="px-4 py-3 text-ink-3 whitespace-nowrap">
                   {row.class_name}{row.section ? ` · ${row.section}` : ""}
                 </td>
-                <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "") || "—"}</td>
-                <td className="px-4 py-3 text-zinc-500">{row.fee_months || "—"}</td>
-                <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap">
+                <td className="px-4 py-3 text-ink-2 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "") || "—"}</td>
+                <td className="px-4 py-3 text-ink-3">{row.fee_months || "—"}</td>
+                <td className="px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                   {formatRs(received(row))}
-                  {row.from_credit > 0 && <span className="block text-[11px] font-medium text-zinc-500">from family credit</span>}
+                  {row.from_credit > 0 && <span className="block text-xs font-medium text-ink-3">from family credit</span>}
                   {row.to_credit > 0 && (
-                    <span className="block text-[11px] font-medium text-zinc-500">{formatRs(row.to_credit)} to family credit</span>
+                    <span className="block text-xs font-medium text-ink-3">{formatRs(row.to_credit)} to family credit</span>
                   )}
                 </td>
                 <MoneyCell value={row.current} />
@@ -477,18 +432,18 @@ function PaymentsTable({
 
 function GroupHeading({ group }: { group: ListGroup }) {
   return (
-    <tr className="border-t-2 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900">
-      <td colSpan={LEAD_HEADERS.length} className="px-4 py-2.5 text-[11px] font-black uppercase tracking-wide text-zinc-700 dark:text-zinc-200">
+    <tr className="border-t-2 border-line bg-sunken">
+      <td colSpan={LEAD_HEADERS.length} className="px-4 py-2.5 text-xs font-semibold text-ink-2">
         {group.label}
-        <span className="ml-2 font-bold normal-case tracking-normal text-zinc-500">
+        <span className="ml-2 font-semibold normal-case tracking-normal text-ink-3">
           {group.count.toLocaleString()} {group.count === 1 ? "payment" : "payments"}
         </span>
       </td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-black">{formatRs(group.amount)}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.current)}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.defaulters)}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.advance)}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatRs(group.late_fee)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.amount)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.current)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.defaulters)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.advance)}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.late_fee)}</td>
     </tr>
   );
 }
@@ -497,8 +452,8 @@ function EmptyGroup({ group }: { group: ListGroup }) {
   return (
     <>
       <GroupHeading group={group} />
-      <tr className="border-t border-zinc-100 dark:border-zinc-800">
-        <td colSpan={LEAD_HEADERS.length + MONEY_HEADERS.length} className="px-4 py-3 text-xs font-medium text-zinc-400">
+      <tr className="border-t border-line">
+        <td colSpan={LEAD_HEADERS.length + MONEY_HEADERS.length} className="px-4 py-3 text-xs font-medium text-ink-3">
           No payments in this group.
         </td>
       </tr>
@@ -508,7 +463,7 @@ function EmptyGroup({ group }: { group: ListGroup }) {
 
 function MoneyCell({ value }: { value: number }) {
   return (
-    <td className={`px-4 py-3 text-right tabular-nums ${value ? "text-zinc-700 dark:text-zinc-200" : "text-zinc-300 dark:text-zinc-600"}`}>
+    <td className={`px-4 py-3 text-right tabular-nums ${value ? "text-ink-2" : "text-ink-3"}`}>
       {value ? formatRs(value) : "—"}
     </td>
   );

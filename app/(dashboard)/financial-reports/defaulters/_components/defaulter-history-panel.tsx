@@ -36,9 +36,9 @@ function monthLabel(ym: string): string {
   return y && m ? `${MONTHS[m - 1]} ${String(y).slice(2)}` : ym;
 }
 
-const th = "px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-left";
-const thRight = "px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-right";
-const td = "px-4 py-2.5 text-zinc-500";
+const th = "px-4 py-3 text-xs font-medium text-ink-3 text-left";
+const thRight = "px-4 py-3 text-xs font-medium text-ink-3 text-right";
+const td = "px-4 py-2.5 text-ink-3";
 const tdRight = "px-4 py-2.5 text-right tabular-nums whitespace-nowrap";
 
 function standing(row: DefaulterHistoryRow | null): string {
@@ -55,16 +55,16 @@ function signedRs(n: number): string {
 function Loading() {
   return (
     <div className="flex flex-col items-center justify-center py-24 gap-4">
-      <Loader2 className="h-10 w-10 animate-spin text-zinc-300" />
-      <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Fetching the saved list…</p>
+      <Loader2 className="h-10 w-10 animate-spin text-ink-3" />
+      <p className="text-xs font-medium text-ink-3">Fetching the saved list…</p>
     </div>
   );
 }
 
 function Problem({ message }: { message: string }) {
   return (
-    <div className="flex items-start gap-3 rounded-2xl p-4 text-sm border bg-zinc-50 border-zinc-200 text-zinc-700 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-200">
-      <History className="h-5 w-5 text-zinc-400 flex-shrink-0 mt-0.5" />
+    <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-sunken border-line text-ink-2">
+      <History className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
       <p>{message}</p>
     </div>
   );
@@ -135,30 +135,30 @@ export function DefaulterAsOfPanel({
   return (
     <div className="space-y-6">
       {data && (
-        <p className="text-sm font-medium text-zinc-500">
-          <span className="font-bold text-zinc-800 dark:text-zinc-100">As of {describeList(data)}.</span>{" "}
+        <p className="text-sm font-medium text-ink-3">
+          <span className="font-semibold text-ink">As of {describeList(data)}.</span>{" "}
           The month strip, notifications and the class / campus / aging views are for the live list only.
         </p>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <TotalTile label="Defaulters" value={(data?.totals.students ?? 0).toLocaleString()} />
         <TotalTile label="Arrears outstanding" value={formatRs(data?.totals.arrears_outstanding)} />
         <TotalTile label="LPS owed" value={formatRs(data?.totals.lps)} />
       </div>
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
-          <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+        <div className="px-6 py-4 border-b border-line">
+          <span className="text-sm font-semibold text-ink-2">
             {loading ? "Loading…" : `${(data?.pagination.total ?? 0).toLocaleString()} students${data ? ` as of ${describeList(data)}` : ""}`}
           </span>
         </div>
         {loading ? (
           <Loading />
         ) : !data || data.items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-zinc-400">No defaulters matched these filters on that day.</div>
+          <div className="py-24 text-center text-sm text-ink-3">No defaulters matched these filters on that day.</div>
         ) : (
           <div className="overflow-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead className="bg-zinc-50 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-zinc-800">
+            <table className="w-full border-collapse text-[13px] tabular-nums">
+              <thead className="bg-sunken border-b border-line">
                 <tr>
                   {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Status", "Behind", "Arrear months"].map((h) => (
                     <th key={h} className={th}>{h}</th>
@@ -169,21 +169,21 @@ export function DefaulterAsOfPanel({
               </thead>
               <tbody>
                 {data.items.map((row) => (
-                  <tr key={row.student_id} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="px-4 py-2.5 font-bold text-zinc-700 dark:text-zinc-200">{row.student_id}</td>
+                  <tr key={row.student_id} className="border-t border-line">
+                    <td className="px-4 py-2.5 font-semibold text-ink-2">{row.student_id}</td>
                     <td className={td}>{row.gr_number ?? "—"}</td>
-                    <td className="px-4 py-2.5 font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{row.student_name}</td>
+                    <td className="px-4 py-2.5 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
                     <td className={`${td} whitespace-nowrap`}>{row.campus}</td>
                     <td className={td}>{row.class_name}</td>
                     <td className={td}>{row.section}</td>
                     <td className={td}>{(row.student_status ?? "").replaceAll("_", " ").toLowerCase()}</td>
                     <td className="px-4 py-2.5 whitespace-nowrap">
-                      <span className="font-bold text-zinc-800 dark:text-zinc-100">{standing(row)}</span>
-                      <span className="block text-[11px] text-zinc-400">{SEVERITY_BY_ID[row.severity]?.label ?? row.severity}</span>
+                      <span className="font-semibold text-ink">{standing(row)}</span>
+                      <span className="block text-xs text-ink-3">{SEVERITY_BY_ID[row.severity]?.label ?? row.severity}</span>
                     </td>
                     <td className={`${td} text-xs`}>{row.arrear_months.map(monthLabel).join(", ") || "—"}</td>
-                    <td className={`${tdRight} font-bold`}>{formatRs(row.arrears_outstanding)}</td>
-                    <td className={`${tdRight} text-zinc-500`}>{row.lps ? formatRs(row.lps) : "—"}</td>
+                    <td className={`${tdRight} font-semibold`}>{formatRs(row.arrears_outstanding)}</td>
+                    <td className={`${tdRight} text-ink-3`}>{row.lps ? formatRs(row.lps) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -217,19 +217,19 @@ function ChangeTable({
   empty: string;
 }) {
   return (
-    <section className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-      <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
-        <h2 className="text-sm font-black text-zinc-800 dark:text-zinc-100">
-          {title} <span className="ml-1 font-bold text-zinc-400">{rows.length.toLocaleString()}</span>
+    <section className="overflow-hidden rounded-xl border border-line bg-canvas">
+      <div className="px-6 py-4 border-b border-line">
+        <h2 className="text-sm font-semibold text-ink">
+          {title} <span className="ml-1 font-semibold text-ink-3">{rows.length.toLocaleString()}</span>
         </h2>
-        <p className="text-xs font-medium text-zinc-400">{hint}</p>
+        <p className="text-xs font-medium text-ink-3">{hint}</p>
       </div>
       {rows.length === 0 ? (
-        <div className="py-10 text-center text-sm text-zinc-400">{empty}</div>
+        <div className="py-10 text-center text-sm text-ink-3">{empty}</div>
       ) : (
         <div className="overflow-auto max-h-[560px]">
-          <table className="w-full border-collapse text-sm">
-            <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
+          <table className="w-full border-collapse text-[13px] tabular-nums">
+            <thead className="sticky top-0 bg-sunken border-b border-line">
               <tr>
                 {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Before", "After"].map((h) => (
                   <th key={h} className={th}>{h}</th>
@@ -241,18 +241,18 @@ function ChangeTable({
             </thead>
             <tbody>
               {rows.map((c) => (
-                <tr key={c.student_id} className="border-t border-zinc-100 dark:border-zinc-800">
-                  <td className="px-4 py-2.5 font-bold text-zinc-700 dark:text-zinc-200">{c.student_id}</td>
+                <tr key={c.student_id} className="border-t border-line">
+                  <td className="px-4 py-2.5 font-semibold text-ink-2">{c.student_id}</td>
                   <td className={td}>{c.gr_number ?? "—"}</td>
-                  <td className="px-4 py-2.5 font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{c.student_name}</td>
+                  <td className="px-4 py-2.5 font-semibold text-ink whitespace-nowrap">{c.student_name}</td>
                   <td className={`${td} whitespace-nowrap`}>{c.campus}</td>
                   <td className={td}>{c.class_name}</td>
                   <td className={td}>{c.section}</td>
                   <td className={`${td} whitespace-nowrap`}>{standing(c.from)}</td>
                   <td className={`${td} whitespace-nowrap`}>{standing(c.to)}</td>
-                  <td className={`${tdRight} text-zinc-500`}>{c.from ? formatRs(c.from.arrears_outstanding) : "—"}</td>
-                  <td className={`${tdRight} text-zinc-500`}>{c.to ? formatRs(c.to.arrears_outstanding) : "—"}</td>
-                  <td className={`${tdRight} font-bold`}>{signedRs(c.arrears_change)}</td>
+                  <td className={`${tdRight} text-ink-3`}>{c.from ? formatRs(c.from.arrears_outstanding) : "—"}</td>
+                  <td className={`${tdRight} text-ink-3`}>{c.to ? formatRs(c.to.arrears_outstanding) : "—"}</td>
+                  <td className={`${tdRight} font-semibold`}>{signedRs(c.arrears_change)}</td>
                 </tr>
               ))}
             </tbody>
@@ -313,12 +313,12 @@ export function DefaulterComparePanel({
 
   return (
     <div className="space-y-6">
-      <p className="text-sm font-medium text-zinc-500">
-        <span className="font-bold text-zinc-800 dark:text-zinc-100">
+      <p className="text-sm font-medium text-ink-3">
+        <span className="font-semibold text-ink">
           From {describeList(data.from)} to {describeList(data.to)}.
         </span>
       </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <TotalTile label="Became defaulters" value={data.totals.became.toLocaleString()} sub="On the list at the end, not at the start" />
         <TotalTile label="Cleared" value={data.totals.cleared.toLocaleString()} sub="On the list at the start, not at the end" />
         <TotalTile label="Amount changed" value={data.totals.changed.toLocaleString()} sub="On both, owing a different amount or months" />

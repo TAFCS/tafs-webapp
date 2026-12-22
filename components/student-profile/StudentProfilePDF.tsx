@@ -414,7 +414,7 @@ export function StudentProfilePDF({ data }: { data: StudentProfileData }) {
     const singlePhotoDate = data.latestPhotoDate || data.firstPhotoDate;
 
     return (
-        <Document title={`STUDENT PROFILE — ${toUpper(data.name)} (CC ${data.cc})`} author="TAFSync">
+        <Document title={`STUDENT PROFILE — ${toUpper(data.name)} (C.C. ${data.cc})`} author="TAFSync">
             <Page size="A4" style={s.page}>
                 <View>
                     {/* ── HEADER ── */}
@@ -469,11 +469,11 @@ export function StudentProfilePDF({ data }: { data: StudentProfileData }) {
                     {/* ── STRIP ── */}
                     <View style={s.strip}>
                         <View style={s.stripItem}>
-                            <Text style={s.stripLabel}>CC:</Text>
+                            <Text style={s.stripLabel}>C.C.:</Text>
                             <Text style={[s.stripValue, s.bold]}>{toUpper(String(data.cc))}</Text>
                         </View>
                         <View style={s.stripItem}>
-                            <Text style={s.stripLabel}>GR:</Text>
+                            <Text style={s.stripLabel}>G.R.:</Text>
                             <Text style={[s.stripValue, s.bold]}>{toUpper(data.gr)}</Text>
                         </View>
                         <View style={s.stripItem}>
@@ -587,7 +587,7 @@ export function StudentProfilePDF({ data }: { data: StudentProfileData }) {
                         <View style={s.table}>
                             <View style={s.tr} fixed>
                                 <Text style={[s.th, { width: '8%' }]}>PHOTO</Text>
-                                <Text style={[s.th, { width: '14%' }]}>LINK TO GR</Text>
+                                <Text style={[s.th, { width: '14%' }]}>LINK TO G.R.</Text>
                                 <Text style={[s.th, { width: '26%' }]}>NAME</Text>
                                 <Text style={[s.th, { width: '18%' }]}>CLASS / SECTION</Text>
                                 <Text style={[s.th, { width: '22%' }]}>CAMPUS</Text>

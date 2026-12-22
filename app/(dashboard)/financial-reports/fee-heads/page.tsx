@@ -2,16 +2,16 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, FileText, Info, LayoutDashboard, Loader2, Scale } from "lucide-react";
+import { AlertTriangle, Info, LayoutDashboard, Loader2, Scale } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { toggleId } from "@/components/filters/filter-params";
+import { choices } from "@/components/reports/report-toolbar";
+import { FinancialHeader } from "../_components/report-tabs";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar, DateRange, ExportButton, Segmented, Toggle } from "../_components/report-filter-bar";
-import { StudentPick } from "../_components/student-pick";
-import { DefaulterCriteriaFilters, NO_DEFAULTER_CRITERIA, defaulterCriteriaActive, defaulterCriteriaParams } from "../_components/defaulter-criteria";
+import { StudentSearch, studentPickFilter } from "../_components/student-pick";
+import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { groupParam } from "../_components/export-dialog";
@@ -130,17 +130,17 @@ type FeeDateRollupRow = {
 function statusClass(status: string): string {
   switch (status) {
     case "PAID":
-      return "bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900";
+      return "bg-ok-tint text-ok border-ok/20";
     case "PARTIALLY_PAID":
-      return "bg-amber-50 text-amber-700 border-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900";
+      return "bg-warn-tint text-warn border-warn/20";
     case "ISSUED":
-      return "bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900";
+      return "bg-brand-tint text-brand border-brand/20";
     case "DISCOUNT":
-      return "bg-violet-50 text-violet-700 border-violet-100 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900";
+      return "bg-brand-tint text-brand border-brand/20";
     case "WAIVED":
-      return "bg-teal-50 text-teal-700 border-teal-100 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-900";
+      return "bg-ok-tint text-ok border-ok/20";
     default:
-      return "bg-zinc-50 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700";
+      return "bg-sunken text-ink-2 border-line";
   }
 }
 
@@ -166,6 +166,7 @@ function FeeHeadsReport() {
   const toDate = f.to || thisMonth.to;
   const view = f.view as ReportView;
 
+  const [studentNames, setStudentNames] = useState<Record<number, string>>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [items, setItems] = useState<FeeHeadRow[]>([]);
@@ -324,9 +325,9 @@ function FeeHeadsReport() {
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
-        <LayoutDashboard className="h-12 w-12 text-zinc-300 mb-4" />
-        <h2 className="text-xl font-bold text-zinc-800 dark:text-zinc-100">Access Restricted</h2>
-        <p className="text-zinc-500 mt-2 max-w-md">
+        <LayoutDashboard className="h-12 w-12 text-ink-3 mb-4" />
+        <h2 className="text-xl font-semibold text-ink">Access restricted</h2>
+        <p className="text-ink-3 mt-2 max-w-md">
           You do not have permission to view financial reports.
         </p>
       </div>
@@ -334,15 +335,8 @@ function FeeHeadsReport() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-          Fee Heads Report
-        </h1>
-        <p className="text-sm font-medium text-zinc-400 mt-1">
-          Accrual — issued on a voucher vs scheduled but not yet billed. Discounts are netted in as negative amounts; late payment surcharges are excluded.
-        </p>
-      </div>
+    <div className="min-w-0 space-y-5">
+      <FinancialHeader title="Fee heads" subtitle="Compare billed and scheduled fees, net of discounts and excluding late payment surcharges." />
 
       <QuickReports
         reports={FEE_HEADS_QUICK_REPORTS}
@@ -365,35 +359,21 @@ function FeeHeadsReport() {
             onChange={({ from, to }) => set({ from, to })}
           />
         }
-        who={
-          <div className="min-w-[180px]">
-            <FilterDropdown
-              label="Fee status"
-              icon={FileText}
-              value={f.fee_status}
-              options={FEE_STATUSES.map((s) => ({ id: s.id, label: s.label }))}
-              placeholder="All statuses"
-              onToggle={(id) => set({ fee_status: toggleId(f.fee_status, id) })}
-              onSetValue={(ids) => set({ fee_status: ids })}
-              onClear={() => set({ fee_status: [] })}
-            />
-          </div>
+        filters={[
+          choices("Fee status", f.fee_status, FEE_STATUSES.map(({ id, label }) => ({ id, label })), (fee_status) => set({ fee_status }), "All statuses"),
+          studentPickFilter(f.student, studentNames, (student) => set({ student })),
+          ...defaulterCriteriaFilters({ idPrefix: "fee-heads-defaulters", values: f, set, today: todayPk() }),
+        ]}
+        search={
+          <StudentSearch
+            id="fee-heads-student-search"
+            campusId={f.campus.length === 1 ? f.campus[0] : undefined}
+            onAdd={(s) => {
+              setStudentNames((prev) => ({ ...prev, [s.cc]: s.full_name ?? "" }));
+              if (!f.student.includes(s.cc)) set({ student: [...f.student, s.cc] });
+            }}
+          />
         }
-        more={
-          <>
-            <div className="w-full">
-              <StudentPick
-                id="fee-heads-student-search"
-                value={f.student}
-                onChange={(next) => set({ student: next })}
-                campusId={f.campus.length === 1 ? f.campus[0] : undefined}
-              />
-            </div>
-            <DefaulterCriteriaFilters idPrefix="fee-heads-defaulters" values={f} set={set} today={todayPk()} />
-          </>
-        }
-        moreActive={f.student.length > 0 || defaulterCriteriaActive(f)}
-        whoActive={f.fee_status.length > 0}
         onClear={() => set({ fee_status: [], student: [], ...NO_DEFAULTER_CRITERIA })}
         show={
           <>
@@ -471,12 +451,12 @@ function FeeHeadsReport() {
         }
       />
 
-      <div className="flex items-start gap-3 bg-zinc-50 border border-zinc-200 text-zinc-600 rounded-2xl p-4 text-sm dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300">
-        <Info className="h-5 w-5 text-zinc-400 flex-shrink-0 mt-0.5" />
+      <div className="flex items-start gap-3 bg-sunken border border-line text-ink-2 rounded-xl p-4 text-sm">
+        <Info className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
         <p>
           Fee months filter on each head&apos;s fee date. Not issued heads are scheduled but not yet billed.
           Late payment surcharges are excluded; for LPS see{" "}
-          <Link href="/financial-reports/deposits" className="font-bold underline underline-offset-2">
+          <Link href="/financial-reports/deposits" className="font-semibold underline underline-offset-2">
             Deposits
           </Link>
           . Discounts are negative amounts that net out of billed and outstanding; paid is cash only. Graduated students
@@ -485,15 +465,15 @@ function FeeHeadsReport() {
       </div>
 
       {totals && totals.reconciles === false && (
-        <div className="flex items-start gap-3 bg-amber-50 border border-amber-100 text-amber-900 rounded-2xl p-4 text-sm dark:bg-amber-950/20 dark:border-amber-900/30 dark:text-amber-200">
-          <AlertTriangle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 bg-warn-tint border border-warn/20 text-warn rounded-xl p-4 text-sm">
+          <AlertTriangle className="h-5 w-5 text-warn flex-shrink-0 mt-0.5" />
           <p>
             Totals did not reconcile for the current filters. Billed + to-be-billed should equal total amount, and paid + outstanding should match total.
           </p>
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <TotalTile label="Heads" value={(totals?.count ?? 0).toLocaleString()} />
         <TotalTile label="Students" value={(totals?.student_count ?? 0).toLocaleString()} />
         <TotalTile
@@ -511,7 +491,7 @@ function FeeHeadsReport() {
           value={formatRs(totals?.waived)}
           sub={`${(totals?.waived_count ?? 0).toLocaleString()} written off`}
         />
-        <TotalTile label="Total" value={formatRs(totals?.amount)} />
+        <TotalTile label="Total" accent value={formatRs(totals?.amount)} />
         <TotalTile label="Paid" value={formatRs(totals?.amount_paid)} />
         <TotalTile label="Outstanding" value={formatRs(totals?.outstanding)} />
       </div>
@@ -522,21 +502,21 @@ function FeeHeadsReport() {
         canManage={access.can("snapshot.manage")}
       />
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
-          <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+        <div className="px-6 py-4 border-b border-line">
+          <span className="text-sm font-semibold text-ink-2">
             {isLoading ? "Loading…" : `${(pagination?.total ?? 0).toLocaleString()} ${viewLabel}`}
           </span>
         </div>
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-            <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">
+            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
+            <p className="text-xs font-medium text-ink-3">
               Fetching report…
             </p>
           </div>
         ) : isEmpty ? (
-          <div className="py-24 text-center text-sm text-zinc-400">
+          <div className="py-24 text-center text-sm text-ink-3">
             No fee heads in this range.
           </div>
         ) : view === "student" ? (
@@ -622,13 +602,13 @@ function FeeHeadsReport() {
           />
         ) : (
           <div className="overflow-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
+            <table className="w-full border-collapse text-[13px] tabular-nums">
+              <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
                 <tr>
                   {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Fee type", "Period", "Fee date", "Status", "Amount", "Paid", "Waived", "Outstanding"].map((h) => (
                     <th
                       key={h}
-                      className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${["Amount", "Paid", "Waived", "Outstanding"].includes(h) ? "text-right" : "text-left"}`}
+                      className={`px-4 py-3 text-xs font-medium text-ink-3 ${["Amount", "Paid", "Waived", "Outstanding"].includes(h) ? "text-right" : "text-left"}`}
                     >
                       {h}
                     </th>
@@ -637,25 +617,25 @@ function FeeHeadsReport() {
               </thead>
               <tbody>
                 {items.map((row) => (
-                  <tr key={row.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="px-4 py-3 font-bold text-zinc-700 dark:text-zinc-200">{row.cc}</td>
-                    <td className="px-4 py-3 text-zinc-500">{row.gr_number ?? "—"}</td>
-                    <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{row.student_name}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.campus}</td>
-                    <td className="px-4 py-3 text-zinc-500">{row.class_name}</td>
-                    <td className="px-4 py-3 text-zinc-500">{row.section}</td>
-                    <td className="px-4 py-3 text-zinc-700 dark:text-zinc-200">{row.fee_type}</td>
-                    <td className="px-4 py-3 font-medium text-zinc-600 dark:text-zinc-300 whitespace-nowrap">{row.period_label}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.fee_date ?? "—"}</td>
+                  <tr key={row.id} className="border-t border-line">
+                    <td className="px-4 py-3 font-semibold text-ink-2">{row.cc}</td>
+                    <td className="px-4 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
+                    <td className="px-4 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.campus}</td>
+                    <td className="px-4 py-3 text-ink-3">{row.class_name}</td>
+                    <td className="px-4 py-3 text-ink-3">{row.section}</td>
+                    <td className="px-4 py-3 text-ink-2">{row.fee_type}</td>
+                    <td className="px-4 py-3 font-medium text-ink-2 whitespace-nowrap">{row.period_label}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.fee_date ?? "—"}</td>
                     <td className="px-4 py-3">
-                      <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${statusClass(row.status)}`}>
+                      <span className={`inline-flex px-2 py-0.5 rounded-md text-xs font-semibold border ${statusClass(row.status)}`}>
                         {row.status.replaceAll("_", " ")}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatRs(row.amount)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-zinc-500">{formatRs(row.amount_paid)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-teal-600 dark:text-teal-400">{row.waived_amount ? formatRs(row.waived_amount) : "—"}</td>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums">{formatRs(row.outstanding)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-ink-3">{formatRs(row.amount_paid)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-ok">{row.waived_amount ? formatRs(row.waived_amount) : "—"}</td>
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatRs(row.outstanding)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -687,13 +667,13 @@ function RollupTable({
 }) {
   return (
     <div className="overflow-auto">
-      <table className="w-full border-collapse text-sm">
-        <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
+      <table className="w-full border-collapse text-[13px] tabular-nums">
+        <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
           <tr>
             {headers.map((header, index) => (
               <th
                 key={header}
-                className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${index >= rightAlignFrom ? "text-right" : "text-left"}`}
+                className={`px-4 py-3 text-xs font-medium text-ink-3 ${index >= rightAlignFrom ? "text-right" : "text-left"}`}
               >
                 {header}
               </th>
@@ -702,11 +682,11 @@ function RollupTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-t border-zinc-100 dark:border-zinc-800">
+            <tr key={rowKey(row)} className="border-t border-line">
               {row.map((cell, index) => (
                 <td
                   key={`${rowKey(row)}-${index}`}
-                  className={`px-4 py-3 ${index >= rightAlignFrom ? "text-right tabular-nums" : ""} ${index === 0 ? "font-semibold text-zinc-900 dark:text-zinc-100" : "text-zinc-500"} ${index >= rightAlignFrom - 1 && index >= 2 ? "font-bold" : ""}`}
+                  className={`px-4 py-3 ${index >= rightAlignFrom ? "text-right tabular-nums" : ""} ${index === 0 ? "font-semibold text-ink" : "text-ink-3"} ${index >= rightAlignFrom - 1 && index >= 2 ? "font-semibold" : ""}`}
                 >
                   {cell}
                 </td>
