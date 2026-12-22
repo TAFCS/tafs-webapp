@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { Button, buttonCls, inputCls, Modal, PageHeader, Panel, rowCls, Select, td, th } from "@/components/ui";
 import { examRunsService, examErrMsg } from "@/lib/exam-runs.service";
 import { juniorSemester } from "@/lib/junior-report";
-import { conceptualPapers, missingMarks, importMarks, validMark, workbook, type Roster } from "@/lib/checker-marks";
+import { conceptualPapers, missingMarks, importMarks, sortMarks, validMark, workbook, type MarkSort, type Roster } from "@/lib/checker-marks";
 
 export default function MarksPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ backfill?: string }> }) {
     const id = Number(use(params).id);
@@ -24,6 +24,7 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
     const [roster, setRoster] = useState<Roster>();
     const [error, setError] = useState("");
     const [group, setGroup] = useState("");
+    const [sort, setSort] = useState<MarkSort>("cc");
     const [edits, setEdits] = useState<Record<number, string>>({});
     const [busy, setBusy] = useState(false);
     const [preview, setPreview] = useState(false);
@@ -44,7 +45,7 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
 
     const paper = roster?.paper;
     const groups = [...new Set(roster?.rows.map(groupOf))];
-    const students = (roster?.rows ?? []).filter(r => !group || groupOf(r) === group);
+    const students = sortMarks(roster?.rows ?? [], sort).filter(r => !group || groupOf(r) === group);
     const missing = missingMarks(students);
     const rows = backfill ? missing : students;
     const ce = roster && juniorSemester(roster) ? conceptualPapers(roster.papers) : [];
@@ -183,15 +184,23 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
                     {invalid && <p role="alert">Use 0 to {paper.max} with up to two decimal places, or AB. Saved marks cannot be cleared by leaving them blank.</p>}
                     <Panel className="overflow-x-auto">
                         <table className="w-full max-sm:block">
-                            <thead className="max-sm:sr-only"><tr>{["Student", "Campus / section", `Mark / ${paper.max}`, "Status"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
+                            <thead className="max-sm:sr-only"><tr>
+                                {([["cc", "C.C. #"], ["gr", "G.R. #"]] as const).map(([by, label]) =>
+                                    <th key={by} className={th} aria-sort={sort === by ? "ascending" : "none"}>
+                                        <button type="button" title={`Sort by ${label}`} onClick={() => setSort(by)}
+                                            className={"hover:text-ink " + (sort === by ? "font-semibold text-ink" : "")}>{label}{sort === by ? " ↑" : ""}</button>
+                                    </th>)}
+                                {["Student", "Campus / section", `Mark / ${paper.max}`, "Status"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
                             <tbody className="max-sm:block">{rows.map(r => {
                                 const value = edits[r.cc] ?? r.mark;
                                 const bad = !!(value || r.mark) && !validMark(value, paper.max);
                                 return <tr key={r.cc} className={rowCls + " max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1 max-sm:border-b max-sm:border-line max-sm:p-3"}>
-                                    <td className={cell + " max-sm:break-words max-sm:font-semibold"}>{r.name}<div className="text-xs text-ink-3">CC {r.cc}</div></td>
+                                    <td className={td + " tabular-nums max-sm:hidden"}>{r.cc}</td>
+                                    <td className={td + " whitespace-nowrap tabular-nums max-sm:hidden"}>{r.gr || "—"}</td>
+                                    <td className={cell + " max-sm:break-words max-sm:font-semibold"}>{r.name}<div className="text-xs text-ink-3 sm:hidden">C.C. # {r.cc} · G.R. # {r.gr || "—"}</div></td>
                                     <td className={cell + " max-sm:col-start-1 max-sm:row-start-2 max-sm:text-xs max-sm:text-ink-2"}>{groupOf(r)}</td>
                                     <td className={cell + " max-sm:col-start-2 max-sm:row-start-1 max-sm:text-right"}>{r.finalized ? value : <div className="w-24">
-                                        <input className={inputCls} aria-label={`Mark for ${r.name}, CC ${r.cc}`} disabled={busy}
+                                        <input className={inputCls} aria-label={`Mark for ${r.name}, C.C. # ${r.cc}`} disabled={busy}
                                             value={value} aria-invalid={bad} maxLength={8} autoComplete="off"
                                             onChange={event => setEdits({ ...edits, [r.cc]: event.target.value.trim().toUpperCase() })} />
                                     </div>}</td>
@@ -208,7 +217,7 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
                     <div className="space-y-3 p-4 text-sm">
                         <p>{backfill ? "Only the new marks below will be locked. Existing records stay unchanged." : "All entries below, including saved drafts, will be locked."} {filled.filter(r => r.mark === "AB").length} absent. {open.length - filled.length} blank rows stay open.</p>
                         <div className="max-h-[46vh] overflow-y-auto">{filled.map(r => <div key={r.cc} className="flex justify-between gap-3 border-b border-line py-2">
-                            <span>{r.name} · CC {r.cc}</span><strong>{r.previous && r.previous !== r.mark ? `${r.previous} → ` : ""}{r.mark} / {paper.max}</strong>
+                            <span>{r.name} · C.C. # {r.cc} · G.R. # {r.gr || "—"}</span><strong>{r.previous && r.previous !== r.mark ? `${r.previous} → ` : ""}{r.mark} / {paper.max}</strong>
                         </div>)}</div>
                     </div>
                 </Modal>}
