@@ -17,6 +17,8 @@ export interface EcFeeHead {
     frequency: EcFeeFrequency;
     /** Calendar months 1-12, in school-year order (Aug first). */
     months: number[];
+    /** TAFSD-687: day a new charge falls due, by calendar month ("8": 10). A month left out: the 1st. */
+    collection_days: EcCollectionDays;
     sort_order: number;
     is_active: boolean;
     created_by: string | null;
@@ -31,8 +33,12 @@ export interface EcFeeHeadOption {
     name: string;
     frequency: EcFeeFrequency;
     months: number[];
+    collection_days: EcCollectionDays;
     sort_order: number;
 }
+
+/** TAFSD-687: calendar month ("1"-"12") → day of the month (1-31). */
+export type EcCollectionDays = Record<string, number>;
 
 export interface EcFeeHeadSearchHit {
     id: number;
@@ -51,6 +57,7 @@ export interface EcFeeHeadInput {
     name: string;
     frequency: EcFeeFrequency;
     months: number[];
+    collection_days?: EcCollectionDays;
     sort_order?: number;
 }
 
@@ -125,6 +132,8 @@ export interface EcCharge {
     /** YYYY-MM-DD, the 1st of the month. */
     period: string;
     period_label: string;
+    /** TAFSD-687: YYYY-MM-DD, the date it is due; issuing selects by it. */
+    fee_date: string;
     amount: number;
     amount_paid: number;
     waived_amount: number;
@@ -148,13 +157,20 @@ export interface EcStudentClassAmount {
     name: string;
     frequency: EcFeeFrequency;
     months: number[];
+    collection_days: EcCollectionDays;
     /** null: this head has no class amount for the student's class. */
     amount: number | null;
+    /** TAFSD-687: the fee date a new charge in each month gets (month → YYYY-MM-DD). */
+    default_fee_dates: Record<string, string>;
 }
 
 export interface EcChargeCell {
+    /** TAFSD-687: the charge changed or removed; left out for a new one. */
+    id?: number;
     fee_head_id: number;
     target_month: number;
+    /** YYYY-MM-DD; left out on a new charge for the head's collection day. */
+    fee_date?: string;
     /** Whole rupees; null removes the charge. */
     amount: number | null;
     source?: EcAmountSource;
@@ -300,6 +316,8 @@ export interface EcVoucherLine {
     fee_head_name: string;
     period: string;
     period_label: string;
+    /** TAFSD-687 */
+    fee_date: string;
     description: string;
     amount: number;
     amount_paid: number;
@@ -370,6 +388,8 @@ export interface EcIssuableCharge {
     target_month: number;
     period: string;
     period_label: string;
+    /** TAFSD-687: YYYY-MM-DD */
+    fee_date: string;
     amount: number;
 }
 
@@ -405,6 +425,10 @@ export interface EcBulkIssueFilters extends EcBulkTarget {
     fee_head_ids?: number[];
     months?: number[];
     academic_years?: string[];
+    /** TAFSD-687: fee date on or after (YYYY-MM-DD). */
+    fee_date_from?: string;
+    /** TAFSD-687: fee date on or before, "due by" (YYYY-MM-DD). */
+    fee_date_to?: string;
 }
 
 export interface EcBulkIssuePreview {
@@ -548,3 +572,25 @@ export const ecErrMsg = (err: unknown, fallback: string) => {
     const m = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
     return Array.isArray(m) ? m.join(", ") : typeof m === "string" ? m : fallback;
 };
+
+/** TAFSD-697: one open EC voucher in a student's UBL queue (GET /v1/ec-ubl-order/:cc). */
+export interface EcUblVoucher {
+    id: number;
+    voucher_number: string;
+    student_id: number;
+    issue_date: string;
+    expiry_date: string;
+    status: "UNPAID" | "PARTIALLY_PAID";
+    total: number;
+    remaining: number;
+    /** What the voucher bills, e.g. "SCOUTS (OCT 26), SWIMMING (OCT 26)". */
+    label: string;
+    /** The super admin's rank (1 first); null comes after every ranked voucher, oldest first. */
+    ubl_rank: number | null;
+}
+
+export interface EcUblOrder {
+    student: { cc: number; full_name: string; gr_number: string | null; campus: string | null; class: string | null };
+    /** In the order UBL is shown them: the first is the one UBL collects next. */
+    vouchers: EcUblVoucher[];
+}

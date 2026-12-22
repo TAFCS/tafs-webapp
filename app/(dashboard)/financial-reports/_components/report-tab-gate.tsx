@@ -24,19 +24,19 @@ export function ReportTabGate({ children }: { children: ReactNode }) {
   const first = access.allowedTabs[0];
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
-      <Lock className="h-8 w-8 text-zinc-300 dark:text-zinc-700" />
-      <p className="text-sm font-bold text-zinc-700 dark:text-zinc-200">
+      <Lock className="h-8 w-8 text-ink-3" />
+      <p className="text-sm font-semibold text-ink-2">
         You don&apos;t have access to the {tab.label} report.
       </p>
       {first ? (
         <Link
           href={`/financial-reports/${first.slug}`}
-          className="text-sm font-semibold text-primary hover:underline"
+          className="text-sm font-semibold text-brand hover:underline"
         >
           Go to {first.label}
         </Link>
       ) : (
-        <p className="text-xs text-zinc-500">Ask an administrator if you need it.</p>
+        <p className="text-xs text-ink-3">Ask an administrator if you need it.</p>
       )}
     </div>
   );

@@ -43,7 +43,7 @@ const FILTER_ON: Record<SentFilter, string> = {
 function ticketWho(reply: SentReply): { family: string; student: string | null } {
   const family = ticketRequesterLabel({ families: reply.ticket.families });
   const s = reply.ticket.students;
-  return { family, student: s ? `${s.full_name} · CC ${s.cc}` : null };
+  return { family, student: s ? `${s.full_name} · C.C. # ${s.cc}` : null };
 }
 
 function SentReplyRow({

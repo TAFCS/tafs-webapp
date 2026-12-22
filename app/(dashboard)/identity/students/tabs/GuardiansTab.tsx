@@ -1,8 +1,10 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import NextLink from "next/link";
 import { Plus, Trash2, Save, Loader2, UserCheck, Phone, CheckCircle2, Search, Link, X as XIcon, User, RefreshCw, MapPin, Camera, ShieldAlert, Pencil } from "lucide-react";
 import { ChangeFamilyModal } from "@/src/features/students/components/student-profile-modal";
 import { FamilyDetailModal } from "@/src/features/families/components/family-detail-modal";
+import { useFamiliesAccess } from "@/hooks/use-families-access";
 import api from "@/lib/api";
 import { PhotoUpload } from "./PhotoUpload";
 import { CountryCodeSelect } from "@/components/inputs/CountryCodeSelect";
@@ -498,6 +500,11 @@ export function GuardiansTab({ student, onReload, onSwitchStudent, canEdit = fal
     const [linkRel, setLinkRel] = useState("GUARDIAN");
     const [isLinkPrimary, setIsLinkPrimary] = useState(false);
     const [isLinkEmergency, setIsLinkEmergency] = useState(false);
+    const familiesAccess = useFamiliesAccess();
+    const familyId = student.family_id || student.families?.id;
+    const familyName = student.families?.household_name || student.household_name || "Assigned Family";
+    // Opens Family Directory on this family, for anyone who can open that page.
+    const familyHref = familyId && familiesAccess.can("view") ? `/families?family=${familyId}` : null;
     const [detailFamilyId, setDetailFamilyId] = useState<number | null>(null);
 
     const handleSearch = async () => {
@@ -790,18 +797,29 @@ export function GuardiansTab({ student, onReload, onSwitchStudent, canEdit = fal
                                             </button>
                                         </div>
                                     ) : (
-                                        <div
-                                            className="group flex items-center gap-2 cursor-pointer"
-                                            onClick={() => {
-                                                setTempHouseholdName(student.families?.household_name || student.household_name || "");
-                                                setIsEditingName(true);
-                                            }}
-                                        >
-                                            <p className="text-[14px] font-bold text-zinc-900 uppercase truncate">
-                                                {student.families?.household_name || student.household_name || "Assigned Family"}
-                                            </p>
-                                            <button className="p-1 opacity-0 group-hover:opacity-100 bg-indigo-50 text-indigo-600 rounded-md transition-all">
-                                                <Save className="h-3 w-3" />
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            {familyHref ? (
+                                                <NextLink
+                                                    href={familyHref}
+                                                    title="Open this family in Family Directory"
+                                                    className="text-[14px] font-bold text-zinc-900 uppercase truncate hover:text-primary hover:underline"
+                                                >
+                                                    {familyName}
+                                                </NextLink>
+                                            ) : (
+                                                <p className="text-[14px] font-bold text-zinc-900 uppercase truncate">{familyName}</p>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setTempHouseholdName(student.families?.household_name || student.household_name || "");
+                                                    setIsEditingName(true);
+                                                }}
+                                                title="Rename the household"
+                                                aria-label="Rename the household"
+                                                className="p-1 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-md transition-colors"
+                                            >
+                                                <Pencil className="h-3 w-3" />
                                             </button>
                                         </div>
                                     )}
@@ -817,7 +835,12 @@ export function GuardiansTab({ student, onReload, onSwitchStudent, canEdit = fal
                                 </div>
 
                                 <p className="text-[11px] text-indigo-600 font-bold tracking-tight">
-                                    Family ID: #{student.family_id || student.families?.id} {student.families?.legacy_pid ? `· PID ${student.families.legacy_pid}` : ""}
+                                    {familyHref ? (
+                                        <NextLink href={familyHref} className="hover:underline">Family ID: #{familyId}</NextLink>
+                                    ) : (
+                                        <>Family ID: #{familyId}</>
+                                    )}{" "}
+                                    {student.families?.legacy_pid ? `· PID ${student.families.legacy_pid}` : ""}
                                 </p>
 
                                 {/* Sibling Navigation */}

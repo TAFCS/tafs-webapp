@@ -73,60 +73,60 @@ export function NotifyDefaulterDialog({
   const alreadySent = (preview?.previous.length ?? 0) > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-sm" onClick={() => !sending && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brand-ink" onClick={() => !sending && onClose()}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="notify-title"
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden"
+        className="bg-canvas border border-line rounded-xl w-full max-w-lg shadow-window overflow-hidden"
       >
-        <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex items-start gap-3">
-          <div className="p-2 rounded-xl bg-primary/10">
-            <BellRing className="h-5 w-5 text-primary" />
+        <div className="p-6 border-b border-line flex items-start gap-3">
+          <div className="p-2 rounded-xl bg-brand/10">
+            <BellRing className="h-5 w-5 text-brand" />
           </div>
           <div className="flex-1">
-            <h3 id="notify-title" className="text-lg font-bold text-zinc-900 dark:text-white">Notify {studentName}&apos;s family</h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            <h3 id="notify-title" className="text-lg font-semibold text-ink">Notify {studentName}&apos;s family</h3>
+            <p className="text-xs text-ink-3 mt-0.5">
               Posts this notice on their notice board in the parent app, with a push notification. Figures as of {asOfDate}.
             </p>
           </div>
-          <button onClick={onClose} disabled={sending} aria-label="Close" className="text-zinc-400 hover:text-zinc-600">
+          <button onClick={onClose} disabled={sending} aria-label="Close" className="text-ink-3 hover:text-ink-2">
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="p-6 space-y-4">
           {loadError ? (
-            <p className="text-sm text-rose-600 dark:text-rose-400 flex items-start gap-2">
+            <p className="text-sm text-bad flex items-start gap-2">
               <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> {loadError}
             </p>
           ) : !preview ? (
-            <div className="py-10 flex items-center justify-center text-sm text-zinc-400">
+            <div className="py-10 flex items-center justify-center text-sm text-ink-3">
               <Loader2 className="h-4 w-4 animate-spin mr-2" /> Preparing the notice…
             </div>
           ) : (
             <>
-              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-4">
-                <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">What the family will see</p>
-                <p className="text-sm font-bold text-zinc-900 dark:text-white">{preview.title}</p>
-                <p className="text-sm text-zinc-700 dark:text-zinc-300 mt-1 whitespace-pre-line">{preview.body}</p>
+              <div className="rounded-xl border border-line bg-sunken p-4">
+                <p className="text-xs font-medium text-ink-3 mb-2">What the family will see</p>
+                <p className="text-sm font-semibold text-ink">{preview.title}</p>
+                <p className="text-sm text-ink-2 mt-1 whitespace-pre-line">{preview.body}</p>
               </div>
               <Link
                 href="/admin/notification-templates"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
               >
                 <Pencil className="h-3 w-3" /> Change this wording on Notification Templates (Fee Defaulter Notice)
               </Link>
 
               {preview.disabled && (
-                <p className="text-sm text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-xl p-3">
+                <p className="text-sm text-warn bg-warn-tint rounded-xl p-3">
                   Fee defaulter notices are switched off on Notification Templates. Turn them on there to send.
                 </p>
               )}
 
               {alreadySent && (
-                <div className="text-sm text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 rounded-xl p-3 space-y-1">
+                <div className="text-sm text-warn bg-warn-tint rounded-xl p-3 space-y-1">
                   <p className="font-semibold flex items-center gap-1.5">
                     <AlertTriangle className="h-4 w-4" /> Already notified {preview.previous.length === 5 ? "5+" : preview.previous.length} time(s)
                   </p>
@@ -141,12 +141,12 @@ export function NotifyDefaulterDialog({
           )}
         </div>
 
-        <div className="p-6 bg-zinc-50 dark:bg-zinc-900/50 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-3">
+        <div className="p-6 bg-sunken border-t border-line flex justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
             disabled={sending}
-            className="px-5 h-11 rounded-xl text-zinc-600 dark:text-zinc-400 font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 text-sm"
+            className="px-5 h-9 rounded-xl text-ink-2 font-semibold hover:bg-fill text-sm"
           >
             Cancel
           </button>
@@ -154,7 +154,7 @@ export function NotifyDefaulterDialog({
             type="button"
             onClick={send}
             disabled={sending || !preview || preview.disabled}
-            className="px-6 h-11 bg-primary hover:bg-primary/90 text-white font-semibold rounded-xl text-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-6 h-9 bg-brand hover:bg-brand/90 text-white font-semibold rounded-xl text-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}
             {alreadySent ? "Send again" : "Send notice"}

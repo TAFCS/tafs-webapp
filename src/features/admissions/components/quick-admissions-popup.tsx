@@ -124,7 +124,7 @@ export function QuickAdmissionsPopup({ onSelect }: Props) {
                                     <div className="min-w-0 flex-1">
                                         <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200 truncate">{item.full_name}</p>
                                         <p className="text-[11px] text-zinc-400 font-medium truncate">
-                                            CC #{item.cc}
+                                            C.C. # {item.cc}
                                             {item.campus_name ? ` · ${item.campus_name}` : ""}
                                             {item.requested_grade ? ` · ${item.requested_grade}` : ""}
                                         </p>

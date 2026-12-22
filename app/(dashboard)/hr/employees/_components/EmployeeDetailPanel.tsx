@@ -9,8 +9,9 @@ import {
   AlertTriangle, Users as UsersIcon, Pencil, Save, CheckCircle2,
   Landmark, PhoneCall, Shield, Fingerprint, CalendarClock, UserMinus,
   ChevronDown, UserCheck, DoorOpen, Ban, Wallet, HandCoins, Layers, TrendingUp,
-  Award, FileText, ScrollText,
+  Award, FileText, ScrollText, UserX,
 } from "lucide-react";
+import { DeleteStaffAccountModal } from "@/components/staff/DeleteStaffAccountModal";
 import toast from "react-hot-toast";
 import {
   hrService,
@@ -40,6 +41,7 @@ import { EmployeePortalAccountTab } from "./EmployeePortalAccountTab";
 import { EmployeeBiometricTab } from "./EmployeeBiometricTab";
 import { EmployeeShiftOverridesTab } from "./EmployeeShiftOverridesTab";
 import { EmployeeSecurityDepositTab } from "./EmployeeSecurityDepositTab";
+import { PendingPayrollAdjustments } from "./PendingPayrollAdjustments";
 import { EmployeeLoanTab } from "./EmployeeLoanTab";
 import { EmployeePreviousEmployersSection } from "./EmployeePreviousEmployersSection";
 import { EmployeeProgressionTab } from "./EmployeeProgressionTab";
@@ -78,6 +80,7 @@ import {
   formatEmployeeCodeDisplay,
   resolveEmployeeCampusPrefix,
 } from "@/lib/employee-code";
+import { todayPk } from "@/lib/report-url-params";
 
 const BASE_TABS = [
   { id: "profile", label: "Profile", icon: User },
@@ -295,6 +298,9 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<TabId>("profile");
   const [deleting, setDeleting] = useState(false);
+  const [confirmPermanentDelete, setConfirmPermanentDelete] = useState(false);
+  const empId = emp?.id ?? 0;
+  const permanentDeleteRef = useMemo(() => ({ kind: "employee" as const, id: empId }), [empId]);
   const [savingStatus, setSavingStatus] = useState(false);
   // Collects the date of leaving (and an optional reason) for LEFT / TERMINATED,
   // or just re-edits the date when the employee is already offboarded.
@@ -477,7 +483,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
       setSavedDayTimings([]);
       setDayTimings({});
     });
-    setClassSectionRows(assignmentsToRows(employee.employee_class_section_assignments));
+    setClassSectionRows(assignmentsToRows(employee.employee_class_section_assignments, employee.campus_id ?? null));
   }, []);
 
   const reload = useCallback(async () => {
@@ -543,28 +549,16 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
     );
     if (!soft) return;
 
-    const hard = confirm(
-      `Permanently purge this profile instead?\n\n` +
-      `OK = hard delete (wipes progression history — only for mistaken/duplicate profiles)\n` +
-      `Cancel = soft offboard (keeps history)`,
-    );
-
     setDeleting(true);
     try {
-      if (hard) {
-        await hrService.deleteEmployee(emp.id, { purge: true });
+      const updated = await hrService.deleteEmployee(emp.id);
+      if (updated && typeof updated === "object" && "id" in updated) {
+        setEmp(updated as EmployeeProfile);
+        syncForms(updated as EmployeeProfile);
+        onUpdated();
+      } else {
         onDeleted();
         onClose();
-      } else {
-        const updated = await hrService.deleteEmployee(emp.id);
-        if (updated && typeof updated === "object" && "id" in updated) {
-          setEmp(updated as EmployeeProfile);
-          syncForms(updated as EmployeeProfile);
-          onUpdated();
-        } else {
-          onDeleted();
-          onClose();
-        }
       }
     } catch (err: any) {
       alert(err?.response?.data?.message || "Failed to offboard employee profile.");
@@ -824,7 +818,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
   const name = emp?.full_name || emp?.users?.full_name || (loading ? "Loading…" : `Profile #${employeeId}`);
 
   const resetClassRows = () => {
-    if (emp) setClassSectionRows(assignmentsToRows(emp.employee_class_section_assignments));
+    if (emp) setClassSectionRows(assignmentsToRows(emp.employee_class_section_assignments, emp.campus_id ?? null));
   };
 
   const tabs: Array<{ id: TabId; label: string; icon: any }> = [
@@ -847,6 +841,22 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
+      {confirmPermanentDelete && emp && (
+        // Portaled, but React events still bubble here: keep clicks off the backdrop.
+        <div onClick={(e) => e.stopPropagation()}>
+          <DeleteStaffAccountModal
+            account={permanentDeleteRef}
+            name={emp.full_name || emp.users?.full_name || `Profile #${emp.id}`}
+            onClose={() => setConfirmPermanentDelete(false)}
+            onDeleted={() => {
+              setConfirmPermanentDelete(false);
+              toast.success("Employee deleted");
+              onDeleted();
+              onClose();
+            }}
+          />
+        </div>
+      )}
       {leaveDialog && emp && (
         <LeavingDateDialog
           mode={leaveDialog.mode}
@@ -952,9 +962,19 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                 onClick={handleDelete}
                 disabled={deleting || !emp}
                 className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100 transition-all disabled:opacity-50"
-                title="Soft-offboard (keeps history). Confirm again to hard-purge mistaken profiles."
+                title="Soft-offboard: marks them Terminated and keeps their history."
               >
-                {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} Delete
+                {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserX className="h-3.5 w-3.5" />} Offboard
+              </button>
+            )}
+            {isSuperAdmin && emp && (
+              <button
+                type="button"
+                onClick={() => setConfirmPermanentDelete(true)}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100 transition-all"
+                title="Delete a profile created by mistake, with its login. Refused when payroll or money history exists."
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete
               </button>
             )}
             <button type="button" onClick={onClose} className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl transition-colors text-zinc-400 hover:text-zinc-600">
@@ -1111,7 +1131,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Employment Status</p>
                           <p className="text-xs text-zinc-500 mt-0.5">
                             {canChangeStatus
-                              ? "Mark as Left keeps the record and disables portal login. Delete soft-offboards by default; hard purge is only for mistaken/duplicate profiles."
+                              ? "Mark as Left keeps the record and disables portal login. Offboard marks them Terminated. Delete (super admins) removes a profile created by mistake."
                               : "Status is read-only for your role."}
                           </p>
                         </div>
@@ -1370,7 +1390,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                 )}
 
                 {activeTab === "security_deposit" && (
-                  <EmployeeSecurityDepositTab employeeId={emp.id} canEdit={access.can("security_deposit.edit")} />
+                  <EmployeeSecurityDepositTab employeeId={emp.id} employeeName={emp.full_name ?? undefined} canEdit={access.can("security_deposit.edit")} />
                 )}
 
                 {activeTab === "loan" && (
@@ -1665,6 +1685,8 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                   </div>
                 )}
 
+                {activeTab === "schedule" && <PendingPayrollAdjustments employeeId={emp.id} />}
+
                 {activeTab === "portal" && emp.users && (
                   <EmployeePortalAccountTab employee={emp} onUpdated={reload} access={access} />
                 )}
@@ -1691,7 +1713,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                       setSavingClasses(true);
                       try {
                         const updated = await hrService.updateEmployee(emp.id, {
-                          class_section_assignments: rowsToAssignments(classSectionRows),
+                          class_section_assignments: rowsToAssignments(classSectionRows, emp.campus_id ?? null),
                         });
                         setEmp(updated);
                         syncForms(updated);
@@ -1706,7 +1728,10 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                       }
                     }}
                     readContent={
-                      <EmployeeClassAssignmentsRead assignments={emp.employee_class_section_assignments} />
+                      <EmployeeClassAssignmentsRead
+                        assignments={emp.employee_class_section_assignments}
+                        homeCampusId={emp.campus_id ?? null}
+                      />
                     }
                   >
                     {classLookupsLoading ? (
@@ -1752,7 +1777,7 @@ function LeavingDateDialog({
   onCancel: () => void;
   onSubmit: (date: string, reason: string) => void;
 }) {
-  const [date, setDate] = useState(initialDate ? initialDate.slice(0, 10) : new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(initialDate ? initialDate.slice(0, 10) : todayPk());
   const [reason, setReason] = useState("");
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50" onClick={(e) => { e.stopPropagation(); onCancel(); }}>
@@ -1821,7 +1846,7 @@ function RejoinDateDialog({
   /** `date` is null when the original date of joining is kept. */
   onSubmit: (date: string | null, note: string) => void;
 }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayPk());
   const [keepOriginal, setKeepOriginal] = useState(false);
   const [note, setNote] = useState("");
   const left = leavingDate ? leavingDate.slice(0, 10) : null;

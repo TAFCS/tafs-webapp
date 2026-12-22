@@ -2,12 +2,13 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, BellRing, CheckSquare, Info, LayoutDashboard, Loader2, Search } from "lucide-react";
+import { BellRing, CheckSquare, Info, LayoutDashboard, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
-import { toggleId } from "@/components/filters/filter-params";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
+import { choices, fieldFilter } from "@/components/reports/report-toolbar";
+import { SearchPill, inputBox, Checkbox } from "@/components/ui";
+import { FinancialHeader } from "../_components/report-tabs";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar, DateField, ExportButton, Segmented, STUDENT_STATUS_OPTIONS, Toggle } from "../_components/report-filter-bar";
 import { QuickReports } from "../_components/quick-reports";
@@ -24,13 +25,17 @@ import {
 import { MonthStrip, StripLegend, type StripCell } from "./_components/month-strip";
 import { SeverityBar, type SeverityDistributionRow } from "./_components/severity-bar";
 import {
-  ALL_EXPORT_KEYS,
+  DEFAULT_EXPORT_KEYS,
+  isDefaultExportColumns,
   ExportColumnsDialog,
   type DefaulterExportColumn,
   type DefaulterExportFormat,
   type PdfPaper,
 } from "./_components/export-columns-dialog";
 import { NotifyDefaulterDialog, type LastNotified } from "./_components/notify-defaulter-dialog";
+import { DefaulterAsOfPanel, DefaulterComparePanel, formatDay } from "./_components/defaulter-history-panel";
+import { SnapshotPicker, resolveSnapshotId, snapshotsOn } from "./_components/snapshot-picker";
+import { defaulterHistoryService, type SnapshotCatalog } from "@/lib/defaulter-history.service";
 import { BulkNotifyDefaultersDialog } from "./_components/bulk-notify-dialog";
 import {
   DEFAULTERS_QUICK_REPORTS,
@@ -83,6 +88,14 @@ type StudentRow = {
   arrear_months_outside_window: number;
   /** Owed on fees dated in the selected arrear month; null when no month is picked. */
   arrear_month_owed: number | null;
+  /** TAFSD-764: fee month of the latest voucher ("YYYY-MM", "Nov 26"). */
+  last_billed_month: string | null;
+  last_billed_label: string | null;
+  /** TAFSD-764: due months with no voucher yet; never in the arrears figure. */
+  not_billed_labels: string[];
+  not_billed_amount: number;
+  /** TAFSD-764: months behind + unpaid billed months + months not billed yet. */
+  months_unpaid_total: number;
   /** TAFSD-384: latest "Notify through app" for this student. */
   last_notified?: LastNotified | null;
 };
@@ -168,8 +181,25 @@ function DefaultersReport() {
   const maxMonthsBehind = f.max;
   const arrearMonth = f.arrear_month;
   const severities = f.severity;
+  const lastBilled = f.last_billed;
   const ccSearch = f.cc;
   const studentStatuses = f.student_status;
+  // TAFSD-675: a day plus which of its saved lists (12:00 AM / 4:00 PM backup,
+  // nightly); today with no pick is the live list. A second day compares.
+  const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const [catalog, setCatalog] = useState<SnapshotCatalog | null>(null);
+  useEffect(() => {
+    defaulterHistoryService.snapshots().then(setCatalog).catch(() => setCatalog(null));
+  }, []);
+  const shownDay = isDay(f.day) && f.day < today ? f.day : today;
+  const shownSnap = resolveSnapshotId(catalog, shownDay, f.snap);
+  const compareDay = isDay(f.compare) && f.compare <= today ? f.compare : "";
+  const compareSnap = compareDay ? resolveSnapshotId(catalog, compareDay, f.compare_snap) : null;
+  const mode: "live" | "history" | "compare" = compareDay
+    ? "compare"
+    : shownDay < today || shownSnap != null
+      ? "history"
+      : "live";
   // One-click former-student lists (TAFSD-292). Picking one narrows the status
   // filter to exactly the picked leaver statuses; they combine with each other.
   // Unpicking the last one goes back to the page default (enrolled).
@@ -204,11 +234,13 @@ function DefaultersReport() {
     max_months_behind: maxMonthsBehind.trim() ? Number(maxMonthsBehind.trim()) : undefined,
     arrear_month: arrearMonth || undefined,
     severity: severities.length ? severities.join(",") : undefined,
+    last_billed_month: lastBilled.length ? lastBilled.join(",") : undefined,
     sort_by: sortBy,
-    sort_dir: sortBy === "student_name" || sortBy === "oldest_arrear" ? "asc" : "desc",
+    // Last billed ascending: held back longest first.
+    sort_dir: sortBy === "student_name" || sortBy === "oldest_arrear" || sortBy === "last_billed" ? "asc" : "desc",
     view,
     cc: ccSearch.trim() ? Number(ccSearch.trim()) : undefined,
-  }), [f, asOfDate, stripMonths, minMonthsBehind, maxMonthsBehind, arrearMonth, severities, sortBy, view, ccSearch]);
+  }), [f, asOfDate, stripMonths, minMonthsBehind, maxMonthsBehind, arrearMonth, severities, lastBilled, sortBy, view, ccSearch]);
 
   useEffect(() => {
     setPage(1);
@@ -257,7 +289,7 @@ function DefaultersReport() {
   }, [selectedCcs, currentStudentRows]);
 
   useEffect(() => {
-    if (!canViewAnalytics) {
+    if (!canViewAnalytics || mode !== "live") {
       setIsLoading(false);
       return;
     }
@@ -291,7 +323,7 @@ function DefaultersReport() {
     return () => {
       cancelled = true;
     };
-  }, [buildParams, canViewAnalytics, page, pageSize]);
+  }, [buildParams, canViewAnalytics, page, pageSize, mode]);
 
   const handleExport = async (
     format: DefaulterExportFormat,
@@ -326,36 +358,87 @@ function DefaultersReport() {
     }
   };
 
+  // TAFSD-675: filters a saved list can answer, as API params.
+  const historyParams = {
+    ...studentFilterParams(f),
+    severity: severities.length ? severities.join(",") : undefined,
+    min_months_behind: minMonthsBehind > 1 ? minMonthsBehind : undefined,
+    max_months_behind: maxMonthsBehind.trim() ? Number(maxMonthsBehind.trim()) : undefined,
+  };
+  // Earlier list first: by day, then by the time of the picked list (latest / live counts as the end of the day).
+  const sideKey = (day: string, snap: number | null) =>
+    `${day} ${snap != null ? (snapshotsOn(catalog, day).find((x) => x.id === snap)?.taken_at ?? "") : "~"}`;
+  const compareFirst = sideKey(compareDay, compareSnap) < sideKey(shownDay, shownSnap);
+  const [compareFrom, compareFromId, compareTo, compareToId] = compareFirst
+    ? [compareDay, compareSnap, shownDay, shownSnap]
+    : [shownDay, shownSnap, compareDay, compareSnap];
+  const historySort = ["months_behind", "arrears_outstanding", "student_name"].includes(sortBy) ? sortBy : "months_behind";
+
+  const handleHistoryExport = async (format: "xlsx" | "csv") => {
+    if (!access.can("export")) {
+      toast.error("You do not have permission to export this report.");
+      return;
+    }
+    setIsExporting(format);
+    try {
+      if (mode === "compare") {
+        await downloadReportFile(
+          "/v1/financial-reports/defaulters/compare/export",
+          {
+            ...historyParams,
+            from: compareFrom,
+            to: compareTo,
+            from_id: compareFromId ?? undefined,
+            to_id: compareToId ?? undefined,
+            format,
+          },
+          `defaulters-${compareFrom}-to-${compareTo}.${format}`,
+        );
+      } else {
+        await downloadReportFile(
+          "/v1/financial-reports/defaulters/as-of/export",
+          {
+            ...historyParams,
+            date: shownDay,
+            snapshot_id: shownSnap ?? undefined,
+            sort_by: historySort,
+            sort_dir: historySort === "student_name" ? "asc" : "desc",
+            format,
+          },
+          `defaulters-as-of-${shownDay}.${format}`,
+        );
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error(await reportExportErrorMessage(err, "Failed to export the defaulters list"));
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
-        <LayoutDashboard className="h-12 w-12 text-zinc-300 mb-4" />
-        <h2 className="text-xl font-bold text-zinc-800 dark:text-zinc-100">Access Restricted</h2>
-        <p className="text-zinc-500 mt-2 max-w-md">
+        <LayoutDashboard className="h-12 w-12 text-ink-3 mb-4" />
+        <h2 className="text-xl font-semibold text-ink">Access restricted</h2>
+        <p className="text-ink-3 mt-2 max-w-md">
           You do not have permission to view financial reports.
         </p>
       </div>
     );
   }
 
-  const mode = totals?.months_behind_distribution?.mode ?? [];
+  const modeMonths = totals?.months_behind_distribution?.mode ?? [];
   const encodeReport = (values: Partial<DefaultersValues>) =>
     encodeParams(DEFAULTERS_SCHEMA, { ...defaultsOf(DEFAULTERS_SCHEMA), ...values });
-  const pickedColumns: DefaulterExportColumn[] = f.cols.length ? (f.cols as DefaulterExportColumn[]) : ALL_EXPORT_KEYS;
+  const pickedColumns: DefaulterExportColumn[] = f.cols.length ? (f.cols as DefaulterExportColumn[]) : DEFAULT_EXPORT_KEYS;
   const monthsBack = Math.min(24, Math.max(1, Number(f.months_back) || stripMonths));
-  const numberInput = "h-11 w-24 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400";
-  const smallLabel = "text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1";
+  const numberInput = "h-9 w-24 px-3 " + inputBox;
+  const smallLabel = "text-xs font-medium text-ink-2";
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-          Defaulters Report
-        </h1>
-        <p className="text-sm font-medium text-zinc-400 mt-1">
-          Students carrying arrears across multiple months, ranked by how far behind they are.
-        </p>
-      </div>
+    <div className="min-w-0 space-y-5">
+      <FinancialHeader title="Defaulters" subtitle="Review students with unpaid fees and see how many months they are behind." />
 
       {notifyRow && (
         <NotifyDefaulterDialog
@@ -391,7 +474,7 @@ function DefaultersReport() {
           paper={f.paper as PdfPaper}
           onChange={({ picked, monthsBack: mb, paper }) =>
             set({
-              ...(picked !== undefined && { cols: picked.length === ALL_EXPORT_KEYS.length ? [] : picked }),
+              ...(picked !== undefined && { cols: isDefaultExportColumns(picked) ? [] : picked }),
               ...(mb !== undefined && { months_back: mb === stripMonths ? "" : String(mb) }),
               ...(paper !== undefined && { paper }),
             })
@@ -421,112 +504,100 @@ function DefaultersReport() {
         set={set}
         period={
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-200 ml-1">As of</span>
-            <div className="flex flex-wrap items-end gap-2">
-              <DateField
-                label="Fees dated before"
-                value={asOfDate}
-                onChange={(v) => set({ as_of: v === today ? "" : v })}
+            <div className="flex flex-wrap items-start gap-4">
+              <SnapshotPicker
+                label="As of"
+                day={shownDay}
+                snapshotId={shownSnap}
+                today={today}
+                catalog={catalog}
+                onChange={({ day, snap }) => set({ day: !day || day >= today ? "" : day, snap })}
               />
+              <SnapshotPicker
+                label="Compare with"
+                day={compareDay}
+                snapshotId={compareSnap}
+                today={today}
+                catalog={catalog}
+                placeholder="Pick a day to see who joined or left the list."
+                onChange={({ day, snap }) => set({ compare: day, compare_snap: snap })}
+              />
+              {compareDay && (
+                <button
+                  type="button"
+                  onClick={() => set({ compare: "", compare_snap: "" })}
+                  className="mt-[22px] h-9 px-3 rounded-xl text-xs font-medium text-ink-3 hover:text-ink hover:bg-fill"
+                >
+                  Stop comparing
+                </button>
+              )}
+              {mode !== "live" && !compareDay && (
+                <button
+                  type="button"
+                  onClick={() => set({ day: "", snap: "" })}
+                  className="mt-[22px] h-9 px-3 rounded-xl text-xs font-medium text-ink-3 hover:text-ink hover:bg-fill"
+                >
+                  Back to the live list
+                </button>
+              )}
             </div>
+            <span className="text-xs font-medium text-ink-3 ml-1">
+              {catalog?.set_up === false
+                ? "Past days appear once the first list has been saved."
+                : catalog?.days.length
+                  ? `Now is worked out live. Saved lists go back to ${formatDay(catalog.days[0].date)}, each with the time it was taken.`
+                  : "Now is worked out live. Saved lists show the time they were taken."}
+            </span>
           </div>
         }
-        who={
-          <>
-            <div className="flex flex-col gap-1.5">
-              <span className={smallLabel}>Former students</span>
-              <div className="flex items-center gap-1 h-11">
-                {LEAVER_STATUSES.map((l) => {
-                  const active = studentStatuses.includes(l.id);
-                  return (
-                    <button
-                      key={l.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => toggleLeaverStatus(l.id)}
-                      title={l.hint}
-                      className={`h-9 px-3 rounded-xl text-xs font-bold transition-colors ${
-                        active
-                          ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                          : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                      }`}
-                    >
-                      {l.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <label className="flex flex-col gap-1.5">
-              <span className={smallLabel}>Months behind, from</span>
-              <input
-                type="number"
-                min={1}
-                max={60}
-                value={minMonthsBehind}
-                onChange={(e) => set({ min: String(Math.max(1, Number(e.target.value) || 1)) })}
-                className={numberInput}
-              />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className={smallLabel}>to</span>
-              <input
-                type="number"
-                min={1}
-                max={60}
-                placeholder="no cap"
-                value={maxMonthsBehind}
-                onChange={(e) => set({ max: e.target.value.replace(/\D/g, "") })}
-                className={numberInput}
-              />
-            </label>
-            <div className="min-w-[190px]">
-              <FilterDropdown
-                label="Severity"
-                icon={AlertTriangle}
-                value={severities}
-                options={SEVERITY_BANDS.map((b) => ({ id: b.id as string, label: `${b.label} (${b.monthsLabel})` }))}
-                placeholder="All severities"
-                onToggle={(id) => set({ severity: toggleId(severities, id) })}
-                onSetValue={(ids) => set({ severity: ids })}
-                onClear={() => set({ severity: [] })}
-              />
-            </div>
-          </>
-        }
-        more={
-          <>
-            <label className="flex flex-col gap-1.5">
-              <span className={smallLabel}>Owes the fee of month</span>
-              <span className="flex items-center gap-1">
-                <input
-                  type="month"
-                  value={arrearMonth}
-                  onChange={(e) => set({ arrear_month: e.target.value })}
-                  title="Only students who still owe a fee that fell due in this month"
-                  className="h-11 w-44 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
-                />
-              </span>
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className={`${smallLabel} flex items-center gap-1.5`}>
-                <Search className="h-3 w-3" /> One student (CC)
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={ccSearch}
-                onChange={(e) => set({ cc: e.target.value.replace(/\D/g, "") })}
-                placeholder="Student CC"
-                className="h-11 w-32 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
-              />
-            </label>
-          </>
-        }
-        moreActive={arrearMonth !== "" || ccSearch !== ""}
-        whoActive={minMonthsBehind !== 1 || maxMonthsBehind !== "" || severities.length > 0}
-        onClear={() => set({ min: "1", max: "", severity: [], arrear_month: "", cc: "" })}
+        search={<SearchPill label="One student by C.C. #" placeholder="Student C.C. #" value={ccSearch}
+          onChange={(v) => set({ cc: v.replace(/\D/g, "") })} />}
+        filters={[
+          choices("Severity", severities, SEVERITY_BANDS.map((b) => ({ id: b.id as string, label: b.label + " (" + b.monthsLabel + ")" })), (severity) => set({ severity }), "All severities"),
+          ...(mode === "live" ? [
+            choices("Last billed", lastBilled, lastBilledOptions(asOfDate), (last_billed) => set({ last_billed }), "Any month"),
+            fieldFilter("Fees dated before", f.as_of, () => set({ as_of: "" }),
+              <DateField label="Fees dated before" value={asOfDate} onChange={(v) => set({ as_of: v === today ? "" : v })} />),
+          ] : []),
+          {
+            label: "Former students", chips: [],
+            field: <fieldset className="space-y-2">
+              <legend className="mb-1 text-[13px] font-semibold text-ink">Former students</legend>
+              {LEAVER_STATUSES.map((l) => (
+                <label key={l.id} title={l.hint} className="flex items-center gap-2 text-[13px] text-ink">
+                  <Checkbox checked={studentStatuses.includes(l.id)} onChange={() => toggleLeaverStatus(l.id)} />{l.label}
+                </label>
+              ))}
+            </fieldset>,
+          },
+          fieldFilter("Months behind", minMonthsBehind === 1 && !maxMonthsBehind ? "" : minMonthsBehind + "–" + (maxMonthsBehind || "any"),
+            () => set({ min: "1", max: "" }),
+            <div className="flex flex-wrap gap-2">
+              <label className="flex flex-col gap-1">
+                <span className={smallLabel}>Months behind, from</span>
+                <input type="number" min={1} max={60} value={minMonthsBehind} className={numberInput}
+                  onChange={(e) => set({ min: String(Math.max(1, Number(e.target.value) || 1)) })} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className={smallLabel}>To</span>
+                <input type="number" min={1} max={60} value={maxMonthsBehind} placeholder="No cap" className={numberInput}
+                  onChange={(e) => set({ max: e.target.value.replace(/\D/g, "") })} />
+              </label>
+            </div>),
+          fieldFilter("Owes fees for", arrearMonth, () => set({ arrear_month: "" }),
+            <DateField type="month" label="Owes fees for" value={arrearMonth} onChange={(arrear_month) => set({ arrear_month })} />),
+          fieldFilter("C.C. #", ccSearch, () => set({ cc: "" })),
+        ]}
+        onClear={() => set({ min: "1", max: "", severity: [], last_billed: [], arrear_month: "", cc: "", as_of: "" })}
         show={
+          mode === "compare" ? undefined : mode === "history" ? (
+            <Segmented
+              label="Sort by"
+              value={(["months_behind", "arrears_outstanding", "student_name"].includes(sortBy) ? sortBy : "months_behind") as "months_behind" | "arrears_outstanding" | "student_name"}
+              options={SORTS.filter((s) => ["months_behind", "arrears_outstanding", "student_name"].includes(s.id)) as { id: "months_behind" | "arrears_outstanding" | "student_name"; label: string }[]}
+              onChange={(v) => set({ sort: v })}
+            />
+          ) : (
           <>
             <Segmented label="View" value={view} options={VIEWS} onChange={(v) => set({ view: v })} />
             {view === "students" && (
@@ -546,20 +617,37 @@ function DefaultersReport() {
               </>
             )}
           </>
+          )
         }
         exportSlot={
-          access.can("export") ? (
+          access.can("export") && mode !== "live" ? (
+            <>
+              <ExportButton
+                label="Excel"
+                onClick={() => void handleHistoryExport("xlsx")}
+                disabled={isExporting !== null}
+                busy={isExporting === "xlsx"}
+              />
+              <ExportButton
+                label="CSV"
+                onClick={() => void handleHistoryExport("csv")}
+                disabled={isExporting !== null}
+                busy={isExporting === "csv"}
+              />
+            </>
+          ) : access.can("export") ? (
             <>
               {view === "students" && (
                 <>
                   <Segmented
                     label="Group by"
-                    value={f.group as "none" | "class" | "section" | "family"}
+                    value={f.group as "none" | "class" | "section" | "family" | "last_billed"}
                     options={[
                       { id: "none", label: "None" },
                       { id: "class", label: "Class" },
                       { id: "section", label: "Section" },
                       { id: "family", label: "Family" },
+                      { id: "last_billed", label: "Last billed" },
                     ]}
                     onChange={(v) => set({ group: v })}
                   />
@@ -597,7 +685,21 @@ function DefaultersReport() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-8 gap-4">
+      {mode === "history" && (
+        <DefaulterAsOfPanel day={shownDay} snapshotId={shownSnap} params={historyParams} sortBy={historySort} />
+      )}
+      {mode === "compare" && (
+        <DefaulterComparePanel
+          from={compareFrom}
+          fromId={compareFromId}
+          to={compareTo}
+          toId={compareToId}
+          params={historyParams}
+        />
+      )}
+      {mode === "live" && (
+        <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <TotalTile
           label="Defaulters"
           value={(totals?.defaulter_count ?? 0).toLocaleString()}
@@ -625,27 +727,27 @@ function DefaultersReport() {
         />
       </div>
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-5 shadow-sm space-y-4">
+      <div className="bg-canvas border border-line rounded-xl p-5 space-y-4">
         <SeverityBar rows={distribution} />
-        <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 border-t border-zinc-100 dark:border-zinc-800 pt-3">
-          <span>Avg <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{totals?.months_behind_avg ?? 0}</b> months behind</span>
-          <span>Worst <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{totals?.months_behind_max ?? 0}</b> months</span>
-          <span>Median <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{totals?.months_behind_distribution?.median ?? 0}</b></span>
-          {mode.length > 0 && (
-            <span>Most common <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{mode.join(", ")}</b> months</span>
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs font-medium text-ink-3 border-t border-line pt-3">
+          <span>Avg <b className="text-ink-2 tabular-nums">{totals?.months_behind_avg ?? 0}</b> months behind</span>
+          <span>Worst <b className="text-ink-2 tabular-nums">{totals?.months_behind_max ?? 0}</b> months</span>
+          <span>Median <b className="text-ink-2 tabular-nums">{totals?.months_behind_distribution?.median ?? 0}</b></span>
+          {modeMonths.length > 0 && (
+            <span>Most common <b className="text-ink-2 tabular-nums">{modeMonths.join(", ")}</b> months</span>
           )}
-          <span>LPS already charged <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{formatRs(totals?.lps_charged)}</b>, of which <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{formatRs(totals?.lps_outstanding)}</b> unpaid</span>
-          <span>Waived <b className="text-zinc-700 dark:text-zinc-200 tabular-nums">{formatRs(totals?.lps_waived)}</b></span>
+          <span>LPS already charged <b className="text-ink-2 tabular-nums">{formatRs(totals?.lps_charged)}</b>, of which <b className="text-ink-2 tabular-nums">{formatRs(totals?.lps_outstanding)}</b> unpaid</span>
+          <span>Waived <b className="text-ink-2 tabular-nums">{formatRs(totals?.lps_waived)}</b></span>
           {(totals?.expiring_count ?? 0) > 0 && (
-            <span className="text-sky-600 dark:text-sky-400">
+            <span className="text-brand">
               <b className="tabular-nums">{totals?.expiring_count}</b> student{totals?.expiring_count === 1 ? " has an" : "s have an"} unpaid bill past its expiry date. It becomes arrears on their next voucher
             </span>
           )}
         </div>
       </div>
 
-      <div className="flex items-start gap-3 rounded-2xl p-4 text-sm border bg-zinc-50 border-zinc-200 text-zinc-600 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300">
-        <Info className="h-5 w-5 text-zinc-400 flex-shrink-0 mt-0.5" />
+      <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-sunken border-line text-ink-2">
+        <Info className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
         <p>
           A student appears here only if a real voucher says so. <b>Defaulter</b> (and Watch/Severe/Critical)
           means an active voucher already has real arrears bundled into it — months behind counts the
@@ -658,27 +760,27 @@ function DefaultersReport() {
           come from the voucher engine&apos;s own arrears ledger and will not match the arrears shown on
           the dashboard or a student&apos;s profile, which use two older and mutually inconsistent
           definitions. See{" "}
-          <Link href="/financial-reports/fee-heads" className="font-bold underline underline-offset-2">
+          <Link href="/financial-reports/fee-heads" className="font-semibold underline underline-offset-2">
             Fee Heads
           </Link>{" "}
           for what was billed and{" "}
-          <Link href="/financial-reports/deposits" className="font-bold underline underline-offset-2">
+          <Link href="/financial-reports/deposits" className="font-semibold underline underline-offset-2">
             Deposits
           </Link>{" "}
           for what was collected.
         </p>
       </div>
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
         {view === "students" && !isLoading && itemsView === "students" && currentStudentRows.length > 0 && (
-          <div className="px-6 py-3 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/50 dark:bg-zinc-900/40">
+          <div className="px-6 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-sunken">
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={handleToggleSelectAll}
-                className="h-8 px-3 rounded-lg text-xs font-bold border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors shadow-sm flex items-center gap-1.5"
+                className="h-8 px-3 rounded-lg text-xs font-semibold border border-line bg-canvas text-ink-2 hover:bg-sunken transition-colors flex items-center gap-1.5"
               >
-                <CheckSquare className="h-3.5 w-3.5 text-zinc-500" />
+                <CheckSquare className="h-3.5 w-3.5 text-ink-3" />
                 {currentStudentRows.length > 0 && currentStudentRows.every((r) => selectedCcs.has(r.cc))
                   ? "Deselect Page"
                   : `Select All on Page (${currentStudentRows.length})`}
@@ -686,13 +788,13 @@ function DefaultersReport() {
 
               {selectedCcs.size > 0 && (
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-primary bg-primary/10 px-2.5 py-1 rounded-full">
+                  <span className="text-xs font-semibold text-brand bg-brand/10 px-2.5 py-1 rounded-full">
                     {selectedCcs.size.toLocaleString()} selected
                   </span>
                   <button
                     type="button"
                     onClick={() => setSelectedCcs(new Set())}
-                    className="text-xs font-semibold text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 underline"
+                    className="text-xs font-medium text-ink-3 hover:text-ink-2 underline"
                   >
                     Clear selection
                   </button>
@@ -707,7 +809,7 @@ function DefaultersReport() {
                     <button
                       type="button"
                       onClick={() => setIsBulkNotifyOpen(true)}
-                      className="h-8 px-3.5 rounded-lg text-xs font-bold bg-primary text-white hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1.5"
+                      className="h-8 px-3.5 rounded-lg text-xs font-semibold bg-brand text-white hover:bg-brand/90 transition-colors flex items-center gap-1.5"
                     >
                       <BellRing className="h-3.5 w-3.5" />
                       Notify Selected ({selectedCcs.size.toLocaleString()})
@@ -716,7 +818,7 @@ function DefaultersReport() {
                     <button
                       type="button"
                       onClick={handleNotifyAllPage}
-                      className="h-8 px-3.5 rounded-lg text-xs font-bold bg-primary text-white hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1.5"
+                      className="h-8 px-3.5 rounded-lg text-xs font-semibold bg-brand text-white hover:bg-brand/90 transition-colors flex items-center gap-1.5"
                     >
                       <BellRing className="h-3.5 w-3.5" />
                       Notify All ({currentStudentRows.length})
@@ -729,18 +831,18 @@ function DefaultersReport() {
         )}
 
         {view === "students" && columns.length > 0 && (
-          <div className="px-6 py-3 border-b border-zinc-100 dark:border-zinc-800">
+          <div className="px-6 py-3 border-b border-line">
             <StripLegend columns={columns} />
           </div>
         )}
         <div className="overflow-x-auto">
           {isLoading || itemsView !== view ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="h-6 w-6 animate-spin text-zinc-300" />
+              <Loader2 className="h-6 w-6 animate-spin text-ink-3" />
             </div>
           ) : items.length === 0 ? (
             <div className="py-20 text-center">
-              <p className="text-sm font-bold text-zinc-500 dark:text-zinc-400">
+              <p className="text-sm font-semibold text-ink-3">
                 No students are behind on payments for these filters.
               </p>
             </div>
@@ -768,6 +870,8 @@ function DefaultersReport() {
           />
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }
@@ -776,19 +880,36 @@ function DefaultersReport() {
 // filter (Left, Expelled, Graduated…) reads at a glance.
 const STATUS_LABEL: Record<string, string> = Object.fromEntries(STUDENT_STATUS_OPTIONS.map((o) => [o.id, o.label]));
 const STATUS_CHIP: Record<string, string> = {
-  ENROLLED: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
-  LEFT: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
-  EXPELLED: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
-  GRADUATED: "bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
+  ENROLLED: "bg-ok-tint text-ok",
+  LEFT: "bg-warn-tint text-warn",
+  EXPELLED: "bg-bad-tint text-bad",
+  GRADUATED: "bg-brand-tint text-brand",
 };
 
-const TH = "px-3 py-3 text-left text-[10px] font-black uppercase tracking-widest text-zinc-400 whitespace-nowrap";
-const TD = "px-3 py-3 text-sm text-zinc-700 dark:text-zinc-200 whitespace-nowrap";
+/**
+ * TAFSD-764: the fee months a student's latest voucher can be for — the 12
+ * months ending at the as-of month, newest first ("2026-12" → "Dec 2026").
+ */
+function lastBilledOptions(asOfDate: string): { id: string; label: string }[] {
+  const [y, m] = asOfDate.split("-").map(Number);
+  if (!y || !m) return [];
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const end = y * 12 + (m - 1);
+  return Array.from({ length: 12 }, (_, i) => {
+    const idx = end - i;
+    const year = Math.floor(idx / 12);
+    const month = (idx % 12) + 1;
+    return { id: `${year}-${String(month).padStart(2, "0")}`, label: `${names[month - 1]} ${year}` };
+  });
+}
+
+const TH = "px-3 py-3 text-left text-xs font-medium text-ink-3 whitespace-nowrap";
+const TD = "px-3 py-3 text-sm text-ink-2 whitespace-nowrap";
 
 function NotifiedNote({ last }: { last: LastNotified }) {
   const d = new Date(last.sent_at);
   return (
-    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1" title={last.sent_by_name ? `Sent by ${last.sent_by_name}` : undefined}>
+    <p className="text-xs text-ok mt-1" title={last.sent_by_name ? `Sent by ${last.sent_by_name}` : undefined}>
       Notified {d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}
       {last.count > 1 ? ` · ${last.count}×` : ""}
     </p>
@@ -812,8 +933,8 @@ function StudentsTable({
   const someSelected = rows.some((r) => selectedCcs.has(r.cc));
 
   return (
-    <table className="w-full">
-      <thead className="bg-zinc-50 dark:bg-zinc-900/60 border-b border-zinc-100 dark:border-zinc-800">
+    <table className="w-full text-[13px] tabular-nums">
+      <thead className="bg-sunken border-b border-line">
         <tr>
           <th className="w-10 px-3.5 py-3 text-left">
             <input
@@ -824,13 +945,14 @@ function StudentsTable({
                 if (el) el.indeterminate = someSelected && !allSelected;
               }}
               onChange={onToggleSelectAll}
-              className="h-4 w-4 rounded border-zinc-300 dark:border-zinc-700 text-primary focus:ring-primary/20 cursor-pointer"
+              className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
             />
           </th>
           <th className={TH}>Student</th>
           <th className={TH}>Status</th>
           <th className={TH}>Class</th>
           <th className={TH}>Behind</th>
+          <th className={TH}>Billing</th>
           <th className={TH}>Payment history</th>
           <th className={TH}>Oldest arrear</th>
           <th className={`${TH} text-right`}>Arrears</th>
@@ -840,14 +962,14 @@ function StudentsTable({
           {onNotify && <th className={TH}>Notify</th>}
         </tr>
       </thead>
-      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+      <tbody className="divide-y divide-line">
         {rows.map((row) => {
           const spec = SEVERITY_BY_ID[row.severity];
           const isSelected = selectedCcs.has(row.cc);
           return (
             <tr
               key={row.cc}
-              className={`${isSelected ? "bg-primary/5 dark:bg-primary/10" : spec?.row ?? ""} transition-colors`}
+              className={`${isSelected ? "bg-brand/5" : spec?.row ?? ""} transition-colors`}
             >
               <td className="w-10 px-3.5 py-3 text-left" onClick={(e) => e.stopPropagation()}>
                 <input
@@ -855,20 +977,20 @@ function StudentsTable({
                   aria-label={`Select ${row.student_name}`}
                   checked={isSelected}
                   onChange={() => onToggleSelect(row.cc)}
-                  className="h-4 w-4 rounded border-zinc-300 dark:border-zinc-700 text-primary focus:ring-primary/20 cursor-pointer"
+                  className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
                 />
               </td>
               <td className={TD}>
-                <p className="font-bold text-zinc-900 dark:text-zinc-50">{row.student_name}</p>
-                <p className="text-[11px] text-zinc-400">
-                  CC {row.cc}
-                  {row.gr_number ? ` · GR ${row.gr_number}` : ""} · {row.campus}
+                <p className="font-semibold text-ink">{row.student_name}</p>
+                <p className="text-xs text-ink-3">
+                  C.C. # {row.cc}
+                  {row.gr_number ? ` · G.R. # ${row.gr_number}` : ""} · {row.campus}
                 </p>
               </td>
               <td className={TD}>
                 <span
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap ${
-                    STATUS_CHIP[row.student_status] ?? "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                  className={`px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap ${
+                    STATUS_CHIP[row.student_status] ?? "bg-fill text-ink-2"
                   }`}
                 >
                   {STATUS_LABEL[row.student_status] ?? row.student_status}
@@ -876,25 +998,43 @@ function StudentsTable({
               </td>
               <td className={TD}>
                 <p className="font-semibold">{row.class_name || "—"}</p>
-                <p className="text-[11px] text-zinc-400">{row.section || "—"}</p>
+                <p className="text-xs text-ink-3">{row.section || "—"}</p>
               </td>
               <td className={TD}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-black tabular-nums ${spec?.chip ?? ""}`}>
+                  <span className={`px-2 py-0.5 rounded-md text-xs font-semibold tabular-nums ${spec?.chip ?? ""}`}>
                     {row.category === "EXPIRING" ? "Expired bill" : `${row.months_behind} mo`}
                   </span>
                 </div>
-                <p className="text-[11px] text-zinc-400 mt-0.5">
+                <p className="text-xs text-ink-3 mt-0.5">
                   {row.category === "EXPIRING"
                     ? "unpaid past expiry; arrears on next voucher"
                     : `${spec?.label} · ${row.arrear_head_count} head${row.arrear_head_count === 1 ? "" : "s"}`}
+                </p>
+              </td>
+              {/* TAFSD-764: when they were last billed, and what is due but not billed. */}
+              <td className={TD}>
+                <p className="font-semibold whitespace-nowrap">
+                  {row.last_billed_label ? `Last billed ${row.last_billed_label}` : "—"}
+                </p>
+                {row.not_billed_labels.length > 0 && (
+                  <p
+                    className="text-xs font-semibold text-warn whitespace-nowrap"
+                    title="Due, but no voucher was generated. Not included in the Arrears figure."
+                  >
+                    Not billed: {row.not_billed_labels.join(", ")}
+                    {row.not_billed_amount > 0 ? ` (${formatRs(row.not_billed_amount)})` : ""}
+                  </p>
+                )}
+                <p className="text-xs text-ink-3 whitespace-nowrap">
+                  {row.months_unpaid_total} month{row.months_unpaid_total === 1 ? "" : "s"} unpaid
                 </p>
               </td>
               <td className={TD}>
                 <MonthStrip cells={row.strip} />
                 {row.arrear_months_outside_window > 0 && (
                   <p
-                    className="text-[10px] font-bold text-zinc-400 mt-1"
+                    className="text-xs font-medium text-ink-3 mt-1"
                     title="Fees billed on one date can carry target months beyond this window — those arrear months cannot be drawn here."
                   >
                     +{row.arrear_months_outside_window} outside this window
@@ -903,12 +1043,12 @@ function StudentsTable({
               </td>
               <td className={TD}>
                 <p className="font-semibold">{row.oldest_arrear_month_label ?? "—"}</p>
-                <p className="text-[11px] text-zinc-400">{row.oldest_arrear_fee_date ?? ""}</p>
+                <p className="text-xs text-ink-3">{row.oldest_arrear_fee_date ?? ""}</p>
               </td>
-              <td className={`${TD} text-right font-bold tabular-nums`}>
+              <td className={`${TD} text-right font-semibold tabular-nums`}>
                 {formatRs(row.arrears_outstanding)}
                 {row.arrear_month_owed != null && (
-                  <p className="text-[10px] font-bold text-red-600 dark:text-red-400">
+                  <p className="text-xs font-semibold text-bad">
                     {formatRs(row.arrear_month_owed)} from the selected month
                   </p>
                 )}
@@ -917,26 +1057,26 @@ function StudentsTable({
                 {formatRs(row.lps_outstanding)}
                 {row.unreleased_voucher_count > 0 && (
                   <p
-                    className="text-[10px] font-bold text-amber-600 dark:text-amber-400"
+                    className="text-xs font-semibold text-warn"
                     title="Vouchers billed but never released to the parent — they have not seen this charge."
                   >
                     {row.unreleased_voucher_count} unreleased
                   </p>
                 )}
               </td>
-              <td className={`${TD} text-right tabular-nums font-bold text-red-600 dark:text-red-400`}>
+              <td className={`${TD} text-right tabular-nums font-semibold text-bad`}>
                 {formatRs(row.lps_projected_next_voucher)}
               </td>
               <td className={TD}>
                 {row.last_payment_date ? (
                   <>
                     <p className="font-semibold">{row.last_payment_date.slice(0, 10)}</p>
-                    <p className="text-[11px] text-zinc-400">
+                    <p className="text-xs text-ink-3">
                       {row.days_since_last_payment} days ago · {row.payments_last_12m} in 12mo
                     </p>
                   </>
                 ) : (
-                  <span className="text-[11px] font-black uppercase tracking-widest text-red-500">
+                  <span className="text-xs font-semibold text-bad">
                     Never paid
                   </span>
                 )}
@@ -949,8 +1089,8 @@ function StudentsTable({
                     title="Send this family a notice in the parent app about the outstanding fees"
                     className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border transition-colors ${
                       row.last_notified
-                        ? "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                        : "border-primary/30 text-primary hover:bg-primary/5"
+                        ? "border-line text-ink-2 hover:bg-sunken"
+                        : "border-brand/30 text-brand hover:bg-brand/5"
                     }`}
                   >
                     <BellRing className="h-3.5 w-3.5" /> {row.last_notified ? "Notify again" : "Notify through app"}
@@ -969,7 +1109,7 @@ function StudentsTable({
 function BandBar({ counts, total }: { counts: Record<SeverityBand, number>; total: number }) {
   if (!total) return null;
   return (
-    <div className="flex h-2 w-32 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+    <div className="flex h-2 w-32 overflow-hidden rounded-full bg-fill">
       {SEVERITY_BANDS.map((b) =>
         counts[b.id] ? (
           <div
@@ -986,8 +1126,8 @@ function BandBar({ counts, total }: { counts: Record<SeverityBand, number>; tota
 
 function RollupTable({ rows, isCampus }: { rows: RollupRow[]; isCampus: boolean }) {
   return (
-    <table className="w-full">
-      <thead className="bg-zinc-50 dark:bg-zinc-900/60 border-b border-zinc-100 dark:border-zinc-800">
+    <table className="w-full text-[13px] tabular-nums">
+      <thead className="bg-sunken border-b border-line">
         <tr>
           <th className={TH}>{isCampus ? "Campus" : "Class"}</th>
           <th className={`${TH} text-right`}>Defaulters</th>
@@ -1000,25 +1140,25 @@ function RollupTable({ rows, isCampus }: { rows: RollupRow[]; isCampus: boolean 
           <th className={`${TH} text-right`}>LPS next</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+      <tbody className="divide-y divide-line">
         {rows.map((row) => (
           <tr key={`${row.campus_id ?? row.class_id}-${row.campus ?? row.class_name}`}>
-            <td className={`${TD} font-bold text-zinc-900 dark:text-zinc-50`}>
+            <td className={`${TD} font-semibold text-ink`}>
               {isCampus ? row.campus : row.class_name}
             </td>
-            <td className={`${TD} text-right tabular-nums font-bold`}>
+            <td className={`${TD} text-right tabular-nums font-semibold`}>
               {row.defaulter_count.toLocaleString()}
-              <span className="text-zinc-400 font-medium"> / {row.in_scope_students.toLocaleString()}</span>
+              <span className="text-ink-3 font-medium"> / {row.in_scope_students.toLocaleString()}</span>
             </td>
-            <td className={`${TD} text-right tabular-nums font-bold`}>{row.defaulter_rate}%</td>
+            <td className={`${TD} text-right tabular-nums font-semibold`}>{row.defaulter_rate}%</td>
             <td className={TD}>
               <BandBar counts={row.band_counts} total={row.defaulter_count} />
             </td>
             <td className={`${TD} text-right tabular-nums`}>{row.months_behind_avg}</td>
             <td className={`${TD} text-right tabular-nums`}>{row.months_behind_max}</td>
-            <td className={`${TD} text-right tabular-nums font-bold`}>{formatRs(row.arrears_outstanding)}</td>
+            <td className={`${TD} text-right tabular-nums font-semibold`}>{formatRs(row.arrears_outstanding)}</td>
             <td className={`${TD} text-right tabular-nums`}>{formatRs(row.arrears_avg)}</td>
-            <td className={`${TD} text-right tabular-nums text-red-600 dark:text-red-400`}>
+            <td className={`${TD} text-right tabular-nums text-bad`}>
               {formatRs(row.lps_projected)}
             </td>
           </tr>
@@ -1030,8 +1170,8 @@ function RollupTable({ rows, isCampus }: { rows: RollupRow[]; isCampus: boolean 
 
 function AgingTable({ rows }: { rows: AgingRow[] }) {
   return (
-    <table className="w-full">
-      <thead className="bg-zinc-50 dark:bg-zinc-900/60 border-b border-zinc-100 dark:border-zinc-800">
+    <table className="w-full text-[13px] tabular-nums">
+      <thead className="bg-sunken border-b border-line">
         <tr>
           <th className={TH}>Band</th>
           <th className={`${TH} text-right`}>Students</th>
@@ -1043,26 +1183,26 @@ function AgingTable({ rows }: { rows: AgingRow[] }) {
           <th className={`${TH} text-right`}>LPS next</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+      <tbody className="divide-y divide-line">
         {rows.map((row) => {
           const spec = SEVERITY_BY_ID[row.band];
           return (
             <tr key={row.band} className={spec?.row ?? ""}>
               <td className={TD}>
-                <span className={`px-2 py-0.5 rounded-md text-[11px] font-black ${spec?.chip ?? ""}`}>
+                <span className={`px-2 py-0.5 rounded-md text-xs font-semibold ${spec?.chip ?? ""}`}>
                   {row.label}
                 </span>
-                <span className="ml-2 text-[11px] font-bold text-zinc-400 tabular-nums">
+                <span className="ml-2 text-xs font-medium text-ink-3 tabular-nums">
                   {row.months_behind_label} month{row.months_behind_label === "1" ? "" : "s"}
                 </span>
               </td>
-              <td className={`${TD} text-right tabular-nums font-bold`}>{row.student_count.toLocaleString()}</td>
+              <td className={`${TD} text-right tabular-nums font-semibold`}>{row.student_count.toLocaleString()}</td>
               <td className={`${TD} text-right tabular-nums`}>{row.share_of_defaulters}%</td>
               <td className={`${TD} text-right tabular-nums`}>{row.share_of_in_scope}%</td>
-              <td className={`${TD} text-right tabular-nums font-bold`}>{formatRs(row.arrears_outstanding)}</td>
+              <td className={`${TD} text-right tabular-nums font-semibold`}>{formatRs(row.arrears_outstanding)}</td>
               <td className={`${TD} text-right tabular-nums`}>{formatRs(row.arrears_avg)}</td>
               <td className={`${TD} text-right tabular-nums`}>{formatRs(row.arrears_max)}</td>
-              <td className={`${TD} text-right tabular-nums text-red-600 dark:text-red-400`}>
+              <td className={`${TD} text-right tabular-nums text-bad`}>
                 {formatRs(row.lps_projected)}
               </td>
             </tr>

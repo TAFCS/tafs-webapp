@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-export const metadata: Metadata = { title: "Extracurricular Class Amounts" };
+export const metadata: Metadata = { title: "EC Class Fee Schedule" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }

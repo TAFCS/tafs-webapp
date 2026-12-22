@@ -48,46 +48,46 @@ export const SEVERITY_BANDS: SeverityBandSpec[] = [
     monthsLabel: "unpaid, past expiry date",
     // Blue/slate, deliberately outside the red WATCH..CRITICAL ramp — this is
     // an early warning, not a severity level.
-    chip: "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300",
-    row: "border-l-4 border-l-sky-300 dark:border-l-sky-700/70 bg-sky-50/40 dark:bg-sky-950/10",
-    bar: "bg-sky-300 dark:bg-sky-600",
-    text: "text-sky-600 dark:text-sky-400",
+    chip: "bg-brand-tint text-brand",
+    row: "border-l-4 border-l-brand bg-brand-tint",
+    bar: "bg-brand",
+    text: "text-brand",
   },
   {
     id: "WATCH",
     label: "Watch",
     monthsLabel: "1 month",
-    chip: "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300",
-    row: "border-l-4 border-l-amber-300 dark:border-l-amber-700/70 bg-amber-50/40 dark:bg-amber-950/10",
-    bar: "bg-amber-300 dark:bg-amber-600",
-    text: "text-amber-600 dark:text-amber-400",
+    chip: "bg-warn-tint text-warn",
+    row: "border-l-4 border-l-warn bg-warn-tint",
+    bar: "bg-warn",
+    text: "text-warn",
   },
   {
     id: "DEFAULTER",
     label: "Defaulter",
     monthsLabel: "2 months",
-    chip: "bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300",
-    row: "border-l-4 border-l-red-400 dark:border-l-red-600 bg-red-50/50 dark:bg-red-950/15",
-    bar: "bg-red-400 dark:bg-red-600",
-    text: "text-red-600 dark:text-red-400",
+    chip: "bg-bad-tint text-bad",
+    row: "border-l-4 border-l-bad bg-bad-tint",
+    bar: "bg-highlight",
+    text: "text-bad",
   },
   {
     id: "SEVERE",
     label: "Severe",
     monthsLabel: "3 months",
-    chip: "bg-red-200 text-red-900 dark:bg-red-900/60 dark:text-red-200",
-    row: "border-l-4 border-l-red-600 dark:border-l-red-500 bg-red-100/60 dark:bg-red-950/30",
-    bar: "bg-red-600 dark:bg-red-500",
-    text: "text-red-700 dark:text-red-300",
+    chip: "bg-bad-tint text-bad",
+    row: "border-l-4 border-l-bad bg-bad-tint",
+    bar: "bg-bad",
+    text: "text-bad",
   },
   {
     id: "CRITICAL",
     label: "Critical",
     monthsLabel: "4+ months",
-    chip: "bg-red-700 text-red-50 dark:bg-red-800 dark:text-red-50",
-    row: "border-l-4 border-l-red-800 dark:border-l-red-400 bg-red-200/50 dark:bg-red-950/50",
-    bar: "bg-red-800 dark:bg-red-400",
-    text: "text-red-800 dark:text-red-300",
+    chip: "bg-bad text-white",
+    row: "border-l-4 border-l-bad bg-bad-tint",
+    bar: "bg-brand-ink",
+    text: "text-bad",
   },
 ];
 
@@ -99,10 +99,10 @@ export const SEVERITY_BY_ID: Record<SeverityBand, SeverityBandSpec> =
 
 /** Payment-strip cell colours, keyed by state. */
 export const STRIP_STATE = {
-  not_billed: "bg-zinc-100 dark:bg-zinc-800/60",
-  paid: "bg-emerald-400 dark:bg-emerald-600",
-  partial: "bg-amber-400 dark:bg-amber-500",
-  unpaid: "bg-zinc-300 dark:bg-zinc-600",
+  not_billed: "bg-fill",
+  paid: "bg-ok",
+  partial: "bg-warn",
+  unpaid: "bg-line-strong",
 } as const;
 
 /**
@@ -112,6 +112,6 @@ export const STRIP_STATE = {
  * whole-year advance bill that hasn't been superseded yet); that renders
  * STRIP_STATE.unpaid (grey), not red.
  */
-export const STRIP_ARREAR = "bg-red-500 dark:bg-red-500";
+export const STRIP_ARREAR = "bg-bad";
 
 export type StripCellState = keyof typeof STRIP_STATE;

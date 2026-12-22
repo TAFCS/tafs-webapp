@@ -884,7 +884,7 @@ export function TicketThread({
           {ticket.students && (
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate min-w-0 flex-1">
               <span className="font-semibold text-zinc-700 dark:text-zinc-300">{ticket.students.full_name}</span>
-              <span className="text-zinc-400"> · CC {ticket.students.cc}</span>
+              <span className="text-zinc-400"> · C.C. # {ticket.students.cc}</span>
               {ticket.students.classes?.description && (
                 <span className="text-zinc-400">
                   {" "}· {ticket.students.classes.description}
@@ -925,9 +925,9 @@ export function TicketThread({
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                   <span className="font-bold text-xs text-zinc-900 dark:text-zinc-100">{ticket.students.full_name}</span>
-                  <span className="px-1.5 py-0.5 bg-primary/10 text-primary rounded text-[9px] font-black">CC: {ticket.students.cc}</span>
+                  <span className="px-1.5 py-0.5 bg-primary/10 text-primary rounded text-[9px] font-black">C.C. # {ticket.students.cc}</span>
                   {ticket.students.gr_number && (
-                    <span className="px-1.5 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-500 rounded text-[9px] font-black">GR: {ticket.students.gr_number}</span>
+                    <span className="px-1.5 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-500 rounded text-[9px] font-black">G.R. # {ticket.students.gr_number}</span>
                   )}
                   {ticket.students.classes?.description && (
                     <span className="text-[10px] text-zinc-400">{ticket.students.classes.description} {ticket.students.sections?.description}</span>
@@ -1141,6 +1141,14 @@ export function TicketThread({
                       )}
                     </>
                   )}
+                  {/* TAFSD-732: a super admin sent this while acting as the parent. */}
+                  {msg.sender_type === "GUARDIAN" &&
+                    (msg.media_metadata as { sent_by_staff?: { name?: string } } | null | undefined)?.sent_by_staff?.name && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-[9px] font-semibold">
+                        Sent by{" "}
+                        {(msg.media_metadata as { sent_by_staff: { name: string } }).sent_by_staff.name} as the parent
+                      </span>
+                    )}
                 </p>
                 {!!msg.media_metadata?.replyTo && (() => {
                   const replyTo = msg.media_metadata.replyTo as Record<string, unknown>;
@@ -1577,11 +1585,11 @@ export function TicketThread({
                     <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="font-black text-sm text-zinc-900 dark:text-zinc-100 tracking-tight">{student.full_name}</h4>
                       <span className="px-1.5 py-0.5 bg-primary/10 text-primary rounded-md text-[9px] font-black uppercase tracking-wider">
-                        CC: {student.cc}
+                        C.C. # {student.cc}
                       </span>
                       {student.gr_number && (
                         <span className="px-1.5 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded-md text-[9px] font-black uppercase tracking-wider">
-                          GR: {student.gr_number}
+                          G.R. # {student.gr_number}
                         </span>
                       )}
                     </div>

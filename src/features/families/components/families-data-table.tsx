@@ -14,7 +14,9 @@ import {
     AlertCircle,
     RefreshCw,
 } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDebounce } from "@/hooks/use-debounce";
+import { STUDENT_SEARCH_PLACEHOLDER } from "@/components/students/StudentMatchReason";
 import api from "@/lib/api";
 import {
     familiesService,
@@ -59,7 +61,19 @@ export function FamiliesDataTable({
 
     // Detail modal
     const [selectedFamilyId, setSelectedFamilyId] = useState<number | null>(null);
-    const [detailFamilyId, setDetailFamilyId] = useState<number | null>(null);
+    // The open family lives in the URL (?family=ID), so a student's Guardians
+    // tab can link to it and the link can be shared.
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const detailFamilyId = Number(searchParams.get("family")) || null;
+    const setDetailFamilyId = (id: number | null) => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (id) params.set("family", String(id));
+        else params.delete("family");
+        const query = params.toString();
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    };
 
     // Aliases so the rest of the component can use concise names
     const isCreateFamilyModalOpen = isCreateOpen;
@@ -82,7 +96,11 @@ export function FamiliesDataTable({
     }, [isAssignOpen]);
 
     // ── Fetch families from API ───────────────────────────────────────────────
+    // Only the newest request may fill the list: a slow early search must not
+    // replace the results of what was typed after it.
+    const fetchSeq = React.useRef(0);
     const fetchFamilies = React.useCallback(async (currentPage: number, search: string, types: FamilyFilterType[]) => {
+        const seq = ++fetchSeq.current;
         setIsLoading(true);
         setError(null);
         try {
@@ -92,12 +110,13 @@ export function FamiliesDataTable({
                 search: search || undefined,
                 types: types.length > 0 ? types : undefined,
             });
+            if (seq !== fetchSeq.current) return;
             setFamilies(result.data);
             setMeta(result.meta);
         } catch {
-            setError("Failed to load families. Please try again.");
+            if (seq === fetchSeq.current) setError("Failed to load families. Please try again.");
         } finally {
-            setIsLoading(false);
+            if (seq === fetchSeq.current) setIsLoading(false);
         }
     }, []);
 
@@ -177,7 +196,7 @@ export function FamiliesDataTable({
                     ? Number(createSelectedStudent.core.cc_number)
                     : createSelectedStudent.id;
                 if (!cc) {
-                    setCreateError("Could not determine student CC number.");
+                    setCreateError("Could not determine student C.C. #.");
                     setIsCreating(false);
                     return;
                 }
@@ -268,7 +287,7 @@ export function FamiliesDataTable({
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
                         <input
                             type="text"
-                            placeholder="Search Household, ID, Email..."
+                            placeholder={STUDENT_SEARCH_PLACEHOLDER}
                             className="w-full h-11 pl-10 pr-10 text-sm font-semibold bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all placeholder:text-zinc-400"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -492,7 +511,7 @@ export function FamiliesDataTable({
                                         </>
                                     ) : (
                                         <>
-                                            Search for a student by <strong>name or CC number</strong>. The system will automatically build a family household using their existing guardian records (father, mother, address, home phone).
+                                            Search for a student by <strong>name or C.C. #</strong>. The system will automatically build a family household using their existing guardian records (father, mother, address, home phone).
                                         </>
                                     )}
                                 </p>
@@ -567,7 +586,7 @@ export function FamiliesDataTable({
                                         <input
                                             type="text"
                                             className="w-full pl-9 pr-4 py-2.5 border border-zinc-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 text-sm bg-white dark:bg-zinc-900 transition-all"
-                                            placeholder="Search by name, CC number or GR..."
+                                            placeholder="Search by name, C.C. # or G.R. #..."
                                             value={createStudentSearch}
                                             onChange={e => { setCreateStudentSearch(e.target.value); setCreateSelectedStudent(null); }}
                                         />
@@ -593,7 +612,7 @@ export function FamiliesDataTable({
                                                     >
                                                         <div>
                                                             <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase">{name}</p>
-                                                            <p className="text-[10px] text-zinc-400 font-medium mt-0.5">CC: {cc ?? '—'}</p>
+                                                            <p className="text-[10px] text-zinc-400 font-medium mt-0.5">C.C. # {cc ?? '—'}</p>
                                                         </div>
                                                         {currentFamily ? (
                                                             <span className="text-[9px] font-bold text-amber-600 bg-amber-50 border border-amber-100 px-2 py-0.5 rounded-full shrink-0">Has family</span>
@@ -616,7 +635,7 @@ export function FamiliesDataTable({
                                                 <p className="text-xs font-bold text-violet-800 dark:text-violet-200 uppercase">
                                                     {createSelectedStudent.core?.full_name ?? `${createSelectedStudent.core?.first_name} ${createSelectedStudent.core?.last_name}`}
                                                 </p>
-                                                <p className="text-[10px] text-violet-500 font-medium">CC: {createSelectedStudent.core?.cc_number ?? '—'}</p>
+                                                <p className="text-[10px] text-violet-500 font-medium">C.C. # {createSelectedStudent.core?.cc_number ?? '—'}</p>
                                             </div>
                                             <button
                                                 type="button"
@@ -798,7 +817,7 @@ function AssignChildModal({
                             <input
                                 type="text"
                                 className="w-full pl-9 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-1 border-zinc-300 dark:border-zinc-700 focus:ring-primary focus:border-primary text-sm shadow-sm bg-white dark:bg-zinc-950"
-                                placeholder="Search by name, CC, or GR..."
+                                placeholder="Search by name, C.C. #, or G.R. #..."
                                 value={studentSearch}
                                 onChange={e => setStudentSearch(e.target.value)}
                             />

@@ -10,9 +10,9 @@ import toast from "react-hot-toast";
 const ACADEMIC_YEARS = getAcademicYears(1, 2);
 const MONTH_NAMES = MONTHS;
 
-const sel = "w-full h-10 px-3 appearance-none bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all cursor-pointer";
-const inp = "w-full h-10 px-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all";
-const label = "block text-[10px] font-bold text-zinc-500 mb-1.5";
+const sel = "w-full h-10 px-3 appearance-none bg-sunken border border-line rounded-xl text-sm font-medium text-ink focus:outline-none focus:border-brand transition-all cursor-pointer";
+const inp = "w-full h-10 px-3 bg-sunken border border-line rounded-xl text-sm font-medium text-ink focus:outline-none focus:border-brand transition-all";
+const label = "block text-[12px] font-semibold text-ink-3 mb-1.5";
 
 export function TabAddSingle() {
     const feeTypes = useAppSelector((s: any) => s.feeTypes.items);
@@ -108,18 +108,18 @@ export function TabAddSingle() {
             <div className="grid grid-cols-2 gap-4">
                 {/* Academic Year */}
                 <div>
-                    <label className={label}>Academic Year <span className="text-rose-500">*</span></label>
+                    <label className={label}>Academic Year <span className="text-bad">*</span></label>
                     <div className="relative">
                         <select value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className={sel}>
                             {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                         </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                     </div>
                 </div>
 
                 {/* Fee Type */}
                 <div>
-                    <label className={label}>Fee Type <span className="text-rose-500">*</span></label>
+                    <label className={label}>Fee Type <span className="text-bad">*</span></label>
                     <div className="relative">
                         <select value={feeTypeId} onChange={(e) => handleFeeTypeChange(e.target.value)} className={sel}>
                             <option value="">Select fee type...</option>
@@ -127,40 +127,40 @@ export function TabAddSingle() {
                                 <option key={ft.id} value={ft.id}>{ft.description} — {ft.freq}</option>
                             ))}
                         </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                     </div>
                 </div>
 
                 {/* Month */}
                 <div>
-                    <label className={label}>Month (billing period) <span className="text-rose-500">*</span></label>
+                    <label className={label}>Month (billing period) <span className="text-bad">*</span></label>
                     <div className="relative">
                         <select value={month} onChange={(e) => setMonth(e.target.value)} className={sel}>
                             <option value="">Select month...</option>
                             {MONTH_NAMES.map(m => <option key={m} value={m}>{m}</option>)}
                         </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                     </div>
                 </div>
 
                 {/* Fee Date */}
                 <div>
-                    <label className={label}>Fee Date <span className="text-rose-500">*</span></label>
+                    <label className={label}>Fee Date <span className="text-bad">*</span></label>
                     <input type="date" value={feeDate} onChange={(e) => setFeeDate(e.target.value)} className={inp} />
                 </div>
 
                 {/* Amount */}
                 <div className="col-span-2">
-                    <label className={label}>Amount <span className="text-rose-500">*</span></label>
+                    <label className={label}>Amount <span className="text-bad">*</span></label>
                     <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Enter amount..." className={inp} />
-                    {amount && <p className="text-[10px] text-zinc-400 mt-1 ml-1">PKR {Number(amount).toLocaleString()}</p>}
+                    {amount && <p className="text-[12px] text-ink-3 mt-1 ml-1">PKR {Number(amount).toLocaleString()}</p>}
                 </div>
             </div>
 
             <button
                 onClick={handlePreview}
                 disabled={isPreviewing || !scope.campusId || !feeTypeId || !feeDate || !month || !amount}
-                className="w-full h-10 bg-zinc-900 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-zinc-700 transition-all"
+                className="w-full h-10 bg-brand-ink text-white text-sm font-semibold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-brand-ink transition-all"
             >
                 {isPreviewing ? <><Loader2 className="h-4 w-4 animate-spin" /> Fetching students...</> : "Preview Students"}
             </button>
@@ -169,21 +169,21 @@ export function TabAddSingle() {
             {previewData && (
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                        <p className="text-[11px] text-zinc-500 font-semibold">
-                            <span className="text-emerald-600 font-black">{previewData.will_add} will be added</span>
-                            {previewData.already_exists > 0 && <span className="text-zinc-400">, {previewData.already_exists} already exist (skipped)</span>}
+                        <p className="text-[11px] text-ink-3 font-semibold">
+                            <span className="text-ok font-semibold">{previewData.will_add} will be added</span>
+                            {previewData.already_exists > 0 && <span className="text-ink-3">, {previewData.already_exists} already exist (skipped)</span>}
                         </p>
-                        <p className="text-[10px] text-zinc-400">{checkedIds.length} selected</p>
+                        <p className="text-[12px] text-ink-3">{checkedIds.length} selected</p>
                     </div>
 
-                    <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
+                    <div className="border border-line rounded-xl overflow-hidden max-h-64 overflow-y-auto">
                         <table className="w-full text-xs">
-                            <thead className="bg-zinc-50 dark:bg-zinc-900 sticky top-0">
+                            <thead className="bg-sunken sticky top-0">
                                 <tr>
-                                    <th className="p-2 text-left font-bold text-zinc-500 w-8">
+                                    <th className="p-2 text-left font-semibold text-ink-3 w-8">
                                         <input 
                                             type="checkbox" 
-                                            className="accent-primary"
+                                            className="accent-brand"
                                             checked={willAddRows.length > 0 && checkedIds.length === willAddRows.length}
                                             onChange={(e) => {
                                                 if (e.target.checked) {
@@ -194,27 +194,27 @@ export function TabAddSingle() {
                                             }}
                                         />
                                     </th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Student</th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">GR#</th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Class</th>
-                                    <th className="p-2 text-left font-bold text-zinc-500">Status</th>
+                                    <th className="p-2 text-left font-semibold text-ink-3">Student</th>
+                                    <th className="p-2 text-left font-semibold text-ink-3">G.R. #</th>
+                                    <th className="p-2 text-left font-semibold text-ink-3">Class</th>
+                                    <th className="p-2 text-left font-semibold text-ink-3">Status</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {previewData.students.map((s: any) => (
-                                    <tr key={s.student_id} className={`border-t border-zinc-100 dark:border-zinc-800 ${s.status === "already_exists" ? "opacity-40" : ""}`}>
+                                    <tr key={s.student_id} className={`border-t border-line ${s.status === "already_exists" ? "opacity-40" : ""}`}>
                                         <td className="p-2">
                                             {s.status === "will_add" && (
-                                                <input type="checkbox" checked={checkedIds.includes(s.student_id)} onChange={() => toggleCheck(s.student_id)} className="accent-primary" />
+                                                <input type="checkbox" checked={checkedIds.includes(s.student_id)} onChange={() => toggleCheck(s.student_id)} className="accent-brand" />
                                             )}
                                         </td>
-                                        <td className="p-2 font-semibold text-zinc-800 dark:text-zinc-200">{s.full_name}</td>
-                                        <td className="p-2 text-zinc-500">{s.gr_number}</td>
-                                        <td className="p-2 text-zinc-500">{s.class} {s.section}</td>
+                                        <td className="p-2 font-semibold text-ink">{s.full_name}</td>
+                                        <td className="p-2 text-ink-3">{s.gr_number}</td>
+                                        <td className="p-2 text-ink-3">{s.class} {s.section}</td>
                                         <td className="p-2">
                                             {s.status === "will_add"
-                                                ? <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded-md font-bold text-[9px] uppercase">Will Add</span>
-                                                : <span className="px-1.5 py-0.5 bg-zinc-100 text-zinc-400 rounded-md font-bold text-[9px] uppercase">Exists</span>
+                                                ? <span className="px-1.5 py-0.5 bg-ok-tint text-ok rounded-md font-semibold text-[11px]">Will Add</span>
+                                                : <span className="px-1.5 py-0.5 bg-fill text-ink-3 rounded-md font-semibold text-[11px]">Exists</span>
                                             }
                                         </td>
                                     </tr>
@@ -226,7 +226,7 @@ export function TabAddSingle() {
                     <button
                         onClick={handleConfirm}
                         disabled={isConfirming || checkedIds.length === 0}
-                        className="w-full h-10 bg-emerald-600 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-emerald-700 transition-all"
+                        className="w-full h-10 bg-ok text-white text-sm font-semibold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-[#19633a] transition-all"
                     >
                         {isConfirming ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                         Add {checkedIds.length} heads
@@ -235,9 +235,9 @@ export function TabAddSingle() {
             )}
 
             {result && (
-                <div className="flex items-center gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-xl">
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                    <p className="text-sm text-emerald-800 font-semibold">{result.added} heads added. {result.skipped} skipped (already existed).</p>
+                <div className="flex items-center gap-3 px-4 py-3 bg-ok-tint border border-ok-tint rounded-xl">
+                    <CheckCircle2 className="h-5 w-5 text-ok shrink-0" />
+                    <p className="text-sm text-ok font-semibold">{result.added} heads added. {result.skipped} skipped (already existed).</p>
                 </div>
             )}
         </div>

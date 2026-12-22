@@ -2,17 +2,19 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Banknote, Landmark, LayoutDashboard, Loader2, Receipt } from "lucide-react";
+import { AlertTriangle, Banknote, LayoutDashboard, Loader2, Receipt } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { toggleId } from "@/components/filters/filter-params";
+import { choices } from "@/components/reports/report-toolbar";
+import { FinancialHeader } from "../_components/report-tabs";
 import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar, DateRange, ExportButton } from "../_components/report-filter-bar";
+import { StudentSearch, studentPickFilter } from "../_components/student-pick";
+import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { groupParam } from "../_components/export-dialog";
@@ -86,6 +88,7 @@ function DepositsReport() {
   const toDate = f.to || thisMonth.to;
 
   const [page, setPage] = useState(1);
+  const [studentNames, setStudentNames] = useState<Record<number, string>>({});
   const [pageSize, setPageSize] = useState(50);
   const [items, setItems] = useState<DepositRow[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
@@ -108,6 +111,8 @@ function DepositsReport() {
     to_date: toDate,
     payment_method: f.method.length ? f.method.join(",") : undefined,
     bank_name: f.bank.length ? f.bank.join(",") : undefined,
+    student_id: f.student.length ? f.student.join(",") : undefined,
+    ...defaulterCriteriaParams(f),
   }), [f, fromDate, toDate]);
   const buildParams = useCallback(() => filterParams, [filterParams]);
 
@@ -217,9 +222,9 @@ function DepositsReport() {
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
-        <LayoutDashboard className="h-12 w-12 text-zinc-300 mb-4" />
-        <h2 className="text-xl font-bold text-zinc-800 dark:text-zinc-100">Access Restricted</h2>
-        <p className="text-zinc-500 mt-2 max-w-md">
+        <LayoutDashboard className="h-12 w-12 text-ink-3 mb-4" />
+        <h2 className="text-xl font-semibold text-ink">Access restricted</h2>
+        <p className="text-ink-3 mt-2 max-w-md">
           You do not have permission to view financial reports.
         </p>
       </div>
@@ -231,15 +236,8 @@ function DepositsReport() {
   ).map((name) => ({ id: name, label: name }));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-          Deposits Report
-        </h1>
-        <p className="text-sm font-medium text-zinc-400 mt-1">
-          Cash — what was actually banked, including late fees and arrear surcharges.
-        </p>
-      </div>
+    <div className="min-w-0 space-y-5">
+      <FinancialHeader title="Deposits" subtitle="See cash banked, including late fees and arrear surcharges." />
 
       <QuickReports
         reports={DEPOSITS_QUICK_REPORTS}
@@ -256,43 +254,29 @@ function DepositsReport() {
         set={set}
         period={
           <DateRange
-            label="Money received between"
+            label="Paid"
             from={fromDate}
             to={toDate}
             onChange={({ from, to }) => set({ from, to })}
           />
         }
-        who={
-          <div className="min-w-[190px]">
-            <FilterDropdown
-              label="Payment method"
-              icon={Banknote}
-              value={f.method}
-              options={PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label }))}
-              placeholder="All methods"
-              onToggle={(id) => set({ method: toggleId(f.method, id) })}
-              onSetValue={(ids) => set({ method: ids })}
-              onClear={() => set({ method: [] })}
-            />
-          </div>
+        filters={[
+          choices("Payment method", f.method, PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label })), (method) => set({ method }), "All methods"),
+          choices("Bank", f.bank, bankOptions, (bank) => set({ bank }), "All banks"),
+          studentPickFilter(f.student, studentNames, (student) => set({ student })),
+          ...defaulterCriteriaFilters({ idPrefix: "deposits-defaulters", values: f, set, today: todayPk() }),
+        ]}
+        search={
+          <StudentSearch
+            id="deposits-student-search"
+            campusId={f.campus.length === 1 ? f.campus[0] : undefined}
+            onAdd={(s) => {
+              setStudentNames((prev) => ({ ...prev, [s.cc]: s.full_name ?? "" }));
+              if (!f.student.includes(s.cc)) set({ student: [...f.student, s.cc] });
+            }}
+          />
         }
-        more={
-          <div className="min-w-[190px]">
-            <FilterDropdown
-              label="Bank"
-              icon={Landmark}
-              value={f.bank}
-              options={bankOptions}
-              placeholder="All banks"
-              onToggle={(id) => set({ bank: toggleId(f.bank, id) })}
-              onSetValue={(ids) => set({ bank: ids })}
-              onClear={() => set({ bank: [] })}
-            />
-          </div>
-        }
-        moreActive={f.bank.length > 0}
-        whoActive={f.method.length > 0}
-        onClear={() => set({ method: [], bank: [] })}
+        onClear={() => set({ method: [], bank: [], student: [], ...NO_DEFAULTER_CRITERIA })}
         exportSlot={
           access.can("export") ? (
             <>
@@ -337,7 +321,7 @@ function DepositsReport() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-7 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <TotalTile label="Cash banked" value={formatRs(totals?.total_amount)} sub={`${(totals?.count ?? 0).toLocaleString()} deposits`} />
         <TotalTile label="Fee heads" value={formatRs(totals?.by_type?.FEE_HEAD)} />
         <TotalTile label="Late fee" value={formatRs(totals?.by_type?.LATE_FEE)} />
@@ -370,16 +354,16 @@ function DepositsReport() {
       </div>
 
       <div
-        className={`flex items-start gap-3 rounded-2xl p-4 text-sm border ${
+        className={`flex items-start gap-3 rounded-xl p-4 text-sm border ${
           totals && !totals.reconciles
-            ? "bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/20 dark:border-amber-900/40 dark:text-amber-200"
-            : "bg-zinc-50 border-zinc-200 text-zinc-600 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300"
+            ? "bg-warn-tint border-warn/20 text-warn"
+            : "bg-sunken border-line text-ink-2"
         }`}
       >
         {totals && !totals.reconciles ? (
-          <AlertTriangle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
+          <AlertTriangle className="h-5 w-5 text-warn flex-shrink-0 mt-0.5" />
         ) : (
-          <Banknote className="h-5 w-5 text-zinc-400 flex-shrink-0 mt-0.5" />
+          <Banknote className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
         )}
         <p>
           Cash banked {formatRs(totals?.total_amount)} vs allocations {formatRs(totals?.allocations_total)}
@@ -390,39 +374,39 @@ function DepositsReport() {
         </p>
       </div>
 
-      <div className="flex items-start gap-3 rounded-2xl p-4 text-sm border bg-violet-50 border-violet-100 text-violet-900 dark:bg-violet-950/20 dark:border-violet-900/30 dark:text-violet-200">
-        <Banknote className="h-5 w-5 text-violet-500 flex-shrink-0 mt-0.5" />
+      <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-brand-tint border-brand/20 text-brand">
+        <Banknote className="h-5 w-5 text-brand flex-shrink-0 mt-0.5" />
         <p>
           Discounts are shown for context only, never as cash. &quot;Scheduled&quot; is dated by each discount&apos;s own fee date, whether or not it has closed a voucher yet; &quot;Applied&quot; is dated by the deposit that actually consumed it. Neither is part of the cash-vs-allocations reconciliation above. See{" "}
-          <Link href="/financial-reports/fee-heads" className="font-bold underline underline-offset-2">
+          <Link href="/financial-reports/fee-heads" className="font-semibold underline underline-offset-2">
             Fee Heads Report
           </Link>
           {" "}for how discounts net into billed/outstanding totals.
         </p>
       </div>
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
-          <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+        <div className="px-6 py-4 border-b border-line">
+          <span className="text-sm font-semibold text-ink-2">
             {isLoading ? "Loading…" : `${(pagination?.total ?? 0).toLocaleString()} deposits`}
           </span>
         </div>
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-            <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Fetching deposits…</p>
+            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
+            <p className="text-xs font-medium text-ink-3">Fetching deposits…</p>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-zinc-400">No deposits in this range.</div>
+          <div className="py-24 text-center text-sm text-ink-3">No deposits in this range.</div>
         ) : (
           <div className="overflow-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
+            <table className="w-full border-collapse text-[13px] tabular-nums">
+              <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
                 <tr>
-                  {["ID", "Date", "CC", "GR", "Name", "Campus", "Class", "Section", "Method", "Bank", "Reference", "Total", "Fee heads", "Late fee", "Surcharge"].map((h) => (
+                  {["ID", "Date", "C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Method", "Bank", "Reference", "Total", "Fee heads", "Late fee", "Surcharge"].map((h) => (
                     <th
                       key={h}
-                      className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 ${["Total", "Fee heads", "Late fee", "Surcharge"].includes(h) ? "text-right" : "text-left"}`}
+                      className={`px-4 py-3 text-xs font-medium text-ink-3 ${["Total", "Fee heads", "Late fee", "Surcharge"].includes(h) ? "text-right" : "text-left"}`}
                     >
                       {h}
                     </th>
@@ -431,30 +415,30 @@ function DepositsReport() {
               </thead>
               <tbody>
                 {items.map((row) => (
-                  <tr key={row.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="px-4 py-3 font-bold text-zinc-700 dark:text-zinc-200">{row.id}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.deposit_date.slice(0, 10)}</td>
-                    <td className="px-4 py-3 font-bold text-zinc-700 dark:text-zinc-200">{row.cc}</td>
-                    <td className="px-4 py-3 text-zinc-500">{row.gr_number ?? "—"}</td>
-                    <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{row.student_name}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.campus}</td>
-                    <td className="px-4 py-3 text-zinc-500">{row.class_name}</td>
-                    <td className="px-4 py-3 text-zinc-500">{row.section}</td>
-                    <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "")}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.bank_name ?? "—"}</td>
-                    <td className="px-4 py-3 text-zinc-500">{row.reference_number ?? "—"}</td>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums">
+                  <tr key={row.id} className="border-t border-line">
+                    <td className="px-4 py-3 font-semibold text-ink-2">{row.id}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.deposit_date.slice(0, 10)}</td>
+                    <td className="px-4 py-3 font-semibold text-ink-2">{row.cc}</td>
+                    <td className="px-4 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
+                    <td className="px-4 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.campus}</td>
+                    <td className="px-4 py-3 text-ink-3">{row.class_name}</td>
+                    <td className="px-4 py-3 text-ink-3">{row.section}</td>
+                    <td className="px-4 py-3 text-ink-2 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "")}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.bank_name ?? "—"}</td>
+                    <td className="px-4 py-3 text-ink-3">{row.reference_number ?? "—"}</td>
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
                       {formatRs(row.total_amount)}
                       {row.to_family_credit > 0 && (
-                        <span className="block text-[11px] font-medium text-zinc-500">{formatRs(row.to_family_credit)} to family credit</span>
+                        <span className="block text-xs font-medium text-ink-3">{formatRs(row.to_family_credit)} to family credit</span>
                       )}
                       {row.paid_from_credit > 0 && (
-                        <span className="block text-[11px] font-medium text-zinc-500">{formatRs(row.paid_from_credit)} from family credit</span>
+                        <span className="block text-xs font-medium text-ink-3">{formatRs(row.paid_from_credit)} from family credit</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-zinc-500">{formatRs(row.fee_heads)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-zinc-500">{formatRs(row.late_fee)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-zinc-500">{formatRs(row.surcharge)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-ink-3">{formatRs(row.fee_heads)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-ink-3">{formatRs(row.late_fee)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-ink-3">{formatRs(row.surcharge)}</td>
                   </tr>
                 ))}
               </tbody>

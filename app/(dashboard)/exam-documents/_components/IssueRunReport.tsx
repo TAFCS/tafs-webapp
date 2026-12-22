@@ -250,8 +250,8 @@ export function IssueRunReportModal({ scheduleId, runId, onClose, onBack }: { sc
                                         <td className="px-3 py-2.5">
                                             <p className="font-semibold text-zinc-900 dark:text-zinc-100">{r.name}</p>
                                             <p className="text-xs text-zinc-500">
-                                                C.C. {r.cc}
-                                                {r.gr ? ` · G.R. ${r.gr}` : ""}
+                                                C.C. # {r.cc}
+                                                {r.gr ? ` · G.R. # ${r.gr}` : ""}
                                             </p>
                                         </td>
                                         <td className="px-3 py-2.5 whitespace-nowrap text-zinc-700 dark:text-zinc-300">{r.class ? `${r.class}${r.section ? ` – ${r.section}` : ""}` : "—"}</td>

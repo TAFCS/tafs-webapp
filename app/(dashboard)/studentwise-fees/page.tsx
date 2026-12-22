@@ -14,6 +14,7 @@ import { fetchFeeTypes } from "@/store/slices/feeTypesSlice";
 import { fetchCampuses } from "@/store/slices/campusesSlice";
 import { fetchSections } from "@/store/slices/sectionsSlice";
 import toast from "react-hot-toast";
+import { Button, PageHeader } from "@/components/ui";
 import InstallmentModal from "@/components/modals/InstallmentModal";
 import { getCurrentAcademicYear, getAcademicYears, MONTHS, MONTH_TO_NUM, resolveClassIdFromGrade, calculateFeeSuggestions } from "@/lib/fee-utils";
 import { BulkOperationsDrawer } from "./components/BulkOperationsDrawer";
@@ -31,6 +32,10 @@ import {
     type BenefitsState,
 } from "@/lib/student-benefits";
 import { useUserScope } from "@/hooks/use-tile-access";
+import { StudentFeesPrintButton } from "@/components/student-fees/StudentFeesPrintButton";
+import { SiblingDiscountNotice } from "@/components/student-fees/SiblingDiscountNotice";
+import { getSiblingDiscountForStudent, type SiblingDiscount } from "@/lib/sibling-discount.service";
+import type { StudentFeesLine } from "@/components/student-fees/StudentFeesPDF";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -129,6 +134,15 @@ const getPreviousYear = (year: string) => {
     const parts = year.split("-");
     if (parts.length !== 2) return "";
     return `${parseInt(parts[0]) - 1}-${parseInt(parts[1]) - 1}`;
+};
+
+// Status words on the A4 print (TAFSD-755).
+const PRINT_STATUS: Record<string, string> = {
+    PAID: "PAID",
+    PARTIALLY_PAID: "PART PAID",
+    ISSUED: "ISSUED",
+    NOT_ISSUED: "NOT ISSUED",
+    WAIVED: "WAIVED",
 };
 
 function calendarYear(academicYearStart: number, monthNum: number): number {
@@ -915,6 +929,26 @@ function StudentwiseFeeEditor() {
         }
     }, [studentId, selectedYear, fetchInstallmentPlans]);
 
+    // TAFSD-757: which child this is in the family and the sibling discount %
+    // of MTF. Shown only; nothing is added to the schedule.
+    const [siblingDiscount, setSiblingDiscount] = useState<SiblingDiscount | null>(null);
+    const [siblingLoading, setSiblingLoading] = useState(false);
+    useEffect(() => {
+        const match = studentId.match(/\d+$/);
+        const cc = match ? parseInt(match[0]) : 0;
+        setSiblingDiscount(null);
+        if (cc <= 0 || isGraduated) return;
+        let cancelled = false;
+        setSiblingLoading(true);
+        getSiblingDiscountForStudent(cc)
+            .then((result) => { if (!cancelled) setSiblingDiscount(result); })
+            .catch(() => { /* no sibling note if it can't be read */ })
+            .finally(() => { if (!cancelled) setSiblingLoading(false); });
+        return () => { cancelled = true; };
+    }, [studentId, isGraduated]);
+    const firstMtfRow = rows.find(r => r.feeId === 1);
+    const siblingMtfMonthly = firstMtfRow ? (parseFloat(firstMtfRow.amount) || 0) : null;
+
     // A different student starts from their own state: the column reverts to
     // hidden unless that student actually has a scholarship.
     useEffect(() => {
@@ -1193,6 +1227,28 @@ function StudentwiseFeeEditor() {
     // keyboard navigation may land on.
     const totalCols = showScholarshipCol ? COLS.length : COLS.length - 1;
 
+    // TAFSD-755: A4 print of the rows on screen (this student, this academic year).
+    const printCc = useMemo(() => {
+        const m = studentId.match(/\d+$/);
+        const cc = m ? parseInt(m[0]) : NaN;
+        return cc > 0 ? cc : null;
+    }, [studentId]);
+    const printLines = useCallback((): StudentFeesLine[] => rows.map((row) => {
+        const amount = parseFloat(row.amount || "0") || 0;
+        // Same rule as the grid's Final figure: MTF only, final rounded to a whole number.
+        const pctNum = Number(row.feeId) === 1 ? parseFloat(row.scholarshipPercentage || "0") || 0 : 0;
+        const scholarshipPct = pctNum > 0 && pctNum <= 100 ? pctNum : 0;
+        const scholarshipAmount = scholarshipPct > 0 ? amount - Math.round(amount * (1 - scholarshipPct / 100)) : 0;
+        return {
+            description: row.description_prefix ? `${row.description_prefix} — ${row.feeDescription}` : row.feeDescription,
+            month: row.initialMonth,
+            status: PRINT_STATUS[row.status ?? "NOT_ISSUED"] ?? String(row.status).replace(/_/g, " "),
+            amount,
+            scholarshipPct,
+            scholarshipAmount,
+        };
+    }), [rows]);
+
     const navigate = useCallback((dr: number, dc: number) => {
         setActiveCell((prev) => {
             const r = prev ? Math.max(0, Math.min(totalRows - 1, prev.row + dr)) : 0;
@@ -1326,7 +1382,7 @@ function StudentwiseFeeEditor() {
     // ── Saving ──────────────────────────────────────────────────────────
     const handleSave = async () => {
         if (!studentId.trim()) {
-            setSaveStatus({ type: "error", message: "Please enter a Computer Code before saving." });
+            setSaveStatus({ type: "error", message: "Please enter a C.C. # before saving." });
             return;
         }
 
@@ -1720,99 +1776,84 @@ function StudentwiseFeeEditor() {
 
     return (
         <div className="space-y-6 pb-20">
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-6">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Student Fees</h1>
-                        <p className="text-zinc-500 dark:text-zinc-400 mt-0.5 text-sm italic font-medium">Customize individual fee schedules.</p>
-                    </div>
-
-                    <div className="flex bg-zinc-100 dark:bg-zinc-800 px-4 py-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-inner translate-y-0.5">
-                        <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
-                            <Settings2 className="h-4 w-4" /> Individual Schedule Mode
-                        </span>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                    {/* Finance Audit Log — only shown when a student is loaded */}
-                    {studentId && access.can("audit.view") && (
-                        <button
-                            onClick={() => setShowAuditDrawer(true)}
-                            className="group relative flex items-center gap-2 px-4 py-2 bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-400 text-sm font-bold rounded-xl border border-violet-200 dark:border-violet-800 hover:bg-violet-100 dark:hover:bg-violet-950/50 transition-all active:scale-95 shadow-sm"
-                        >
-                            <ClipboardList className="h-4 w-4" />
-                            Finance Audit
-                        </button>
-                    )}
-
-                    {studentId && canEditSchedule && (
-                        <button
-                            onClick={() => setShowTuitionModal(true)}
-                            className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 text-sm font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200 transition-all active:scale-95"
-                        >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Bulk Update Tuition
-                        </button>
-                    )}
-
-                    {access.can("bulk_ops.view") && (
-                    <button
-                        onClick={() => setShowBulkDrawer(true)}
-                        className="group flex items-center gap-2 px-4 py-2 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-bold rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all active:scale-95 shadow-sm"
-                    >
-                        <LayoutGrid className="h-4 w-4 text-primary" />
-                        Bulk Operations
-                    </button>
-                    )}
-                </div>
-            </div>
+            <PageHeader
+                title="Student Fees"
+                subtitle="Customize individual fee schedules."
+                aside={
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-fill px-3 py-1 text-[12px] font-medium text-ink-2">
+                        <Settings2 className="h-3.5 w-3.5" /> Individual Schedule Mode
+                    </span>
+                }
+                actions={
+                    <>
+                        {/* Finance Audit Log — only shown when a student is loaded */}
+                        {studentId && access.can("audit.view") && (
+                            <Button onClick={() => setShowAuditDrawer(true)}>
+                                <ClipboardList className="h-4 w-4" />
+                                Finance Audit
+                            </Button>
+                        )}
+                        {studentId && canEditSchedule && (
+                            <Button onClick={() => setShowTuitionModal(true)}>
+                                <Pencil className="h-3.5 w-3.5" />
+                                Bulk Update Tuition
+                            </Button>
+                        )}
+                        {access.can("bulk_ops.view") && (
+                            <Button onClick={() => setShowBulkDrawer(true)}>
+                                <LayoutGrid className="h-4 w-4" />
+                                Bulk Operations
+                            </Button>
+                        )}
+                    </>
+                }
+            />
 
             {/* Config Bar */}
-            <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[32px] shadow-sm p-4 md:p-6 lg:px-8 lg:py-5">
-                <div className="flex flex-wrap items-end gap-3 animate-in slide-in-from-right-4 duration-300">
+            <div className="bg-canvas border border-line rounded-xl p-4 md:p-6 lg:px-8 lg:py-5">
+                <div className="flex flex-wrap items-end gap-3 duration-300">
                     {/* Academic Year Select */}
                     <div className="w-full sm:w-auto xl:w-32 shrink-0">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Year</label>
+                        <label className="text-[12px] font-semibold text-ink-3 block mb-1 ml-1">Year</label>
                         <div className="relative">
                             <select
                                 value={selectedYear}
                                 onChange={(e) => setSelectedYear(e.target.value)}
-                                className="w-full h-11 px-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[13px] font-bold text-primary appearance-none outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all cursor-pointer shadow-sm"
+                                className="w-full h-11 px-4 bg-sunken border border-line rounded-xl text-[13px] font-semibold text-brand appearance-none outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 transition-all cursor-pointer"
                             >
                                 {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                             </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                         </div>
                     </div>
 
                     {/* Campus Select */}
                     <div className="w-full sm:w-auto xl:w-44 shrink-0">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Campus</label>
+                        <label className="text-[12px] font-semibold text-ink-3 block mb-1 ml-1">Campus</label>
                         <div className="relative" ref={campusDropdownRef}>
                             <button type="button" disabled
-                                className="w-full h-11 flex items-center justify-between px-4 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70"
+                                className="w-full h-11 flex items-center justify-between px-4 bg-fill border border-line rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70"
                             >
-                                <span className={selectedCampus ? "text-zinc-800 dark:text-zinc-200 font-semibold truncate mr-2" : "text-zinc-400"}>
+                                <span className={selectedCampus ? "text-ink font-semibold truncate mr-2" : "text-ink-3"}>
                                     {selectedCampus ? selectedCampus.campus_name : "Campus..."}
                                 </span>
-                                <ChevronDown className="h-3.5 w-3.5 text-zinc-300" />
+                                <ChevronDown className="h-3.5 w-3.5 text-line-strong" />
                             </button>
                             {showCampusDropdown && (
-                                <div className="absolute z-50 top-full mt-2 w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                                    <div className="p-3 border-b border-zinc-100 bg-zinc-50 dark:bg-zinc-900/50">
+                                <div className="absolute z-50 top-full mt-2 w-full bg-canvas border border-line rounded-xl shadow-float overflow-hidden duration-200">
+                                    <div className="p-3 border-b border-line bg-sunken">
                                         <div className="relative">
-                                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-3" />
                                             <input autoFocus type="text" placeholder="Filter campuses..." value={campusSearch} onChange={(e) => setCampusSearch(e.target.value)}
-                                                className="w-full pl-10 pr-4 h-9 text-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-primary"
+                                                className="w-full pl-10 pr-4 h-9 text-sm bg-canvas border border-line rounded-lg focus:outline-none focus:border-brand"
                                             />
                                         </div>
                                     </div>
                                     <div className="max-h-64 overflow-y-auto p-1">
-                                        {campusesLoading ? <div className="p-4 text-xs text-zinc-400 text-center"><Loader2 className="h-4 w-4 animate-spin mx-auto mb-1" />Loading...</div>
+                                        {campusesLoading ? <div className="p-4 text-xs text-ink-3 text-center"><Loader2 className="h-4 w-4 animate-spin mx-auto mb-1" />Loading...</div>
                                             : filteredCampuses.map((c) => (
                                                 <button key={c.id} type="button" onClick={() => { setSelectedCampusId(c.id); setShowCampusDropdown(false); }}
-                                                    className={`w-full flex items-center px-4 h-10 text-sm rounded-lg ${selectedCampusId === c.id ? "bg-primary text-white font-semibold" : "hover:bg-zinc-100 dark:hover:bg-zinc-800 dark:bg-zinc-800"}`}
+                                                    className={`w-full flex items-center px-4 h-10 text-sm rounded-lg ${selectedCampusId === c.id ? "bg-brand text-white font-semibold" : "hover:bg-fill"}`}
                                                 >
                                                     {c.campus_name}
                                                 </button>
@@ -1824,48 +1865,48 @@ function StudentwiseFeeEditor() {
                     </div>
 
                     <div className="w-full sm:w-auto xl:w-44 shrink-0">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Class</label>
+                        <label className="text-[12px] font-semibold text-ink-3 block mb-1 ml-1">Class</label>
                         <div className="relative" ref={classDropdownRef}>
                             <button type="button" disabled
-                                className={`w-full h-11 flex items-center justify-between px-4 border rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70 ${isGraduated ? "bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800" : "bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800"}`}
+                                className={`w-full h-11 flex items-center justify-between px-4 border rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70 ${isGraduated ? "bg-brand-tint border-brand-tint" : "bg-fill border-line"}`}
                             >
                                 {isGraduated ? (
-                                    <span className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-semibold truncate mr-2">
+                                    <span className="flex items-center gap-2 text-brand font-semibold truncate mr-2">
                                         <GraduationCap className="h-3.5 w-3.5 shrink-0" />
                                         {graduatedFromClass
                                             ? `Graduated from ${graduatedFromClass.description}`
                                             : "Graduated"}
                                     </span>
                                 ) : selectedClass ? (
-                                    <span className="text-zinc-800 dark:text-zinc-200 font-semibold truncate mr-2">{selectedClass.description}</span>
+                                    <span className="text-ink font-semibold truncate mr-2">{selectedClass.description}</span>
                                 ) : (
-                                    <span className="text-zinc-400">Class</span>
+                                    <span className="text-ink-3">Class</span>
                                 )}
                                 <div className="flex items-center gap-1.5 shrink-0">
-                                    {!isGraduated && selectedClass && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-zinc-200 text-zinc-600 dark:text-zinc-400 rounded-md">{selectedClass.class_code}</span>}
-                                    {isGraduated && graduatedFromClass && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-indigo-100 text-indigo-600 dark:bg-indigo-900 dark:text-indigo-300 rounded-md">{graduatedFromClass.class_code}</span>}
-                                    <ChevronDown className="h-3.5 w-3.5 text-zinc-300" />
+                                    {!isGraduated && selectedClass && <span className="text-[11px] font-semibold px-1.5 py-0.5 bg-fill-2 text-ink-2 rounded-md">{selectedClass.class_code}</span>}
+                                    {isGraduated && graduatedFromClass && <span className="text-[11px] font-semibold px-1.5 py-0.5 bg-brand-tint text-brand rounded-md">{graduatedFromClass.class_code}</span>}
+                                    <ChevronDown className="h-3.5 w-3.5 text-line-strong" />
                                 </div>
                             </button>
                             {showClassDropdown && (
-                                <div className="absolute z-50 top-full mt-2 w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                                    <div className="p-3 border-b border-zinc-100 bg-zinc-50 dark:bg-zinc-900/50">
+                                <div className="absolute z-50 top-full mt-2 w-full bg-canvas border border-line rounded-xl shadow-float overflow-hidden duration-200">
+                                    <div className="p-3 border-b border-line bg-sunken">
                                         <div className="relative">
-                                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-3" />
                                             <input autoFocus type="text" placeholder="Filter classes..." value={classSearch} onChange={(e) => setClassSearch(e.target.value)}
-                                                className="w-full pl-10 pr-4 h-9 text-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-primary"
+                                                className="w-full pl-10 pr-4 h-9 text-sm bg-canvas border border-line rounded-lg focus:outline-none focus:border-brand"
                                             />
                                         </div>
                                     </div>
                                     <div className="max-h-64 overflow-y-auto p-1 space-y-1">
-                                        {classesLoading ? <div className="p-6 text-sm text-zinc-400 text-center flex items-center justify-center gap-3"><Loader2 className="h-5 w-5 animate-spin" /> Loading...</div>
-                                            : filteredClasses.length === 0 ? <div className="p-6 text-sm text-zinc-400 text-center">No results</div>
+                                        {classesLoading ? <div className="p-6 text-sm text-ink-3 text-center flex items-center justify-center gap-3"><Loader2 className="h-5 w-5 animate-spin" /> Loading...</div>
+                                            : filteredClasses.length === 0 ? <div className="p-6 text-sm text-ink-3 text-center">No results</div>
                                                 : filteredClasses.map((c) => (
                                                     <button key={c.id} type="button" onClick={() => { setSelectedClassId(c.id); setShowClassDropdown(false); }}
-                                                        className={`w-full flex items-center justify-between px-4 h-10 text-sm rounded-lg transition-all ${selectedClassId === c.id ? "bg-primary text-white font-semibold" : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 dark:bg-zinc-800"}`}
+                                                        className={`w-full flex items-center justify-between px-4 h-10 text-sm rounded-lg transition-all ${selectedClassId === c.id ? "bg-brand text-white font-semibold" : "text-ink-2 hover:bg-fill"}`}
                                                     >
                                                         <span>{c.description}</span>
-                                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${selectedClassId === c.id ? "bg-white dark:bg-zinc-950/20" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"}`}>{c.class_code}</span>
+                                                        <span className={`text-[12px] font-semibold px-2 py-0.5 rounded-md ${selectedClassId === c.id ? "bg-canvas" : "bg-fill text-ink-3"}`}>{c.class_code}</span>
                                                     </button>
                                                 ))}
                                     </div>
@@ -1876,23 +1917,23 @@ function StudentwiseFeeEditor() {
 
                     {/* Section Select */}
                     <div className="w-full sm:w-auto xl:w-24 shrink-0">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Sec</label>
+                        <label className="text-[12px] font-semibold text-ink-3 block mb-1 ml-1">Sec</label>
                         <div className="relative" ref={sectionDropdownRef}>
                             <button type="button" disabled
-                                className="w-full h-11 flex items-center justify-between px-4 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70"
+                                className="w-full h-11 flex items-center justify-between px-4 bg-fill border border-line rounded-xl text-[13px] transition-all cursor-not-allowed opacity-70"
                             >
-                                <span className={selectedSection ? "text-zinc-800 dark:text-zinc-200 font-semibold" : "text-zinc-400"}>
+                                <span className={selectedSection ? "text-ink font-semibold" : "text-ink-3"}>
                                     {selectedSection ? selectedSection.description : "Sec..."}
                                 </span>
-                                <ChevronDown className="h-3.5 w-3.5 text-zinc-300" />
+                                <ChevronDown className="h-3.5 w-3.5 text-line-strong" />
                             </button>
                             {showSectionDropdown && (
-                                <div className="absolute z-50 top-full mt-2 w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                                <div className="absolute z-50 top-full mt-2 w-full bg-canvas border border-line rounded-xl shadow-float overflow-hidden duration-200">
                                     <div className="max-h-64 overflow-y-auto p-1">
-                                        {sectionsLoading ? <div className="p-4 text-xs text-zinc-400 text-center">Loading...</div>
+                                        {sectionsLoading ? <div className="p-4 text-xs text-ink-3 text-center">Loading...</div>
                                             : filteredSections.map((s) => (
                                                 <button key={s.id} type="button" onClick={() => { setSelectedSectionId(s.id); setShowSectionDropdown(false); }}
-                                                    className={`w-full flex items-center px-4 h-10 text-sm rounded-lg ${selectedSectionId === s.id ? "bg-primary text-white font-semibold" : "hover:bg-zinc-100 dark:hover:bg-zinc-800 dark:bg-zinc-800"}`}
+                                                    className={`w-full flex items-center px-4 h-10 text-sm rounded-lg ${selectedSectionId === s.id ? "bg-brand text-white font-semibold" : "hover:bg-fill"}`}
                                                 >
                                                     {s.description}
                                                 </button>
@@ -1904,20 +1945,20 @@ function StudentwiseFeeEditor() {
                     </div>
 
                     <div className="w-full sm:w-auto xl:w-72 relative shrink-0" ref={searchDropdownRef}>
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.1em] block mb-1 ml-1">Search Student</label>
+                        <label className="text-[12px] font-semibold text-ink-3 block mb-1 ml-1">Search Student</label>
                         <div className="relative">
-                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-3" />
                             <input
                                 type="text"
                                 placeholder={STUDENT_SEARCH_PLACEHOLDER}
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full h-11 pl-11 pr-20 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 font-bold transition-all shadow-sm"
+                                className="w-full h-11 pl-11 pr-20 bg-canvas border border-line rounded-xl text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 font-semibold transition-all"
                             />
                             {searchQuery && (
                                 <button
                                     onClick={handleClearSearch}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-600 transition-colors"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 hover:bg-fill rounded-lg text-ink-3 hover:text-ink-2 transition-colors"
                                     title="Clear search"
                                 >
                                     <X className="h-4 w-4" />
@@ -1925,27 +1966,27 @@ function StudentwiseFeeEditor() {
                             )}
                             {isSearching && (
                                 <div className="absolute right-10 top-1/2 -translate-y-1/2 pointer-events-none">
-                                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                                    <Loader2 className="h-4 w-4 animate-spin text-brand" />
                                 </div>
                             )}
                         </div>
 
                         {showSearchDropdown && searchResults.length > 0 && (
-                            <div className="absolute z-50 top-full mt-2 w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                            <div className="absolute z-50 top-full mt-2 w-full bg-canvas border border-line rounded-xl shadow-float overflow-hidden duration-200">
                                 <div className="max-h-80 overflow-y-auto p-2">
                                     {searchResults.map((s) => (
                                         <button
                                             key={s.cc}
                                             type="button"
                                             onClick={() => handleSelectStudent(s)}
-                                            className="w-full flex items-center justify-between gap-3 px-4 min-h-14 py-2 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900 dark:bg-zinc-900 transition-all border border-transparent hover:border-zinc-100 group"
+                                            className="w-full flex items-center justify-between gap-3 px-4 min-h-14 py-2 rounded-xl hover:bg-sunken transition-all border border-transparent hover:border-line group"
                                         >
                                             <div className="flex min-w-0 flex-col items-start text-left">
-                                                <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{s.full_name}</span>
-                                                <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">GR: {s.gr_number || "N/A"}</span>
+                                                <span className="text-[13px] font-semibold text-ink group-hover:text-brand transition-colors">{s.full_name}</span>
+                                                <span className="text-[12px] font-medium text-ink-3">G.R. # {s.gr_number || "N/A"}</span>
                                                 <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
                                             </div>
-                                            <span className="text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full group-hover:bg-primary group-hover:text-white transition-all">{s.cc}</span>
+                                            <span className="text-[11px] font-semibold bg-fill text-ink-2 px-3 py-1 rounded-full group-hover:bg-brand group-hover:text-white transition-all">{s.cc}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -1956,7 +1997,7 @@ function StudentwiseFeeEditor() {
                     <div className="flex gap-3">
                         {selectedClassId !== "" && (
                             <button onClick={() => refreshStudentFeeData()} disabled={isLoading} title="Refresh/Reload"
-                                className="inline-flex items-center gap-2 h-11 px-4 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-sm font-medium text-zinc-700 dark:text-zinc-300 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900 dark:bg-zinc-900 transition-all shadow-sm disabled:opacity-50"
+                                className="inline-flex items-center gap-2 h-11 px-4 border border-line bg-canvas text-sm font-medium text-ink-2 rounded-xl hover:bg-sunken transition-all disabled:opacity-50"
                             >
                                 <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} /> Refresh
                             </button>
@@ -1968,7 +2009,7 @@ function StudentwiseFeeEditor() {
                                 {access.can("installment.manage") && (
                                 <button
                                     onClick={() => setIsInstallmentModalOpen(true)}
-                                    className="inline-flex items-center gap-2 h-11 px-4 bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 text-xs font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200 transition-all active:scale-95"
+                                    className="inline-flex items-center gap-2 h-11 px-4 bg-canvas text-ink-3 text-xs font-semibold rounded-xl border border-line hover:bg-sunken hover:text-ink-2 transition-all"
                                 >
                                     <CreditCard className="h-3.5 w-3.5" />
                                     Installment
@@ -1976,7 +2017,7 @@ function StudentwiseFeeEditor() {
                                 )}
                                 {canEditSchedule && (
                                 <button onClick={handleSave} disabled={isSaving || !studentId.trim()}
-                                    className="inline-flex items-center gap-2 h-11 px-6 bg-primary text-white text-xs font-bold rounded-xl hover:shadow-lg hover:shadow-primary/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
+                                    className="inline-flex items-center gap-2 h-11 px-6 bg-brand text-white text-xs font-semibold rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save Schedule"}
                                 </button>
@@ -1990,8 +2031,8 @@ function StudentwiseFeeEditor() {
             {/* Banner Notifications & Disclaimers */}
             <div className="space-y-4">
                 {saveStatus && (
-                    <div className={`p-4 rounded-2xl border flex items-center gap-4 animate-in slide-in-from-top-4 duration-300 ${saveStatus.type === "success" ? "bg-emerald-50 border-emerald-100 text-emerald-800" : "bg-rose-50 border-rose-100 text-rose-800"}`}>
-                        <div className={`h-7 w-7 rounded-full flex items-center justify-center font-bold text-xs ${saveStatus.type === "success" ? "bg-emerald-500 text-white" : "bg-rose-500 text-white"}`}>
+                    <div className={`p-4 rounded-xl border flex items-center gap-4 duration-300 ${saveStatus.type === "success" ? "bg-ok-tint border-ok-tint text-ok" : "bg-bad-tint border-bad-tint text-bad"}`}>
+                        <div className={`h-7 w-7 rounded-full flex items-center justify-center font-semibold text-xs ${saveStatus.type === "success" ? "bg-ok text-white" : "bg-bad text-white"}`}>
                             {saveStatus.type === "success" ? "✓" : "!"}
                         </div>
                         <span className="text-sm font-semibold">{saveStatus.message}</span>
@@ -2000,19 +2041,19 @@ function StudentwiseFeeEditor() {
                 )}
 
                 {studentId && !saveStatus && rows.length > 0 && (
-                    <div className="p-4 rounded-[20px] border border-amber-100 bg-amber-50/30 flex items-center gap-4 animate-in slide-in-from-top-2 duration-500 shadow-sm border-dashed">
-                        <div className="h-8 w-8 rounded-full bg-amber-100 flex items-center justify-center text-amber-600">
+                    <div className="p-4 rounded-xl border border-warn-tint bg-warn-tint flex items-center gap-4 duration-500 border-dashed">
+                        <div className="h-8 w-8 rounded-full bg-warn-tint flex items-center justify-center text-warn">
                             <Info className="h-4 w-4" />
                         </div>
                         <div className="flex flex-col">
-                            <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest leading-none mb-1">Editing Mode Active</span>
-                            <span className="text-[13px] font-bold text-amber-900/70 tracking-tight">
-                                Reminder: Any changes to amounts, additions, or deletions must be <span className="text-primary underline underline-offset-4 decoration-primary/30">persisted by clicking "Save Schedule"</span>.
+                            <span className="text-[12px] font-semibold text-warn leading-none mb-1">Editing Mode Active</span>
+                            <span className="text-[13px] font-semibold text-warn tracking-tight">
+                                Reminder: Any changes to amounts, additions, or deletions must be <span className="text-brand underline underline-offset-4 decoration-brand/30">persisted by clicking "Save Schedule"</span>.
                             </span>
                             {rows.some(r => isRowLocked(r)) && (
-                                <div className="mt-2.5 pt-2.5 border-t border-amber-200/50 flex items-center gap-2">
-                                    <div className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                                    <span className="text-[11px] font-bold text-amber-800/60 uppercase tracking-wider">Some rows are locked due to existing vouchers or bundling</span>
+                                <div className="mt-2.5 pt-2.5 border-t border-warn-tint flex items-center gap-2">
+                                    <div className="h-1.5 w-1.5 rounded-full bg-warn" />
+                                    <span className="text-[11px] font-semibold text-warn">Some rows are locked due to existing vouchers or bundling</span>
                                 </div>
                             )}
                         </div>
@@ -2020,13 +2061,13 @@ function StudentwiseFeeEditor() {
                 )}
 
                 {isTemplate && rows.length > 0 && (
-                    <div className="p-4 rounded-[20px] border border-blue-100 bg-blue-50/30 flex items-center gap-4 animate-in slide-in-from-top-2 duration-500 shadow-sm border-dashed">
-                        <div className="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
+                    <div className="p-4 rounded-xl border border-brand-tint bg-brand-tint flex items-center gap-4 duration-500 border-dashed">
+                        <div className="h-8 w-8 rounded-full bg-brand-tint flex items-center justify-center text-brand">
                             <Info className="h-4 w-4" />
                         </div>
                         <div className="flex flex-col">
-                            <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-none mb-1">Template Data</span>
-                            <span className="text-[13px] font-bold text-blue-900/70 tracking-tight">
+                            <span className="text-[12px] font-semibold text-brand leading-none mb-1">Template Data</span>
+                            <span className="text-[13px] font-semibold text-brand tracking-tight">
                                 This schedule is showing the class template. {studentId ? "No individual customizations have been saved for this student yet." : "Select a student to view or customize their fee schedule."}
                             </span>
                         </div>
@@ -2034,15 +2075,15 @@ function StudentwiseFeeEditor() {
                 )}
 
                 {isGraduated && studentId && (
-                    <div className="p-4 rounded-[20px] border border-indigo-200 bg-indigo-50/60 dark:bg-indigo-950/20 dark:border-indigo-800 flex items-center gap-4 animate-in slide-in-from-top-2 duration-500 shadow-sm">
-                        <div className="h-10 w-10 rounded-2xl bg-indigo-100 dark:bg-indigo-900/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                    <div className="p-4 rounded-xl border border-brand-tint bg-brand-tint flex items-center gap-4 duration-500">
+                        <div className="h-10 w-10 rounded-xl bg-brand-tint flex items-center justify-center text-brand shrink-0">
                             <GraduationCap className="h-5 w-5" />
                         </div>
                         <div className="flex flex-col">
-                            <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest leading-none mb-1">Graduated Student</span>
-                            <span className="text-[13px] font-bold text-indigo-900/80 dark:text-indigo-200/70 tracking-tight">
+                            <span className="text-[12px] font-semibold text-brand leading-none mb-1">Graduated Student</span>
+                            <span className="text-[13px] font-semibold text-brand tracking-tight">
                                 {graduatedFromClass
-                                    ? <>This student has graduated from <span className="text-indigo-700 dark:text-indigo-300 font-black">{graduatedFromClass.description}</span>.</>
+                                    ? <>This student has graduated from <span className="text-brand font-semibold">{graduatedFromClass.description}</span>.</>
                                     : "This student has graduated."}
                                 {" "}Fee records are shown below. You can view, edit, and add fees for this student.
                             </span>
@@ -2051,29 +2092,29 @@ function StudentwiseFeeEditor() {
                 )}
 
                 {studentId && (
-                    <div className="p-1 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex flex-wrap items-center gap-2 shadow-sm">
-                        <div className="flex items-center gap-2 px-4 py-2 bg-zinc-50 dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800">
-                            <Settings2 className="h-4 w-4 text-zinc-400" />
-                            <span className="text-[11px] font-black uppercase tracking-widest text-zinc-400">Fee Configuration</span>
+                    <div className="p-1 rounded-xl border border-line bg-canvas flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-2 px-4 py-2 bg-sunken rounded-xl border border-line">
+                            <Settings2 className="h-4 w-4 text-ink-3" />
+                            <span className="text-[11px] font-semibold text-ink-3">Fee Configuration</span>
                         </div>
 
                         <div className="flex items-center gap-2 p-1">
                             {heldCategories(benefits, studentCategories).length ? (
                                 heldCategories(benefits, studentCategories).map((b) => (
-                                    <div key={b.key} className={`px-3 py-1.5 border rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 ${benefitChipClass(b)}`}>
+                                    <div key={b.key} className={`px-3 py-1.5 border rounded-xl text-[12px] font-semibold flex items-center gap-1.5 ${benefitChipClass(b)}`}>
                                         <Layers className="h-3 w-3" />
                                         {b.label}
                                         {benefits[b.key].until ? ` · until ${benefits[b.key].until}` : ""}
                                     </div>
                                 ))
                             ) : (
-                                <div className="px-3 py-1.5 bg-zinc-50 text-zinc-400 border border-zinc-100 rounded-xl text-[10px] font-black uppercase tracking-widest">
+                                <div className="px-3 py-1.5 bg-sunken text-ink-3 border border-line rounded-xl text-[12px] font-semibold">
                                     Standard
                                 </div>
                             )}
 
                             {feeStartTerm && (
-                                <div className="px-3 py-1.5 bg-blue-50 text-blue-600 border border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5">
+                                <div className="px-3 py-1.5 bg-brand-tint text-brand border border-brand-tint rounded-xl text-[12px] font-semibold flex items-center gap-1.5">
                                     <Calendar className="h-3 w-3" />
                                     Start: {feeStartTerm}
                                 </div>
@@ -2082,7 +2123,7 @@ function StudentwiseFeeEditor() {
                             {access.can("flags.edit") && (
                             <button
                                 onClick={() => setIsEditingFlags(!isEditingFlags)}
-                                className={`ml-2 h-8 w-8 rounded-xl flex items-center justify-center transition-all ${isEditingFlags ? "bg-primary text-white" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"}`}
+                                className={`ml-2 h-8 w-8 rounded-xl flex items-center justify-center transition-all ${isEditingFlags ? "bg-brand text-white" : "bg-fill text-ink-3 hover:bg-fill-2"}`}
                             >
                                 <Settings2 className="h-3.5 w-3.5" />
                             </button>
@@ -2090,7 +2131,7 @@ function StudentwiseFeeEditor() {
                         </div>
 
                         {isEditingFlags && access.can("flags.edit") && (
-                            <div className="w-full mt-1 p-4 border-t border-zinc-100 dark:border-zinc-800 space-y-4 animate-in fade-in slide-in-from-top-1">
+                            <div className="w-full mt-1 p-4 border-t border-line space-y-4">
                                 <FeeBenefitsEditor value={benefits} onChange={setBenefits} />
 
                                 <div className="flex justify-end">
@@ -2122,7 +2163,7 @@ function StudentwiseFeeEditor() {
                                                 setPatchingFlags(false);
                                             }
                                         }}
-                                        className="h-8 px-4 bg-primary text-white text-[10px] font-black uppercase tracking-widest rounded-lg shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50"
+                                        className="h-8 px-4 bg-brand text-white text-[12px] font-semibold rounded-lg hover:bg-[#1f4e81] transition-all disabled:opacity-50"
                                     >
                                         {patchingFlags ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save Config"}
                                     </button>
@@ -2135,44 +2176,54 @@ function StudentwiseFeeEditor() {
 
             {/* Error States */}
             {loadError && (
-                <div className="flex items-center gap-3 bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">
-                    <AlertCircle className="h-5 w-5 text-red-400 shrink-0" /><span>{loadError}</span>
+                <div className="flex items-center gap-3 bg-bad-tint border border-bad-tint text-bad rounded-xl p-4 text-sm">
+                    <AlertCircle className="h-5 w-5 text-bad shrink-0" /><span>{loadError}</span>
                     <button onClick={() => setLoadError(null)} className="ml-auto p-1 hover:bg-black/5 rounded-lg"><X className="h-4 w-4 opacity-40" /></button>
                 </div>
             )}
 
+            {/* TAFSD-757: sibling discount by child number (shown only) */}
+            {studentId && !isGraduated && (
+                <SiblingDiscountNotice
+                    discount={siblingDiscount}
+                    loading={siblingLoading}
+                    mtfMonthly={siblingMtfMonthly}
+                    hideWhenFirstChild
+                />
+            )}
+
             {/* Annual Fee & Tuition Projection Stats */}
             {studentId && !projections?.isLoading && projections && (
-                <div className="animate-in fade-in slide-in-from-top-4 duration-500">
-                    <div className="bg-zinc-50/70 dark:bg-zinc-900/40 border border-zinc-100 dark:border-zinc-800/60 rounded-2xl p-5 flex flex-col md:flex-row items-center gap-6">
+                <div className=" duration-500">
+                    <div className="bg-sunken border border-line rounded-xl p-5 flex flex-col md:flex-row items-center gap-6">
                         <div className="flex items-center gap-3 shrink-0">
-                            <div className="h-8 w-8 bg-zinc-200/70 dark:bg-zinc-800 rounded-xl flex items-center justify-center">
-                                <Plus className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                            <div className="h-8 w-8 bg-fill-2 rounded-xl flex items-center justify-center">
+                                <Plus className="h-4 w-4 text-ink-3" />
                             </div>
                             <div>
-                                <p className="text-[11px] font-black text-zinc-500 dark:text-zinc-400 uppercase tracking-[0.15em]">Term Increment Projection</p>
-                                <p className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-600">+10% on prior year · reference only</p>
+                                <p className="text-[11px] font-semibold text-ink-3">Term Increment Projection</p>
+                                <p className="text-[12px] font-semibold text-ink-3">+10% on prior year · reference only</p>
                             </div>
                         </div>
 
                         {projections.hasPriorYear ? (
                             <div className="flex-1 flex flex-wrap items-center gap-x-8 gap-y-2 w-full">
                                 <div className="flex items-baseline gap-2">
-                                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Tuition</span>
-                                    <span className="text-sm font-black text-zinc-700 dark:text-zinc-300">PKR {Math.round(projections.newTuitionMonthly).toLocaleString()}</span>
+                                    <span className="text-[12px] font-semibold text-ink-3">Tuition</span>
+                                    <span className="text-sm font-semibold text-ink-2">PKR {Math.round(projections.newTuitionMonthly).toLocaleString()}</span>
                                 </div>
                                 <div className="flex items-baseline gap-2">
-                                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Annual</span>
-                                    <span className="text-sm font-black text-zinc-700 dark:text-zinc-300">PKR {Math.round(projections.newAnnualMonthly).toLocaleString()}</span>
+                                    <span className="text-[12px] font-semibold text-ink-3">Annual</span>
+                                    <span className="text-sm font-semibold text-ink-2">PKR {Math.round(projections.newAnnualMonthly).toLocaleString()}</span>
                                 </div>
-                                <div className="flex items-baseline gap-2 border-l border-zinc-200 dark:border-zinc-700 pl-8">
-                                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Combined</span>
-                                    <span className="text-sm font-black text-primary">PKR {Math.round(projections.newTuitionMonthly + projections.newAnnualMonthly).toLocaleString()}</span>
-                                    <span className="text-[10px] text-zinc-400">/mo</span>
+                                <div className="flex items-baseline gap-2 border-l border-line pl-8">
+                                    <span className="text-[12px] font-semibold text-ink-3">Combined</span>
+                                    <span className="text-sm font-semibold text-brand">PKR {Math.round(projections.newTuitionMonthly + projections.newAnnualMonthly).toLocaleString()}</span>
+                                    <span className="text-[12px] text-ink-3">/mo</span>
                                 </div>
                             </div>
                         ) : (
-                            <p className="text-xs text-zinc-400 flex-1">No prior year records — projections unavailable for newly admitted students.</p>
+                            <p className="text-xs text-ink-3 flex-1">No prior year records — projections unavailable for newly admitted students.</p>
                         )}
                     </div>
                 </div>
@@ -2185,18 +2236,18 @@ function StudentwiseFeeEditor() {
                         {canEditSchedule && (
                         <button
                             onClick={addRow}
-                            className="inline-flex items-center gap-2 px-6 h-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-600 hover:bg-zinc-50 transition-all active:scale-95 shadow-sm"
+                            className="inline-flex items-center gap-2 px-6 h-10 bg-canvas border border-line rounded-xl text-xs font-semibold text-ink-2 hover:bg-sunken transition-all"
                         >
-                            <Plus className="h-3.5 w-3.5 text-primary" />
+                            <Plus className="h-3.5 w-3.5 text-brand" />
                             Add Row
                         </button>
                         )}
                         {studentId && access.can("discount.manage") && (
                             <button
                                 onClick={() => setShowDiscountModal(true)}
-                                className="inline-flex items-center gap-2 px-6 h-10 bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-800 rounded-xl text-xs font-black uppercase tracking-widest text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all active:scale-95 shadow-sm"
+                                className="inline-flex items-center gap-2 px-6 h-10 bg-canvas border border-brand-tint rounded-xl text-xs font-semibold text-brand hover:bg-brand-tint transition-all"
                             >
-                                <Minus className="h-3.5 w-3.5 text-violet-500" />
+                                <Minus className="h-3.5 w-3.5 text-brand" />
                                 Add Discount
                             </button>
                         )}
@@ -2204,7 +2255,7 @@ function StudentwiseFeeEditor() {
                             <button
                                 onClick={() => setShowScholarshipModal(true)}
                                 title="Sets one percentage on every existing MTF (Monthly Tuition Fee) row for this student and academic year"
-                                className="inline-flex items-center gap-2 px-6 h-10 bg-white dark:bg-zinc-900 border border-fuchsia-200 dark:border-fuchsia-800 rounded-xl text-xs font-black uppercase tracking-widest text-fuchsia-600 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950/30 transition-all active:scale-95 shadow-sm"
+                                className="inline-flex items-center gap-2 px-6 h-10 bg-canvas border border-fuchsia-200 rounded-xl text-xs font-semibold text-fuchsia-600 hover:bg-fuchsia-50 transition-all"
                             >
                                 <GraduationCap className="h-3.5 w-3.5 text-fuchsia-500" />
                                 Set Scholarship (All MTF)
@@ -2214,38 +2265,47 @@ function StudentwiseFeeEditor() {
                             <button
                                 onClick={() => setScholarshipColRequested(true)}
                                 title="This student has no scholarship, so the column is hidden. Show it to set a percentage on one row."
-                                className="inline-flex items-center gap-2 px-5 h-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all active:scale-95 shadow-sm"
+                                className="inline-flex items-center gap-2 px-5 h-10 bg-canvas border border-line rounded-xl text-xs font-semibold text-ink-3 hover:bg-sunken transition-all"
                             >
-                                <Plus className="h-3.5 w-3.5 text-zinc-400" />
+                                <Plus className="h-3.5 w-3.5 text-ink-3" />
                                 Scholarship Column
                             </button>
                         )}
                     </div>
+                    {printCc != null && (
+                        <StudentFeesPrintButton
+                            cc={printCc}
+                            academicYear={selectedYear}
+                            lines={printLines}
+                            disabled={isTemplate}
+                            disabledReason="Nothing is saved for this student and year yet. Save the schedule first."
+                        />
+                    )}
                 </div>
             )}
 
             {/* Main Table */}
             {isLoading ? (
                 <div className="flex flex-col items-center justify-center py-40 gap-4">
-                    <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-                    <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Crunching Data...</p>
+                    <Loader2 className="h-10 w-10 animate-spin text-brand" />
+                    <p className="text-[11px] font-semibold text-ink-3">Crunching Data...</p>
                 </div>
             ) : rows.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-32 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[28px] gap-4 animate-in fade-in zoom-in-95 duration-500">
-                    <div className="p-6 bg-white dark:bg-zinc-800 rounded-3xl border border-zinc-100 dark:border-zinc-800 shadow-xl shadow-zinc-200/20">
+                <div className="flex flex-col items-center justify-center py-32 bg-sunken border border-line rounded-xl gap-4 duration-500">
+                    <div className="p-6 bg-canvas rounded-xl border border-line">
                         {isGraduated ? (
-                            <GraduationCap className="h-8 w-8 text-indigo-400/60" />
+                            <GraduationCap className="h-8 w-8 text-brand" />
                         ) : isTemplatePending ? (
-                            <GraduationCap className="h-8 w-8 text-blue-500/50" />
+                            <GraduationCap className="h-8 w-8 text-brand" />
                         ) : studentId ? (
-                            <Trash2 className="h-8 w-8 text-rose-500/50" />
+                            <Trash2 className="h-8 w-8 text-bad" />
                         ) : (
-                            <GraduationCap className="h-8 w-8 text-zinc-300" />
+                            <GraduationCap className="h-8 w-8 text-line-strong" />
                         )}
                     </div>
 
                     <div className="text-center space-y-2 max-w-md px-6">
-                        <p className="font-black text-zinc-900 dark:text-zinc-100 tracking-tight text-lg">
+                        <p className="font-semibold text-ink tracking-tight text-lg">
                             {isGraduated
                                 ? "No Fee Records Found"
                                 : isTemplatePending
@@ -2254,7 +2314,7 @@ function StudentwiseFeeEditor() {
                                         ? "Individual Schedule Cleared"
                                         : "Workspace Empty"}
                         </p>
-                        <p className="text-sm text-zinc-500 dark:text-zinc-400 font-medium leading-relaxed">
+                        <p className="text-sm text-ink-3 font-medium leading-relaxed">
                             {isGraduated
                                 ? `No fee records exist for this graduated student in ${selectedYear}.`
                                 : isTemplatePending
@@ -2272,7 +2332,7 @@ function StudentwiseFeeEditor() {
                                     {canEditSchedule && (
                                     <button
                                         onClick={() => { setRows(pendingTemplateRows); setIsTemplatePending(false); toast.success("Template loaded - Click Save to persist."); }}
-                                        className="px-8 py-3 bg-primary text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-primary/90 transition-all shadow-xl shadow-primary/20 active:scale-95 flex items-center gap-2"
+                                        className="px-8 py-3 bg-brand text-white rounded-xl text-xs font-semibold hover:bg-[#1f4e81] transition-all flex items-center gap-2"
                                     >
                                         <GraduationCap className="h-4 w-4" /> Load Class Template
                                     </button>
@@ -2280,17 +2340,17 @@ function StudentwiseFeeEditor() {
                                     {canEditSchedule && (
                                     <button
                                         onClick={() => { setIsTemplatePending(false); addRow(); }}
-                                        className="px-8 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-xs font-black uppercase tracking-widest text-zinc-600 hover:bg-zinc-50 transition-all active:scale-95 flex items-center gap-2"
+                                        className="px-8 py-3 bg-canvas border border-line rounded-xl text-xs font-semibold text-ink-2 hover:bg-sunken transition-all flex items-center gap-2"
                                     >
-                                        <Plus className="h-4 w-4 text-primary" /> Add New Row
+                                        <Plus className="h-4 w-4 text-brand" /> Add New Row
                                     </button>
                                     )}
                                     {access.can("discount.manage") && (
                                     <button
                                         onClick={() => setShowDiscountModal(true)}
-                                        className="px-8 py-3 bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-800 rounded-2xl text-xs font-black uppercase tracking-widest text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all active:scale-95 flex items-center gap-2"
+                                        className="px-8 py-3 bg-canvas border border-brand-tint rounded-xl text-xs font-semibold text-brand hover:bg-brand-tint transition-all flex items-center gap-2"
                                     >
-                                        <Minus className="h-4 w-4 text-violet-500" /> Add Discount
+                                        <Minus className="h-4 w-4 text-brand" /> Add Discount
                                     </button>
                                     )}
                                 </>
@@ -2299,7 +2359,7 @@ function StudentwiseFeeEditor() {
                                     {canEditSchedule && (
                                     <button
                                         onClick={() => refreshStudentFeeData(true)}
-                                        className="px-6 py-2.5 bg-zinc-900 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-zinc-800 transition-all shadow-lg active:scale-95 flex items-center gap-2"
+                                        className="px-6 py-2.5 bg-brand-ink text-white rounded-xl text-xs font-semibold hover:bg-brand-ink transition-all flex items-center gap-2"
                                     >
                                         <RefreshCw className="h-3.5 w-3.5" />
                                         Restore Template
@@ -2308,18 +2368,18 @@ function StudentwiseFeeEditor() {
                                     {canEditSchedule && (
                                     <button
                                         onClick={addRow}
-                                        className="px-6 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-600 hover:bg-zinc-50 transition-all active:scale-95 flex items-center gap-2"
+                                        className="px-6 py-2.5 bg-canvas border border-line rounded-xl text-xs font-semibold text-ink-2 hover:bg-sunken transition-all flex items-center gap-2"
                                     >
-                                        <Plus className="h-3.5 w-3.5 text-primary" />
+                                        <Plus className="h-3.5 w-3.5 text-brand" />
                                         Add Row
                                     </button>
                                     )}
                                     {access.can("discount.manage") && (
                                     <button
                                         onClick={() => setShowDiscountModal(true)}
-                                        className="px-6 py-2.5 bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-800 rounded-xl text-xs font-black uppercase tracking-widest text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all active:scale-95 flex items-center gap-2"
+                                        className="px-6 py-2.5 bg-canvas border border-brand-tint rounded-xl text-xs font-semibold text-brand hover:bg-brand-tint transition-all active:scale-95 flex items-center gap-2"
                                     >
-                                        <Minus className="h-3.5 w-3.5 text-violet-500" />
+                                        <Minus className="h-3.5 w-3.5 text-brand" />
                                         Add Discount
                                     </button>
                                     )}
@@ -2329,7 +2389,7 @@ function StudentwiseFeeEditor() {
                     )}
                 </div>
             ) : (
-                <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden flex flex-col">
+                <div className="bg-canvas border border-line rounded-xl overflow-hidden flex flex-col">
                     <div className="overflow-auto max-h-[60vh] custom-scrollbar" onKeyDown={handleTableKeyDown}>
                         <table className="w-full border-collapse table-fixed select-none">
                             <thead className="sticky top-0 z-40 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md">
@@ -2721,16 +2781,16 @@ function StudentwiseFeeEditor() {
                 CAUTION FEE from admission that only surfaces here, since it lives under an old
                 academic_year and won't show in the current schedule fetch. */}
             {cautionFeeHistory.length > 0 && (
-                <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-[24px] shadow-sm overflow-hidden px-6 py-5 flex items-center justify-between gap-4">
+                <div className="bg-warn-tint border border-warn-tint rounded-xl overflow-hidden px-6 py-5 flex items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
-                        <div className="h-8 w-8 shrink-0 bg-amber-100 dark:bg-amber-900 rounded-xl flex items-center justify-center mt-0.5">
-                            <AlertCircle className="h-4 w-4 text-amber-600" />
+                        <div className="h-8 w-8 shrink-0 bg-warn-tint rounded-xl flex items-center justify-center mt-0.5">
+                            <AlertCircle className="h-4 w-4 text-warn" />
                         </div>
                         <div>
-                            <p className="text-sm font-black text-zinc-800 dark:text-zinc-200">
+                            <p className="text-sm font-semibold text-ink">
                                 Refundable Caution Fee — PKR {Math.round(parseFloat(cautionFeeHistory[0].amount_paid || cautionFeeHistory[0].amount || "0")).toLocaleString()} paid {cautionFeeHistory[0].fee_date ? new Date(cautionFeeHistory[0].fee_date).toLocaleDateString() : "at admission"} (AY {cautionFeeHistory[0].academic_year})
                             </p>
-                            <p className="text-xs text-zinc-500 mt-1">
+                            <p className="text-xs text-ink-3 mt-1">
                                 Clear every other due except the last month first, then add the caution fee refund against that last month.
                             </p>
                         </div>
@@ -2739,7 +2799,7 @@ function StudentwiseFeeEditor() {
                     <button
                         onClick={handleAddCautionRefund}
                         disabled={isAddingCautionRefund}
-                        className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
+                        className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 bg-warn hover:bg-[#8a4d0f] text-white text-xs font-semibold rounded-xl transition-all disabled:opacity-50"
                     >
                         {isAddingCautionRefund ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />}
                         Add Caution Fee Refund
@@ -2750,50 +2810,50 @@ function StudentwiseFeeEditor() {
 
             {/* Discount Rows Section */}
             {discountRows.length > 0 && (
-                <div className="bg-white dark:bg-zinc-950 border border-violet-200 dark:border-violet-900 rounded-[24px] shadow-sm overflow-hidden">
-                    <div className="px-6 py-4 border-b border-violet-100 dark:border-violet-900 flex items-center gap-3">
-                        <div className="h-7 w-7 bg-violet-100 dark:bg-violet-900 rounded-xl flex items-center justify-center">
-                            <Minus className="h-3.5 w-3.5 text-violet-600" />
+                <div className="bg-canvas border border-brand-tint rounded-xl overflow-hidden">
+                    <div className="px-6 py-4 border-b border-brand-tint flex items-center gap-3">
+                        <div className="h-7 w-7 bg-brand-tint rounded-xl flex items-center justify-center">
+                            <Minus className="h-3.5 w-3.5 text-brand" />
                         </div>
                         <div>
-                            <p className="text-sm font-black text-zinc-800 dark:text-zinc-200">Custom Discounts</p>
-                            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Applied to this student's annual charges</p>
+                            <p className="text-sm font-semibold text-ink">Custom Discounts</p>
+                            <p className="text-[12px] font-semibold text-ink-3">Applied to this student's annual charges</p>
                         </div>
                     </div>
                     <table className="w-full border-collapse">
                         <thead>
-                            <tr className="bg-violet-50/50 dark:bg-violet-950/20">
-                                <th className="px-6 py-3 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">#</th>
-                                <th className="px-6 py-3 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">Discount Type</th>
-                                <th className="px-6 py-3 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">Month</th>
-                                <th className="px-6 py-3 text-left text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">Fee Date</th>
-                                <th className="px-6 py-3 text-right text-[10px] font-bold text-violet-500 uppercase tracking-widest border-b border-violet-100 dark:border-violet-900">Amount (Rs.)</th>
-                                <th className="px-6 py-3 border-b border-violet-100 dark:border-violet-900 w-16" />
+                            <tr className="bg-brand-tint">
+                                <th className="px-6 py-3 text-left text-[12px] font-semibold text-ink-3 border-b border-brand-tint">#</th>
+                                <th className="px-6 py-3 text-left text-[12px] font-semibold text-ink-3 border-b border-brand-tint">Discount Type</th>
+                                <th className="px-6 py-3 text-left text-[12px] font-semibold text-ink-3 border-b border-brand-tint">Month</th>
+                                <th className="px-6 py-3 text-left text-[12px] font-semibold text-ink-3 border-b border-brand-tint">Fee Date</th>
+                                <th className="px-6 py-3 text-right text-[12px] font-semibold text-brand border-b border-brand-tint">Amount (Rs.)</th>
+                                <th className="px-6 py-3 border-b border-brand-tint w-16" />
                             </tr>
                         </thead>
                         <tbody>
                             {discountRows.map((dr, idx) => {
                                 const monthName = Object.keys(MONTH_TO_NUM).find(k => MONTH_TO_NUM[k] === dr.target_month) || "—";
                                 return (
-                                    <tr key={dr.id} className="bg-violet-50/30 dark:bg-violet-950/10 hover:bg-violet-50/60 dark:hover:bg-violet-950/20 transition-colors">
-                                        <td className="px-6 py-3 text-[10px] font-mono text-zinc-400 border-b border-violet-100 dark:border-violet-900">{idx + 1}</td>
-                                        <td className="px-6 py-3 border-b border-violet-100 dark:border-violet-900">
+                                    <tr key={dr.id} className="bg-brand-tint hover:bg-brand-tint transition-colors">
+                                        <td className="px-6 py-3 text-[12px] font-mono text-ink-3 border-b border-brand-tint">{idx + 1}</td>
+                                        <td className="px-6 py-3 border-b border-brand-tint">
                                             <div className="flex items-center gap-2">
-                                                <span className="inline-flex items-center px-1.5 py-0.5 bg-violet-100 dark:bg-violet-900 text-violet-700 dark:text-violet-300 text-[8px] font-black uppercase tracking-wider rounded">DISC</span>
-                                                <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">{dr.title}</span>
+                                                <span className="inline-flex items-center px-1.5 py-0.5 bg-brand-tint text-brand text-[11px] font-semibold rounded">DISC</span>
+                                                <span className="text-sm font-semibold text-ink-2">{dr.title}</span>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-3 text-sm text-zinc-500 border-b border-violet-100 dark:border-violet-900">{monthName}</td>
-                                        <td className="px-6 py-3 text-sm font-mono text-zinc-500 border-b border-violet-100 dark:border-violet-900">{dr.fee_date || "—"}</td>
-                                        <td className="px-6 py-3 text-right font-mono font-bold text-violet-700 dark:text-violet-400 border-b border-violet-100 dark:border-violet-900">
+                                        <td className="px-6 py-3 text-sm text-ink-3 border-b border-brand-tint">{monthName}</td>
+                                        <td className="px-6 py-3 text-sm font-mono text-ink-3 border-b border-brand-tint">{dr.fee_date || "—"}</td>
+                                        <td className="px-6 py-3 text-right font-mono font-semibold text-brand border-b border-brand-tint">
                                             – {Math.round(parseFloat(dr.amount)).toLocaleString()}
                                         </td>
-                                        <td className="px-6 py-3 border-b border-violet-100 dark:border-violet-900 text-center">
+                                        <td className="px-6 py-3 border-b border-brand-tint text-center">
                                             {access.can("discount.manage") && (
                                             <button
                                                 onClick={() => handleDeleteDiscount(dr.id)}
                                                 disabled={isDeletingDiscountId === dr.id}
-                                                className="p-1.5 rounded-lg hover:bg-rose-50 text-zinc-300 hover:text-rose-500 transition-all disabled:opacity-40"
+                                                className="p-1.5 rounded-lg hover:bg-bad-tint text-line-strong hover:text-bad transition-all disabled:opacity-40"
                                             >
                                                 {isDeletingDiscountId === dr.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                                             </button>
@@ -2814,12 +2874,12 @@ function StudentwiseFeeEditor() {
             {installmentPlans.filter(plan => plan.heads.some(h => !h.is_merged)).length > 0 && (
                 <div className="space-y-4">
                     <div className="flex items-center gap-3">
-                        <div className="h-7 w-7 bg-indigo-100 dark:bg-indigo-900 rounded-xl flex items-center justify-center">
-                            <CreditCard className="h-3.5 w-3.5 text-indigo-600" />
+                        <div className="h-7 w-7 bg-brand-tint rounded-xl flex items-center justify-center">
+                            <CreditCard className="h-3.5 w-3.5 text-brand" />
                         </div>
                         <div>
-                            <p className="text-sm font-black text-zinc-800 dark:text-zinc-200">Installment Plans</p>
-                            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">{installmentPlans.filter(plan => plan.heads.some(h => !h.is_merged)).length} plan{installmentPlans.length !== 1 ? "s" : ""} · {selectedYear}</p>
+                            <p className="text-sm font-semibold text-ink">Installment Plans</p>
+                            <p className="text-[12px] font-semibold text-ink-3">{installmentPlans.filter(plan => plan.heads.some(h => !h.is_merged)).length} plan{installmentPlans.length !== 1 ? "s" : ""} · {selectedYear}</p>
                         </div>
                     </div>
                     {installmentPlans.filter(plan => plan.heads.some(h => !h.is_merged)).map((plan) => {
@@ -2833,18 +2893,18 @@ function StudentwiseFeeEditor() {
                         const anyPaidInPlan = plan.heads.some(h => h.status === 'PAID' || h.status === 'PARTIALLY_PAID');
                         const isDeleting = isDeletingPlanId === plan.id;
                         return (
-                            <div key={plan.id} className="bg-white dark:bg-zinc-950 border border-indigo-200 dark:border-indigo-900 rounded-[24px] shadow-sm overflow-hidden">
-                                <div className="px-6 py-4 border-b border-indigo-100 dark:border-indigo-900 flex items-center justify-between">
+                            <div key={plan.id} className="bg-canvas border border-brand-tint rounded-xl overflow-hidden">
+                                <div className="px-6 py-4 border-b border-brand-tint flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        <span className="inline-flex items-center px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 text-[8px] font-black uppercase tracking-wider rounded-lg">INSTL</span>
+                                        <span className="inline-flex items-center px-2 py-0.5 bg-brand-tint text-brand text-[11px] font-semibold rounded-lg">INSTL</span>
                                         <div>
-                                            <p className="text-sm font-black text-zinc-800 dark:text-zinc-200">{plan.fee_type_desc}</p>
-                                            <p className="text-[10px] font-bold text-zinc-400">
+                                            <p className="text-sm font-semibold text-ink">{plan.fee_type_desc}</p>
+                                            <p className="text-[12px] font-semibold text-ink-3">
                                                 {standaloneHeads.length} heads · PKR {Math.round(plan.total_amount).toLocaleString()} total
-                                                {paidCount > 0 && <span className="ml-2 text-emerald-600">{paidCount} paid</span>}
-                                                {issuedCount > 0 && <span className="ml-2 text-amber-600">{issuedCount} issued</span>}
-                                                {pendingCount > 0 && <span className="ml-2 text-zinc-400">{pendingCount} pending</span>}
-                                                {waivedCount > 0 && <span className="ml-2 text-teal-600">{waivedCount} waived</span>}
+                                                {paidCount > 0 && <span className="ml-2 text-ok">{paidCount} paid</span>}
+                                                {issuedCount > 0 && <span className="ml-2 text-warn">{issuedCount} issued</span>}
+                                                {pendingCount > 0 && <span className="ml-2 text-ink-3">{pendingCount} pending</span>}
+                                                {waivedCount > 0 && <span className="ml-2 text-ok">{waivedCount} waived</span>}
                                             </p>
                                         </div>
                                     </div>
@@ -2852,7 +2912,7 @@ function StudentwiseFeeEditor() {
                                         {access.can("installment.manage") && (
                                         <button
                                             onClick={() => handleOpenEditPlan(plan)}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 transition-all"
+                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-brand bg-brand-tint hover:bg-brand-tint transition-all"
                                         >
                                             <Pencil className="h-3 w-3" /> Edit
                                         </button>
@@ -2862,7 +2922,7 @@ function StudentwiseFeeEditor() {
                                             onClick={() => handleDeletePlan(plan.id)}
                                             disabled={isDeleting || anyPaidInPlan}
                                             title={anyPaidInPlan ? "Cannot delete: some heads are already paid" : "Delete entire plan"}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black text-rose-500 bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/20 dark:hover:bg-rose-900/40 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-bad bg-bad-tint hover:bg-bad-tint transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
                                             {isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
                                             Delete Plan
@@ -2872,9 +2932,9 @@ function StudentwiseFeeEditor() {
                                 </div>
                                 <table className="w-full border-collapse">
                                     <thead>
-                                        <tr className="bg-indigo-50/50 dark:bg-indigo-950/20">
+                                        <tr className="bg-brand-tint">
                                             {["#", "Month", "Fee Date", "Amount", "Status"].map(h => (
-                                                <th key={h} className={`px-6 py-3 text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-indigo-100 dark:border-indigo-900 ${h === "Amount" ? "text-right" : "text-left"}`}>{h}</th>
+                                                <th key={h} className={`px-6 py-3 text-[12px] font-semibold text-ink-3 border-b border-brand-tint ${h === "Amount" ? "text-right" : "text-left"}`}>{h}</th>
                                             ))}
                                         </tr>
                                     </thead>
@@ -2885,16 +2945,16 @@ function StudentwiseFeeEditor() {
                                             const isIssued = head.status === 'ISSUED';
                                             const isWaived = head.status === 'WAIVED';
                                             return (
-                                                <tr key={head.id} className={`transition-colors ${isPaid ? "bg-emerald-50/20 dark:bg-emerald-950/10" : isWaived ? "bg-teal-50/20 dark:bg-teal-950/10" : isIssued ? "bg-amber-50/20 dark:bg-amber-950/10" : "bg-indigo-50/10 hover:bg-indigo-50/30 dark:bg-indigo-950/5 dark:hover:bg-indigo-950/20"}`}>
-                                                    <td className="px-6 py-3 text-[10px] font-mono text-zinc-400 border-b border-indigo-100 dark:border-indigo-900">{idx + 1}</td>
-                                                    <td className="px-6 py-3 text-sm text-zinc-600 dark:text-zinc-300 border-b border-indigo-100 dark:border-indigo-900">{monthName}</td>
-                                                    <td className="px-6 py-3 text-sm font-mono text-zinc-500 border-b border-indigo-100 dark:border-indigo-900">{head.fee_date || "—"}</td>
-                                                    <td className="px-6 py-3 text-right font-mono font-bold text-indigo-700 dark:text-indigo-400 border-b border-indigo-100 dark:border-indigo-900">{Math.round(head.amount).toLocaleString()}</td>
-                                                    <td className="px-6 py-3 border-b border-indigo-100 dark:border-indigo-900">
-                                                        {isPaid && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase tracking-wider rounded">Paid</span>}
-                                                        {isIssued && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[8px] font-black uppercase tracking-wider rounded">Issued</span>}
-                                                        {head.status === 'NOT_ISSUED' && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-zinc-100 text-zinc-500 text-[8px] font-black uppercase tracking-wider rounded">Pending</span>}
-                                                        {isWaived && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-teal-100 text-teal-700 text-[8px] font-black uppercase tracking-wider rounded">Waived</span>}
+                                                <tr key={head.id} className={`transition-colors ${isPaid ? "bg-ok-tint" : isWaived ? "bg-ok-tint" : isIssued ? "bg-warn-tint" : "bg-brand-tint hover:bg-brand-tint"}`}>
+                                                    <td className="px-6 py-3 text-[12px] font-mono text-ink-3 border-b border-brand-tint">{idx + 1}</td>
+                                                    <td className="px-6 py-3 text-sm text-ink-2 border-b border-brand-tint">{monthName}</td>
+                                                    <td className="px-6 py-3 text-sm font-mono text-ink-3 border-b border-brand-tint">{head.fee_date || "—"}</td>
+                                                    <td className="px-6 py-3 text-right font-mono font-semibold text-brand border-b border-brand-tint">{Math.round(head.amount).toLocaleString()}</td>
+                                                    <td className="px-6 py-3 border-b border-brand-tint">
+                                                        {isPaid && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-ok-tint text-ok text-[11px] font-semibold rounded">Paid</span>}
+                                                        {isIssued && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-warn-tint text-warn text-[11px] font-semibold rounded">Issued</span>}
+                                                        {head.status === 'NOT_ISSUED' && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-fill text-ink-3 text-[11px] font-semibold rounded">Pending</span>}
+                                                        {isWaived && <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-ok-tint text-ok text-[11px] font-semibold rounded">Waived</span>}
                                                     </td>
                                                 </tr>
                                             );
@@ -2909,30 +2969,30 @@ function StudentwiseFeeEditor() {
 
             {/* Add Discount Modal */}
             {showDiscountModal && access.can("discount.manage") && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-md mx-4 animate-in zoom-in-95 duration-200">
-                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
+                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/30 duration-200">
+                    <div className="bg-canvas border border-line rounded-xl w-full max-w-md mx-4 duration-200">
+                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-line">
                             <div className="flex items-center gap-3">
-                                <div className="h-9 w-9 bg-violet-100 dark:bg-violet-900 rounded-2xl flex items-center justify-center">
-                                    <Minus className="h-4 w-4 text-violet-600" />
+                                <div className="h-9 w-9 bg-brand-tint rounded-xl flex items-center justify-center">
+                                    <Minus className="h-4 w-4 text-brand" />
                                 </div>
                                 <div>
-                                    <p className="font-black text-zinc-900 dark:text-zinc-100">Add Discount</p>
-                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Custom discount for this student</p>
+                                    <p className="font-semibold text-ink">Add Discount</p>
+                                    <p className="text-[12px] font-semibold text-ink-3">Custom discount for this student</p>
                                 </div>
                             </div>
-                            <button onClick={() => setShowDiscountModal(false)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 transition-all">
+                            <button onClick={() => setShowDiscountModal(false)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-fill text-ink-3 transition-all">
                                 <X className="h-4 w-4" />
                             </button>
                         </div>
                         <div className="p-6 space-y-4">
                             {/* Preset or Custom */}
                             <div>
-                                <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Discount Preset</label>
+                                <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Discount Preset</label>
                                 <select
                                     value={discountForm.discount_type_id}
                                     onChange={e => setDiscountForm(f => ({ ...f, discount_type_id: e.target.value === "" ? "" : Number(e.target.value), custom_title: "" }))}
-                                    className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30"
+                                    className="w-full h-10 px-4 rounded-xl border border-line bg-transparent text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-brand/20"
                                 >
                                     <option value="">— Custom / No Preset —</option>
                                     {discountPresets.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
@@ -2940,46 +3000,46 @@ function StudentwiseFeeEditor() {
                             </div>
                             {discountForm.discount_type_id === "" && (
                                 <div>
-                                    <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Custom Title</label>
+                                    <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Custom Title</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. Staff Sibling Discount"
                                         value={discountForm.custom_title}
                                         onChange={e => setDiscountForm(f => ({ ...f, custom_title: e.target.value.toUpperCase() }))}
-                                        className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30 uppercase"
+                                        className="w-full h-10 px-4 rounded-xl border border-line bg-transparent text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-brand/20"
                                     />
                                 </div>
                             )}
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Amount (Rs.)</label>
+                                    <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Amount (Rs.)</label>
                                     <input
                                         type="number"
                                         min="0"
                                         placeholder="0"
                                         value={discountForm.amount}
                                         onChange={e => setDiscountForm(f => ({ ...f, amount: e.target.value }))}
-                                        className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-mono font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30"
+                                        className="w-full h-10 px-4 rounded-xl border border-line bg-transparent text-sm font-mono font-medium text-ink outline-none focus:ring-2 focus:ring-brand/20"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Month</label>
+                                    <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Month</label>
                                     <select
                                         value={discountForm.target_month}
                                         onChange={e => setDiscountForm(f => ({ ...f, target_month: Number(e.target.value) }))}
-                                        className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30"
+                                        className="w-full h-10 px-4 rounded-xl border border-line bg-transparent text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-brand/20"
                                     >
                                         {MONTH_ORDER.map(m => <option key={m} value={MONTH_TO_NUM[m]}>{m}</option>)}
                                     </select>
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Fee Date (Optional)</label>
+                                <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Fee Date (Optional)</label>
                                 <input
                                     type="date"
                                     value={discountForm.fee_date}
                                     onChange={e => setDiscountForm(f => ({ ...f, fee_date: e.target.value }))}
-                                    className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-mono text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-violet-400/30"
+                                    className="w-full h-10 px-4 rounded-xl border border-line bg-transparent text-sm font-mono text-ink outline-none focus:ring-2 focus:ring-brand/20"
                                 />
                             </div>
                         </div>
@@ -2987,13 +3047,13 @@ function StudentwiseFeeEditor() {
                             <button
                                 onClick={handleAddDiscount}
                                 disabled={isSavingDiscount}
-                                className="flex-1 h-10 bg-violet-600 hover:bg-violet-700 text-white text-xs font-black uppercase tracking-widest rounded-xl shadow-lg shadow-violet-500/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                                className="flex-1 h-10 bg-brand hover:bg-[#1f4e81] text-white text-xs font-semibold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
                                 {isSavingDiscount ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Plus className="h-3.5 w-3.5" /> Add Discount</>}
                             </button>
                             <button
                                 onClick={() => setShowDiscountModal(false)}
-                                className="h-10 px-5 bg-zinc-100 dark:bg-zinc-900 text-zinc-600 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-zinc-200 transition-all active:scale-95"
+                                className="h-10 px-5 bg-fill text-ink-2 text-xs font-semibold rounded-xl hover:bg-fill-2 transition-all"
                             >
                                 Done
                             </button>
@@ -3004,29 +3064,29 @@ function StudentwiseFeeEditor() {
 
             {/* Universal Scholarship Modal — sets one percentage on every existing MTF row */}
             {showScholarshipModal && access.can("scholarship.manage") && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-md mx-4 animate-in zoom-in-95 duration-200">
-                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
+                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/30 duration-200">
+                    <div className="bg-canvas border border-line rounded-xl w-full max-w-md mx-4 duration-200">
+                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-line">
                             <div className="flex items-center gap-3">
-                                <div className="h-9 w-9 bg-fuchsia-100 dark:bg-fuchsia-900 rounded-2xl flex items-center justify-center">
+                                <div className="h-9 w-9 bg-fuchsia-100 rounded-xl flex items-center justify-center">
                                     <GraduationCap className="h-4 w-4 text-fuchsia-600" />
                                 </div>
                                 <div>
-                                    <p className="font-black text-zinc-900 dark:text-zinc-100">Set Scholarship</p>
-                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Applies to unissued MTF months · {selectedYear}</p>
+                                    <p className="font-semibold text-ink">Set Scholarship</p>
+                                    <p className="text-[12px] font-semibold text-ink-3">Applies to unissued MTF months · {selectedYear}</p>
                                 </div>
                             </div>
-                            <button onClick={() => setShowScholarshipModal(false)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 transition-all">
+                            <button onClick={() => setShowScholarshipModal(false)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-fill text-ink-3 transition-all">
                                 <X className="h-4 w-4" />
                             </button>
                         </div>
                         <div className="p-6 space-y-4">
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                            <p className="text-xs text-ink-3 leading-relaxed">
                                 Writes this percentage onto this student's Monthly Tuition Fee months in {selectedYear} that have not been issued yet — a one-time bulk update. Fee heads added later in the year won't inherit it automatically; re-run this if needed.
                             </p>
                             {scholarshipLockedRows.length > 0 && (
-                                <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-                                    <span className="font-bold">
+                                <div className="rounded-xl border border-warn-tint bg-warn-tint px-3 py-2 text-xs text-warn leading-relaxed">
+                                    <span className="font-semibold">
                                         {scholarshipOpenCount} month(s) will change. {scholarshipLockedRows.length} already issued, paid or waived month(s) will not:
                                     </span>{" "}
                                     {scholarshipLockedRows
@@ -3036,11 +3096,11 @@ function StudentwiseFeeEditor() {
                                 </div>
                             )}
                             <div>
-                                <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Scholarship Preset</label>
+                                <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Scholarship Preset</label>
                                 <select
                                     value={scholarshipForm.scholarship_type_id}
                                     onChange={e => setScholarshipForm(f => ({ ...f, scholarship_type_id: e.target.value === "" ? "" : Number(e.target.value), custom_title: "" }))}
-                                    className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-fuchsia-400/30"
+                                    className="w-full h-10 px-4 rounded-xl border border-line bg-transparent text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-fuchsia-400/30"
                                 >
                                     <option value="">— Custom / No Preset —</option>
                                     {scholarshipPresets.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
@@ -3048,18 +3108,18 @@ function StudentwiseFeeEditor() {
                             </div>
                             {scholarshipForm.scholarship_type_id === "" && (
                                 <div>
-                                    <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Custom Title</label>
+                                    <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Custom Title</label>
                                     <input
                                         type="text"
                                         placeholder="e.g. Merit Scholarship"
                                         value={scholarshipForm.custom_title}
                                         onChange={e => setScholarshipForm(f => ({ ...f, custom_title: e.target.value.toUpperCase() }))}
-                                        className="w-full h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-fuchsia-400/30 uppercase"
+                                        className="w-full h-10 px-4 rounded-xl border border-line bg-transparent text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-fuchsia-400/30"
                                     />
                                 </div>
                             )}
                             <div>
-                                <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">Scholarship Percentage</label>
+                                <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">Scholarship Percentage</label>
                                 <div className="relative">
                                     <input
                                         type="number"
@@ -3069,9 +3129,9 @@ function StudentwiseFeeEditor() {
                                         placeholder="0"
                                         value={scholarshipForm.scholarship_percentage}
                                         onChange={e => setScholarshipForm(f => ({ ...f, scholarship_percentage: e.target.value }))}
-                                        className="w-full h-10 pl-4 pr-9 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-mono font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-fuchsia-400/30"
+                                        className="w-full h-10 pl-4 pr-9 rounded-xl border border-line bg-transparent text-sm font-mono font-medium text-ink outline-none focus:ring-2 focus:ring-fuchsia-400/30"
                                     />
-                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[11px] font-bold text-zinc-300">%</span>
+                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-line-strong">%</span>
                                 </div>
                             </div>
                         </div>
@@ -3079,13 +3139,13 @@ function StudentwiseFeeEditor() {
                             <button
                                 onClick={handleApplyScholarship}
                                 disabled={isSavingScholarship}
-                                className="flex-1 h-10 bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-black uppercase tracking-widest rounded-xl shadow-lg shadow-fuchsia-500/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                                className="flex-1 h-10 bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-semibold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
                                 {isSavingScholarship ? <Loader2 className="h-4 w-4 animate-spin" /> : <><GraduationCap className="h-3.5 w-3.5" /> Apply to All MTF</>}
                             </button>
                             <button
                                 onClick={() => setShowScholarshipModal(false)}
-                                className="h-10 px-5 bg-zinc-100 dark:bg-zinc-900 text-zinc-600 text-xs font-black uppercase tracking-widest rounded-xl hover:bg-zinc-200 transition-all active:scale-95"
+                                className="h-10 px-5 bg-fill text-ink-2 text-xs font-semibold rounded-xl hover:bg-fill-2 transition-all"
                             >
                                 Cancel
                             </button>
@@ -3095,31 +3155,31 @@ function StudentwiseFeeEditor() {
             )}
 
             {/* Floating Editor Indicator */}
-            <div className="fixed bottom-6 left-6 flex items-center gap-4 px-5 py-2.5 bg-zinc-900 text-white rounded-full shadow-2xl z-50">
+            <div className="fixed bottom-6 left-6 flex items-center gap-4 px-5 py-2.5 bg-brand-ink text-white rounded-full shadow-float z-50">
                 <div className="flex items-center gap-2 pr-4 border-r border-white/20">
-                    <div className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-[9px] font-bold uppercase tracking-widest">Editor Active</span>
+                    <div className="h-1.5 w-1.5 rounded-full bg-ok" />
+                    <span className="text-[11px] font-semibold">Editor Active</span>
                 </div>
-                <div className="flex items-center gap-4 text-[9px] font-medium text-white/50 uppercase tracking-widest">
+                <div className="flex items-center gap-4 text-[11px] font-medium text-white/50">
                     <span>Arrows/Tab: Move</span>
                     <span>•</span>
                     <span>Enter: Commit</span>
                     <span>•</span>
-                    <span className="text-emerald-400 font-black">Save: Persist Changes</span>
+                    <span className="text-ok font-semibold">Save: Persist Changes</span>
                 </div>
             </div>
 
             {/* Floating Bundling Toolbar */}
             {selectedForBundling.length >= 2 && access.can("bundle.manage") && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-4 px-6 py-4 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] z-[60] animate-in slide-in-from-bottom-8 duration-500">
-                    <div className="h-10 w-10 bg-primary/10 rounded-2xl flex items-center justify-center text-primary">
+                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-4 px-6 py-4 bg-canvas border border-line rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] z-[60] duration-500">
+                    <div className="h-10 w-10 bg-brand-tint rounded-xl flex items-center justify-center text-brand">
                         <Plus className="h-5 w-5" />
                     </div>
                     <div className="flex-1">
                         <div className="flex items-center justify-between mb-1.5 ml-1">
-                            <p className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">Bundle {selectedForBundling.length} Heads</p>
+                            <p className="text-[11px] font-semibold text-ink-3">Bundle {selectedForBundling.length} Heads</p>
                             {(user?.role === 'SUPER_ADMIN' || user?.role === 'CAMPUS_ADMIN') && (
-                                <Link href="/fee-types/bundle-names" className="text-[9px] font-black text-primary hover:underline uppercase tracking-widest flex items-center gap-1">
+                                <Link href="/fee-types/bundle-names" className="text-[11px] font-semibold text-brand hover:underline flex items-center gap-1">
                                     <Plus className="h-2 w-2" />
                                     Manage bundle names
                                 </Link>
@@ -3130,26 +3190,26 @@ function StudentwiseFeeEditor() {
                                 <select
                                     value={bundleNameInput}
                                     onChange={(e) => setBundleNameInput(e.target.value)}
-                                    className="w-64 h-10 pl-4 pr-10 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-bold focus:outline-none focus:border-primary transition-all appearance-none cursor-pointer"
+                                    className="w-64 h-10 pl-4 pr-10 bg-sunken border border-line rounded-xl text-sm font-semibold focus:outline-none focus:border-brand transition-all appearance-none cursor-pointer"
                                 >
                                     <option value="" disabled>Select Bundle Name...</option>
                                     {bundleNames.map(bn => (
                                         <option key={bn.id} value={bn.name}>{bn.name}</option>
                                     ))}
                                 </select>
-                                <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
+                                <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-3 pointer-events-none" />
                             </div>
                             {distinctDates.length > 1 ? (
-                                <div className="h-10 px-4 flex items-center gap-2 bg-rose-50 border border-rose-100 rounded-xl text-rose-600 animate-pulse">
+                                <div className="h-10 px-4 flex items-center gap-2 bg-bad-tint border border-bad-tint rounded-xl text-bad">
                                     <AlertCircle className="h-4 w-4" />
-                                    <span className="text-[10px] font-black uppercase tracking-widest">Date Mismatch</span>
+                                    <span className="text-[12px] font-semibold">Date Mismatch</span>
                                 </div>
                             ) : (
-                                <div className="h-10 px-4 flex items-center gap-2 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                                    <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-                                    <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest">
+                                <div className="h-10 px-4 flex items-center gap-2 bg-sunken border border-line rounded-xl">
+                                    <Calendar className="h-3.5 w-3.5 text-ink-3" />
+                                    <span className="text-[11px] font-semibold text-ink-3">
                                         {distinctDates[0] !== "none" ? (
-                                            <span className="text-primary">{distinctDates[0]}</span>
+                                            <span className="text-brand">{distinctDates[0]}</span>
                                         ) : (
                                             "No Date Set"
                                         )}
@@ -3161,15 +3221,15 @@ function StudentwiseFeeEditor() {
                     <div className="flex gap-2">
                         <button
                             onClick={() => { setSelectedForBundling([]); setBundleNameInput(""); }}
-                            className="h-10 px-4 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded-xl text-xs font-bold hover:bg-zinc-200 transition-all"
+                            className="h-10 px-4 bg-fill text-ink-2 rounded-xl text-xs font-semibold hover:bg-fill-2 transition-all"
                         >
                             Cancel
                         </button>
                         <button
                             onClick={handleCreateBundle}
                             disabled={isCreatingBundle || distinctDates.length > 1}
-                            className={`h-10 px-6 rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg flex items-center gap-2
-                                ${distinctDates.length > 1 ? "bg-zinc-200 text-zinc-400 cursor-not-allowed shadow-none" : "bg-primary text-white hover:bg-primary/90 shadow-primary/20"}`}
+                            className={`h-10 px-6 rounded-xl text-xs font-semibold transition-all flex items-center gap-2
+                                ${distinctDates.length > 1 ? "bg-fill-2 text-ink-3 cursor-not-allowed" : "bg-brand text-white hover:bg-[#1f4e81]"}`}
                         >
                             {isCreatingBundle ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Create Bundle"}
                         </button>
@@ -3191,26 +3251,26 @@ function StudentwiseFeeEditor() {
             />
             {/* Edit Installment Plan Modal */}
             {editingPlan && access.can("installment.manage") && (
-                <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-in fade-in duration-200 p-4">
-                    <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col animate-in zoom-in-95 duration-200">
+                <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/30 duration-200 p-4">
+                    <div className="bg-canvas border border-line rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col duration-200">
                         {/* Header */}
-                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
+                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-line">
                             <div className="flex items-center gap-3">
-                                <div className="h-9 w-9 bg-indigo-100 dark:bg-indigo-900 rounded-2xl flex items-center justify-center">
-                                    <Pencil className="h-4 w-4 text-indigo-600" />
+                                <div className="h-9 w-9 bg-brand-tint rounded-xl flex items-center justify-center">
+                                    <Pencil className="h-4 w-4 text-brand" />
                                 </div>
                                 <div>
-                                    <p className="font-black text-zinc-900 dark:text-zinc-100">Edit Installment Plan</p>
-                                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">{editingPlan.fee_type_desc} · PKR {Math.round(editingPlan.total_amount).toLocaleString()}</p>
+                                    <p className="font-semibold text-ink">Edit Installment Plan</p>
+                                    <p className="text-[12px] font-semibold text-ink-3">{editingPlan.fee_type_desc} · PKR {Math.round(editingPlan.total_amount).toLocaleString()}</p>
                                 </div>
                             </div>
-                            <button onClick={() => setEditingPlan(null)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 transition-all">
+                            <button onClick={() => setEditingPlan(null)} className="h-8 w-8 rounded-xl flex items-center justify-center hover:bg-fill text-ink-3 transition-all">
                                 <X className="h-4 w-4" />
                             </button>
                         </div>
                         {/* Body */}
                         <div className="flex-1 overflow-y-auto p-6 space-y-3">
-                            <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-4">Only pending (not-yet-issued) heads can be edited.</p>
+                            <p className="text-[12px] font-semibold text-ink-3 mb-4">Only pending (not-yet-issued) heads can be edited.</p>
                             {editPlanHeads.map((head, idx) => {
                                 const monthName = Object.keys(MONTH_TO_NUM).find(k => MONTH_TO_NUM[k] === head.target_month) || `Month ${head.target_month}`;
                                 const isEditable = head.status === 'NOT_ISSUED';
@@ -3218,21 +3278,21 @@ function StudentwiseFeeEditor() {
                                 const isIssued = head.status === 'ISSUED';
                                 const isWaived = head.status === 'WAIVED';
                                 return (
-                                    <div key={head.id} className={`p-4 rounded-2xl border ${isEditable ? "border-indigo-100 dark:border-indigo-800 bg-indigo-50/20 dark:bg-indigo-950/10" : isWaived ? "border-teal-100 dark:border-teal-900 bg-teal-50/20 dark:bg-teal-950/10" : isPaid ? "border-emerald-100 dark:border-emerald-900 bg-emerald-50/20 dark:bg-emerald-950/10" : "border-amber-100 dark:border-amber-900 bg-amber-50/20 dark:bg-amber-950/10"}`}>
+                                    <div key={head.id} className={`p-4 rounded-xl border ${isEditable ? "border-brand-tint bg-brand-tint" : isWaived ? "border-ok-tint bg-ok-tint" : isPaid ? "border-ok-tint bg-ok-tint" : "border-warn-tint bg-warn-tint"}`}>
                                         <div className="flex items-center justify-between mb-3">
                                             <div className="flex items-center gap-2">
-                                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">#{idx + 1} · {monthName}</span>
-                                                {isPaid && <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase tracking-wider rounded">Paid</span>}
-                                                {isIssued && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[8px] font-black uppercase tracking-wider rounded">Issued</span>}
-                                                {isWaived && <span className="px-1.5 py-0.5 bg-teal-100 text-teal-700 text-[8px] font-black uppercase tracking-wider rounded">Waived</span>}
-                                                {isEditable && <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 text-[8px] font-black uppercase tracking-wider rounded">Editable</span>}
+                                                <span className="text-[12px] font-semibold text-ink-3">#{idx + 1} · {monthName}</span>
+                                                {isPaid && <span className="px-1.5 py-0.5 bg-ok-tint text-ok text-[11px] font-semibold rounded">Paid</span>}
+                                                {isIssued && <span className="px-1.5 py-0.5 bg-warn-tint text-warn text-[11px] font-semibold rounded">Issued</span>}
+                                                {isWaived && <span className="px-1.5 py-0.5 bg-ok-tint text-ok text-[11px] font-semibold rounded">Waived</span>}
+                                                {isEditable && <span className="px-1.5 py-0.5 bg-brand-tint text-brand text-[11px] font-semibold rounded">Editable</span>}
                                             </div>
                                             {isEditable && (
                                                 <button
                                                     onClick={() => handleDeleteHead(head.id)}
                                                     disabled={isDeletingHeadId === head.id}
                                                     title="Remove this installment head"
-                                                    className="h-7 w-7 rounded-lg flex items-center justify-center text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-all disabled:opacity-50"
+                                                    className="h-7 w-7 rounded-lg flex items-center justify-center text-bad hover:text-bad hover:bg-bad-tint transition-all disabled:opacity-50"
                                                 >
                                                     {isDeletingHeadId === head.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                                                 </button>
@@ -3240,23 +3300,23 @@ function StudentwiseFeeEditor() {
                                         </div>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div>
-                                                <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1">Fee Date</label>
+                                                <label className="block text-[11px] font-semibold text-ink-3 mb-1">Fee Date</label>
                                                 <input
                                                     type="date"
                                                     value={head.fee_date}
                                                     disabled={!isEditable}
                                                     onChange={e => setEditPlanHeads(prev => prev.map((h, i) => i === idx ? { ...h, fee_date: e.target.value } : h))}
-                                                    className={`w-full h-10 px-3 rounded-xl border text-sm font-mono outline-none transition-all ${isEditable ? "border-indigo-200 dark:border-indigo-800 focus:ring-2 focus:ring-indigo-400/30 bg-white dark:bg-zinc-900" : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 opacity-50 cursor-not-allowed"}`}
+                                                    className={`w-full h-10 px-3 rounded-xl border text-sm font-mono outline-none transition-all ${isEditable ? "border-brand-tint focus:ring-2 focus:ring-brand/20 bg-canvas" : "border-line bg-sunken opacity-50 cursor-not-allowed"}`}
                                                 />
                                             </div>
                                             <div>
-                                                <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1">Amount (Rs.)</label>
+                                                <label className="block text-[11px] font-semibold text-ink-3 mb-1">Amount (Rs.)</label>
                                                 <input
                                                     type="number"
                                                     value={head.amount}
                                                     disabled={!isEditable}
                                                     onChange={e => setEditPlanHeads(prev => prev.map((h, i) => i === idx ? { ...h, amount: e.target.value } : h))}
-                                                    className={`w-full h-10 px-3 rounded-xl border text-sm font-mono outline-none transition-all ${isEditable ? "border-indigo-200 dark:border-indigo-800 focus:ring-2 focus:ring-indigo-400/30 bg-white dark:bg-zinc-900" : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 opacity-50 cursor-not-allowed"}`}
+                                                    className={`w-full h-10 px-3 rounded-xl border text-sm font-mono outline-none transition-all ${isEditable ? "border-brand-tint focus:ring-2 focus:ring-brand/20 bg-canvas" : "border-line bg-sunken opacity-50 cursor-not-allowed"}`}
                                                 />
                                             </div>
                                         </div>
@@ -3265,14 +3325,14 @@ function StudentwiseFeeEditor() {
                             })}
                         </div>
                         {/* Footer */}
-                        <div className="flex items-center justify-end gap-3 px-6 py-5 border-t border-zinc-100 dark:border-zinc-800">
-                            <button onClick={() => setEditingPlan(null)} className="h-10 px-6 rounded-2xl text-sm font-black text-zinc-600 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-all">
+                        <div className="flex items-center justify-end gap-3 px-6 py-5 border-t border-line">
+                            <button onClick={() => setEditingPlan(null)} className="h-10 px-6 rounded-xl text-sm font-semibold text-ink-2 bg-fill hover:bg-fill-2 transition-all">
                                 Cancel
                             </button>
                             <button
                                 onClick={handleSavePlanEdit}
                                 disabled={isSavingPlan}
-                                className="h-10 px-8 rounded-2xl text-sm font-black text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-600/20 transition-all disabled:opacity-50 flex items-center gap-2"
+                                className="h-10 px-8 rounded-xl text-sm font-semibold text-white bg-brand hover:bg-[#1f4e81] transition-all disabled:opacity-50 flex items-center gap-2"
                             >
                                 {isSavingPlan ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                                 Save Changes
@@ -3287,7 +3347,7 @@ function StudentwiseFeeEditor() {
                     {canTransferHeads && (
                     <button
                         onClick={() => setShowTransferModal(true)}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-amber-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 rounded-lg transition-all"
+                        className="inline-flex items-center gap-2 px-3 py-1.5 text-[12px] font-semibold text-warn hover:text-warn hover:bg-warn-tint rounded-lg transition-all"
                         title="Danger Zone: move fee heads into a different academic year (for students who changed term systems)"
                     >
                         <Repeat className="h-3 w-3" />
@@ -3297,7 +3357,7 @@ function StudentwiseFeeEditor() {
                     {canResetAllHeads && (
                     <button
                         onClick={() => setShowResetModal(true)}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-rose-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-all"
+                        className="inline-flex items-center gap-2 px-3 py-1.5 text-[12px] font-semibold text-bad hover:text-bad hover:bg-bad-tint rounded-lg transition-all"
                         title="Danger Zone: Reset All Fee Heads"
                     >
                         <Trash2 className="h-3 w-3" />
@@ -3333,40 +3393,40 @@ function StudentwiseFeeEditor() {
 
             {/* Bulk Update Tuition Modal */}
             {showTuitionModal && canEditSchedule && (
-                <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 p-4">
-                    <div className="bg-white dark:bg-zinc-950 border border-emerald-200 dark:border-emerald-900 rounded-3xl shadow-2xl w-full max-w-sm animate-in zoom-in-95 duration-200">
-                        <div className="flex items-start gap-4 p-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
-                            <div className="h-10 w-10 bg-emerald-100 dark:bg-emerald-950/50 rounded-2xl flex items-center justify-center shrink-0 mt-0.5">
-                                <Pencil className="h-5 w-5 text-emerald-600" />
+                <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/30 duration-200 p-4">
+                    <div className="bg-canvas border border-ok-tint rounded-xl w-full max-w-sm duration-200">
+                        <div className="flex items-start gap-4 p-6 pb-4 border-b border-line">
+                            <div className="h-10 w-10 bg-ok-tint rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                                <Pencil className="h-5 w-5 text-ok" />
                             </div>
                             <div>
-                                <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-100">Update Tuition</h3>
-                                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-0.5">Change all unlocked tuition fees</p>
+                                <h3 className="text-lg font-semibold text-ink">Update Tuition</h3>
+                                <p className="text-[12px] font-semibold text-ink-3 mt-0.5">Change all unlocked tuition fees</p>
                             </div>
                         </div>
                         <div className="p-6">
-                            <label className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1.5">New Amount (Rs.)</label>
+                            <label className="block text-[12px] font-semibold text-ink-3 mb-1.5">New Amount (Rs.)</label>
                             <input
                                 type="number"
                                 min="0"
                                 placeholder="Enter amount"
                                 value={tuitionAmount}
                                 onChange={e => setTuitionAmount(e.target.value)}
-                                className="w-full h-11 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-mono font-medium text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-emerald-400/30"
+                                className="w-full h-11 px-4 rounded-xl border border-line bg-transparent text-sm font-mono font-medium text-ink outline-none focus:ring-2 focus:ring-ok-tint"
                                 autoFocus
                             />
                         </div>
-                        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-zinc-100 dark:border-zinc-800">
+                        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-line">
                             <button
                                 onClick={() => setShowTuitionModal(false)}
-                                className="h-10 px-5 rounded-2xl text-sm font-black text-zinc-600 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-all"
+                                className="h-10 px-5 rounded-xl text-sm font-semibold text-ink-2 bg-fill hover:bg-fill-2 transition-all"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleBulkUpdateTuition}
                                 disabled={!tuitionAmount}
-                                className="h-10 px-6 rounded-2xl text-sm font-black text-white bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50 flex items-center gap-2"
+                                className="h-10 px-6 rounded-xl text-sm font-semibold text-white bg-ok hover:bg-[#19633a] transition-all disabled:opacity-50 flex items-center gap-2"
                             >
                                 Apply Changes
                             </button>
@@ -3377,23 +3437,23 @@ function StudentwiseFeeEditor() {
 
             {/* Reset All Heads Confirmation Modal */}
             {showResetModal && canResetAllHeads && (
-                <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 p-4">
-                    <div className="bg-white dark:bg-zinc-950 border border-rose-200 dark:border-rose-900 rounded-3xl shadow-2xl w-full max-w-lg animate-in zoom-in-95 duration-200">
+                <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/30 duration-200 p-4">
+                    <div className="bg-canvas border border-bad-tint rounded-xl w-full max-w-lg duration-200">
                         {/* Header */}
                         <div className="flex items-start gap-4 p-7 pb-5">
-                            <div className="h-12 w-12 bg-rose-100 dark:bg-rose-950/50 rounded-2xl flex items-center justify-center shrink-0 mt-0.5">
-                                <Trash2 className="h-6 w-6 text-rose-600" />
+                            <div className="h-12 w-12 bg-bad-tint rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                                <Trash2 className="h-6 w-6 text-bad" />
                             </div>
                             <div>
-                                <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-100">Reset All Fee Heads</h3>
-                                <p className="text-[11px] font-bold text-rose-500 uppercase tracking-widest mt-0.5">Destructive — cannot be undone</p>
+                                <h3 className="text-lg font-semibold text-ink">Reset All Fee Heads</h3>
+                                <p className="text-[11px] font-semibold text-bad mt-0.5">Destructive — cannot be undone</p>
                             </div>
                         </div>
 
                         {/* Body */}
                         <div className="px-7 pb-6 space-y-4">
-                            <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                                This will permanently perform the following actions for <span className="font-black text-zinc-900 dark:text-zinc-100">{searchQuery.split(/\s\(/)[0] || `Student CC ${studentId}`}</span>:
+                            <p className="text-sm font-semibold text-ink-2">
+                                This will permanently perform the following actions for <span className="font-semibold text-ink">{searchQuery.split(/\s\(/)[0] || `Student C.C. # ${studentId}`}</span>:
                             </p>
                             <ul className="space-y-2.5">
                                 {[
@@ -3401,36 +3461,36 @@ function StudentwiseFeeEditor() {
                                     { label: "Delete all vouchers", detail: "Voucher heads and arrear surcharge records will be removed" },
                                     { label: "Reset all fee heads to NOT_ISSUED", detail: "Clears issue date, due date, validity date, and amount paid on every fee row" },
                                 ].map((item, i) => (
-                                    <li key={i} className="flex items-start gap-3 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900">
-                                        <div className="h-5 w-5 rounded-full bg-rose-500 text-white flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5">{i + 1}</div>
+                                    <li key={i} className="flex items-start gap-3 p-3 rounded-xl bg-bad-tint border border-bad-tint">
+                                        <div className="h-5 w-5 rounded-full bg-bad text-white flex items-center justify-center text-[12px] font-semibold shrink-0 mt-0.5">{i + 1}</div>
                                         <div>
-                                            <p className="text-[12px] font-black text-rose-700 dark:text-rose-300">{item.label}</p>
-                                            <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-0.5">{item.detail}</p>
+                                            <p className="text-[12px] font-semibold text-bad">{item.label}</p>
+                                            <p className="text-[11px] text-bad mt-0.5">{item.detail}</p>
                                         </div>
                                     </li>
                                 ))}
                             </ul>
-                            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 flex items-start gap-3">
-                                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                                <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                            <div className="p-3 rounded-xl bg-warn-tint border border-warn-tint flex items-start gap-3">
+                                <AlertCircle className="h-4 w-4 text-warn shrink-0 mt-0.5" />
+                                <p className="text-[11px] font-semibold text-warn">
                                     The fee schedule rows themselves are preserved — only payment and voucher history is erased.
                                 </p>
                             </div>
                         </div>
 
                         {/* Footer */}
-                        <div className="flex items-center justify-end gap-3 px-7 py-5 border-t border-zinc-100 dark:border-zinc-800">
+                        <div className="flex items-center justify-end gap-3 px-7 py-5 border-t border-line">
                             <button
                                 onClick={() => setShowResetModal(false)}
                                 disabled={isResetting}
-                                className="h-11 px-6 rounded-2xl text-sm font-black text-zinc-600 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-all disabled:opacity-50"
+                                className="h-11 px-6 rounded-xl text-sm font-semibold text-ink-2 bg-fill hover:bg-fill-2 transition-all disabled:opacity-50"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleResetAllHeads}
                                 disabled={isResetting}
-                                className="h-11 px-8 rounded-2xl text-sm font-black text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-600/20 transition-all disabled:opacity-50 flex items-center gap-2"
+                                className="h-11 px-8 rounded-xl text-sm font-semibold text-white bg-bad hover:bg-[#9a1e14] transition-all disabled:opacity-50 flex items-center gap-2"
                             >
                                 {isResetting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                                 Yes, Reset Everything
@@ -3458,8 +3518,8 @@ export default function StudentwiseFeePage() {
     return (
         <Suspense fallback={
             <div className="flex flex-col items-center justify-center py-40 gap-4">
-                <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Initializing...</p>
+                <Loader2 className="h-10 w-10 animate-spin text-brand" />
+                <p className="text-[11px] font-semibold text-ink-3">Initializing...</p>
             </div>
         }>
             <StudentwiseFeeEditor />

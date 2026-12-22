@@ -1,3 +1,22 @@
+# TAFS project instructions
+
+## Coral9 status
+
+These rules apply to every contributor, agent and delegated session in `tafs-digital-transformation`. They override the default Coral9 completion workflow.
+
+- **Never put a TAFS ticket in Under Review (`under_review`), even temporarily.** Do not request that status through any tool or automation.
+- Search Coral9 before starting a change. Use `start_work` and keep the ticket In Progress while work remains. Record blockers on the ticket.
+- For finished work awaiting merge, including a finished draft PR, call `finish_work` with **`status: "completed"`** (Shipped) and a verification summary. Never omit the status. If the tool cannot set it explicitly, leave a comment and keep the current status.
+- Once all required changes are on main, use `move_ticket` with `status: "done"` (Done). For a multi-repository ticket, check every required merge first.
+- Check the returned status after every write. If your action accidentally put a ticket in Under Review, correct it immediately using the rules above. If a transition is blocked, report it without routing through Under Review.
+- A ticket status never authorizes merging, pushing to main or deploying.
+
+## Session names and coordination
+
+Start every TAFS chat title with `TAFS` so the project is visible on mobile. Use `TAFS | Main Orchestrator` for the coordinating chat and `TAFS | <area> | <short task> | TAFSD-<number>` for work sessions. Omit the ticket suffix for questions without a ticket. Use a `tafs_` prefix for agent names that only accept identifiers.
+
+Pass these rules and the ticket number to each delegated session. Coordinate ownership before editing shared files. Return the changes, checks, open blockers and PR links to the coordinating chat. For shared work, let the coordinator make the final ticket transition.
+
 ## Coral9 tickets
 
 This repo is Coral9 project `tafs-digital-transformation`. The connection is pinned to it, so you can omit `project` on every call. The `coral9` MCP server is connected and acts as the developer whose token it holds.
@@ -12,7 +31,7 @@ This repo is Coral9 project `tafs-digital-transformation`. The connection is pin
    - Description: why, scope, and acceptance criteria.
    - Add `tags` (bug, feature, design) when obvious. Leave `priority` at medium unless told; `urgent` pings people on Discord immediately.
 4. Skip tracking only for questions, explanations, or reading code with no change.
-5. `start_work` returns `branch` — ignore it. This repo works directly on `main`: no feature branches, worktrees or PRs. Put the ticket's KEY-NUMBER (like ACME-42) in every commit message so the commit shows on the ticket. Since no PR merge moves the ticket, `finish_work` is what moves it.
+5. `start_work` returns `branch` — ignore it. This repo works directly on `main`: no feature branches, worktrees or PRs. Put the ticket's KEY-NUMBER (like ACME-42) in every commit message so the commit shows on the ticket. Follow the TAFS status rules above. Pushing to main requires the same approval as a merge.
 
 One ticket per deliverable, not per file or command. Follow-ups on the same deliverable stay on the same ticket.
 
@@ -22,14 +41,8 @@ One ticket per deliverable, not per file or command. Follow-ups on the same deli
 - Work handed to someone else ("have Sara fix the invoice PDF"): `create_ticket` with `assignees` set to them. They get notified.
 - Resuming a ticket: `get_ticket` first to read its description and recent comments.
 
-### When done
-- `finish_work` with a summary: what changed, key files, how to verify, anything left open. It moves the ticket to Under Review and pings the reviewers.
-- Pass `status: "completed"` (Shipped) only when the user says no review is needed.
-- Stopping before it is done: leave the ticket In Progress and comment what is left. If the user drops the work, `move_ticket` it back to Ready or Backlog with a note.
-- Never move a ticket to Done unless the user, as a reviewer, tells you to.
-
 ### The board
-Backlog → Ready → In Progress → Shipped → Under Review → Done. `move_ticket` walks the steps and checks permission at each.
+Backlog → Ready → In Progress → Shipped → Done.
 - Change fields with `update_ticket`, people with `assign_ticket`, status with `move_ticket`, when the user asks. Then confirm.
 - `my_tickets`: everything assigned to you. `get_project`: people, modules, counts per status.
 

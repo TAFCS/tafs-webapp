@@ -85,7 +85,7 @@ export function AdmissionForm() {
     const fetchByCC = useCallback(async (rawCode: string) => {
         const code = (rawCode || "").trim();
         if (!code) {
-            setCcError("Enter a Computer Code first.");
+            setCcError("Enter a C.C. # first.");
             return;
         }
         setIsFetchingCC(true);
@@ -98,7 +98,7 @@ export function AdmissionForm() {
             );
             const student = data?.data;
             if (!student) {
-                setCcError("No admission data returned for this Computer Code.");
+                setCcError("No admission data returned for this C.C. #.");
                 return;
             }
             setSource(student.source || null);
@@ -230,7 +230,7 @@ export function AdmissionForm() {
         } catch (error: any) {
             const status = error?.response?.status;
             if (status === 404) {
-                setCcError("No admission found for this Computer Code.");
+                setCcError("No admission found for this C.C. #.");
             } else {
                 setCcError("Failed to fetch admission details. Please try again.");
             }
@@ -461,12 +461,12 @@ export function AdmissionForm() {
                             value={formData.serialNo} onChange={e => setFormData({ ...formData, serialNo: e.target.value })} />
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Computer Code</label>
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">C.C. #</label>
                         <input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded focus:border-primary focus:ring-1 focus:ring-primary outline-none"
                             value={formData.registrationNo} onChange={e => setFormData({ ...formData, registrationNo: e.target.value })} />
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Computer Code #</label>
+                        <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">C.C. #</label>
                         <div className="flex gap-2">
                             <input
                                 type="text"
@@ -539,7 +539,7 @@ export function AdmissionForm() {
                     {(source === 'unconfirmed_admission' || source === 'quick_admission') && (
                         <div className="mb-6 p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg text-emerald-800 dark:text-emerald-300 text-sm flex items-center gap-2">
                             <CheckCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                            <span>Pre-filled from Quick Admission record (CC: {formData.computerCodeNo})</span>
+                            <span>Pre-filled from Quick Admission record (C.C. # {formData.computerCodeNo})</span>
                         </div>
                     )}
 
@@ -1464,8 +1464,8 @@ export function AdmissionForm() {
                                     <div><label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Class/Section</label><input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded" /></div>
                                     <div className="md:col-span-3"><label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Father&apos;s Name</label><input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded bg-zinc-50 dark:bg-zinc-900" readOnly /></div>
 
-                                    <div><label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Computer Code</label><input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded bg-zinc-50 dark:bg-zinc-900" readOnly /></div>
-                                    <div><label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Computer Code #</label><input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded bg-zinc-50 dark:bg-zinc-900" readOnly /></div>
+                                    <div><label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">C.C. #</label><input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded bg-zinc-50 dark:bg-zinc-900" readOnly /></div>
+                                    <div><label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">C.C. #</label><input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded bg-zinc-50 dark:bg-zinc-900" readOnly /></div>
                                     <div><label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">G.R. #</label><input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded" /></div>
 
                                     <div className="md:col-span-3 border-t border-zinc-100 mt-2 pt-4"><label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Link to G.R. # (If sibling)</label><input type="text" className="w-full px-2 py-1.5 text-sm border border-zinc-300 dark:border-zinc-700 rounded" /></div>
@@ -1493,7 +1493,7 @@ export function AdmissionForm() {
                         <CheckCircle className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
                         <div className="flex-1">
                             <p className="font-semibold">Admission application submitted successfully!</p>
-                            <p className="text-emerald-700 mt-0.5">Computer Code: <span className="font-mono font-bold">{submitSuccess.cc_number}</span>. Student record updated. <span className="font-medium">Ready for formal enrollment.</span></p>
+                            <p className="text-emerald-700 mt-0.5">C.C. # <span className="font-mono font-bold">{submitSuccess.cc_number}</span>. Student record updated. <span className="font-medium">Ready for formal enrollment.</span></p>
                         </div>
                         <button
                             onClick={() => {

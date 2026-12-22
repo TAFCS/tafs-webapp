@@ -106,7 +106,7 @@ export default function TransfersPage() {
         if (!isNaN(num) && num > 0) {
             router.push(`/transfers/transfer-order/${num}`);
         } else {
-            toast.error("Enter a valid CC number to jump directly.");
+            toast.error("Enter a valid C.C. # to jump directly.");
         }
     };
 
@@ -152,7 +152,7 @@ export default function TransfersPage() {
                                 type="text"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="Search by student name or CC number..."
+                                placeholder="Search by student name or C.C. #..."
                                 className="w-full pl-12 pr-4 py-3.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all font-medium text-sm"
                             />
                         </div>
@@ -216,7 +216,7 @@ export default function TransfersPage() {
                         <AlertCircle className="h-12 w-12 text-zinc-300 dark:text-zinc-700 mb-4" />
                         <h3 className="text-lg font-bold text-zinc-700 dark:text-zinc-300">No Students Found</h3>
                         <p className="text-zinc-500 dark:text-zinc-400 text-sm mt-1 max-w-xs">
-                            Try a different name or CC number, or use "Direct CC" to jump straight to a transfer order.
+                            Try a different name or C.C. #, or type a C.C. # and press Proceed to jump straight to a transfer order.
                         </p>
                     </motion.div>
                 ) : results.length > 0 ? (
@@ -271,11 +271,11 @@ export default function TransfersPage() {
                                     </div>
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
                                         <span className="flex items-center gap-1">
-                                            <Hash className="h-3 w-3" />CC {student.cc}
+                                            <Hash className="h-3 w-3" />C.C. # {student.cc}
                                         </span>
                                         {student.gr_number && (
                                             <span className="flex items-center gap-1">
-                                                <Hash className="h-3 w-3" />GR {student.gr_number}
+                                                <Hash className="h-3 w-3" />G.R. # {student.gr_number}
                                             </span>
                                         )}
                                         {student.campus_name && (

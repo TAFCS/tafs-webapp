@@ -13,7 +13,7 @@ export function DangerZoneTab({ student }: { student: any }) {
 
     const handleHardDelete = async () => {
         if (dfText !== String(student.cc)) {
-            alert("Incorrect CC number. Please type the student's CC exactly as shown.");
+            alert("Incorrect C.C. #. Please type the student's C.C. # exactly as shown.");
             return;
         }
         if (reason.trim().length < 3) {
@@ -94,12 +94,12 @@ export function DangerZoneTab({ student }: { student: any }) {
                     <div className="mt-6 p-5 bg-white border-2 border-rose-500 rounded-xl space-y-5 animate-in zoom-in-95 duration-200">
                         <div>
                             <p className="text-[13px] font-black text-zinc-900 uppercase italic">Confirm Identity Verification</p>
-                            <p className="text-[10px] text-zinc-500 mt-1 uppercase font-medium">To proceed, please enter the student's unique Computer Code (CC) below.</p>
+                            <p className="text-[10px] text-zinc-500 mt-1 uppercase font-medium">To proceed, please enter the student's unique C.C. # below.</p>
                         </div>
 
                         <div className="space-y-3">
                             <label className="block text-[10px] font-black text-rose-600 uppercase tracking-wider">
-                                Type Student CC: <span className="bg-rose-100 px-2 py-0.5 rounded ml-1 font-mono">#{student.cc}</span>
+                                Type student C.C. # <span className="bg-rose-100 px-2 py-0.5 rounded ml-1 font-mono">{student.cc}</span>
                             </label>
                             <input
                                 type="text"

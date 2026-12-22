@@ -3,10 +3,22 @@
 Fixed rules. They are not suggestions and not defaults to be weighed against
 convenience: if a change breaks one, the change is wrong, not the rule.
 
+UI follows `DESIGN.md` (design language and the banned AI-slop list). Read it
+before changing any screen. Build screens from the kit in `src/components/ui/`
+(DESIGN.md §11) and the design tokens; a redesign follows DESIGN.md §12–13.
+
+A redesign is UI only: it never adds or removes anything the page already
+had. Every figure, section, column, filter, action and message the old page
+showed stays, and nothing new appears (no extra tiles, panels, columns or
+text). Moving, regrouping and restyling are the redesign; adding or removing
+content is a separate feature request.
+
 Finance invariants live in `tafs-backend/CLAUDE.md`. Backend conventions live in
 `tafs-backend/CODING_PRACTICES.md`.
 
 ---
+
+Follow the TAFS ticket and session rules in [AGENTS.md](AGENTS.md). Start chat titles with `TAFS` and pass these rules to delegated sessions.
 
 ## Coral9 tickets
 This repo is Coral9 project `tafs-digital-transformation`. The coral9 MCP server is connected.
@@ -96,6 +108,15 @@ input, and make the empty state say whether it found nothing or is still typing.
 
 ---
 
+## Rule 3 — every page has a Back button
+
+Every page under `app/(dashboard)` shows the shell's Back button, which returns
+to the previous page. It comes for free: from `PageHeader`, or from the shell's
+slim bar on pages without one. Never hide both, and never add a second
+`router.back()` button in a page's header. Details: DESIGN.md §5.
+
+---
+
 ## Where these bite
 
 Today the Employee Directory and People & Access both filter in memory over a
@@ -137,7 +158,7 @@ One ticket per deliverable, not per file or command. Follow-ups on the same deli
 - Done only when the work is merged to main.
 
 ### The board
-Backlog → Ready → In Progress → Shipped → Under Review → Done. `move_ticket` walks the steps and checks permission at each.
+Backlog → Ready → In Progress → Shipped → Done. `move_ticket` walks the steps and checks permission at each.
 - Change fields with `update_ticket`, people with `assign_ticket`, status with `move_ticket`, when the user asks. Then confirm.
 - `my_tickets`: everything assigned to you. `get_project`: people, modules, counts per status.
 

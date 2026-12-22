@@ -43,6 +43,7 @@ import { parseIds, parseList, useDebounced, useUrlSync } from "@/features/extrac
 import { EcConfirmDialog, EcField, EcPageFallback, EcPageHeader, EcStat, ecInputClass, ecSecondaryButton } from "@/features/extracurricular/ui";
 import { EcStateBadge, EcVoucherDrawer, useEcPdfDownload } from "@/features/extracurricular/EcVoucherBits";
 import { EcVoucherActionButtons } from "@/features/extracurricular/EcVoucherActions";
+import { todayPk } from "@/lib/report-url-params";
 
 const PAGE_SIZE = 50;
 const MERGE_MAX = 500;
@@ -214,7 +215,7 @@ function EcVouchersInner() {
     const doExport = async () => {
         setExporting(true);
         try {
-            ecSaveBlob(await ecFeesService.exportVouchers(filters), `extracurricular-vouchers-${new Date().toISOString().slice(0, 10)}.xlsx`);
+            ecSaveBlob(await ecFeesService.exportVouchers(filters), `extracurricular-vouchers-${todayPk()}.xlsx`);
         } catch (err) {
             toast.error(ecErrMsg(err, "Export failed"));
         } finally {
@@ -246,7 +247,7 @@ function EcVouchersInner() {
         <div className="space-y-6 pb-12">
             <EcPageHeader
                 icon={CreditCard}
-                title="Vouchers"
+                title="EC Vouchers"
                 description="Every extracurricular voucher. Expired and Reissued are worked out from the dates; a new voucher never changes an older one."
                 actions={
                     <>
@@ -375,8 +376,8 @@ function EcVouchersInner() {
                                         <td className="py-3 px-2">
                                             <div className="font-medium text-zinc-900 dark:text-zinc-100">{v.student.full_name}</div>
                                             <div className="text-[11px] text-zinc-400">
-                                                C.C. {v.student.cc}
-                                                {v.student.gr_number ? ` · G.R. ${v.student.gr_number}` : ""}
+                                                C.C. # {v.student.cc}
+                                                {v.student.gr_number ? ` · G.R. # ${v.student.gr_number}` : ""}
                                             </div>
                                         </td>
                                         <td className="py-3 px-2 text-zinc-600 dark:text-zinc-300">

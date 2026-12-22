@@ -32,6 +32,7 @@ import {
     type RefundMethod,
 } from "@/lib/family-credit.service";
 import { useFamilyCreditAccess } from "@/hooks/use-family-credit-access";
+import { todayPk } from "@/lib/report-url-params";
 
 type SortBy = NonNullable<FamilyCreditListQuery["sort_by"]>;
 type SortDir = NonNullable<FamilyCreditListQuery["sort_dir"]>;
@@ -180,7 +181,7 @@ function FamilyCreditInner() {
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `family-credit-${new Date().toISOString().slice(0, 10)}.xlsx`;
+            a.download = `family-credit-${todayPk()}.xlsx`;
             a.click();
             URL.revokeObjectURL(url);
         } catch (err) {
@@ -639,8 +640,8 @@ function FamilyDrawer({
                                 <div className="flex flex-wrap gap-2">
                                     {detail.students.map((s) => (
                                         <span key={s.cc} className="text-xs rounded-lg bg-zinc-100 dark:bg-zinc-900 px-2 py-1 text-zinc-700 dark:text-zinc-300">
-                                            {s.full_name} · C.C. {s.cc}
-                                            {s.gr_number ? ` · G.R. ${s.gr_number}` : ""}
+                                            {s.full_name} · C.C. # {s.cc}
+                                            {s.gr_number ? ` · G.R. # ${s.gr_number}` : ""}
                                             {s.class_name ? ` · ${s.class_name}${s.section_name ? `-${s.section_name}` : ""}` : ""}
                                             {s.campus_name ? ` · ${s.campus_name}` : ""}
                                         </span>

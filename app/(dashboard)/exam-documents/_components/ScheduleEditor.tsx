@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BookmarkPlus, LayoutTemplate, Loader2, Lock, Plus, Save, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { campusesService, type Campus } from "@/lib/campuses.service";
+import { useUserScope } from "@/hooks/use-tile-access";
+import { useExamDocumentsAccess } from "@/hooks/use-exam-documents-access";
 import { getAcademicYears } from "@/lib/fee-utils";
 import { newKey, type GridRow } from "./schedule-grid";
 import { FrontNotePreview, type FrontNoteVerdict } from "./FrontNotePreview";
@@ -41,32 +43,47 @@ const errMsg = (err: unknown, fallback: string) => {
 };
 
 /**
- * Saved papers back into grid rows: one per date and time, or, when every class
- * has its own timing column (O Levels), one per date with each class's time.
+ * Saved papers back into grid rows. TAFSD-690: every layout has a time per cell.
+ * A row is one date with a time; a day's papers are placed earliest first, each
+ * joining a row with its own time where its class is free, else any row of the
+ * day where its class is free (keeping its own time), else opening a row. So a
+ * class's second paper on a day opens another row under the first (TAFSD-686),
+ * never " / " in one cell. A cell's own time is filled only when it differs from
+ * the row's; otherwise the box stays empty and takes the row's (TAFSD-685).
+ * Mirrors the backend's scheduleRows (exam-schedule-export.ts).
  */
-function rowsFromPapers(papers: ExamPaper[], timingPerClass: boolean): GridRow[] {
-    const byKey = new Map<string, GridRow>();
-    for (const p of papers) {
-        const k = timingPerClass ? p.paper_date : `${p.paper_date}|${p.time_text}`;
-        let row = byKey.get(k);
+function rowsFromPapers(papers: ExamPaper[]): GridRow[] {
+    const days = new Map<string, GridRow[]>();
+    const out: GridRow[] = [];
+    const sorted = papers
+        .map((p, i) => ({ p, i, time: p.time_text.trim() }))
+        .sort((a, b) => a.p.paper_date.localeCompare(b.p.paper_date) || startMinutes(a.time) - startMinutes(b.time) || a.i - b.i);
+    for (const { p, time } of sorted) {
+        const day = days.get(p.paper_date) ?? days.set(p.paper_date, []).get(p.paper_date)!;
+        const free = day.filter((r) => !r.cells[p.class_id]);
+        let row = free.find((r) => r.time === time) ?? free[0];
         if (!row) {
-            row = { key: newKey(), date: p.paper_date, time: p.time_text, cells: {}, times: {}, codes: {} };
-            byKey.set(k, row);
+            row = { key: newKey(), date: p.paper_date, time, cells: {}, times: {}, codes: {} };
+            day.push(row);
+            out.push(row);
         }
-        const had = row.cells[p.class_id];
-        row.cells[p.class_id] = had ? `${had} / ${p.subject}` : p.subject;
-        // TAFSD-658: two papers in one cell keep both codes, in the same order as their subjects.
+        row.cells[p.class_id] = p.subject;
         const code = p.code?.trim();
-        if (code) {
-            const c = row.codes![p.class_id];
-            row.codes![p.class_id] = c ? `${c} / ${code}` : code;
-        }
-        if (timingPerClass) {
-            const t = row.times![p.class_id];
-            row.times![p.class_id] = had && t ? (t === p.time_text ? t : `${t} / ${p.time_text}`) : p.time_text;
-        }
+        if (code) row.codes![p.class_id] = code;
+        if (time !== row.time) row.times![p.class_id] = time;
     }
-    return [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+    return out.sort((a, b) => a.date.localeCompare(b.date) || startMinutes(a.time) - startMinutes(b.time));
+}
+
+/**
+ * When a time like "11:15 - 12:30" starts, in minutes. School times carry no AM / PM,
+ * so 1:00 to 6:59 is the afternoon. Mirrors the backend's startMinutes.
+ */
+function startMinutes(time: string): number {
+    const m = /(\d{1,2})[:.](\d{2})/.exec(time);
+    if (!m) return 24 * 60;
+    const h = Number(m[1]);
+    return (h >= 1 && h < 7 ? h + 12 : h) * 60 + Number(m[2]);
 }
 
 /** TAFSD-525: a preset's rows into the grid, dates left for the admin. */
@@ -164,7 +181,7 @@ export function ScheduleEditor({
     const [classIds, setClassIds] = useState<number[]>(schedule?.classes.map((c) => c.id) ?? []);
     // TAFSD-525: "" means the layout follows the classes.
     const [layoutChoice, setLayoutChoice] = useState<ScheduleLayout | "">(schedule?.layout_chosen ? schedule.layout : "");
-    const [rows, setRows] = useState<GridRow[]>(() => (schedule ? rowsFromPapers(schedule.papers, schedule.layout === "O_LEVEL") : []));
+    const [rows, setRows] = useState<GridRow[]>(() => (schedule ? rowsFromPapers(schedule.papers) : []));
     const [notesText, setNotesText] = useState((schedule?.notes ?? []).join("\n"));
     // TAFSD-555: the front-of-document note; empty prints no note box (TAFSD-631).
     const [frontText, setFrontText] = useState((schedule?.document_notes ?? []).join("\n"));
@@ -185,6 +202,10 @@ export function ScheduleEditor({
     const [presetId, setPresetId] = useState<number | null>(null);
     const [presetName, setPresetName] = useState<string | null>(null);
     const [savingPreset, setSavingPreset] = useState(false);
+    // TAFSD-691: only classes in your scope are offered, and the fee date is its own grant.
+    const { allows } = useUserScope();
+    const access = useExamDocumentsAccess();
+    const feeDateLocked = Boolean(schedule) && !access.can("change_fee_dates");
 
     useEffect(() => {
         campusesService.list().then(setCampuses).catch(() => toast.error("Could not load campuses"));
@@ -217,10 +238,13 @@ export function ScheduleEditor({
     const { campusClasses, partlyOffered } = useMemo(() => {
         const any = new Map<number, string>();
         for (const c of chosenCampuses) for (const oc of c.offered_classes ?? []) if (oc.is_active !== false) any.set(oc.id, oc.description);
-        const all = [...any.entries()].map(([id, description]) => ({ id, description })).sort((a, b) => a.id - b.id);
+        const all = [...any.entries()]
+            .map(([id, description]) => ({ id, description }))
+            .filter((c) => readOnly || allows("classes", c.id))
+            .sort((a, b) => a.id - b.id);
         const everywhere = (id: number) => chosenCampuses.every((c) => offeredAt.get(c.id)?.has(id));
         return { campusClasses: all.filter((c) => everywhere(c.id)), partlyOffered: all.filter((c) => !everywhere(c.id)) };
-    }, [chosenCampuses, offeredAt]);
+    }, [chosenCampuses, offeredAt, readOnly, allows]);
     const offeredIds = useMemo(() => new Set(campusClasses.map((c) => c.id)), [campusClasses]);
     const sortedClassIds = useMemo(() => [...classIds].sort((a, b) => a - b), [classIds]);
     // Names from every campus, so a class ticked at another campus is still named after a switch.
@@ -240,7 +264,6 @@ export function ScheduleEditor({
     const sessions = SESSIONS.includes(academicYear) ? SESSIONS : [...SESSIONS, academicYear].sort();
     const defaultTime = rows[rows.length - 1]?.time || "8:00 – 11:30";
     const layout = layoutChoice || inferScheduleLayout(sortedClassIds);
-    const timingPerClass = layout === "O_LEVEL";
 
     const toggleClass = (id: number) => setClassIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     const updateRow = (key: string, patch: Partial<GridRow>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -252,8 +275,8 @@ export function ScheduleEditor({
         setRows((prev) => prev.map((r) => (r.key === key ? { ...r, codes: { ...(r.codes ?? {}), [classId]: v } } : r)));
     /** TAFSD-658: a class's syllabus / component code in a row. Admit cards (VI–X) have no code column, so none is sent for them. */
     const cellCode = (r: GridRow, id: number) => (SECONDARY.has(id) ? "" : (r.codes?.[id] ?? "").trim());
-    /** A class's time in a row: its own on the O Level layout, else the row's. */
-    const cellTime = (r: GridRow, id: number) => (timingPerClass ? r.times?.[id]?.trim() : "") || r.time.trim();
+    /** TAFSD-690: a class's time in a row: its own when set, on every layout, else the row's. */
+    const cellTime = (r: GridRow, id: number) => r.times?.[id]?.trim() || r.time.trim();
 
     const papers = (): ExamPaper[] =>
         rows.flatMap((r) =>
@@ -273,7 +296,7 @@ export function ScheduleEditor({
         setTitle(p.title);
         setHeading(p.schedule_heading ?? "");
         setSegmentLine(p.segment_line ?? "");
-        setClassIds(p.classes.map((c) => c.id));
+        setClassIds(p.classes.map((c) => c.id).filter((id) => allows("classes", id)));
         setLayoutChoice(p.layout);
         setRows(rowsFromPreset(p.rows));
         setNotesText(p.notes.join("\n"));
@@ -311,7 +334,7 @@ export function ScheduleEditor({
                 const v = (r.cells[id] ?? "").trim();
                 if (v && v !== "-") cells[id] = v;
                 const t = r.times?.[id]?.trim();
-                if (timingPerClass && t && t !== r.time.trim()) times[id] = t;
+                if (t && t !== r.time.trim()) times[id] = t;
                 const code = cellCode(r, id);
                 if (cells[id] && code) codes[id] = code;
             }
@@ -444,8 +467,7 @@ export function ScheduleEditor({
                       ),
                   }
                 : null,
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [sortedCampusIds, academicYear, title, segmentLine, frontText, reportingTime, sortedClassIds, rows, timingPerClass],
+        [sortedCampusIds, academicYear, title, segmentLine, frontText, reportingTime, sortedClassIds, rows],
     );
 
     // TAFSD-631: the back of the statement of entry. Admit-card classes (VI–X) have none.
@@ -494,7 +516,7 @@ export function ScheduleEditor({
                 </select>
                 <span className="text-xs text-zinc-500 ml-1">Fills the assessment name, schedule heading, classes, layout, every paper&rsquo;s subject and both notes. You enter the dates.</span>
             </div>
-            {presetId && (
+            {presetId && presets.find((p) => p.id === presetId)?.classes.every((c) => allows("classes", c.id)) && (
                 <button type="button" onClick={removePreset} className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-xs font-semibold border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-red-600 whitespace-nowrap">
                     <Trash2 className="h-4 w-4" /> Remove this preset
                 </button>
@@ -595,8 +617,11 @@ export function ScheduleEditor({
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <FieldLabel printsOn="nowhere">Fee date</FieldLabel>
-                    <input disabled={ro} type="date" value={feeDate} onChange={(e) => setFeeDate(e.target.value)} className={input} />
-                    <span className="text-xs text-zinc-500 ml-1">Every fee head dated on or before this must be paid. Heads are dated the 1st, so 1 Dec means through December.</span>
+                    <input disabled={ro || feeDateLocked} type="date" value={feeDate} onChange={(e) => setFeeDate(e.target.value)} className={input} />
+                    <span className="text-xs text-zinc-500 ml-1">
+                        Every fee head dated on or before this must be paid. Heads are dated the 1st, so 1 Dec means through December.
+                        {feeDateLocked && !ro ? " Changing it needs the Change fee dates grant." : ""}
+                    </span>
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <FieldLabel printsOn="nowhere">Issue from</FieldLabel>
@@ -705,7 +730,7 @@ export function ScheduleEditor({
                         </div>
                         <p className="text-xs text-zinc-500">
                             One row per paper day. Leave a cell empty, or put “-”, when that class has no paper.
-                            {timingPerClass && " Each level has its own time under its subject; left empty, it takes the row's."}
+                            {" Each class has its own time under its subject; left empty, it takes the row's."}
                             {hasEntry && " The code under a subject prints in the statement of entry’s Syllabus / Component Code column; left empty, it prints “-”."}
                         </p>
                     </div>
@@ -726,7 +751,7 @@ export function ScheduleEditor({
                         <thead>
                             <tr className="text-left text-xs text-zinc-500 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
                                 <th className="py-2 px-3 font-medium min-w-[170px]">Date</th>
-                                <th className="py-2 px-3 font-medium min-w-[140px]">{timingPerClass ? "Time (default)" : "Time"}</th>
+                                <th className="py-2 px-3 font-medium min-w-[140px]">Time (default)</th>
                                 {sortedClassIds.map((id) => (
                                     <th key={id} className="py-2 px-3 font-medium min-w-[230px]">
                                         {className(id)}
@@ -761,16 +786,15 @@ export function ScheduleEditor({
                                                     placeholder="-"
                                                     className={input}
                                                 />
-                                                {timingPerClass && (
-                                                    <input
-                                                        disabled={ro}
-                                                        value={r.times?.[id] ?? ""}
-                                                        onChange={(e) => setCellTime(r.key, id, e.target.value)}
-                                                        placeholder={r.time || "Time"}
-                                                        aria-label={`${className(id)} time`}
-                                                        className={`${input} h-8 mt-1 text-xs`}
-                                                    />
-                                                )}
+                                                <input
+                                                    disabled={ro}
+                                                    value={r.times?.[id] ?? ""}
+                                                    onChange={(e) => setCellTime(r.key, id, e.target.value)}
+                                                    placeholder={r.time || "Time"}
+                                                    aria-label={`${className(id)} time`}
+                                                    title="This class's time. Left empty, it takes the row's."
+                                                    className={`${input} h-8 mt-1 text-xs`}
+                                                />
                                                 {/* TAFSD-658: the Cambridge code column. Statement of entry classes only: admit cards have no such column. */}
                                                 {!SECONDARY.has(id) && (
                                                     <label className="mt-1 flex items-center gap-2">
@@ -844,7 +868,8 @@ export function ScheduleEditor({
                         <textarea disabled={ro} value={notesText} onChange={(e) => setNotesText(e.target.value)} rows={6} className={`${input} h-auto py-2 leading-relaxed`} />
                     </div>
                 </div>
-                <FrontNotePreview request={previewRequest} maxLines={MAX_FRONT_LINES} onVerdict={setFrontVerdict} />
+                {/* TAFSD-691: the live previews are editor tools (Create and edit schedules); read-only shows none. */}
+                {!ro && <FrontNotePreview request={previewRequest} maxLines={MAX_FRONT_LINES} onVerdict={setFrontVerdict} />}
             </div>
 
             {/* TAFSD-631: the back of the statement of entry: the standard notice unless this schedule sets its own. */}
@@ -914,7 +939,7 @@ export function ScheduleEditor({
                             </>
                         )}
                     </div>
-                    <BackNoticePreview request={backRequest} onPreview={setBackPreview} onVerdict={setBackVerdict} />
+                    {!ro && <BackNoticePreview request={backRequest} onPreview={setBackPreview} onVerdict={setBackVerdict} />}
                 </div>
             )}
 

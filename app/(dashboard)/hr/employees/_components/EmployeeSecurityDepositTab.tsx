@@ -17,6 +17,8 @@ import {
   monthPlanCreatePayload,
 } from "../../_components/RecoveryScheduleEditor";
 import { DepositActionForm, DepositActionSubmit } from "../../_components/DepositActionForm";
+import { ChangeNpdModal } from "../../payroll/_components/ChangeNpdModal";
+import { usePayrollAccess } from "@/hooks/use-payroll-access";
 import { cycleKeyFromPeriodStart, currentCycleKey, formatCycle } from "../../_components/payroll-cycle";
 import { MarkCollectedForm, apiErrorMessage, cycleHasStarted } from "../../_components/MarkCollectedForm";
 import { useTileAccess } from "@/hooks/use-tile-access";
@@ -26,6 +28,8 @@ interface Props {
   employeeId: number;
   /** Mirrors hr.employee_directory#security_deposit.edit. */
   canEdit?: boolean;
+  /** For the Change NPD confirmation message. */
+  employeeName?: string;
 }
 
 const inputCls =
@@ -54,7 +58,7 @@ function statusBadgeClass(status: SecurityDepositStatus): string {
   }
 }
 
-export function EmployeeSecurityDepositTab({ employeeId, canEdit = true }: Props) {
+export function EmployeeSecurityDepositTab({ employeeId, canEdit = true, employeeName = "this employee" }: Props) {
   const [data, setData] = useState<EmployeeSecurityDepositResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -70,6 +74,9 @@ export function EmployeeSecurityDepositTab({ employeeId, canEdit = true }: Props
   const [marking, setMarking] = useState(false);
   // TAFSD-589: its own default-deny grant on the Security Deposits tile, not the Directory's edit.
   const canMarkCollected = useTileAccess(SECURITY_DEPOSITS_TILE).can("mark_collected");
+  // TAFSD-727: changing the NPD amount can give money back through payroll, so it's the payroll "adjust" grant.
+  const canChangeNpd = usePayrollAccess().can("adjust");
+  const [changingNpd, setChangingNpd] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -297,6 +304,16 @@ export function EmployeeSecurityDepositTab({ employeeId, canEdit = true }: Props
                   Edit recovery plan
                 </button>
               )}
+              {canChangeNpd && current.status === "ACTIVE" && current.remaining_to_collect > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setChangingNpd(true)}
+                  title="Set a new monthly amount; keep or give back what was collected above it"
+                  className="h-9 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold"
+                >
+                  Change monthly amount
+                </button>
+              )}
               {current.held_amount > 0 && (
                 <>
                   <button
@@ -442,6 +459,19 @@ export function EmployeeSecurityDepositTab({ employeeId, canEdit = true }: Props
             </div>
           ))}
         </div>
+      )}
+
+      {changingNpd && (
+        <ChangeNpdModal
+          employeeId={employeeId}
+          employeeName={employeeName}
+          onClose={() => setChangingNpd(false)}
+          onDone={(_run, message) => {
+            setChangingNpd(false);
+            toast.success(message);
+            load();
+          }}
+        />
       )}
     </div>
   );
@@ -595,7 +625,7 @@ function MonthByMonth({ plan, past = false, onUndo }: { plan: SecurityDepositPla
 
 /** Refunds and forfeits: money paid back or kept by the school. */
 function MoneyOut({ plan }: { plan: SecurityDepositPlan }) {
-  const rows = plan.transactions.filter((t) => t.type === "REFUND" || t.type === "FORFEIT");
+  const rows = plan.transactions.filter((t) => t.type === "REFUND" || t.type === "FORFEIT" || t.type === "RETURN");
   if (!rows.length) return null;
   return (
     <div className="overflow-x-auto">
@@ -607,7 +637,13 @@ function MoneyOut({ plan }: { plan: SecurityDepositPlan }) {
               <td className="py-2 pr-3 whitespace-nowrap text-zinc-500">
                 {new Date(t.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
               </td>
-              <td className="py-2 pr-3 font-bold">{t.type === "REFUND" ? "Refunded to employee" : "Kept by the school (forfeit)"}</td>
+              <td className="py-2 pr-3 font-bold">
+                {t.type === "REFUND"
+                  ? "Refunded to employee"
+                  : t.type === "RETURN"
+                    ? "Given back through payroll (NPD changed); collected again later"
+                    : "Kept by the school (forfeit)"}
+              </td>
               <td className="py-2 pr-3 text-right tabular-nums font-semibold">{formatPkr(t.amount)}</td>
               <td className="py-2 text-zinc-500">{t.reason || ""}</td>
             </tr>

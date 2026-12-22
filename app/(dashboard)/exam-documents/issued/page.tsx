@@ -453,7 +453,7 @@ function IssuedDocuments() {
                 </div>
             </div>
 
-            {job && <PrintJobPanel job={job} onClose={() => setJob(null)} onReport={() => setReportJobId(job.id)} />}
+            {canPrint && job && <PrintJobPanel job={job} onClose={() => setJob(null)} onReport={() => setReportJobId(job.id)} />}
 
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 px-4 py-3">
                 <p className="text-sm text-zinc-700 dark:text-zinc-300 tabular-nums">
@@ -543,8 +543,8 @@ function IssuedDocuments() {
                                         <td className="py-2.5 px-3">
                                             <div className="font-semibold text-zinc-900 dark:text-zinc-100">{d.student_name}</div>
                                             <div className="text-xs text-zinc-500">
-                                                C.C. {d.cc}
-                                                {d.gr_number ? ` · G.R. ${d.gr_number}` : ""}
+                                                C.C. # {d.cc}
+                                                {d.gr_number ? ` · G.R. # ${d.gr_number}` : ""}
                                             </div>
                                         </td>
                                         <td className="py-2.5 px-3 text-xs">
@@ -662,8 +662,9 @@ function IssuedDocuments() {
                 </div>
             )}
 
-            {reportJobId != null && <PrintReportModal jobId={reportJobId} onClose={() => setReportJobId(null)} />}
-            {showJobs && (
+            {/* TAFSD-691: print jobs ride on the issue grant, so their dialogs do too. */}
+            {canPrint && reportJobId != null && <PrintReportModal jobId={reportJobId} onClose={() => setReportJobId(null)} />}
+            {canPrint && showJobs && (
                 <PrintJobsModal
                     onClose={() => setShowJobs(false)}
                     onOpenReport={(id) => {

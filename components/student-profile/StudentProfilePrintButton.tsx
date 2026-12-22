@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
 import { schoolHeadingForClass } from "./school-heading";
 import { loadSchoolFont } from "@/lib/school-font";
+import { openPdfInTab, pdfFilename, reservePdfTab } from "@/lib/open-pdf";
 import type {
     ProfileFeeCell,
     ProfileFeeSchedule,
@@ -238,7 +239,7 @@ export function StudentProfilePrintButton({ cc, className }: { cc: number; class
 
     const print = async () => {
         // Opened before the awaits so the browser doesn't block the new tab
-        const win = window.open("", "_blank");
+        const win = reservePdfTab();
         setBusy(true);
         try {
             const [{ data: sRes }, progRes, { pdf }, { StudentProfilePDF }] = await Promise.all([
@@ -340,7 +341,7 @@ export function StudentProfilePrintButton({ cc, className }: { cc: number; class
                 academicYear: (student.academic_year ?? "").toUpperCase(),
                 details: [
                     { label: "FULL NAME", value: student.full_name, bold: true },
-                    { label: "GR NUMBER", value: student.gr_number, bold: true },
+                    { label: "G.R. NUMBER", value: student.gr_number, bold: true },
                     { label: "DATE OF BIRTH", value: fmtDate(student.dob), bold: false },
                     { label: "B-FORM / CNIC", value: student.cnic, bold: false },
                     { label: "GENDER", value: student.gender, bold: false },
@@ -387,10 +388,8 @@ export function StudentProfilePrintButton({ cc, className }: { cc: number; class
 
             await loadSchoolFont(); // TAFSD-623
             const blob = await pdf(<StudentProfilePDF data={data} />).toBlob();
-            const url = URL.createObjectURL(blob);
-            if (win) win.location.href = url;
-            else window.open(url, "_blank");
-            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            // TAFSD-791: a real filename, so Save from the viewer isn't "unknown.pdf"
+            openPdfInTab(blob, pdfFilename("Student-Profile", student.gr_number || `CC-${student.cc ?? cc}`), win);
 
             api.post(`/v1/enrollments/${cc}/log-certificate-generation`, {
                 document_type: "Student Profile",

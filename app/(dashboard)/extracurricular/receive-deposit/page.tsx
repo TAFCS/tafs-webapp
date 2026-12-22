@@ -85,8 +85,8 @@ function EcReceiveDepositInner() {
         <div className="space-y-6 pb-12">
             <EcPageHeader
                 icon={HandCoins}
-                title="Receive Deposit"
-                description="Record money received against an extracurricular voucher, in full or in part, dated the day it was paid. These vouchers take no excess and are never paid from family credit or 1Bill."
+                title="EC Receive Deposit"
+                description="Record money received against an extracurricular voucher, in full or in part, dated the day it was paid. These vouchers take no excess and are never paid from family credit. Payments through UBL or 1Bill are recorded on their own."
             />
 
             <div className="flex gap-1.5" role="tablist" aria-label="Find by">
@@ -135,7 +135,7 @@ function EcReceiveDepositInner() {
                 <div className="space-y-6">
                     {mode === "voucher" && picked && (
                         <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                            {picked.full_name} · C.C. {picked.cc}
+                            {picked.full_name} · C.C. # {picked.cc}
                             {picked.class_name ? ` · ${picked.class_name}` : ""}
                         </p>
                     )}
@@ -143,7 +143,7 @@ function EcReceiveDepositInner() {
                         <h2 className="font-black text-zinc-900 dark:text-zinc-100">Can take a payment</h2>
                         {payable.length === 0 ? (
                             <p className="text-sm text-zinc-500 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 px-4 py-6 text-center">
-                                Nothing is open for this student. Issue a voucher on Single Voucher, or reissue an expired one.
+                                Nothing is open for this student. Issue a voucher on Single Voucher Issuance, or reissue an expired one.
                             </p>
                         ) : (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -322,7 +322,7 @@ function VoucherFinder({ onPick }: { onPick: (hit: EcVoucherSearchHit) => void }
                                 <div>
                                     <div className="text-sm font-semibold">{h.voucher_number}</div>
                                     <div className="text-xs text-zinc-500">
-                                        {h.full_name} · C.C. {h.student_id} · {h.class_name} · balance {ecRs(h.balance)}
+                                        {h.full_name} · C.C. # {h.student_id} · {h.class_name} · balance {ecRs(h.balance)}
                                     </div>
                                 </div>
                                 <EcStateBadge state={h.state} />

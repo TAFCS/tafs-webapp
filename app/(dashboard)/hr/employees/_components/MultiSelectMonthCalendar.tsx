@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { attendanceService } from "@/lib/attendance.service";
+import { todayPk } from "@/lib/report-url-params";
 
 interface Props {
   value: Set<string>;
@@ -32,8 +33,8 @@ function buildViewMonthOptions(): { value: string; label: string }[] {
 }
 
 export function MultiSelectMonthCalendar({ value, onChange, existingOverrideDates, employeeId }: Props) {
-  const [viewMonth, setViewMonth] = useState(() => new Date().toISOString().slice(0, 7));
-  const todayKey = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const [viewMonth, setViewMonth] = useState(() => todayPk().slice(0, 7));
+  const todayKey = useMemo(() => todayPk(), []);
   const viewMonthOptions = useMemo(() => buildViewMonthOptions(), []);
 
   const [dayTypes, setDayTypes] = useState<Map<string, { isWorkingDay: boolean; description: string | null }>>(new Map());

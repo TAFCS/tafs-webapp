@@ -219,7 +219,7 @@ export function PrintReportModal({ jobId, onClose }: { jobId: number; onClose: (
                                             <tr key={`${r.document_id}-${i}`} className="border-t border-zinc-100 dark:border-zinc-800/60 align-top">
                                                 <td className="py-2 px-3">
                                                     <div className="font-medium text-zinc-900 dark:text-zinc-100">{r.name}</div>
-                                                    {r.cc != null && <div className="text-xs text-zinc-500">C.C. {r.cc}</div>}
+                                                    {r.cc != null && <div className="text-xs text-zinc-500">C.C. # {r.cc}</div>}
                                                 </td>
                                                 <td className="py-2 px-3 text-xs">
                                                     {r.serial ? `#${r.serial} ` : ""}

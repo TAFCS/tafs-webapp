@@ -104,7 +104,7 @@ function friendlyField(field?: string | null) {
   if (field === "student.doa" || field === "doa") return "Date of Admission";
   if (field === "student.dob" || field === "dob") return "Date of Birth";
   if (field === "student.academic_year" || field === "academic_year") return "Academic Year";
-  if (field === "student.gr_number" || field === "gr_number") return "GR Number";
+  if (field === "student.gr_number" || field === "gr_number") return "G.R. #";
   return field
     .replace("student.", "")
     .replace("guardian.", "")

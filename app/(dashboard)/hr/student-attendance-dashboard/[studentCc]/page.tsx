@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { attendanceService, StudentTimeline, StudentTimelineSegmentType } from "@/lib/attendance.service";
 import { useStudentAttendanceAccess } from "@/hooks/use-student-attendance-access";
+import { todayPk } from "@/lib/report-url-params";
 
 // ── Segment styles ────────────────────────────────────────────────────────────
 
@@ -31,7 +32,7 @@ function isoDaysAgo(n: number) {
     return d.toISOString().slice(0, 10);
 }
 
-function todayIso() { return new Date().toISOString().slice(0, 10); }
+function todayIso() { return todayPk(); }
 
 function pct(value: string): number {
     if (value === "00:00") return 0;

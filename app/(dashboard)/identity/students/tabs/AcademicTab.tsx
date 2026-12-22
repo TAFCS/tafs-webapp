@@ -392,6 +392,10 @@ export function AcademicTab({ student, onReload, canEdit = false }: { student: a
                                 {student.date_of_admission ? new Date(student.date_of_admission).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }) : "N/A"}
                             </p>
                         </div>
+                        <div>
+                            <p className="text-[12px] font-bold text-zinc-400 uppercase tracking-tight">Academic Discipline</p>
+                            <p className="text-[14px] font-semibold text-zinc-800 dark:text-zinc-200 mt-1 uppercase">{student.discipline || "N/A"}</p>
+                        </div>
                     </div>
                 )}
             </div>

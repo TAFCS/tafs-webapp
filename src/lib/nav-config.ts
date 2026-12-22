@@ -1,17 +1,18 @@
 import {
-    Award,
+    Award, ChartNoAxesCombined, GraduationCap, BookOpenCheck,
     Users, UserPlus, ArrowLeftRight, UserCircle, Banknote, BadgePercent,
     Settings, Landmark, UserCog, ShieldCheck, LandPlot, BookOpen,
     LayoutGrid, TrendingUp, UserCheck, Contact, Tags, CalendarDays,
     FilePlus2, HandCoins, Printer, FileText, History, Layers,
     MessageSquare, Database, Briefcase, Clock, CalendarCheck,
-    CalendarClock, ClipboardList, ClipboardCheck, Bell,
+    CalendarClock, ClipboardList, Bell,
     Fingerprint, CreditCard, Wallet, Building2, Megaphone, ScrollText, ClipboardPlus,
-    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, FileCode2, UserX,
-    Trophy,
+    Shuffle, SlidersHorizontal, Network, Flag, FolderOpen, Bot, BookMarked, ListTree, FileCode2, UserX, Trophy, ListOrdered, NotebookPen, ClipboardPen,
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
+import { EXAMS_TILE, SUBJECTS_TILE, holdsAction } from "./exam-access";
+import { studentReportTabs } from "./student-report-tabs";
 import type { StaffUser } from "@/store/slices/authSlice";
 
 export interface NavItem {
@@ -30,6 +31,70 @@ export interface NavItem {
     group?: string;
     /** Shown to SUPER_ADMIN only, whatever the user's tiles say. */
     superAdminOnly?: boolean;
+}
+
+/**
+ * A folder tile: on a module page, every item in `group` collapses into this one
+ * tile, which opens `href`, a page listing those items. Not a tile in the access
+ * catalog: it shows when the user can see at least one item inside it.
+ */
+export interface NavFolder {
+    group: string;
+    module: string;
+    name: string;
+    description: string;
+    href: string;
+    icon: LucideIcon;
+}
+
+export const EC_FOLDER_GROUP = "Extracurricular Fees";
+
+export const NAV_FOLDERS: NavFolder[] = [
+    {
+        group: EC_FOLDER_GROUP,
+        module: "finance",
+        name: "EC Fees",
+        description: "Extracurricular fee types, class fee schedule, student overrides, vouchers, deposits and reports",
+        href: "/extracurricular",
+        icon: Trophy,
+    },
+];
+
+/**
+ * A module's items as its page and menus show them: each folder group replaced,
+ * where its first item stood, by one tile for the folder. Pass items already
+ * filtered for the user, so a folder with nothing visible inside never shows.
+ */
+export function collapseFolders(moduleId: string, items: NavItem[]): NavItem[] {
+    const out: NavItem[] = [];
+    const placed = new Set<string>();
+    for (const item of items) {
+        const folder = NAV_FOLDERS.find((f) => f.module === moduleId && f.group === item.group);
+        if (!folder) {
+            out.push(item);
+            continue;
+        }
+        if (placed.has(folder.group)) continue;
+        placed.add(folder.group);
+        out.push({ name: folder.name, description: folder.description, href: folder.href, icon: folder.icon, group: folder.group });
+    }
+    return out;
+}
+
+/** The items inside a folder, from modules already filtered for the user. */
+export function folderItems(folder: NavFolder, modules: NavModule[]): NavItem[] {
+    return modules.find((m) => m.id === folder.module)?.items.filter((i) => i.group === folder.group) ?? [];
+}
+
+/**
+ * The name to show for a tile in a list that mixes groups (the grant pickers):
+ * its label, plus its group when another tile in the module has the same label,
+ * so the academic and EC "Vouchers" can be told apart.
+ */
+export function tileLabelInModule(tile: Pick<AccessCatalogTile, "id" | "label" | "group">, moduleTiles: Pick<AccessCatalogTile, "id" | "label">[]): string {
+    const label = ecTileLabel(tile.label, tile.group);
+    const clash = moduleTiles.some((t) => t.id !== tile.id && t.label === label);
+    return clash && tile.group ? `${label} · ${tile.group}` : label;
 }
 
 export interface NavModule {
@@ -92,6 +157,7 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "student.section_allocation": SlidersHorizontal,
     "student.house_balancer": Shuffle,
     "student.exam_documents": ScrollText,
+    "student.admission_tests": ClipboardPen,
     "finance.financial_reports": FileText,
     "finance.class_fee_schedule": CalendarDays,
     "finance.student_overrides": UserCog,
@@ -112,6 +178,7 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "extracurricular.receive_deposit": HandCoins,
     "extracurricular.payment_history": History,
     "extracurricular.reports": FileText,
+    "extracurricular.ubl_order": ListOrdered,
     "communication.notice_board": Bell,
     "communication.support_tickets": MessageSquare,
     "communication.notification_templates": Bell,
@@ -144,6 +211,8 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "school-setup.sections": LayoutGrid,
     "school-setup.houses": Flag,
     "school-setup.segments": Layers,
+    "school-setup.subjects": ListTree,
+    "school-setup.exams": NotebookPen,
     "school-setup.special_categories": Award,
     "school-setup.section_allocation": SlidersHorizontal,
     "school-setup.house_balancer": Shuffle,
@@ -159,6 +228,37 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "system.ai_assistant": Bot,
     "system.mcp_docs": BookMarked,
     "system.api_docs": FileCode2,
+    "system.user_guide": BookOpen,
+};
+
+const studentReports: NavItem = {
+    id: "student.reports", name: "Student Reports", href: "/student-reports", icon: ChartNoAxesCombined,
+    description: "Strength, admissions, withdrawals, special categories, attendance and documents",
+};
+
+// Navigation shortcuts inherit their existing tile and action. They are never
+// separately grantable, so moving a page cannot silently grant new rights.
+const academicOwners: Record<string, { tile: string; action: string }> = {
+    "academics.student_subjects": { tile: SUBJECTS_TILE, action: "view" },
+    "academics.teacher_subjects": { tile: SUBJECTS_TILE, action: "view" },
+    "academics.marks": { tile: EXAMS_TILE, action: "marks.check" },
+    "academics.results": { tile: EXAMS_TILE, action: "results.view" },
+};
+
+const academics: NavModule = {
+    id: "academics", name: "Academics", icon: GraduationCap,
+    description: "Subjects, teaching assignments, exams, marks and results.",
+    color: "text-brand", bg: "bg-brand-tint", border: "border-line",
+    permissions: ["academic.subjects.view", "academic.exams.view", "hr.timetable.view", "hr.timetable.manage"],
+    items: [
+        { id: EXAMS_TILE, group: "Assessment", name: "Exams", description: "Class exams, papers and timetables", href: "/exams", icon: NotebookPen, permission: "academic.exams.view" },
+        { id: "academics.marks", group: "Assessment", name: "Marks", description: "Exam assignments and marks entry", href: "/exams/marks", icon: ClipboardPen },
+        { id: "academics.results", group: "Assessment", name: "Results", description: "Final marks by student and paper", href: "/exams/results", icon: BookOpenCheck },
+        { id: SUBJECTS_TILE, group: "Subjects and teaching", name: "Subjects", description: "Catalogue and class subject trees", href: "/subjects", icon: ListTree, permission: "academic.subjects.view" },
+        { id: "academics.student_subjects", group: "Subjects and teaching", name: "Student Subjects", description: "Electives and enrolment by student", href: "/subjects/students", icon: Users },
+        { id: "academics.teacher_subjects", group: "Subjects and teaching", name: "Teacher Subjects", description: "Who teaches each subject and section", href: "/subjects/teachers", icon: UserCheck },
+        { id: "attendance.teaching_groups", group: "Subjects and teaching", name: "Teaching Groups", description: "Subject groups and their students", href: "/hr/teaching-groups", icon: BookOpen, permissions: ["hr.timetable.view", "hr.timetable.manage"] },
+    ],
 };
 
 export const NAV_MODULES: NavModule[] = [
@@ -174,27 +274,30 @@ export const NAV_MODULES: NavModule[] = [
             "students.registration.view", "students.enrollment.view",
             "students.directory.view", "students.families.view",
             "academic.transfers.view", "academic.bulk_promote.execute",
-            "students.exam_documents.view",
+            "students.exam_documents.view", "students.admission_tests.view",
         ],
         items: [
             { id: "student.quick_registration", name: "Quick Registration", description: "Unconfirmed admission intake", href: "/identity/quick-registration", icon: ClipboardPlus, permission: "students.registration.view" },
             { id: "student.registration", name: "Registration", description: "New student intake", href: "/identity/register", icon: UserPlus, permission: "students.registration.view" },
             { id: "student.enrollments", name: "Enrollments", description: "Class and section assignment", href: "/enrollments", icon: UserCheck, permission: "students.enrollment.view" },
             { id: "student.directory", name: "Student Directory", description: "Search all students", href: "/identity/students", icon: Users, permission: "students.directory.view" },
+            studentReports,
             { id: "student.documents", name: "Student Documents", description: "Every document on a student, with old versions kept", href: "/identity/documents", icon: FolderOpen, permission: "students.directory.view" },
             { id: "student.families", name: "Families", description: "Guardian and contact info", href: "/families", icon: Contact, permission: "students.families.view" },
             { id: "student.parent_change_requests", name: "Parent Change Requests", description: "Profile update approvals", href: "/parent-change-requests", icon: ShieldCheck, permission: "students.families.view" },
             { id: "student.transfers", name: "Transfers", description: "Inter-school movements", href: "/transfers", icon: ArrowLeftRight, permission: "academic.transfers.view" },
             { id: "student.academic_actions", name: "Academic Actions", description: "Bulk promotions and actions", href: "/bulk-promote", icon: TrendingUp, permission: "academic.bulk_promote.execute" },
             { id: "student.section_allocation", name: "Section Allocation Rules", description: "Capacity and gender limits per campus/class/section", href: "/campuses/allocation-rules", icon: SlidersHorizontal, permission: "academic.campuses.view" },
+            { id: "student.admission_tests", name: "Admission Tests", description: "Book Saturday admission tests, record results and set each class's test", href: "/admission-tests", icon: ClipboardPen, permission: "students.admission_tests.view" },
             { id: "student.exam_documents", name: "Exam Documents", description: "Exam schedules, admit cards and statements of entry for students with dues cleared", href: "/exam-documents", icon: ScrollText, permission: "students.exam_documents.view" },
             { id: "student.house_balancer", name: "House Balancer", description: "Random evenly balanced house redistribution", href: "/house-balancer", icon: Shuffle, permission: "academic.campuses.view" },
         ],
     },
+    academics,
     {
         id: "finance",
         name: "Finance",
-        description: "Vouchers, payments, deposits, post-dated cheques and financial reports.",
+        description: "Vouchers, payments, deposits, post-dated cheques and financial reports, academic and extracurricular.",
         icon: Banknote,
         color: "text-emerald-600 dark:text-emerald-400",
         bg: "bg-emerald-50 dark:bg-emerald-950/40",
@@ -203,45 +306,37 @@ export const NAV_MODULES: NavModule[] = [
             "fee_admin.classwise_schedule.view", "fee_admin.studentwise_schedule.view",
             "finance.vouchers.view", "finance.vouchers.release", "finance.deposits.view", "system.analytics.view",
             "finance.family_credit.view",
-        ],
-        items: [
-            { id: "finance.financial_reports", name: "Financial Reports", description: "Fee heads (accrual), deposits (cash), a student x month fee matrix, and the defaulters list, with filters and exports", href: "/financial-reports", icon: FileText, permission: "system.analytics.view" },
-            { id: "finance.class_fee_schedule", name: "Class Fee Schedule", description: "Per-class fee configuration", href: "/classwise-fees-schedule", icon: CalendarDays, permission: "fee_admin.classwise_schedule.view" },
-            { id: "finance.student_overrides", name: "Student Overrides", description: "Individual fee adjustments", href: "/studentwise-fees", icon: UserCog, permission: "fee_admin.studentwise_schedule.view" },
-            { id: "finance.single_voucher", name: "Single Voucher Issuance", description: "Print individual fee slips", href: "/fee-challan", icon: Printer, permission: "finance.vouchers.view" },
-            { id: "finance.bulk_voucher", name: "Bulk Voucher Issuance", description: "Generate multiple vouchers", href: "/bulk-voucher", icon: FilePlus2, permission: "finance.vouchers.generate_bulk" },
-            { id: "finance.vouchers", name: "Vouchers", description: "All issued vouchers", href: "/vouchers", icon: CreditCard, permission: "finance.vouchers.view" },
-            { id: "finance.pending_release", name: "Pending Release", description: "Held vouchers awaiting parent visibility", href: "/pending-release", icon: Clock, permission: "finance.vouchers.release" },
-            { id: "finance.payment_history", name: "Payment History", description: "Payment transaction log", href: "/payment-history", icon: History, permission: "finance.vouchers.view" },
-            { id: "finance.receive_deposit", name: "Receive Deposit", description: "Record cash and cheque deposits", href: "/vouchers/deposit", icon: HandCoins, permission: "finance.deposits.record" },
-            { id: "finance.family_credit", name: "Family Credit", description: "Credit families hold from overpayments: balances, history, add, deduct, refund and move", href: "/family-credit", icon: Wallet, permission: "finance.family_credit.view" },
-            { id: "finance.postdated_cheques", name: "Post-dated Cheques", description: "Cheque tracking and alerts", href: "/postdated-cheques", icon: Clock, permission: "finance.postdated_cheques.view" },
-        ],
-    },
-    {
-        // TAFSD-605: extracurricular billing, kept apart from academic Finance.
-        id: "extracurricular",
-        name: "Extracurricular Fees",
-        description: "Extracurricular heads, class amounts, student charges, vouchers and payments, kept apart from academic fees.",
-        icon: Trophy,
-        color: "text-orange-600 dark:text-orange-400",
-        bg: "bg-orange-50 dark:bg-orange-950/40",
-        border: "border-orange-100 dark:border-orange-900/50",
-        permissions: [
             "extracurricular.fee_heads.view", "extracurricular.class_schedule.view", "extracurricular.student_charges.view",
             "extracurricular.single_voucher.view", "extracurricular.bulk_voucher.view", "extracurricular.vouchers.view",
             "extracurricular.receive_deposit.view", "extracurricular.payment_history.view", "extracurricular.reports.view",
+            "extracurricular.ubl_order.view",
         ],
         items: [
-            { id: "extracurricular.fee_heads", name: "Fee Heads", description: "Extracurricular heads: name, monthly or one-time, and the months they fall in", href: "/extracurricular/fee-heads", icon: Tags, permission: "extracurricular.fee_heads.view" },
-            { id: "extracurricular.class_schedule", name: "Class Amounts", description: "Each extracurricular head's amount per class and academic year", href: "/extracurricular/class-schedule", icon: CalendarDays, permission: "extracurricular.class_schedule.view" },
-            { id: "extracurricular.student_charges", name: "Student Charges", description: "What each student is charged for extracurricular heads, one by one or in bulk", href: "/extracurricular/student-charges", icon: UserCog, permission: "extracurricular.student_charges.view" },
-            { id: "extracurricular.single_voucher", name: "Single Voucher", description: "Issue one extracurricular voucher from a student's unissued charges", href: "/extracurricular/single-voucher", icon: Printer, permission: "extracurricular.single_voucher.view" },
-            { id: "extracurricular.bulk_voucher", name: "Bulk Voucher", description: "Issue extracurricular vouchers to many students at once and print them as one PDF", href: "/extracurricular/bulk-voucher", icon: FilePlus2, permission: "extracurricular.bulk_voucher.view" },
-            { id: "extracurricular.vouchers", name: "Vouchers", description: "Every extracurricular voucher: state, challans, reissue, waive, delete and export", href: "/extracurricular/vouchers", icon: CreditCard, permission: "extracurricular.vouchers.view" },
-            { id: "extracurricular.receive_deposit", name: "Receive Deposit", description: "Record full or partial payments against extracurricular vouchers", href: "/extracurricular/receive-deposit", icon: HandCoins, permission: "extracurricular.receive_deposit.view" },
-            { id: "extracurricular.payment_history", name: "Payment History", description: "A student's extracurricular vouchers and payments; reverse the latest payment", href: "/extracurricular/payment-history", icon: History, permission: "extracurricular.payment_history.view" },
-            { id: "extracurricular.reports", name: "Reports", description: "Extracurricular summary by head, outstanding and lapsed balances, and payments, with exports", href: "/extracurricular/reports", icon: FileText, permission: "extracurricular.reports.view" },
+            { id: "finance.financial_reports", group: "Academic Fees", name: "Financial Reports", description: "Fee heads (accrual), deposits (cash), a student x month fee matrix, and the defaulters list, with filters and exports", href: "/financial-reports", icon: FileText, permission: "system.analytics.view" },
+            { id: "finance.class_fee_schedule", group: "Academic Fees", name: "Class Fee Schedule", description: "Per-class fee configuration", href: "/classwise-fees-schedule", icon: CalendarDays, permission: "fee_admin.classwise_schedule.view" },
+            { id: "finance.student_overrides", group: "Academic Fees", name: "Student Overrides", description: "Individual fee adjustments", href: "/studentwise-fees", icon: UserCog, permission: "fee_admin.studentwise_schedule.view" },
+            { id: "finance.single_voucher", group: "Academic Fees", name: "Single Voucher Issuance", description: "Print individual fee slips", href: "/fee-challan", icon: Printer, permission: "finance.vouchers.view" },
+            { id: "finance.bulk_voucher", group: "Academic Fees", name: "Bulk Voucher Issuance", description: "Generate multiple vouchers", href: "/bulk-voucher", icon: FilePlus2, permission: "finance.vouchers.generate_bulk" },
+            { id: "finance.voucher_runs", group: "Academic Fees", name: "Voucher Runs", description: "Monthly issuance: hold vouchers for students with unpaid dues and issue them when they pay", href: "/voucher-runs", icon: CalendarClock, permission: "finance.voucher_runs.view" },
+            { id: "finance.vouchers", group: "Academic Fees", name: "Vouchers", description: "All issued vouchers", href: "/vouchers", icon: CreditCard, permission: "finance.vouchers.view" },
+            { id: "finance.pending_release", group: "Academic Fees", name: "Pending Release", description: "Held vouchers awaiting parent visibility", href: "/pending-release", icon: Clock, permission: "finance.vouchers.release" },
+            { id: "finance.payment_history", group: "Academic Fees", name: "Payment History", description: "Payment transaction log", href: "/payment-history", icon: History, permission: "finance.vouchers.view" },
+            { id: "finance.receive_deposit", group: "Academic Fees", name: "Receive Deposit", description: "Record cash and cheque deposits", href: "/vouchers/deposit", icon: HandCoins, permission: "finance.deposits.record" },
+            { id: "finance.family_credit", group: "Academic Fees", name: "Family Credit", description: "Credit families hold from overpayments: balances, history, add, deduct, refund and move", href: "/family-credit", icon: Wallet, permission: "finance.family_credit.view" },
+            { id: "finance.postdated_cheques", group: "Academic Fees", name: "Post-dated Cheques", description: "Cheque tracking and alerts", href: "/postdated-cheques", icon: Clock, permission: "finance.postdated_cheques.view" },
+            // TAFSD-689: Extracurricular Fees lives inside Finance, not as its own tab,
+            // behind one folder tile (NAV_FOLDERS). Names mirror their academic twins.
+            { id: "extracurricular.fee_heads", group: EC_FOLDER_GROUP, name: "EC Fee Types", description: "Extracurricular heads: name, monthly or one-time, and the months they fall in", href: "/extracurricular/fee-heads", icon: Tags, permission: "extracurricular.fee_heads.view" },
+            { id: "extracurricular.class_schedule", group: EC_FOLDER_GROUP, name: "EC Class Fee Schedule", description: "Each extracurricular head's amount per class and academic year", href: "/extracurricular/class-schedule", icon: CalendarDays, permission: "extracurricular.class_schedule.view" },
+            { id: "extracurricular.student_charges", group: EC_FOLDER_GROUP, name: "EC Student Overrides", description: "What each student is charged for extracurricular heads, one by one or in bulk", href: "/extracurricular/student-charges", icon: UserCog, permission: "extracurricular.student_charges.view" },
+            { id: "extracurricular.single_voucher", group: EC_FOLDER_GROUP, name: "EC Single Voucher Issuance", description: "Issue one extracurricular voucher from a student's unissued charges", href: "/extracurricular/single-voucher", icon: Printer, permission: "extracurricular.single_voucher.view" },
+            { id: "extracurricular.bulk_voucher", group: EC_FOLDER_GROUP, name: "EC Bulk Voucher Issuance", description: "Issue extracurricular vouchers to many students at once and print them as one PDF", href: "/extracurricular/bulk-voucher", icon: FilePlus2, permission: "extracurricular.bulk_voucher.view" },
+            { id: "extracurricular.vouchers", group: EC_FOLDER_GROUP, name: "EC Vouchers", description: "Every extracurricular voucher: state, challans, reissue, waive, delete and export", href: "/extracurricular/vouchers", icon: CreditCard, permission: "extracurricular.vouchers.view" },
+            { id: "extracurricular.receive_deposit", group: EC_FOLDER_GROUP, name: "EC Receive Deposit", description: "Record full or partial payments against extracurricular vouchers", href: "/extracurricular/receive-deposit", icon: HandCoins, permission: "extracurricular.receive_deposit.view" },
+            { id: "extracurricular.payment_history", group: EC_FOLDER_GROUP, name: "EC Payment History", description: "A student's extracurricular vouchers and payments; reverse the latest payment", href: "/extracurricular/payment-history", icon: History, permission: "extracurricular.payment_history.view" },
+            { id: "extracurricular.reports", group: EC_FOLDER_GROUP, name: "EC Financial Reports", description: "Extracurricular summary by head, outstanding and lapsed balances, and payments, with exports", href: "/extracurricular/reports", icon: FileText, permission: "extracurricular.reports.view" },
+            // TAFSD-697: super admins only (superAdminOnly in the manifest too).
+            { id: "extracurricular.ubl_order", group: EC_FOLDER_GROUP, name: "EC UBL Payment Order", description: "The order UBL collects a student's open extracurricular vouchers in, once school fees are clear", href: "/extracurricular/ubl-order", icon: ListOrdered, permission: "extracurricular.ubl_order.view", superAdminOnly: true },
         ],
     },
     {
@@ -303,7 +398,6 @@ export const NAV_MODULES: NavModule[] = [
             { id: "attendance.non_enrolled_check_ins", group: "Students", name: "Not Enrolled Check-ins", description: "Students who left, were expelled or graduated but still scan in on a biometric device", href: "/attendance/non-enrolled-check-ins", icon: UserX, permission: "attendance.non_enrolled_check_ins.view" },
             { id: "attendance.alevel_roll_call", group: "Students", name: "A-Level Roll Call", description: "A-level section marking", href: "/hr/roll-call", icon: ClipboardList, permissions: ["attendance.student.rollcall.mark", "attendance.student.rollcall.view"] },
             { id: "attendance.timetables", group: "Scheduling", name: "Timetables", description: "Weekly schedules and O/A-Level makeup reschedules", href: "/hr/timetables", icon: CalendarDays, permissions: ["hr.timetable.view", "hr.timetable.manage"] },
-            { id: "attendance.teaching_groups", group: "Scheduling", name: "Teaching Groups", description: "Subject classes and student subject enrollment", href: "/hr/teaching-groups", icon: BookOpen, permissions: ["hr.timetable.view", "hr.timetable.manage"] },
             { id: "attendance.saturday_schedules", group: "Scheduling", name: "Saturday Schedules", description: "Mandatory teacher Saturdays", href: "/hr/saturday-schedules", icon: CalendarDays, permission: "hr.policies.manage" },
             { id: "attendance.shift_overrides", group: "Scheduling", name: "Shift Overrides", description: "Override check-in/out time for a campus or segment on specific days", href: "/hr/shift-overrides", icon: CalendarClock, permission: "hr.policies.manage" },
             { id: "attendance.academic_calendar", group: "Scheduling", name: "Academic Calendar", description: "School year and events", href: "/hr/calendar", icon: CalendarDays, permission: "hr.policies.manage" },
@@ -346,7 +440,7 @@ export const NAV_MODULES: NavModule[] = [
         color: "text-zinc-600 dark:text-zinc-400",
         bg: "bg-zinc-50 dark:bg-zinc-900/60",
         border: "border-zinc-100 dark:border-zinc-800/60",
-        permissions: ["system.users.view", "system.permissions.manage", "system.backups.view", "system.ai_assistant.use", "system.mcp_docs.view", "system.api_docs.view"],
+        permissions: ["system.users.view", "system.permissions.manage", "system.backups.view", "system.ai_assistant.use", "system.mcp_docs.view", "system.api_docs.view", "system.guide.view"],
         items: [
             { id: "system.people_access", name: "People & Access", description: "Create people, job assignment and tile access", href: "/system/users", icon: UserCog, permission: "system.users.view" },
             { id: "system.access_packs", name: "Access Packs", description: "Reusable tile bundles layered on top of roles", href: "/system/permissions", icon: ShieldCheck, permission: "system.permissions.manage" },
@@ -356,15 +450,25 @@ export const NAV_MODULES: NavModule[] = [
             { id: "system.ai_assistant", name: "AI Assistant (MCP)", description: "Connect an AI assistant with your own access, through personal tokens", href: "/system/ai-assistant", icon: Bot, permission: "system.ai_assistant.use" },
             { id: "system.mcp_docs", name: "MCP Docs", description: "How to connect Claude or ChatGPT to TAFSync and what each assistant tool reads", href: "/system/mcp-docs", icon: BookMarked, permission: "system.mcp_docs.view" },
             { id: "system.api_docs", name: "API Docs", description: "How the attendance machines and UBL connect to TAFSync", href: "/system/api-docs", icon: FileCode2, permission: "system.api_docs.view" },
+            { id: "system.user_guide", name: "Guide", description: "The TAFSync user manual: browse it and download any section as an A4 PDF", href: "/system/guide", icon: BookOpen, permission: "system.guide.view" },
             { id: "system.developer_settings", name: "Developer Settings", description: "Technical configuration", href: "/admin/developer", icon: Settings, permission: "system.permissions.manage" },
         ],
     },
 ];
 
+/**
+ * TAFSD-689: an EC tile reads "EC Fee Types", "EC Vouchers", ... wherever it is
+ * shown. The backend's labels carry the prefix; this keeps it even when the
+ * catalog comes from a backend that predates it, and never doubles it.
+ */
+export function ecTileLabel(label: string, group: string | null | undefined): string {
+    return group === EC_FOLDER_GROUP && !/^EC\s/.test(label) ? `EC ${label}` : label;
+}
+
 export function catalogTileToNavItem(tile: AccessCatalogTile): NavItem {
     return {
         id: tile.id,
-        name: tile.label,
+        name: ecTileLabel(tile.label, tile.group),
         description: tile.description,
         href: tile.href,
         icon: TILE_ICONS[tile.id] ?? LayoutGrid,
@@ -375,31 +479,60 @@ export function catalogTileToNavItem(tile: AccessCatalogTile): NavItem {
     };
 }
 
+function withAcademics(catalog: AccessCatalog) {
+    // Keep the original grant IDs and support both the old catalog and new grouping.
+    const moved = new Set([SUBJECTS_TILE, EXAMS_TILE, "attendance.teaching_groups"]);
+    const academicTiles = catalog.modules.flatMap(m => m.tiles)
+        .filter(t => moved.has(t.id))
+        .map(t => ({
+            ...t, module: academics.id, group: null,
+            actions: t.id === EXAMS_TILE ? t.actions?.filter(a => a.id !== "marks.assign") : t.actions,
+        }));
+    const modules = catalog.modules.map(m => ({ ...m, tiles: m.tiles.filter(t => !moved.has(t.id)) }));
+    const existing = modules.find(m => m.id === academics.id);
+    if (existing) existing.tiles.push(...academicTiles);
+    else if (academicTiles.length) modules.push({ id: academics.id, tiles: academicTiles });
+    return modules;
+}
+
 /**
  * The catalog as the grant pickers (People & Access, Access Packs) should show
  * it: without super-admin-only tiles, which the backend refuses to grant.
  */
 export function grantableCatalogModules(catalog: AccessCatalog | null | undefined): AccessCatalog["modules"] {
-    return (catalog?.modules ?? []).map((m) => ({ ...m, tiles: m.tiles.filter((t) => !t.super_admin_only) }));
+    return (catalog ? withAcademics(catalog) : []).map((m) => ({ ...m, tiles: m.tiles.filter((t) => !t.super_admin_only) }));
 }
 
 /** Overlay live catalog tiles onto module metadata. Falls back to checked-in items. */
 export function mergeNavModules(catalog: AccessCatalog | null | undefined): NavModule[] {
     if (!catalog?.modules?.length) return NAV_MODULES;
-    const tilesByModule = new Map(catalog.modules.map((m) => [m.id, m.tiles]));
+    const tilesByModule = new Map(withAcademics(catalog).map((m) => [m.id, m.tiles]));
     return NAV_MODULES.map((mod) => {
         const tiles = tilesByModule.get(mod.id);
-        if (!tiles) return { ...mod, items: [] };
-        return { ...mod, items: tiles.map(catalogTileToNavItem) };
+        if (mod.id === academics.id) {
+            const present = new Set(tiles?.map(t => t.id));
+            return { ...mod, items: mod.items.filter(item => present.has(academicOwners[item.id!]?.tile ?? item.id!)) };
+        }
+        const items = (tiles ?? []).map(catalogTileToNavItem);
+        // The catalog contains grants. Like a folder, the reports tile groups
+        // those grants for navigation only, never for the grant pickers.
+        if (mod.id === "student" && !items.some((i) => i.id === studentReports.id)) {
+            items.splice(items.findIndex((i) => i.id === "student.directory") + 1, 0, studentReports);
+        }
+        return { ...mod, items };
     });
 }
 
 export function isTileVisible(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
     item: NavItem,
     tileIdSet?: Set<string>,
 ): boolean {
     if (!user) return false;
+    const owner = item.id && academicOwners[item.id];
+    if (owner) return holdsAction(user, owner.tile, "view") && holdsAction(user, owner.tile, owner.action);
+    if (item.id === EXAMS_TILE) return holdsAction(user, EXAMS_TILE, "view");
+    if (item.id === studentReports.id) return studentReportTabs(user).length > 0;
     // Developer Settings stays super-admin-only. ZK Device Logs used to be here too,
     // which hid it from anyone a super admin delegated the tile to; it now follows
     // the tile like every other (a super admin still always sees it).
@@ -429,7 +562,7 @@ export function isTileVisible(
 }
 
 export function visibleModulesForUser(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
     modules: NavModule[] = NAV_MODULES,
 ): NavModule[] {
     if (!user) return [];
@@ -469,7 +602,7 @@ export function tileIdsForPath(pathname: string, modules: NavModule[]): string[]
  * the menu; this stops the page opening when its URL is typed directly.
  */
 export function canOpenPath(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
     pathname: string,
     modules: NavModule[],
 ): boolean {
@@ -486,5 +619,6 @@ export function canOpenPath(
 export function hrefToModuleId(modules: NavModule[]): Record<string, string> {
     const map: Record<string, string> = {};
     modules.forEach((m) => m.items.forEach((item) => { map[item.href] = m.id; }));
+    NAV_FOLDERS.forEach((f) => { map[f.href] = f.module; });
     return map;
 }

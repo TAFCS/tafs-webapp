@@ -43,8 +43,8 @@ interface ColumnDef {
 
 const COLUMNS: ColumnDef[] = [
     { id: "student_full_name", label: "Student Name", isDefault: true },
-    { id: "gr_number", label: "G.R. Number", isDefault: true },
-    { id: "cc_number", label: "Computer Code", isDefault: true },
+    { id: "gr_number", label: "G.R. #", isDefault: true },
+    { id: "cc_number", label: "C.C. #", isDefault: true },
     { id: "campus", label: "Campus / Branch", isDefault: true },
     { id: "grade_and_section", label: "Grade & Section", isDefault: true },
     { id: "primary_guardian_name", label: "Primary Guardian Name", isDefault: true },
@@ -59,7 +59,7 @@ const COLUMNS: ColumnDef[] = [
     { id: "primary_guardian_cnic", label: "Guardian CNIC", isDefault: false },
     { id: "date_of_admission", label: "Date of Admission", isDefault: false },
     { id: "date_of_birth", label: "Date of Birth", isDefault: false },
-    { id: "registration_number", label: "Computer Code", isDefault: false },
+    { id: "registration_number", label: "C.C. #", isDefault: false },
     { id: "house_and_color", label: "House & Color", isDefault: false },
     { id: "residential_address", label: "Address", isDefault: false },
     { id: "father_name", label: "Father's Name", isDefault: false },
@@ -258,7 +258,7 @@ export function StudentDataTable() {
 
         const studentName = student.student_full_name || `Student #${studentId}`;
         const confirmed = window.confirm(
-            `Reinstate ${studentName}? They resume their existing class, section, house and GR.\n\nTo readmit them into a new placement instead, open their profile and change the status there.`,
+            `Reinstate ${studentName}? They resume their existing class, section, house and G.R. #.\n\nTo readmit them into a new placement instead, open their profile and change the status there.`,
         );
         if (!confirmed) return;
 
@@ -284,7 +284,7 @@ export function StudentDataTable() {
 
         const studentName = student.student_full_name || `Student #${studentId}`;
         const confirmed = window.confirm(
-            `Reinstate ${studentName}? They resume their existing class, section, house and GR.\n\nTo readmit them into a new placement instead, open their profile and change the status there.`,
+            `Reinstate ${studentName}? They resume their existing class, section, house and G.R. #.\n\nTo readmit them into a new placement instead, open their profile and change the status there.`,
         );
         if (!confirmed) return;
 
@@ -314,7 +314,7 @@ export function StudentDataTable() {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
                     <input
                         type="text"
-                        placeholder="Search name, CC, GR, B-form, parent name, CNIC or phone, family…"
+                        placeholder="Search name, C.C. #, G.R. #, B-form, parent name, CNIC or phone, family…"
                         value={searchQuery}
                         onChange={e => { setSearchQuery(e.target.value); setPage(1); }}
                         className="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-sm"
@@ -560,12 +560,12 @@ export function StudentDataTable() {
                                                     </button>
                                                     <div className="flex items-center gap-2 mt-1 flex-wrap">
                                                         {student.gr_number && (
-                                                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">GR: {student.gr_number}</span>
+                                                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">G.R. # {student.gr_number}</span>
                                                         )}
                                                         {student.cc_number && (
                                                             <>
                                                                 <span className="w-0.5 h-0.5 rounded-full bg-zinc-300 inline-block" />
-                                                                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">CC: {student.cc_number}</span>
+                                                                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">C.C. # {student.cc_number}</span>
                                                             </>
                                                         )}
                                                         {student.siblings && student.siblings.length > 0 && (

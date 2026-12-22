@@ -1,16 +1,17 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, FileText, Info, LayoutDashboard, Loader2, Search, Sigma, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, LayoutDashboard, Loader2, Search, Sigma, X } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { studentsService, type SimpleStudentSearchResult } from "@/lib/students.service";
 import { StudentMatchReason, STUDENT_SEARCH_PLACEHOLDER } from "@/components/students/StudentMatchReason";
 import { useAuthState } from "@/context/AuthContext";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { toggleId } from "@/components/filters/filter-params";
+import { choices, fieldFilter } from "@/components/reports/report-toolbar";
+import { FinancialHeader } from "../_components/report-tabs";
 import { STUDENT_FILTER_SCHEMA, studentFilterParams, todayPk, type Schema } from "@/lib/report-url-params";
-import { ReportFilterBar, ExportButton } from "../_components/report-filter-bar";
+import { ReportFilterBar, ExportButton, DateRange } from "../_components/report-filter-bar";
+import { DEFAULTER_CRITERIA_SCHEMA, NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
@@ -27,14 +28,14 @@ const FEE_STATUSES = [
 ] as const;
 
 const STATUS_LEGEND = [
-  { status: "NOT_ISSUED", label: "Not issued", dot: "bg-zinc-300 dark:bg-zinc-600", hint: "scheduled but not yet put on a voucher" },
-  { status: "ISSUED", label: "Issued", dot: "bg-blue-500", hint: "billed on a voucher, still unpaid" },
-  { status: "PAID", label: "Paid", dot: "bg-emerald-500", hint: "fully paid" },
+  { status: "NOT_ISSUED", label: "Not issued", dot: "bg-line-strong", hint: "scheduled but not yet put on a voucher" },
+  { status: "ISSUED", label: "Issued", dot: "bg-brand", hint: "billed on a voucher, still unpaid" },
+  { status: "PAID", label: "Paid", dot: "bg-ok", hint: "fully paid" },
 ] as const;
 
 const STATUS_LEGEND_SECONDARY = [
-  { status: "PARTIALLY_PAID", label: "Partially paid", dot: "bg-amber-500" },
-  { status: "DISCOUNT", label: "Discount", dot: "bg-violet-500" },
+  { status: "PARTIALLY_PAID", label: "Partially paid", dot: "bg-warn" },
+  { status: "DISCOUNT", label: "Discount", dot: "bg-brand-ink" },
 ] as const;
 
 const ALL_STATUS_DOTS = [
@@ -101,7 +102,7 @@ type MatrixStatistics = {
 type StudentSearchResult = SimpleStudentSearchResult;
 
 function statusDotClass(status: string): string {
-  return ALL_STATUS_DOTS.find((s) => s.status === status)?.dot ?? "bg-zinc-300 dark:bg-zinc-600";
+  return ALL_STATUS_DOTS.find((s) => s.status === status)?.dot ?? "bg-line-strong";
 }
 
 function formatMode(mode: number[]): string {
@@ -129,6 +130,8 @@ const FEE_MATRIX_SCHEMA = {
   to: { kind: "text" },
   fee_status: { kind: "list", allowed: FEE_STATUSES.map((s) => s.id) },
   cc: { kind: "text" },
+  // TAFSD-813: the Defaulters filters: who is behind, and by how much.
+  ...DEFAULTER_CRITERIA_SCHEMA,
 } as const satisfies Schema;
 
 export default function FeeMatrixReportPage() {
@@ -153,7 +156,7 @@ function FeeMatrixReport() {
   const selectedCc = /^\d+$/.test(f.cc) ? Number(f.cc) : null;
   const setSelectedCc = (cc: number | null) => set({ cc: cc == null ? "" : String(cc) });
 
-  const [searchQuery, setSearchQuery] = useState(() => (selectedCc != null ? `CC: ${selectedCc}` : ""));
+  const [searchQuery, setSearchQuery] = useState(() => (selectedCc != null ? `C.C. # ${selectedCc}` : ""));
   const [searchResults, setSearchResults] = useState<StudentSearchResult[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
@@ -187,7 +190,7 @@ function FeeMatrixReport() {
       if (selectedCc != null) setSelectedCc(null);
       return;
     }
-    if (searchQuery.includes("CC:")) return;
+    if (searchQuery.includes("C.C. #")) return;
 
     setIsSearching(true);
     const timer = setTimeout(async () => {
@@ -205,7 +208,7 @@ function FeeMatrixReport() {
   }, [searchQuery]);
 
   const handleSelectStudent = (s: StudentSearchResult) => {
-    setSearchQuery(`${s.full_name ?? ""} (CC: ${s.cc})`);
+    setSearchQuery(`${s.full_name ?? ""} (C.C. # ${s.cc})`);
     setSelectedCc(s.cc);
     setShowSearchDropdown(false);
   };
@@ -222,6 +225,7 @@ function FeeMatrixReport() {
     to_month: toMonth,
     cc: selectedCc ?? undefined,
     status: f.fee_status.length ? f.fee_status.join(",") : undefined,
+    ...defaulterCriteriaParams(f),
   }), [f, fromMonth, toMonth, selectedCc]);
 
   useEffect(() => {
@@ -292,9 +296,9 @@ function FeeMatrixReport() {
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
-        <LayoutDashboard className="h-12 w-12 text-zinc-300 mb-4" />
-        <h2 className="text-xl font-bold text-zinc-800 dark:text-zinc-100">Access Restricted</h2>
-        <p className="text-zinc-500 mt-2 max-w-md">
+        <LayoutDashboard className="h-12 w-12 text-ink-3 mb-4" />
+        <h2 className="text-xl font-semibold text-ink">Access restricted</h2>
+        <p className="text-ink-3 mt-2 max-w-md">
           You do not have permission to view financial reports.
         </p>
       </div>
@@ -306,27 +310,18 @@ function FeeMatrixReport() {
     : "";
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight font-outfit">
-            Fee Matrix
-          </h1>
-          <p className="text-sm font-medium text-zinc-400 mt-1">
-            One row per student, one column per month — heads placed by target month. Discounts are netted in as negative cells; late payment surcharges are excluded.
-          </p>
-        </div>
-      </div>
+    <div className="min-w-0 space-y-5">
+      <FinancialHeader title="Fee matrix" subtitle="Compare monthly fees for each student, including discounts and excluding late payment surcharges." />
 
-      <div className={`flex items-start gap-3 rounded-2xl p-4 text-sm border ${
+      <div className={`flex items-start gap-3 rounded-xl p-4 text-sm border ${
         rangeValid
-          ? "bg-blue-50 border-blue-100 text-blue-900 dark:bg-blue-950/20 dark:border-blue-900/30 dark:text-blue-200"
-          : "bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/20 dark:border-rose-900/40 dark:text-rose-200"
+          ? "bg-brand-tint border-brand/20 text-brand"
+          : "bg-bad-tint border-bad/20 text-bad"
       }`}>
         <Info className="h-5 w-5 flex-shrink-0 mt-0.5" />
         {rangeValid ? (
           <p>
-            Each head is placed by its own target month — resolved to a real calendar month using the term it was written under (Apr-Mar for classes VI-X, Aug-Jul for everyone else), not a fixed assumption. Discount heads appear as negative-amount cells (violet dot, see legend) and net into row/column/grand totals and the statistics below, which cover every student matching the filters, not just the rows on this page.
+            Fees follow each class’s term dates (April to March for VI–X, August to July for other classes). Discounts reduce the row, column and grand totals. Statistics include every matching student across all pages.
           </p>
         ) : (
           <p>From month must be on or before to month.</p>
@@ -336,92 +331,61 @@ function FeeMatrixReport() {
       <ReportFilterBar
         values={f}
         set={set}
-        period={
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-200 ml-1">Fee months</span>
-            <div className="flex flex-wrap items-end gap-2">
-              {([
-                ["From", fromMonth, "from"],
-                ["To", toMonth, "to"],
-              ] as const).map(([label, value, key]) => (
-                <label key={key} className="flex flex-col gap-1.5">
-                  <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400 ml-1">{label}</span>
-                  <input
-                    type="month"
-                    value={value}
-                    onChange={(e) => set({ [key]: e.target.value })}
-                    className="h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400"
-                  />
-                </label>
-              ))}
-            </div>
-          </div>
-        }
-        who={
-          <>
-            <div className="min-w-[180px]">
-              <FilterDropdown
-                label="Fee status"
-                icon={FileText}
-                value={f.fee_status}
-                options={FEE_STATUSES.map((s) => ({ id: s.id, label: s.label }))}
-                placeholder="All statuses"
-                onToggle={(id) => set({ fee_status: toggleId(f.fee_status, id) })}
-                onSetValue={(ids) => set({ fee_status: ids })}
-                onClear={() => set({ fee_status: [] })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5 relative" ref={searchDropdownRef}>
-              <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
-                <Search className="h-3 w-3" /> Student
-              </label>
-              <div className="relative w-64">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
+        period={<DateRange label="Fee months" type="month" from={fromMonth} to={toMonth} onChange={({ from, to }) => set({ from, to })} />}
+        filters={[
+          choices("Fee status", f.fee_status, FEE_STATUSES.map(({ id, label }) => ({ id, label })), (fee_status) => set({ fee_status }), "All statuses"),
+          fieldFilter("Student", selectedCc == null ? "" : String(selectedCc), clearStudent),
+          ...defaulterCriteriaFilters({ idPrefix: "fee-matrix-defaulters", values: f, set, today: todayPk() }),
+        ]}
+        search={
+            <div className="relative w-full sm:max-w-[340px]" ref={searchDropdownRef}>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3" />
                 <input
                   type="text"
+                  aria-label="Student"
+                  onKeyDown={(e) => { if (e.key === "Escape") setShowSearchDropdown(false); }}
                   placeholder={STUDENT_SEARCH_PLACEHOLDER}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-11 pl-9 pr-9 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/10 focus:border-primary/40 transition-all placeholder:text-zinc-400"
+                  className="w-full h-9 pl-9 pr-9 text-[13px] rounded-full bg-fill text-ink focus:outline-none focus:ring-2 focus:ring-brand"
                 />
                 {searchQuery && (
-                  <button type="button" onClick={clearStudent} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-zinc-500 transition-colors">
+                  <button type="button" aria-label="Clear student" onClick={clearStudent} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink-3 transition-colors">
                     <X className="h-4 w-4" />
                   </button>
                 )}
                 {isSearching && (
                   <div className="absolute right-9 top-1/2 -translate-y-1/2 pointer-events-none">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
                   </div>
                 )}
               </div>
               {showSearchDropdown && searchResults.length > 0 && (
-                <div className="absolute z-50 top-full mt-1 w-64 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden">
+                <div className="absolute z-50 top-full mt-1 w-64 bg-canvas border border-line rounded-xl shadow-window overflow-hidden">
                   <div className="max-h-64 overflow-y-auto p-2">
                     {searchResults.map((s) => (
                       <button
                         key={s.cc}
                         type="button"
                         onClick={() => handleSelectStudent(s)}
-                        className="w-full flex items-center justify-between px-3 min-h-12 py-1.5 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all group"
+                        className="w-full flex items-center justify-between px-3 min-h-12 py-1.5 rounded-xl hover:bg-sunken transition-colors group"
                       >
                         <div className="flex flex-col items-start text-left min-w-0">
-                          <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{s.full_name}</span>
-                          <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">GR: {s.gr_number || "N/A"}</span>
+                          <span className="text-[13px] font-semibold text-ink group-hover:text-brand transition-colors">{s.full_name}</span>
+                          <span className="text-xs font-medium text-ink-3">G.R. # {s.gr_number || "N/A"}</span>
                           <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
                         </div>
-                        <span className="text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-2.5 py-1 rounded-full group-hover:bg-primary group-hover:text-white transition-all">{s.cc}</span>
+                        <span className="text-xs font-semibold bg-fill text-ink-2 px-2.5 py-1 rounded-full group-hover:bg-brand group-hover:text-white transition-colors">{s.cc}</span>
                       </button>
                     ))}
                   </div>
                 </div>
               )}
             </div>
-          </>
         }
-        whoActive={f.fee_status.length > 0 || selectedCc != null}
         onClear={() => {
-          set({ fee_status: [] });
+          set({ fee_status: [], ...NO_DEFAULTER_CRITERIA });
           clearStudent();
         }}
         exportSlot={
@@ -434,24 +398,24 @@ function FeeMatrixReport() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <TotalTile label="Students" value={(totals?.student_count ?? 0).toLocaleString()} />
         <TotalTile label="Grand total" value={formatRs(totals?.grand_total)} accent />
         <TotalTile label="Range" value={rangeLabel || "—"} sub={`${columns.length} month${columns.length === 1 ? "" : "s"}`} />
       </div>
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-4 space-y-2">
-        <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Cell status legend</p>
+      <div className="bg-canvas border border-line rounded-xl p-4 space-y-2">
+        <p className="text-xs font-medium text-ink-3">Cell status legend</p>
         <div className="flex flex-col gap-1.5">
           {STATUS_LEGEND.map((s) => (
             <div key={s.status} className="flex items-center gap-2 text-sm">
               <span className={`h-2.5 w-2.5 rounded-full flex-shrink-0 ${s.dot}`} />
-              <span className="font-semibold text-zinc-700 dark:text-zinc-200">{s.label}</span>
-              <span className="text-zinc-400">— {s.hint}</span>
+              <span className="font-semibold text-ink-2">{s.label}</span>
+              <span className="text-ink-3">— {s.hint}</span>
             </div>
           ))}
         </div>
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs text-ink-3">
           {STATUS_LEGEND_SECONDARY.map((s, i) => (
             <span key={s.status} className="inline-flex items-center gap-1.5 mr-3">
               <span className={`h-1.5 w-1.5 rounded-full inline-block ${s.dot}`} />
@@ -464,20 +428,20 @@ function FeeMatrixReport() {
       </div>
 
       {statistics && (
-        <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] overflow-hidden">
+        <div className="overflow-hidden rounded-xl border border-line bg-canvas">
           <button
             type="button"
             onClick={() => setShowStats((v) => !v)}
             className="w-full flex items-center justify-between px-6 py-4"
           >
-            <span className="flex items-center gap-2 text-sm font-bold text-zinc-700 dark:text-zinc-300">
-              <Sigma className="h-4 w-4 text-zinc-400" /> Statistics for the current filters
+            <span className="flex items-center gap-2 text-sm font-semibold text-ink-2">
+              <Sigma className="h-4 w-4 text-ink-3" /> Statistics for the current filters
             </span>
-            {showStats ? <ChevronUp className="h-4 w-4 text-zinc-400" /> : <ChevronDown className="h-4 w-4 text-zinc-400" />}
+            {showStats ? <ChevronUp className="h-4 w-4 text-ink-3" /> : <ChevronDown className="h-4 w-4 text-ink-3" />}
           </button>
           {showStats && (
             <div className="px-6 pb-6 space-y-5">
-              <p className="text-[11px] text-zinc-400 font-medium">
+              <p className="text-xs text-ink-3 font-medium">
                 Computed across every student and head matching the filters above — not just the rows on this page. Variance and standard deviation are given both ways: population (n) and sample (n-1).
                 {statistics.truncated && " The underlying head list was capped for this computation, so these figures may undercount an unusually large filtered set."}
               </p>
@@ -486,13 +450,13 @@ function FeeMatrixReport() {
                 <DistributionCard title="Individual fee amounts (all heads)" stats={statistics.fee_amounts} />
               </div>
               <div>
-                <p className="text-[11px] font-black uppercase tracking-widest text-zinc-400 mb-2">Variation by fee type</p>
-                <div className="overflow-auto rounded-2xl border border-zinc-200 dark:border-zinc-800">
-                  <table className="w-full border-collapse text-sm">
-                    <thead className="bg-zinc-50 dark:bg-zinc-900/60 border-b border-zinc-200 dark:border-zinc-800">
+                <p className="text-xs font-medium text-ink-3 mb-2">Variation by fee type</p>
+                <div className="overflow-auto rounded-xl border border-line">
+                  <table className="w-full border-collapse text-[13px] tabular-nums">
+                    <thead className="bg-sunken border-b border-line">
                       <tr>
                         {["Fee type", "Count", "Sum", "Mean", "Median", "Mode", "Min", "Max", "Var (pop)", "Var (sample)", "SD (pop)", "SD (sample)"].map((h, i) => (
-                          <th key={h} className={`px-3 py-2 text-[10px] font-black uppercase tracking-widest text-zinc-400 whitespace-nowrap ${i === 0 ? "text-left" : "text-right"}`}>
+                          <th key={h} className={`px-3 py-2 text-xs font-medium text-ink-3 whitespace-nowrap ${i === 0 ? "text-left" : "text-right"}`}>
                             {h}
                           </th>
                         ))}
@@ -500,8 +464,8 @@ function FeeMatrixReport() {
                     </thead>
                     <tbody>
                       {statistics.by_fee_type.map((row) => (
-                        <tr key={row.fee_type_id} className="border-t border-zinc-100 dark:border-zinc-800">
-                          <td className="px-3 py-2 font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{row.fee_type}</td>
+                        <tr key={row.fee_type_id} className="border-t border-line">
+                          <td className="px-3 py-2 font-semibold text-ink whitespace-nowrap">{row.fee_type}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{row.count.toLocaleString()}</td>
                           <td className="px-3 py-2 text-right tabular-nums font-semibold">{formatRs(row.sum)}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{formatRs(row.mean)}</td>
@@ -517,7 +481,7 @@ function FeeMatrixReport() {
                       ))}
                       {statistics.by_fee_type.length === 0 && (
                         <tr>
-                          <td colSpan={12} className="px-3 py-6 text-center text-zinc-400">No heads match these filters.</td>
+                          <td colSpan={12} className="px-3 py-6 text-center text-ink-3">No heads match these filters.</td>
                         </tr>
                       )}
                     </tbody>
@@ -529,57 +493,57 @@ function FeeMatrixReport() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
-          <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+        <div className="px-6 py-4 border-b border-line">
+          <span className="text-sm font-semibold text-ink-2">
             {isLoading ? "Loading…" : `${(pagination?.total ?? 0).toLocaleString()} students`}
           </span>
         </div>
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-            <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Fetching matrix…</p>
+            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
+            <p className="text-xs font-medium text-ink-3">Fetching matrix…</p>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-zinc-400">No students match these filters.</div>
+          <div className="py-24 text-center text-sm text-ink-3">No students match these filters.</div>
         ) : (
           <div className="overflow-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
+            <table className="w-full border-collapse text-[13px] tabular-nums">
+              <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
                 <tr>
-                  {["CC", "GR", "Name", "Campus", "Class", "Section"].map((h) => (
-                    <th key={h} className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-left whitespace-nowrap">
+                  {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section"].map((h) => (
+                    <th key={h} className="px-4 py-3 text-xs font-medium text-ink-3 text-left whitespace-nowrap">
                       {h}
                     </th>
                   ))}
                   {columns.map((col) => (
-                    <th key={`${col.year}-${col.month}`} className="px-3 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-right whitespace-nowrap">
+                    <th key={`${col.year}-${col.month}`} className="px-3 py-3 text-xs font-medium text-ink-3 text-right whitespace-nowrap">
                       {col.label}
                     </th>
                   ))}
-                  <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-400 text-right whitespace-nowrap">
+                  <th className="px-4 py-3 text-xs font-medium text-ink-3 text-right whitespace-nowrap">
                     Total
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((row) => (
-                  <tr key={row.cc} className="border-t border-zinc-100 dark:border-zinc-800 align-top">
-                    <td className="px-4 py-3 font-bold text-zinc-700 dark:text-zinc-200 whitespace-nowrap">{row.cc}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.gr_number ?? "—"}</td>
-                    <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{row.student_name}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.campus}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.class_name}</td>
-                    <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{row.section}</td>
+                  <tr key={row.cc} className="border-t border-line align-top">
+                    <td className="px-4 py-3 font-semibold text-ink-2 whitespace-nowrap">{row.cc}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.gr_number ?? "—"}</td>
+                    <td className="px-4 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.campus}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.class_name}</td>
+                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.section}</td>
                     {row.cells.map((cell, idx) => (
                       <td key={idx} className="px-3 py-3 text-right min-w-[110px]">
                         {cell.length === 0 ? (
-                          <span className="text-zinc-300 dark:text-zinc-700">—</span>
+                          <span className="text-ink-3">—</span>
                         ) : (
                           <div className="flex flex-col gap-1 items-end">
                             {cell.map((head) => (
                               <div key={head.id} className="flex items-center gap-1.5 justify-end">
-                                <span className="text-[10px] text-zinc-400 truncate max-w-[90px]" title={head.fee_type}>
+                                <span className="text-xs text-ink-3 truncate max-w-[90px]" title={head.fee_type}>
                                   {head.fee_type}
                                 </span>
                                 <span className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${statusDotClass(head.status)}`} />
@@ -590,21 +554,21 @@ function FeeMatrixReport() {
                         )}
                       </td>
                     ))}
-                    <td className="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap">{formatRs(row.row_total)}</td>
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap">{formatRs(row.row_total)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t-2 border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
-                  <td colSpan={6} className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                <tr className="border-t-2 border-line bg-sunken">
+                  <td colSpan={6} className="px-4 py-3 text-xs font-medium text-ink-3">
                     Total (all filtered students)
                   </td>
                   {(totals?.column_totals ?? columns.map(() => 0)).map((value, idx) => (
-                    <td key={idx} className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
+                    <td key={idx} className="px-3 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                       {formatRs(value)}
                     </td>
                   ))}
-                  <td className="px-4 py-3 text-right font-black tabular-nums whitespace-nowrap">
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                     {formatRs(totals?.grand_total)}
                   </td>
                 </tr>
@@ -639,13 +603,13 @@ function DistributionCard({ title, stats }: { title: string; stats: Distribution
     ["Std deviation (sample)", formatRs(stats.stddev_sample)],
   ];
   return (
-    <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4">
-      <p className="text-[11px] font-black uppercase tracking-widest text-zinc-500 mb-3">{title}</p>
+    <div className="rounded-xl border border-line p-4">
+      <p className="text-xs font-medium text-ink-3 mb-3">{title}</p>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-xs text-zinc-400 font-medium">{label}</dt>
-            <dd className="text-xs font-bold text-zinc-800 dark:text-zinc-100 text-right tabular-nums">{value}</dd>
+            <dt className="text-xs text-ink-3 font-medium">{label}</dt>
+            <dd className="text-xs font-semibold text-ink text-right tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>

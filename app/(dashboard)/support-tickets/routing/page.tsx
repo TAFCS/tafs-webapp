@@ -338,7 +338,7 @@ function StudentPicker({
           <span className="font-bold text-zinc-900 dark:text-zinc-50">{value.full_name}</span>
           <span className="text-zinc-500 dark:text-zinc-400">
             {" "}
-            · CC {value.cc} · {value.campuses?.campus_name} · {value.classes?.description}
+            · C.C. # {value.cc} · {value.campuses?.campus_name} · {value.classes?.description}
           </span>
         </div>
         <button className={ghostBtn} onClick={() => onChange(null)}>
@@ -377,7 +377,7 @@ function StudentPicker({
                 <span className="font-semibold">{s.full_name}</span>
                 <span className="text-zinc-500 dark:text-zinc-400">
                   {" "}
-                  · {s.gr_number ?? `CC ${s.cc}`} · {s.campuses?.campus_name} · {s.classes?.description}
+                  · {s.gr_number ?? `C.C. # ${s.cc}`} · {s.campuses?.campus_name} · {s.classes?.description}
                 </span>
                 <StudentMatchReason matchedOn={s.matched_on} className="mt-0.5" />
               </button>

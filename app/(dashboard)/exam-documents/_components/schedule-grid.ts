@@ -5,7 +5,7 @@ export interface GridRow {
     date: string;
     time: string;
     cells: Record<number, string>;
-    /** TAFSD-525: a class's own time, when the layout has a timing column per class (O Levels). */
+    /** A class's own time, when it differs from the row's (TAFSD-525; TAFSD-690: every layout). */
     times?: Record<number, string>;
     /** TAFSD-658: a class's syllabus / component code, printed in the statement of entry's code column. */
     codes?: Record<number, string>;

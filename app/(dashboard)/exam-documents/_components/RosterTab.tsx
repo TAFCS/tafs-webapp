@@ -180,7 +180,8 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
     const canIssue = access.can("issue") && issuable;
     const canOverride = access.can("override_dues") && issuable;
     const canChangeDates = access.can("change_fee_dates");
-    const canManage = access.can("manage_schedules");
+    // TAFSD-691: the schedule's own fee date needs both grants and the whole schedule in scope.
+    const canChangeScheduleDate = access.canChangeScheduleFeeDate(schedule);
     const canRelease = access.can("release");
     const canUnissue = access.can("unissue");
 
@@ -312,8 +313,13 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
             return next;
         });
 
-    const campusOptions = schedule.campuses.map((c) => ({ id: c.id, label: c.campus_name }));
-    const classOptions = schedule.classes.map((c) => ({ id: c.id, label: c.description, sub: DOC_TYPE_LABELS[c.doc_type] }));
+    // TAFSD-691: only the schedule's campuses and classes inside your scope; the roster lists no one else.
+    const yourCampuses = schedule.your_campus_ids ?? schedule.campus_ids;
+    const yourClasses = schedule.your_class_ids ?? schedule.classes.map((c) => c.id);
+    const campusOptions = schedule.campuses.filter((c) => yourCampuses.includes(c.id)).map((c) => ({ id: c.id, label: c.campus_name }));
+    const classOptions = schedule.classes
+        .filter((c) => yourClasses.includes(c.id))
+        .map((c) => ({ id: c.id, label: c.description, sub: DOC_TYPE_LABELS[c.doc_type] }));
     const sectionOptions = sections.map((s) => ({ id: s.id, label: s.description }));
     const stateOptions = ROSTER_STATES.map((s) => ({ id: s, label: ROSTER_STATE_LABELS[s] }));
     const counts = roster?.counts;
@@ -350,7 +356,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                         )}
                     </p>
                 </div>
-                {canManage && (
+                {canChangeScheduleDate && (
                     <button
                         type="button"
                         onClick={() => setFeeDateDialog({ mode: "schedule" })}
@@ -543,8 +549,8 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                                         <td className="py-2.5 px-3 align-top">
                                             <div className="font-semibold text-zinc-900 dark:text-zinc-100">{r.full_name}</div>
                                             <div className="text-xs text-zinc-500">
-                                                C.C. {r.cc}
-                                                {r.gr_number ? ` · G.R. ${r.gr_number}` : ""}
+                                                C.C. # {r.cc}
+                                                {r.gr_number ? ` · G.R. # ${r.gr_number}` : ""}
                                                 {r.discipline ? ` · ${r.discipline}` : ""}
                                                 {r.student_status !== "ENROLLED" ? ` · ${r.student_status.toLowerCase()}` : ""}
                                             </div>
@@ -734,7 +740,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                 </div>
             )}
 
-            {feeDateDialog && (
+            {feeDateDialog && (feeDateDialog.mode === "schedule" ? canChangeScheduleDate : canChangeDates) && (
                 <FeeDateModal
                     scheduleId={schedule.id}
                     scheduleFeeDate={schedule.fee_date}
@@ -751,7 +757,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                 />
             )}
 
-            {overrideFor && (
+            {overrideFor && canOverride && (
                 <OverrideModal
                     scheduleId={schedule.id}
                     row={overrideFor}
@@ -763,7 +769,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
                 />
             )}
 
-            {releaseFor && (
+            {releaseFor && canRelease && (
                 <ReleaseDialog
                     schedule={schedule}
                     rows={releaseFor}
@@ -1096,7 +1102,7 @@ function OverrideModal({ scheduleId, row, onClose, onDone }: { scheduleId: numbe
                             <ShieldAlert className="h-5 w-5 text-amber-500" /> Issue although dues are outstanding
                         </p>
                         <p className="text-sm text-zinc-500 mt-1">
-                            {row.full_name} (C.C. {row.cc}) owes <b className="text-red-600">{rs(row.owed)}</b> in fees dated on or before {fmtDate(row.fee_date)}
+                            {row.full_name} (C.C. # {row.cc}) owes <b className="text-red-600">{rs(row.owed)}</b> in fees dated on or before {fmtDate(row.fee_date)}
                             {row.not_billed_owed > 0 ? `, ${rs(row.not_billed_owed)} of it never billed` : ""}. The reason and your name are recorded on the document and in the
                             activity log.
                         </p>

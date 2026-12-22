@@ -14,6 +14,7 @@ import {
 import { studentCategoriesService } from "@/lib/student-categories.service";
 import { benefitChipClass, categoryDotClass } from "@/components/students/FeeBenefitsEditor";
 import { useSpecialCategoriesAccess } from "@/hooks/use-special-categories-access";
+import { useStudentAccess } from "@/hooks/use-student-access";
 
 type Form = { label: string; description: string; tone: CategoryTone };
 const EMPTY: Form = { label: "", description: "", tone: "teal" };
@@ -31,6 +32,7 @@ const errMsg = (err: unknown, fallback: string) => {
  */
 export default function SpecialCategoriesPage() {
     const access = useSpecialCategoriesAccess();
+    const canOpenReports = useStudentAccess().can("reports.view");
     const [rows, setRows] = useState<StudentCategory[]>([]);
     const [loading, setLoading] = useState(true);
     const [editing, setEditing] = useState<StudentCategory | "new" | null>(null);
@@ -136,12 +138,19 @@ export default function SpecialCategoriesPage() {
                     {c.description && <p className="mt-1 text-xs text-zinc-500">{c.description}</p>}
                 </div>
             </div>
-            <Link
-                href={`/identity/students/reports?report=categories&category=${c.key}`}
-                className="shrink-0 text-xs font-bold text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 sm:w-28 sm:text-right"
-            >
-                {c.student_count ?? 0} student{c.student_count === 1 ? "" : "s"}
-            </Link>
+            {/* TAFSD-811: the count opens Student Reports only for those who hold it. */}
+            {canOpenReports ? (
+                <Link
+                    href={`/identity/students/reports?report=categories&category=${c.key}`}
+                    className="shrink-0 text-xs font-bold text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 sm:w-28 sm:text-right"
+                >
+                    {c.student_count ?? 0} student{c.student_count === 1 ? "" : "s"}
+                </Link>
+            ) : (
+                <span className="shrink-0 text-xs font-bold text-zinc-600 dark:text-zinc-300 sm:w-28 sm:text-right">
+                    {c.student_count ?? 0} student{c.student_count === 1 ? "" : "s"}
+                </span>
+            )}
             <div className="flex shrink-0 items-center gap-1">
                 {busyId === c.id ? (
                     <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />

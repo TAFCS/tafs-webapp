@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import api from "@/lib/api";
 import { toast } from "react-hot-toast";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
-import { grantableCatalogModules } from "@/lib/nav-config";
+import { grantableCatalogModules, tileLabelInModule } from "@/lib/nav-config";
 import { useAppSelector } from "@/store/hooks";
 import { useAccessPacksAccess } from "@/hooks/use-access-packs-access";
 import { usePeopleAccess } from "@/hooks/use-people-access";
@@ -348,7 +348,7 @@ export default function AccessPacksPage() {
                                 <Check className="h-3 w-3" />
                               </span>
                               <span>
-                                <span className="block text-sm font-semibold">{tile.label}</span>
+                                <span className="block text-sm font-semibold">{tileLabelInModule(tile, catalogModules.find((m) => m.id === mod.id)?.tiles ?? mod.tiles)}</span>
                                 <span className="block text-[11px] text-zinc-400">{tile.description}</span>
                               </span>
                             </button>

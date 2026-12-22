@@ -23,7 +23,7 @@ export function PayImmediateDatesNote({
     subject?: string;
 }) {
     return (
-        <div className="text-[11px] font-bold text-rose-700 bg-rose-50 dark:bg-rose-950/30 dark:text-rose-300 border border-rose-100 dark:border-rose-900/40 rounded-xl px-3 py-2 leading-snug space-y-2">
+        <div className="text-[11px] font-semibold text-bad bg-bad-tint border border-bad-tint rounded-xl px-3 py-2 leading-snug space-y-2">
             <p>
                 PAY IMMEDIATELY — this student hasn&apos;t paid their last two vouchers.{" "}
                 {custom ? (
@@ -38,7 +38,7 @@ export function PayImmediateDatesNote({
             <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                     type="checkbox"
-                    className="h-3.5 w-3.5 accent-rose-600"
+                    className="h-3.5 w-3.5 accent-brand"
                     checked={custom}
                     disabled={disabled}
                     onChange={(e) => onCustomChange(e.target.checked)}

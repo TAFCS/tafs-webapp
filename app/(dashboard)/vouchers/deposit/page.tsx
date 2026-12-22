@@ -34,6 +34,7 @@ import VoucherSettingsPanel, {
 import { isVoucherHeld, RevisedBadge, UnreleasedBadge } from "@/features/vouchers/components/held-voucher";
 import { compareArrearGroups, type ArrearGroupOrderKey } from "@/features/vouchers/arrear-group-order";
 import { ExamAutoReleaseLine, announceAutoRelease } from "./ExamAutoReleaseLine";
+import { announceRunRelease } from "./runReleaseNotice";
 
 
 
@@ -459,6 +460,7 @@ function DepositModal({ voucher, onClose, onSuccess }: DepositModalProps) {
             });
             toast.success(payFromCredit ? "Paid from family credit" : excessAmount > 0 ? "Deposit recorded, excess kept as family credit" : "Deposit recorded successfully");
             void announceAutoRelease(res.data?.exam_documents, holdExamDocs);
+            void announceRunRelease(res.data?.deposit_id);
             onSuccess();
         } catch (err: any) {
             toast.error(err.response?.data?.message || "Failed to record deposit");
@@ -1219,7 +1221,7 @@ function PartiallyPaidModal({
                                 Partially Paid Voucher — VCH-{voucher.id}
                             </h2>
                             <p className="text-xs text-zinc-400">
-                                {voucher.students?.full_name} · CC-{voucher.students?.cc}
+                                {voucher.students?.full_name} · C.C. # {voucher.students?.cc}
                             </p>
                         </div>
                     </div>
@@ -1640,11 +1642,11 @@ function VoucherRow({ voucher, index, sections, onDeposit, onRefresh }: { vouche
                     </span>
                     <div className="flex items-center gap-2">
                         <span className="text-[10px] font-black tracking-wider bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 px-2 py-0.5 rounded-md">
-                            CC-{voucher.students?.cc}
+                            C.C. # {voucher.students?.cc}
                         </span>
                         {voucher.students?.gr_number && (
                             <span className="text-[10px] font-semibold text-zinc-400">
-                                GR: {voucher.students.gr_number}
+                                G.R. # {voucher.students.gr_number}
                             </span>
                         )}
                         {voucher.classes?.description && (
@@ -2107,8 +2109,8 @@ function VoucherDepositContent() {
                                                         <div>
                                                             <p className="text-base font-black text-zinc-900 dark:text-zinc-100">{res.full_name}</p>
                                                             <div className="flex items-center gap-3 mt-1">
-                                                                <span className="text-[10px] font-black text-primary uppercase tracking-wider bg-primary/5 px-2 py-0.5 rounded-md">CC: {res.cc}</span>
-                                                                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">GR: {res.gr_number}</span>
+                                                                <span className="text-[10px] font-black text-primary uppercase tracking-wider bg-primary/5 px-2 py-0.5 rounded-md">C.C. # {res.cc}</span>
+                                                                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">G.R. # {res.gr_number}</span>
                                                             </div>
                                                             <StudentMatchReason matchedOn={res.matched_on} className="mt-1" />
                                                         </div>
@@ -2149,7 +2151,7 @@ function VoucherDepositContent() {
                                         <div>
                                             <p className="text-[10px] font-black text-emerald-600 uppercase tracking-[0.2em]">Active Selection</p>
                                             <h3 className="text-xl font-black text-zinc-900 dark:text-zinc-100">{activeStudent.full_name}</h3>
-                                            <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest mt-0.5">Student ID: CC-{activeStudent.cc}</p>
+                                            <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest mt-0.5">Student ID: C.C. # {activeStudent.cc}</p>
                                         </div>
                                     </div>
                                     <button onClick={handleClearSearch} className="flex items-center gap-2 px-4 py-2 bg-rose-500/10 text-rose-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-rose-500/20 transition-all">
@@ -2240,7 +2242,7 @@ function VoucherDepositContent() {
                         <div className="space-y-2">
                             <p className="font-black text-xl text-zinc-900 dark:text-zinc-100">Zero Vouchers Found</p>
                             <p className="text-sm text-zinc-400 font-medium">
-                                {activeStudent ? "This student doesn't have any matching vouchers." : "Start by searching for a student CC or Name above."}
+                                {activeStudent ? "This student doesn't have any matching vouchers." : "Start by searching for a student C.C. # or Name above."}
                             </p>
                         </div>
                     </div>

@@ -241,7 +241,7 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                 </div>
                 <div className="flex items-center gap-2">
                     <span className="text-[11px] font-bold font-mono bg-white/20 px-3 py-1 rounded-full uppercase tracking-wider">
-                        CC #{student.cc}
+                        C.C. # {student.cc}
                     </span>
                     <span className="text-[11px] font-bold bg-white text-primary px-3 py-1 rounded-full uppercase tracking-wider">
                         {student.status}
@@ -331,8 +331,8 @@ export function CertificatesStudioTab({ cc, student }: Props) {
                                     toast.success('Deposit Slip downloaded!');
                                     api.post(`/v1/enrollments/${cc}/log-certificate-generation`, {
                                         document_type: 'Deposit Slip',
-                                        ref_number: `CC #${cc}`,
-                                        note: `Generated Quick Admission Deposit Slip for ${student?.full_name || `CC #${cc}`}`,
+                                        ref_number: `C.C. # ${cc}`,
+                                        note: `Generated Quick Admission Deposit Slip for ${student?.full_name || `C.C. # ${cc}`}`,
                                     }).then(() => fetchHistory()).catch(() => {});
                                 } catch (e) {
                                     toast.error('Failed to download Deposit Slip PDF');

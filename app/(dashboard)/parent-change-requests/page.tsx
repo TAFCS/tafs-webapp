@@ -392,14 +392,19 @@ export default function ParentChangeRequestsPage() {
                                                 </div>
                                                 <div>
                                                     <div className="font-black text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{req.guardians?.full_name}</div>
+                                                    {req.submitted_by_staff_name && (
+                                                        <span className="inline-flex mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-[10px] font-semibold">
+                                                            Sent by {req.submitted_by_staff_name} as the parent
+                                                        </span>
+                                                    )}
                                                     <div className="flex flex-wrap gap-1 mt-1.5">
                                                         {req.families?.students?.length > 0 ? (
                                                             req.families.students.map((s: any) => (
                                                                 <span key={s.cc} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[10px] font-black text-zinc-600 dark:text-zinc-300">
                                                                     <School className="h-2.5 w-2.5 text-primary" />
-                                                                    CC {s.cc}
+                                                                    C.C. # {s.cc}
                                                                     {s.gr_number && (
-                                                                        <span className="text-zinc-400 dark:text-zinc-500 font-bold">· GR {s.gr_number}</span>
+                                                                        <span className="text-zinc-400 dark:text-zinc-500 font-bold">· G.R. # {s.gr_number}</span>
                                                                     )}
                                                                 </span>
                                                             ))
@@ -552,6 +557,19 @@ export default function ParentChangeRequestsPage() {
                             </div>
                             {/* Modal Content */}
                             <div className="flex-1 overflow-auto p-8">
+                                {/* TAFSD-732: raised by a super admin acting as the parent */}
+                                {selectedRequest.submitted_by_staff_name && (
+                                    <div className="mb-8 p-6 bg-amber-50 dark:bg-amber-900/20 rounded-3xl border border-amber-100 dark:border-amber-900/50 flex gap-4 items-start">
+                                        <AlertCircle className="h-6 w-6 text-amber-500 shrink-0" />
+                                        <div>
+                                            <div className="font-black text-amber-900 dark:text-amber-300 text-sm uppercase tracking-wider mb-1">Sent by staff</div>
+                                            <p className="text-amber-700 dark:text-amber-400 font-medium">
+                                                {selectedRequest.submitted_by_staff_name} sent this from the parent app while acting as the parent. The parent did not send it.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* Comment if rejected */}
                                 {selectedRequest.comment && (
                                     <div className="mb-8 p-6 bg-rose-50 dark:bg-rose-900/20 rounded-3xl border border-rose-100 dark:border-rose-900/50 flex gap-4 items-start">
@@ -582,11 +600,11 @@ export default function ParentChangeRequestsPage() {
                                                                 const student = selectedRequest.families?.students?.find(
                                                                     (s: any) => s.cc === Number(selectedRequest.requested_data.student_cc)
                                                                 );
-                                                                return student ? student.full_name : `CC: ${selectedRequest.requested_data.student_cc}`;
+                                                                return student ? student.full_name : `C.C. # ${selectedRequest.requested_data.student_cc}`;
                                                             })()}
                                                         </h4>
                                                         <p className="text-[11px] text-zinc-500 font-medium mt-0.5">
-                                                            CC Code: <span className="font-bold text-primary">{selectedRequest.requested_data.student_cc}</span>
+                                                            C.C. # <span className="font-bold text-primary">{selectedRequest.requested_data.student_cc}</span>
                                                         </p>
                                                     </div>
                                                 </div>
@@ -633,7 +651,7 @@ export default function ParentChangeRequestsPage() {
                                                                 </span>
                                                             </div>
                                                             <span className="text-[10px] font-black text-zinc-400 shrink-0 ml-2">
-                                                                CC {s.cc}
+                                                                C.C. # {s.cc}
                                                             </span>
                                                         </div>
                                                     ))}

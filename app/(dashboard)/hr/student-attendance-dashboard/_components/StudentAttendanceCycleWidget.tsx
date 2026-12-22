@@ -12,6 +12,7 @@ import { StudentLineTags } from "./StudentLineTags";
 import { ScopeBlock, ScopeValue } from "../../../studentwise-fees/components/ScopeBlock";
 import { useStudentAttendanceCycleAccess } from "@/hooks/use-student-attendance-cycle-access";
 import { useLockedCampusId, useScopedClassIds } from "@/hooks/use-tile-access";
+import { todayPk } from "@/lib/report-url-params";
 
 const MONTHS = [
     "January", "February", "March", "April", "May", "June",
@@ -38,7 +39,7 @@ function shiftCycle({ year, month }: CycleKey, delta: number): CycleKey {
 function cycleWindow({ year, month }: CycleKey): { periodStart: string; periodEnd: string; label: string } {
     const start = new Date(Date.UTC(year, month - 2, 26));
     const end = new Date(Date.UTC(year, month - 1, 25));
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = todayPk();
     const endIso = end.toISOString().slice(0, 10);
 
     return {
@@ -59,7 +60,7 @@ type SortKey = "class" | "gr" | "name" | "present" | "absent" | "excused" | "lat
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
     { value: "class",      label: "Class & Section" },
-    { value: "gr",         label: "GR Number" },
+    { value: "gr",         label: "G.R. #" },
     { value: "name",       label: "Name" },
     { value: "present",    label: "Present Days" },
     { value: "absent",     label: "Absent Days" },
@@ -359,7 +360,7 @@ export function StudentAttendanceCycleWidget() {
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{label}</h2>
                     <div className="flex items-center gap-1">
                         <button
@@ -378,7 +379,7 @@ export function StudentAttendanceCycleWidget() {
                             <ChevronRight className="h-3.5 w-3.5" />
                         </button>
                     </div>
-                    <div className="flex items-center gap-1.5 ml-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
                         <input
                             type="date"
                             value={periodStart}
@@ -405,7 +406,7 @@ export function StudentAttendanceCycleWidget() {
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search by name, GR, class..."
+                            placeholder="Search by name, G.R. #, class..."
                             className="h-9 w-64 pl-8 pr-8 border rounded-xl text-sm bg-white dark:bg-zinc-950 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
                         />
                         {search && (

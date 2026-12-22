@@ -11,12 +11,12 @@ export const FINANCIAL_REPORTS_TILE = "finance.financial_reports";
  * lands them.
  */
 export const FINANCIAL_REPORT_TABS = [
-    { slug: "fee-heads", action: "fee_heads.view", label: "Fee Heads" },
+    { slug: "fee-heads", action: "fee_heads.view", label: "Fee heads" },
     { slug: "deposits", action: "deposits.view", label: "Deposits" },
-    { slug: "collections", action: "collections.view", label: "Collections Summary" },
-    { slug: "fee-matrix", action: "fee_matrix.view", label: "Fee Matrix" },
+    { slug: "collections", action: "collections.view", label: "Collections summary" },
+    { slug: "fee-matrix", action: "fee_matrix.view", label: "Fee matrix" },
     { slug: "defaulters", action: "defaulters.view", label: "Defaulters" },
-    { slug: "ubl", action: "ubl.view", label: "UBL Collections" },
+    { slug: "ubl", action: "ubl.view", label: "UBL collections" },
 ] as const;
 
 export type FinancialReportTabSlug = (typeof FINANCIAL_REPORT_TABS)[number]["slug"];

@@ -54,11 +54,12 @@ import {
   blockCellStatusKey,
   clampWeekMonday,
   getMondayUtc,
-  todayIsoUtc,
+  todayIsoPkt,
   type MakeupSlotCellStatus,
   type RescheduleLinkInfo,
 } from "@/lib/makeup-calendar";
 import { useLockedCampusId } from "@/hooks/use-tile-access";
+import { todayPk } from "@/lib/report-url-params";
 
 const ACADEMIC_YEARS = getAcademicYears(1, 2);
 
@@ -85,7 +86,7 @@ function resolveCellStatus(
 }
 
 function initialWeekMonday(academicYear: string): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayPk();
   return clampWeekMonday(getMondayUtc(today), academicYear);
 }
 
@@ -175,7 +176,7 @@ function TimetablesPageContent() {
     dateIso: string;
     blockNumber: number;
   } | null>(null);
-  const [makeupDate, setMakeupDate] = useState(() => todayIsoUtc());
+  const [makeupDate, setMakeupDate] = useState(() => todayIsoPkt());
   const [makeupBlockNumber, setMakeupBlockNumber] = useState<number | null>(null);
   const [deletingMakeup, setDeletingMakeup] = useState(false);
   const [makeupCalendarMode, setMakeupCalendarMode] = useState<MakeupCalendarMode>("schedule");
@@ -611,7 +612,7 @@ function TimetablesPageContent() {
         handleActiveWeekDateChange(getMondayUtc(dateIso));
         return;
       }
-      if (cellStatus === "upcoming" || dateIso >= todayIsoUtc()) {
+      if (cellStatus === "upcoming" || dateIso >= todayIsoPkt()) {
         setMakeupTarget({
           slotId: null,
           dateIso,
@@ -722,7 +723,7 @@ function TimetablesPageContent() {
           return;
         }
 
-        if (cellStatus === "upcoming" || dateIso >= todayIsoUtc()) {
+        if (cellStatus === "upcoming" || dateIso >= todayIsoPkt()) {
           setMakeupTarget({
             slotId: null,
             dateIso,

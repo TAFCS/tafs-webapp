@@ -297,7 +297,7 @@ export function AcademicProgressionTab({ cc }: { cc: number }) {
               Campus
             </th>
             <th className="py-2 pr-4 text-[11px] font-bold uppercase tracking-wide text-zinc-400">
-              GR
+              G.R. #
             </th>
             <th className="py-2 text-[11px] font-bold uppercase tracking-wide text-zinc-400">
               Moved By

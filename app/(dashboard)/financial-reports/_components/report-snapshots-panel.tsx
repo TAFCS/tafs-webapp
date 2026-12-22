@@ -153,13 +153,13 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
   };
 
   return (
-    <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] p-5 space-y-4">
+    <div className="bg-canvas border border-line rounded-xl p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-black uppercase tracking-widest text-zinc-500">
+          <h2 className="text-sm font-semibold text-ink-3">
             Report finalisation
           </h2>
-          <p className="text-sm text-zinc-500 mt-1 max-w-2xl">
+          <p className="text-sm text-ink-3 mt-1 max-w-2xl">
             Save a snapshot of the current filters and totals, review it, then finalize when the figures reconcile and match live data.
           </p>
         </div>
@@ -168,7 +168,7 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
             type="button"
             onClick={handleCreate}
             disabled={isSaving}
-            className="h-9 px-4 rounded-xl text-[11px] font-black uppercase tracking-widest bg-zinc-900 text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            className="h-9 px-4 rounded-full text-[13px] font-semibold bg-brand-ink text-white hover:bg-brand-ink-2 disabled:opacity-50"
           >
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save snapshot"}
           </button>
@@ -176,33 +176,33 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
       </div>
 
       <div>
-        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
+        <label className="text-xs font-medium text-ink-3">
           Review notes (optional)
         </label>
         <input
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="e.g. August fee heads checked against vouchers"
-          className="mt-1 w-full h-10 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-sm"
+          className="mt-1 w-full h-10 px-3 rounded-xl border border-line bg-sunken text-sm"
         />
       </div>
 
       {isLoading ? (
-        <div className="flex items-center gap-2 text-sm text-zinc-400 py-6">
+        <div className="flex items-center gap-2 text-sm text-ink-3 py-6">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading snapshots…
         </div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-zinc-400 py-4">No snapshots yet for this report.</p>
+        <p className="text-sm text-ink-3 py-4">No snapshots yet for this report.</p>
       ) : (
         <div className="overflow-auto">
-          <table className="w-full border-collapse text-sm">
+          <table className="w-full border-collapse text-[13px] tabular-nums">
             <thead>
-              <tr className="border-b border-zinc-100 dark:border-zinc-800">
+              <tr className="border-b border-line">
                 {["Period", "View", "Status", "Total", "Created", "Actions"].map((header) => (
                   <th
                     key={header}
-                    className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-widest text-zinc-400"
+                    className="px-3 py-2 text-left text-xs font-medium text-ink-3"
                   >
                     {header}
                   </th>
@@ -213,20 +213,20 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
               {items.map((row) => (
                 <tr
                   key={row.id}
-                  className={`border-t border-zinc-100 dark:border-zinc-800 cursor-pointer ${selectedId === row.id ? "bg-zinc-50 dark:bg-zinc-900/50" : ""}`}
+                  className={`border-t border-line cursor-pointer ${selectedId === row.id ? "bg-sunken" : ""}`}
                   onClick={() => setSelectedId(row.id)}
                 >
                   <td className="px-3 py-3 whitespace-nowrap font-medium">
                     {row.from_date} → {row.to_date}
                   </td>
-                  <td className="px-3 py-3 text-zinc-500">{row.view.replaceAll("_", " ")}</td>
+                  <td className="px-3 py-3 text-ink-3">{row.view.replaceAll("_", " ")}</td>
                   <td className="px-3 py-3">
                     <SnapshotStatusBadge status={row.status} />
                   </td>
                   <td className="px-3 py-3 tabular-nums">{formatRs(row.totals?.amount)}</td>
-                  <td className="px-3 py-3 text-zinc-500 whitespace-nowrap">
+                  <td className="px-3 py-3 text-ink-3 whitespace-nowrap">
                     {row.generated_by ?? "—"}
-                    <span className="block text-[11px] text-zinc-400">
+                    <span className="block text-xs text-ink-3">
                       {new Date(row.generated_at).toLocaleString()}
                     </span>
                   </td>
@@ -237,7 +237,7 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
                           type="button"
                           onClick={(e) => { e.stopPropagation(); handleFinalize(row.id); }}
                           disabled={isSaving}
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-[10px] font-bold uppercase tracking-wide bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold bg-ok-tint text-ok hover:bg-ok-tint disabled:opacity-50"
                         >
                           <Lock className="h-3.5 w-3.5" />
                           Finalize
@@ -248,7 +248,7 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
                           type="button"
                           onClick={(e) => { e.stopPropagation(); handleDelete(row.id); }}
                           disabled={isSaving}
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-[10px] font-bold uppercase tracking-wide bg-zinc-100 text-zinc-600 hover:bg-zinc-200 disabled:opacity-50 dark:bg-zinc-800 dark:text-zinc-300"
+                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-semibold bg-fill text-ink-2 hover:bg-fill-2 disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Delete
@@ -264,17 +264,17 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
       )}
 
       {selectedDetail && (
-        <div className="rounded-2xl border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 p-4 space-y-3">
+        <div className="rounded-xl border border-line bg-sunken p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <SnapshotStatusBadge status={selectedDetail.status} />
             {selectedDetail.live_check?.matches_snapshot && selectedDetail.live_check.reconciles && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-ok">
                 <CheckCircle2 className="h-4 w-4" />
                 Live data matches snapshot
               </span>
             )}
             {selectedDetail.live_check?.has_drift && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-warn">
                 <AlertTriangle className="h-4 w-4" />
                 Live data has drifted since snapshot
               </span>
@@ -289,14 +289,14 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
           </div>
 
           {selectedDetail.notes && (
-            <p className="text-sm text-zinc-500">
-              <span className="font-semibold text-zinc-700 dark:text-zinc-300">Notes:</span>{" "}
+            <p className="text-sm text-ink-3">
+              <span className="font-semibold text-ink-2">Notes:</span>{" "}
               {selectedDetail.notes}
             </p>
           )}
 
           {selectedDetail.finalized_at && (
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-ink-3">
               Finalized by {selectedDetail.finalized_by ?? "—"} on{" "}
               {new Date(selectedDetail.finalized_at).toLocaleString()}
             </p>
@@ -310,14 +310,14 @@ export function ReportSnapshotsPanel({ buildParams, canFinalize, canManage }: Pr
 function SnapshotStatusBadge({ status }: { status: "DRAFT" | "FINALIZED" }) {
   if (status === "FINALIZED") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-ok-tint text-ok border-ok/20">
         <Lock className="h-3 w-3" />
         Finalized
       </span>
     );
   }
   return (
-    <span className="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border bg-amber-50 text-amber-700 border-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900">
+    <span className="inline-flex px-2 py-0.5 rounded-md text-xs font-semibold border bg-warn-tint text-warn border-warn/20">
       Draft
     </span>
   );
@@ -326,8 +326,8 @@ function SnapshotStatusBadge({ status }: { status: "DRAFT" | "FINALIZED" }) {
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">{label}</p>
-      <p className="mt-0.5 font-bold tabular-nums text-zinc-800 dark:text-zinc-100">{value}</p>
+      <p className="text-xs font-medium text-ink-3">{label}</p>
+      <p className="mt-0.5 font-semibold tabular-nums text-ink">{value}</p>
     </div>
   );
 }

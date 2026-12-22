@@ -1,5 +1,6 @@
 import api from './api';
 import { serializeIds } from '@/components/filters/filter-params';
+import { todayPk } from "@/lib/report-url-params";
 
 function downloadBlob(data: BlobPart, filename: string): void {
   const url = window.URL.createObjectURL(new Blob([data]));
@@ -187,6 +188,27 @@ export type EmployeePickerRow = Pick<
   }[];
 };
 
+/** TAFSD-777: one subject of a class/section assignment. */
+export interface AssignmentSubject {
+  subject_id: number;
+  subjects?: { id: number; name: string; code: string | null };
+}
+
+export interface SubjectOption {
+  id: number;
+  name: string;
+  code: string | null;
+  is_active: boolean;
+}
+
+/** TAFSD-777: Subjects choices per class for the employee form. */
+export interface AssignmentSubjectOptions {
+  academic_year: string;
+  /** Every active subject; also the choices of a class with no tree. */
+  catalogue: SubjectOption[];
+  classes: { class_id: number; source: "TREE" | "CATALOGUE"; subjects: SubjectOption[] }[];
+}
+
 export interface EmployeeProfile {
   id: number;
   user_id: string | null;
@@ -268,6 +290,9 @@ export interface EmployeeProfile {
   } | null;
   employee_class_section_assignments?: {
     id: number;
+    /** TAFSD-777: the campus this class/section is taught at; normally the home campus. */
+    campus_id: number;
+    campuses?: { id: number; campus_name: string; campus_code: string };
     class_id: number;
     section_id: number;
     classes?: {
@@ -277,6 +302,8 @@ export interface EmployeeProfile {
       segments?: { id: number; code: string; name: string; display_order: number } | null;
     };
     sections?: { description: string };
+    /** TAFSD-777: the subjects taught in this class/section. None = "All subjects". */
+    subjects?: AssignmentSubject[];
   }[];
   device_user_mappings?: {
     id: number;
@@ -290,12 +317,13 @@ export interface EmployeeProfile {
 export type SalaryIncrementMode = "PERCENTAGE" | "FIXED_AMOUNT";
 export interface SalaryIncrementSettings { id: number; default_cycle_months: number; upcoming_window_days: number; }
 export type SalaryIncrementStatusCode = "DUE" | "UPCOMING" | "OK" | "MISSING_ANCHOR";
-export interface SalaryIncrementDueRow { employee_id: number; name: string | null; employee_code: string | null; monthly_pay: number | null; join_date: string | null; last_increment_at: string | null; campus: string | null; department: string | null; segment: string | null; staff_category?: string | null; employment_type?: string | null; cycle_months: number; next_due_date: string | null; months_remaining: number | null; status: SalaryIncrementStatusCode; }
+export interface SalaryIncrementDueRow { /** Start date of an increment already waiting for this employee. */ scheduled_from?: string | null; employee_id: number; name: string | null; employee_code: string | null; monthly_pay: number | null; join_date: string | null; last_increment_at: string | null; campus: string | null; department: string | null; segment: string | null; staff_category?: string | null; employment_type?: string | null; cycle_months: number; next_due_date: string | null; months_remaining: number | null; status: SalaryIncrementStatusCode; }
 export interface SalaryIncrementEmployeeStatus { cycle_months: number; anchor_date: string | null; next_due_date: string | null; months_remaining: number | null; days_remaining: number | null; status: SalaryIncrementStatusCode; }
 export interface SalaryIncrementPayload { employee_ids: number[]; mode: SalaryIncrementMode; percentage?: number; fixed_amount?: number; effective_from: string; notes?: string; }
 export interface SalaryIncrementPreview extends SalaryIncrementDueRow { employee_name?: string | null; previous_pay?: number; new_pay?: number; annual_pay_before?: number; annual_pay_after?: number; increment_amount?: number; error?: string; }
-export interface SalaryIncrementHistory { id: number; mode: SalaryIncrementMode; percentage: string | null; fixed_amount: string | null; previous_pay: string; new_pay: string; cycle_months_used?: number; effective_from: string; applied_at: string; applied_by: string | null; notes: string | null; bulk_batch_id?: string | null; }
+export interface SalaryIncrementHistory { /** Still waiting for its start date. */ scheduled?: boolean; id: number; mode: SalaryIncrementMode; percentage: string | null; fixed_amount: string | null; previous_pay: string; new_pay: string; cycle_months_used?: number; effective_from: string; applied_at: string; applied_by: string | null; notes: string | null; bulk_batch_id?: string | null; }
 export interface SalaryIncrementAnalyticsRecord { id: number; employee_id: number; employee_name: string | null; employee_code: string | null; campus: string | null; department: string | null; mode: SalaryIncrementMode; percentage: number | null; fixed_amount: number | null; previous_pay: number; new_pay: number; increment_amount: number; increment_percent: number | null; annual_impact: number; effective_from: string | null; applied_at: string; applied_by: string | null; notes: string | null; bulk_batch_id: string | null; }
+export interface ScheduledSalaryIncrement { id: number; employee_id: number; employee_name: string | null; employee_code: string | null; employment_status: string; campus: string | null; department: string | null; mode: SalaryIncrementMode; percentage: number | null; fixed_amount: number | null; previous_pay: number; new_pay: number; effective_from: string; scheduled_by: string | null; notes: string | null; }
 export interface SalaryIncrementAnalytics { summary: { total_increments: number; due_count: number; monthly_payroll_increase: number; annual_payroll_impact: number; average_increment_amount: number; average_increment_percent: number; }; records: SalaryIncrementAnalyticsRecord[]; }
 
 export interface EmployeePreviousEmployer {
@@ -368,7 +396,12 @@ export interface EmployeeCreatePayload {
   emergency_contact_name?: string | null;
   emergency_contact_phone?: string | null;
   emergency_contact_relationship?: string | null;
-  class_section_assignments?: { class_id: number; section_id: number }[];
+  /**
+   * TAFSD-777: `subject_ids` [] = "All subjects". Leave it out to keep what the
+   * (class, section) already has.
+   */
+  /** TAFSD-777: campus_id omitted = the link's saved campus, or the home campus for a new one. */
+  class_section_assignments?: { campus_id?: number; class_id: number; section_id: number; subject_ids?: number[] }[];
   /**
    * Create the portal login together with the profile (or attach one on edit).
    * The backend writes both in one transaction, so a rejected write no longer
@@ -529,6 +562,19 @@ export interface BulkCalendarCreateResult {
   failed: number;
   errors: { campus_id: number; message: string }[];
   sync_failed: number;
+  notification_report?: CalendarNotificationReport | null;
+  notification_warning?: string | null;
+}
+
+/** TAFSD-761: result of one student holiday save across campuses, classes and sections. */
+export interface ScopedCalendarCreateResult {
+  targets_total: number;
+  created: number;
+  skipped: number;
+  failed: number;
+  errors: { campus_id: number; class_id: number | null; section_id: number | null; message: string }[];
+  /** Picked combinations the campus doesn't run; nothing was written for them. */
+  not_offered: { campus_id: number; class_id: number; section_ids: number[] | null }[];
   notification_report?: CalendarNotificationReport | null;
   notification_warning?: string | null;
 }
@@ -745,7 +791,7 @@ export interface PayrollRunLine extends AttendanceLineBase {
   early_leave_deduction?: number;
   break_deduction: number;
   sandwich_deduction: number;
-  /** Pay for the days of the cycle after the employee's date of leaving. */
+  /** Pay for the cycle's days off staff: before joining, after leaving, or between leaving and rejoining. */
   after_leaving_deduction?: number;
   /** "Pay full salary": attendance-based deductions are waived for this line. */
   full_pay_override?: boolean;
@@ -787,6 +833,121 @@ export interface PayrollRunLine extends AttendanceLineBase {
   line_status: PayrollLineStatus;
   payroll_settlements?: PayrollSettlement | null;
   payroll_flags?: PayrollFlag[];
+  /** TAFSD-726: paid or recovered on top of net pay, in this payroll. */
+  adjustments?: PayrollAdjustment[];
+  /** TAFSD-814: the salary was paid in transactions. Null when paid in one go. */
+  salary_payments?: SalaryPaymentsSummary | null;
+}
+
+/** TAFSD-814: a line paid in transactions: how many, paid so far, due, and the balance owed. */
+export interface SalaryPaymentsSummary {
+  count: number;
+  total_paid: number;
+  due: number;
+  balance: number;
+  /** A balance is still owed. */
+  partly_paid: boolean;
+}
+
+export type PayrollAdjustmentKind = 'NPD_RETURN' | 'OVERTIME' | 'DEDUCTION_CORRECTION' | 'OTHER';
+export type PayrollAdjustmentStatus = 'PENDING' | 'APPLIED' | 'PAID' | 'CANCELLED';
+
+/** TAFSD-726: + pays the employee, - recovers. APPLIED = on a run, still to pay; PENDING = waiting for a later payroll. */
+export interface PayrollAdjustment {
+  id: number;
+  employee_id: number;
+  payroll_run_id: number | null;
+  created_on_run_id: number | null;
+  apply_period_start: string;
+  /** "Nov 2026": the payroll it's paid in. */
+  apply_month: string;
+  amount: number;
+  kind: PayrollAdjustmentKind;
+  kind_label: string;
+  reason: string;
+  status: PayrollAdjustmentStatus;
+  paid_at: string | null;
+  paid_with_line: boolean;
+  /** TAFSD-742: set when it was paid outside payroll. */
+  paid_via: PaidOutsideVia | null;
+  paid_reference: string | null;
+  /** "by IBFT on 2026-11-05, ref TX-1" */
+  paid_outside_text: string | null;
+  carried_from_id: number | null;
+  /** TAFSD-727: pays back NPD; its amount is set by Change NPD. */
+  linked_to_npd: boolean;
+  /** TAFSD-745: worked out by Recalculate from attendance; its amount and type can't be edited. */
+  is_correction?: boolean;
+  created_at: string;
+}
+
+export type NpdExcessChoice = 'KEEP' | 'RETURN_THIS_RUN' | 'RETURN_NEXT_RUN';
+
+/** TAFSD-742: money already sent to the employee outside payroll. */
+export type PaidOutsideVia = 'IBFT' | 'CASH' | 'CHEQUE';
+export interface PaidOutside {
+  /** YYYY-MM-DD, the day it was sent. */
+  paid_on: string;
+  paid_via: PaidOutsideVia;
+  reference?: string;
+}
+
+/** TAFSD-727: what a new NPD monthly amount would do. */
+/** TAFSD-745: the attendance deductions a correction recalculates. */
+export interface LineCorrectionComponents {
+  absence_deduction: number;
+  half_day_deduction: number;
+  late_deduction: number;
+  early_leave_deduction: number;
+  break_deduction: number;
+}
+
+/** TAFSD-745: a finalized line worked out again from today's attendance and the let-offs tried. Nothing is saved. */
+export interface LineCorrectionPreview {
+  run_id: number;
+  employee_id: number;
+  line_paid: boolean;
+  finalized: { components: LineCorrectionComponents; total: number };
+  /** As finalized, or as the latest correction left it: what the difference is measured from. */
+  current: { components: LineCorrectionComponents; total: number; waivers: DeductionWaivers; correction_id: number | null };
+  proposed: { components: LineCorrectionComponents; total: number; waivers: DeductionWaivers };
+  /** + pays the employee more, - recovers. */
+  difference: number;
+  summary: string;
+  corrections: number;
+  /** The line's attendance as it is today, to show day by day. */
+  attendance: LineCorrectionComponents & {
+    daily_breakdown: DayBreakdownEntry[];
+    scheduled_working_days: number;
+    present_days: number;
+    late_days: number;
+    half_days: number;
+    absent_days: number;
+    excused_days: number;
+    unpaid_leave_days: number;
+    unresolved_days: number;
+    total_break_minutes: number;
+    total_late_minutes: number;
+    total_early_leave_minutes: number;
+  };
+}
+
+export interface NpdChangePreview {
+  plan_id: number;
+  total_amount: number;
+  current_monthly: number;
+  new_monthly: number;
+  run_id: number | null;
+  cycle_label: string | null;
+  line_state: 'DRAFT' | 'FINALIZED' | 'PAID' | null;
+  collected: { cycle: string; amount: number; at_new_rate: number }[];
+  collected_total: number;
+  should_have_collected: number;
+  over_collected: number;
+  /** TAFSD-743: the cycle (YYYY-MM-DD, a 26th) the remaining schedule's first month is for. */
+  first_cycle_start: string;
+  keep: { remaining: number; months: number; schedule: number[] };
+  give_back: { remaining: number; months: number; schedule: number[] };
 }
 
 export type PayrollLineStatus = 'PENDING' | 'FINALIZED' | 'SETTLED';
@@ -829,7 +990,7 @@ export type SecurityDepositStatus =
   | 'FORFEITED'
   | 'PARTIALLY_FORFEITED';
 
-export type SecurityDepositTransactionType = 'DEDUCTION' | 'REFUND' | 'FORFEIT';
+export type SecurityDepositTransactionType = 'DEDUCTION' | 'REFUND' | 'FORFEIT' | 'RETURN';
 
 export interface SecurityDepositTransaction {
   id: number;
@@ -1029,6 +1190,10 @@ export interface PayrollRun {
   payroll_run_exclusions?: PayrollRunExclusion[];
   _count?: { payroll_run_lines: number };
   totals?: { net_pay: number | null; total_deductions: number | null; unresolved_days: number | null };
+  /** TAFSD-720: list only. Lines on the run, how many are finalized, and how many are paid (disbursed). */
+  progress?: { lines: number; finalized: number; paid: number; adjustments_due?: number; partly_paid?: number };
+  /** TAFSD-726: entered on this run, paid in a later payroll. */
+  carried_adjustments?: PayrollAdjustment[];
   /** Only present on the response from finalizePayrollRun ("Finalize All"). */
   finalize_summary?: { finalized: number; skipped: { employee_id: number; reason: string }[] };
   /** Only present on the response from unfinalizePayrollRun ("Un-finalize All", TAFSD-394). */
@@ -1099,6 +1264,13 @@ export interface PayrollRunFilters {
   subtype?: Array<EmploymentSubtype | "UNCLASSIFIED">;
 }
 
+/** TAFSD-738: an employee found on a run by GET /v1/hr/payroll/runs/:id/search-simple. */
+export interface PayrollRunEmployeeHit {
+  employee_id: number;
+  full_name: string | null;
+  employee_code: string | null;
+}
+
 /** TAFSD-641: a run found by GET /v1/hr/payroll/runs/search-simple. */
 export interface PayrollRunSearchHit {
   id: number;
@@ -1129,6 +1301,58 @@ export interface SettlePayrollLinePayload {
   notes?: string;
   overtime?: OvertimeRewardPayload;
   cash_bonus_amount?: number;
+  /** TAFSD-722: required when correcting a settlement that was already recorded. */
+  edit_reason?: string;
+}
+
+/** TAFSD-722: one entry in a payroll line's payment history (from the audit log). */
+export interface PayrollLineHistoryEntry {
+  id: number;
+  action: "DISBURSED" | "SETTLED" | "SETTLEMENT_ADDED" | "SETTLEMENT_EDITED" | "PAYMENT_UNDONE" | "SALARY_PAYMENT_RECORDED" | "SALARY_PAYMENT_REMOVED";
+  changed_by: string;
+  changed_at: string;
+  note: string | null;
+}
+
+/** TAFSD-814: how a transaction of a salary paid in parts was paid. */
+export type SalaryPaymentMethod = "CASH" | "BANK_TRANSFER" | "CHEQUE" | "ONLINE" | "OTHER";
+
+export const SALARY_PAYMENT_METHODS: { value: SalaryPaymentMethod; label: string }[] = [
+  { value: "CASH", label: "Cash" },
+  { value: "BANK_TRANSFER", label: "Bank transfer" },
+  { value: "CHEQUE", label: "Cheque" },
+  { value: "ONLINE", label: "Online" },
+  { value: "OTHER", label: "Other" },
+];
+
+/** TAFSD-814: one transaction of a salary paid in parts. */
+export interface SalaryPayment {
+  id: number;
+  paid_on: string;
+  amount: number;
+  method: SalaryPaymentMethod;
+  method_label: string;
+  reference: string | null;
+  notes: string | null;
+  recorded_by: string | null;
+  created_at: string;
+}
+
+/** TAFSD-814: what a paid line is due, what its transactions add up to, and each one. */
+export interface SalaryPayments {
+  line_paid: boolean;
+  due: number;
+  total_paid: number;
+  balance: number;
+  payments: SalaryPayment[];
+}
+
+export interface RecordSalaryPaymentPayload {
+  paid_on: string;
+  amount: number;
+  method: SalaryPaymentMethod;
+  reference?: string;
+  notes?: string;
 }
 
 interface ApiEnvelope<T> {
@@ -1286,13 +1510,20 @@ export const hrService = {
       params: queryParams,
       responseType: 'blob',
     });
-    const filename = `employee-directory-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const filename = `employee-directory-${todayPk()}.xlsx`;
     downloadBlob(res.data, filename);
   },
   async exportMasterEmployeesExcel(): Promise<void> {
     const res = await api.get('/v1/hr/employees/export-master-excel', { responseType: 'blob' });
-    const filename = `TAFS_Master_Employee_Database_${new Date().toISOString().split('T')[0]}.xlsx`;
+    const filename = `TAFS_Master_Employee_Database_${todayPk()}.xlsx`;
     downloadBlob(res.data, filename);
+  },
+  /** TAFSD-777: the Subjects choices for these classes (their subject tree for the year, else the catalogue). */
+  async getAssignmentSubjectOptions(classIds: number[]): Promise<AssignmentSubjectOptions> {
+    const { data } = await api.get<ApiEnvelope<AssignmentSubjectOptions>>('/v1/hr/employees/assignment-subject-options', {
+      params: { class_ids: classIds.join(',') },
+    });
+    return data.data;
   },
   async getEmployee(id: number): Promise<EmployeeProfile> {
     const { data } = await api.get<ApiEnvelope<EmployeeProfile>>(`/v1/hr/employees/${id}`);
@@ -1319,7 +1550,10 @@ export const hrService = {
     return data.data;
   },
   async previewSalaryIncrement(payload: SalaryIncrementPayload): Promise<SalaryIncrementPreview[]> { const { data } = await api.post<ApiEnvelope<SalaryIncrementPreview[]>>('/v1/hr/salary-increments/preview', payload); return data.data; },
-  async applySalaryIncrement(payload: SalaryIncrementPayload): Promise<{ bulk_batch_id: string | null; successes: SalaryIncrementPreview[]; failures: { employee_id: number; error: string }[] }> { const { data } = await api.post<ApiEnvelope<{ bulk_batch_id: string | null; successes: SalaryIncrementPreview[]; failures: { employee_id: number; error: string }[] }>>('/v1/hr/salary-increments/apply', payload); return data.data; },
+  async applySalaryIncrement(payload: SalaryIncrementPayload): Promise<{ scheduled?: boolean; bulk_batch_id: string | null; successes: SalaryIncrementPreview[]; failures: { employee_id: number; error: string }[] }> { const { data } = await api.post<ApiEnvelope<{ scheduled?: boolean; bulk_batch_id: string | null; successes: SalaryIncrementPreview[]; failures: { employee_id: number; error: string }[] }>>('/v1/hr/salary-increments/apply', payload); return data.data; },
+  async listScheduledIncrements(): Promise<ScheduledSalaryIncrement[]> { const { data } = await api.get<ApiEnvelope<ScheduledSalaryIncrement[]>>('/v1/hr/salary-increments/scheduled'); return data.data; },
+  async updateScheduledIncrement(id: number, payload: Omit<SalaryIncrementPayload, 'employee_ids'>): Promise<void> { await api.patch(`/v1/hr/salary-increments/scheduled/${id}`, payload); },
+  async cancelScheduledIncrement(id: number): Promise<void> { await api.delete(`/v1/hr/salary-increments/scheduled/${id}`); },
   async getSalaryIncrementStatus(id: number): Promise<SalaryIncrementEmployeeStatus> { const { data } = await api.get<ApiEnvelope<SalaryIncrementEmployeeStatus>>(`/v1/hr/employees/${id}/salary-increment-status`); return data.data; },
   async listSalaryIncrements(id: number): Promise<SalaryIncrementHistory[]> { const { data } = await api.get<ApiEnvelope<SalaryIncrementHistory[]>>(`/v1/hr/employees/${id}/salary-increments`); return data.data; },
   async updateEmployeeIncrementCycle(id: number, increment_cycle_months: number | null): Promise<EmployeeProfile> { const { data } = await api.patch<ApiEnvelope<EmployeeProfile>>(`/v1/hr/employees/${id}/increment-cycle`, { increment_cycle_months }); return data.data; },
@@ -1628,6 +1862,18 @@ export const hrService = {
     const { data } = await api.post<ApiEnvelope<BulkCalendarCreateResult>>('/v1/hr/calendar/bulk', payload);
     return data.data;
   },
+  /** TAFSD-761: empty class_ids = whole campus; empty section_ids = whole class. */
+  async createScopedCalendarDays(payload: {
+    campus_ids: number[];
+    class_ids?: number[];
+    section_ids?: number[];
+    date: string;
+    day_type: "HOLIDAY" | "WORKDAY";
+    description?: string;
+  }): Promise<ScopedCalendarCreateResult> {
+    const { data } = await api.post<ApiEnvelope<ScopedCalendarCreateResult>>('/v1/hr/calendar/bulk-scoped', payload);
+    return data.data;
+  },
   async createEmployeeCalendarDays(payload: {
     employee_ids: number[];
     dates: string[];
@@ -1778,6 +2024,17 @@ export const hrService = {
     });
     return data.data;
   },
+  /**
+   * TAFSD-738: employees on ONE run, by name, code, CNIC or device PIN.
+   * The run page narrows its lines to these. An empty q returns [].
+   */
+  async searchPayrollRunEmployees(runId: number, q: string): Promise<PayrollRunEmployeeHit[]> {
+    const { data } = await api.get<ApiEnvelope<PayrollRunEmployeeHit[]>>(
+      `/v1/hr/payroll/runs/${runId}/search-simple`,
+      { params: { q } },
+    );
+    return data.data;
+  },
   /** TAFSD-641: runs by number, name, campus, or an employee on the run. An empty q returns []. */
   async searchPayrollRuns(
     q: string,
@@ -1837,6 +2094,11 @@ export const hrService = {
   },
   async unreleasePayrollRun(id: number): Promise<PayrollRun> {
     const { data } = await api.post<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${id}/unrelease`);
+    return data.data;
+  },
+  /** TAFSD-719: name, rename or un-name a run. '' makes it the campus's unnamed run again. */
+  async renamePayrollRun(id: number, groupName: string): Promise<PayrollRun> {
+    const { data } = await api.patch<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${id}`, { group_name: groupName });
     return data.data;
   },
   async deletePayrollRun(id: number): Promise<void> {
@@ -1947,6 +2209,142 @@ export const hrService = {
     const { data } = await api.post<ApiEnvelope<PayrollRunLine>>(
       `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/settle`,
       payload,
+    );
+    return data.data;
+  },
+  // ── TAFSD-726: adjustments ──
+  async addPayrollAdjustment(
+    runId: number,
+    employeeId: number,
+    payload: {
+      amount: number;
+      kind: PayrollAdjustmentKind;
+      reason: string;
+      apply_in: 'THIS_RUN' | 'NEXT_RUN';
+      paid_outside?: PaidOutside;
+    },
+  ): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments`, payload);
+    return data.data;
+  },
+  async updatePayrollAdjustment(
+    runId: number,
+    employeeId: number,
+    adjustmentId: number,
+    payload: { amount?: number; kind?: PayrollAdjustmentKind; reason?: string; edit_reason: string },
+  ): Promise<PayrollRun> {
+    const { data } = await api.patch<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}`,
+      payload,
+    );
+    return data.data;
+  },
+  async cancelPayrollAdjustment(runId: number, employeeId: number, adjustmentId: number, reason: string): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}/cancel`,
+      { reason },
+    );
+    return data.data;
+  },
+  async markPayrollAdjustmentPaid(
+    runId: number,
+    employeeId: number,
+    adjustmentId: number,
+    paidOutside?: PaidOutside,
+  ): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}/paid`,
+      paidOutside ? { paid_outside: paidOutside } : {},
+    );
+    return data.data;
+  },
+  async undoPayrollAdjustmentPaid(runId: number, employeeId: number, adjustmentId: number, reason: string): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/adjustments/${adjustmentId}/undo-paid`,
+      { reason },
+    );
+    return data.data;
+  },
+  async getPendingPayrollAdjustments(employeeId: number): Promise<PayrollAdjustment[]> {
+    const { data } = await api.get<ApiEnvelope<PayrollAdjustment[]>>(`/v1/hr/payroll/runs/adjustments/pending/${employeeId}`);
+    return data.data;
+  },
+  // ── TAFSD-727: change NPD ──
+  /** Without new_monthly: the plan as it stands. */
+  async previewNpdChange(employeeId: number, params: { run_id?: number; new_monthly?: number }): Promise<NpdChangePreview> {
+    const { data } = await api.get<ApiEnvelope<NpdChangePreview>>(`/v1/hr/payroll/runs/npd-change/${employeeId}/preview`, { params });
+    return data.data;
+  },
+  /** TAFSD-745: work a finalized line out again with these let-offs (omitted = the ones in effect). */
+  async previewLineCorrection(runId: number, employeeId: number, waivers?: DeductionWaivers): Promise<LineCorrectionPreview> {
+    const { data } = await api.post<ApiEnvelope<LineCorrectionPreview>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/correction/preview`,
+      waivers ? { waivers } : {},
+    );
+    return data.data;
+  },
+  /** TAFSD-745: record the difference as an adjustment. expected_amount is the difference shown. */
+  async recordLineCorrection(
+    runId: number,
+    employeeId: number,
+    payload: {
+      waivers: DeductionWaivers;
+      expected_amount: number;
+      reason: string;
+      apply_in: 'THIS_RUN' | 'NEXT_RUN';
+      paid_outside?: PaidOutside;
+    },
+  ): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/correction`, payload);
+    return data.data;
+  },
+  /** Returns the run it was changed from, refreshed; null when the employee has no payroll yet. */
+  async changeNpd(
+    employeeId: number,
+    payload: {
+      run_id?: number;
+      new_monthly: number;
+      excess: NpdExcessChoice;
+      reason: string;
+      /** TAFSD-742: give back less than all of the extra; the rest stays in the deposit. */
+      return_amount?: number;
+      paid_outside?: PaidOutside;
+      /** TAFSD-743: the remaining months set by hand, from first_cycle_start (0 = skip). */
+      schedule?: number[];
+    },
+  ): Promise<PayrollRun | null> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun | null>>(`/v1/hr/payroll/runs/npd-change/${employeeId}`, payload);
+    return data.data;
+  },
+  /** TAFSD-722: super admin only; the line goes back to "to pay". */
+  async undoPayrollPayment(runId: number, employeeId: number, reason: string): Promise<PayrollRun> {
+    const { data } = await api.post<ApiEnvelope<PayrollRun>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/undo-payment`,
+      { reason },
+    );
+    return data.data;
+  },
+  async getPayrollLineHistory(runId: number, employeeId: number): Promise<PayrollLineHistoryEntry[]> {
+    const { data } = await api.get<ApiEnvelope<PayrollLineHistoryEntry[]>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/history`,
+    );
+    return data.data;
+  },
+  /** TAFSD-814: the transactions a paid salary was taken in. */
+  async getSalaryPayments(runId: number, employeeId: number): Promise<SalaryPayments> {
+    const { data } = await api.get<ApiEnvelope<SalaryPayments>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/payments`);
+    return data.data;
+  },
+  /** TAFSD-814: super admin only; the payslip is regenerated to list it. */
+  async recordSalaryPayment(runId: number, employeeId: number, payload: RecordSalaryPaymentPayload): Promise<SalaryPayments> {
+    const { data } = await api.post<ApiEnvelope<SalaryPayments>>(`/v1/hr/payroll/runs/${runId}/lines/${employeeId}/payments`, payload);
+    return data.data;
+  },
+  /** TAFSD-814: super admin only; the payslip is reissued as Revised. */
+  async removeSalaryPayment(runId: number, employeeId: number, paymentId: number, reason: string): Promise<SalaryPayments> {
+    const { data } = await api.post<ApiEnvelope<SalaryPayments>>(
+      `/v1/hr/payroll/runs/${runId}/lines/${employeeId}/payments/${paymentId}/remove`,
+      { reason },
     );
     return data.data;
   },

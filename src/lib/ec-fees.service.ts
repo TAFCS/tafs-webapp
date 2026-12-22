@@ -1,5 +1,6 @@
 import api from "./api";
 import type {
+    EcUblOrder,
     EcBulkAssignInput,
     EcBulkAssignPreview,
     EcBulkIssueChunk,
@@ -104,6 +105,11 @@ export const ecFeesService = {
             cells,
         });
         return data.data;
+    },
+
+    /** TAFSD-694: remove one class amount row (needs the edit action, as clearing a cell does). */
+    async deleteClassScheduleRow(id: number): Promise<void> {
+        await api.delete(`/v1/ec-class-fee-schedule/${id}`);
     },
 
     async copyClassScheduleYear(fromYear: string, toYear: string, overwrite: boolean) {
@@ -275,6 +281,18 @@ export const ecFeesService = {
     async exportReport(report: "summary" | "outstanding" | "payments", filters: Record<string, unknown>): Promise<Blob> {
         const { data } = await api.get<Blob>(`/v1/ec-reports/${report}/export`, { params: params(filters), responseType: "blob", timeout: 120_000 });
         return data;
+    },
+
+    /** TAFSD-697: a student's open EC vouchers in UBL order. Super admins only. */
+    async ublOrder(cc: number): Promise<EcUblOrder> {
+        const { data } = await api.get<Envelope<EcUblOrder>>(`/v1/ec-ubl-order/${cc}`);
+        return data.data;
+    },
+
+    /** TAFSD-697: set that order; `voucherIds` must name every open voucher once. */
+    async setUblOrder(cc: number, voucherIds: number[]): Promise<EcUblOrder> {
+        const { data } = await api.put<Envelope<EcUblOrder>>(`/v1/ec-ubl-order/${cc}`, { voucher_ids: voucherIds });
+        return data.data;
     },
 
     async exportVouchers(filters: EcVoucherFilters): Promise<Blob> {

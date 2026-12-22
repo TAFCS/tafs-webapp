@@ -53,6 +53,7 @@ import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId, serializeIds } from "@/components/filters/filter-params";
 import { useBulkVoucherAccess } from "@/hooks/use-bulk-voucher-access";
 import HeldBackJobDialog from "@/features/bulk-voucher/HeldBackJobDialog";
+import { voucherRunsService } from "@/lib/voucher-runs.service";
 import {
     HELD_BACK_ARREARS,
     RESULT_FILTER_PARAM,
@@ -74,6 +75,11 @@ const MONTHS = [
 
 export default function BulkVoucherPage() {
     const access = useBulkVoucherAccess();
+    // TAFSD-729: the open voucher Run, if any. A job billing its month joins it.
+    const [openRun, setOpenRun] = useState<{ id: number; fee_date: string; month: string } | null>(null);
+    useEffect(() => {
+        voucherRunsService.current().then(setOpenRun).catch(() => setOpenRun(null));
+    }, []);
     const dispatch = useDispatch<AppDispatch>();
     const { 
         currentStep, 
@@ -96,6 +102,8 @@ export default function BulkVoucherPage() {
         history,
         isFetchingHistory
     } = useSelector((state: RootState) => state.bulkVoucher);
+    const jobJoinsRun = !!openRun && !!filters.dateFrom && !!filters.dateTo &&
+        filters.dateFrom.slice(0, 7) === openRun.fee_date.slice(0, 7) && filters.dateTo.slice(0, 7) === openRun.fee_date.slice(0, 7);
 
     const { items: campuses, isLoading: isCampusesLoading } = useSelector((state: RootState) => state.campuses);
     const { items: banks, isLoading: isBanksLoading } = useSelector((state: RootState) => state.banks);
@@ -337,7 +345,7 @@ export default function BulkVoucherPage() {
     const handleNext = async () => {
         if (currentStep === 1) {
             if (filters.jobType === 'BATCH') {
-                if (!ccListInput.trim()) return toast.error("Please enter at least one CC");
+                if (!ccListInput.trim()) return toast.error("Please enter at least one C.C. #");
                 if (!filters.dateFrom || !filters.dateTo) return toast.error("Date range is required");
                 if (!filters.bankAccountId) return toast.error("Bank is required");
                 if (!filters.validityDate) return toast.error("Validity Date is required");
@@ -446,7 +454,7 @@ export default function BulkVoucherPage() {
             return;
         }
 
-        const headers = ["Student Name", "CC", "PDF URL", "Status", "Notes/Reason"];
+        const headers = ["Student Name", "C.C. #", "PDF URL", "Status", "Notes/Reason"];
         const rows = (job.report as any[]).map(item => [
             item.student_name,
             item.cc,
@@ -636,7 +644,7 @@ export default function BulkVoucherPage() {
                                                         <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${job.job_type === 'BATCH' ? 'bg-purple-50 text-purple-600' : 'bg-blue-50 text-blue-600'}`}>
                                                             {job.job_type || 'BULK'}
                                                         </span>
-                                                        <p className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100">{job.campuses?.campus_name || "Multiple/CC List"}</p>
+                                                        <p className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100">{job.campuses?.campus_name || "Multiple/C.C. # List"}</p>
                                                     </div>
                                                     <p className="text-[11px] font-medium text-zinc-500">{new Date(job.fee_date_from).toLocaleDateString()} - {new Date(job.fee_date_to).toLocaleDateString()}</p>
                                                     {(job.hold_back_arrears || job.source_job_id || followUps.length > 0) && (
@@ -735,7 +743,7 @@ export default function BulkVoucherPage() {
                                                                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
                                                                     <input 
                                                                         type="text"
-                                                                        placeholder="Search by student or CC..."
+                                                                        placeholder="Search by student or C.C. #..."
                                                                         className="w-full h-9 pl-9 pr-4 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[12px] font-medium focus:ring-2 focus:ring-primary/20 outline-none transition-all"
                                                                         value={reportSearch}
                                                                         onChange={(e) => setReportSearch(e.target.value)}
@@ -760,7 +768,7 @@ export default function BulkVoucherPage() {
                                                                 <table className="w-full text-left">
                                                                     <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-800 z-10">
                                                                         <tr>
-                                                                            <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">CC</th>
+                                                                            <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">C.C. #</th>
                                                                             <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Student</th>
                                                                             <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Status</th>
                                                                             <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Notes</th>
@@ -844,7 +852,7 @@ export default function BulkVoucherPage() {
                     <div className="space-y-6">
                         <div className="grid grid-cols-1 gap-6 animate-in fade-in slide-in-from-top-4">
                             <FilterDropdown
-                                label={filters.jobType === 'BULK' ? 'Campus (Required)' : 'Campus (Optional with CC List)'}
+                                label={filters.jobType === 'BULK' ? 'Campus (Required)' : 'Campus (Optional with C.C. # list)'}
                                 icon={Building2}
                                 value={filters.campusIds}
                                 options={campusOptions}
@@ -889,10 +897,10 @@ export default function BulkVoucherPage() {
 
                         {filters.jobType === 'BATCH' && (
                             <div className="animate-in fade-in slide-in-from-top-4 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1 mb-2 block">Student CC List</label>
+                                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1 mb-2 block">Student C.C. # list</label>
                                 <textarea 
                                     className="w-full h-32 px-5 py-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-[13px] font-bold focus:ring-4 focus:ring-primary/5 transition-all outline-none resize-none"
-                                    placeholder="Enter CC numbers separated by commas, spaces, or newlines..."
+                                    placeholder="Enter C.C. #s separated by commas, spaces, or newlines..."
                                     value={ccListInput}
                                     onChange={(e) => setCcListInput(e.target.value)}
                                 />
@@ -904,7 +912,7 @@ export default function BulkVoucherPage() {
                                             const res = resolvedIds.get(cc);
                                             return (
                                                 <div key={cc} className={`px-3 py-1.5 rounded-full border text-[10px] font-black flex items-center gap-2 transition-all ${res === 'loading' ? 'bg-zinc-50 border-zinc-200 text-zinc-400 animate-pulse' : res === 'not_found' ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-emerald-50 border-emerald-200 text-emerald-600'}`}>
-                                                    <span>CC {cc}</span>
+                                                    <span>C.C. # {cc}</span>
                                                     {typeof res === 'object' && <span className="opacity-70 truncate max-w-[120px]">{res.full_name}</span>}
                                                     {res === 'not_found' && <span className="opacity-70">Not Found</span>}
                                                 </div>
@@ -1036,12 +1044,23 @@ export default function BulkVoucherPage() {
                         </span>
                     </label>
 
+                    {/* TAFSD-729: a job billing the open Run's month joins the Run, which always holds back. */}
+                    {openRun && (
+                        <div className="mt-3 p-4 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-2xl text-[12px] leading-snug text-emerald-800 dark:text-emerald-300">
+                            <span className="font-black">The {openRun.month} voucher Run is open.</span>{" "}
+                            A job billing {openRun.month} joins it: set the date range inside {openRun.month} only. Students
+                            who still owe are held automatically, are told in the app when the Run is closed, and get their
+                            voucher as soon as they pay. <a href={`/voucher-runs/${openRun.id}`} className="font-bold underline">Open the Run</a>
+                        </div>
+                    )}
+
                     {/* TAFSD-547 */}
                     <label className="mt-3 flex items-start gap-3 p-4 bg-violet-50/60 dark:bg-violet-950/20 border border-violet-100 dark:border-violet-900/40 rounded-2xl cursor-pointer select-none">
                         <input
                             type="checkbox"
                             className="mt-0.5 h-4 w-4 accent-violet-600 shrink-0"
-                            checked={!!filters.holdBackArrears}
+                            checked={!!filters.holdBackArrears || jobJoinsRun}
+                            disabled={jobJoinsRun}
                             onChange={(e) => handleFilterChange({ holdBackArrears: e.target.checked })}
                         />
                         <span className="text-[12px] leading-snug text-violet-800 dark:text-violet-300">
@@ -1216,7 +1235,7 @@ export default function BulkVoucherPage() {
                                         <div>
                                             <p className="text-[14px] font-black text-zinc-900 dark:text-zinc-100">{student.student_full_name}</p>
                                             <div className="flex items-center gap-2 mt-0.5">
-                                                <p className="text-[11px] font-bold text-primary">CC: {student.cc} • GR: {student.gr_number}</p>
+                                                <p className="text-[11px] font-bold text-primary">C.C. # {student.cc} • G.R. # {student.gr_number}</p>
                                                 <span className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase ${student.status === 'ENROLLED' ? 'bg-emerald-50 text-emerald-600' : 'bg-zinc-100 text-zinc-500'}`}>
                                                     {student.status}
                                                 </span>
@@ -1628,7 +1647,7 @@ export default function BulkVoucherPage() {
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
                                 <input
                                     type="text"
-                                    placeholder="Search by name or CC..."
+                                    placeholder="Search by name or C.C. #..."
                                     className="w-full h-8 pl-9 pr-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[12px] font-medium outline-none focus:ring-2 focus:ring-primary/20 transition-all"
                                     value={modalSearch}
                                     onChange={e => setModalSearch(e.target.value)}
@@ -1652,7 +1671,7 @@ export default function BulkVoucherPage() {
                                         <thead className="sticky top-0 bg-zinc-50 dark:bg-zinc-900 z-10 border-b border-zinc-100 dark:border-zinc-800">
                                             <tr>
                                                 <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">Student</th>
-                                                <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest w-20">CC</th>
+                                                <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest w-20">C.C. #</th>
                                                 <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest w-40">Result</th>
                                                 <th className="px-6 py-3 text-[9px] font-black text-zinc-400 uppercase tracking-widest">What happened</th>
                                                 {showHeldBackCols && (

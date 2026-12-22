@@ -17,6 +17,34 @@ export function emptyWaivers(w?: DeductionWaivers): DeductionWaivers {
   return { types: w?.types ?? [], days: w?.days ?? {}, reasons: w?.reasons ?? {} };
 }
 
+/**
+ * TAFSD-745: one change to a set of let-offs, the same rule the server applies
+ * (deduction-waivers.util applyDeductionWaiverChange): replace the cycle
+ * types, and/or set one day's kinds (empty clears the day and its reason).
+ */
+export function applyWaiverChange(
+  current: DeductionWaivers,
+  change: { types?: DeductionKind[]; date?: string; day_kinds?: DeductionKind[]; reason?: string },
+): DeductionWaivers {
+  const next: DeductionWaivers = {
+    types: change.types ? [...new Set(change.types)] : [...current.types],
+    days: { ...current.days },
+    reasons: { ...current.reasons },
+  };
+  if (change.date) {
+    const kinds = [...new Set(change.day_kinds ?? [])];
+    if (kinds.length > 0) {
+      next.days[change.date] = kinds;
+      if (change.reason?.trim()) next.reasons[change.date] = change.reason.trim().slice(0, 300);
+      else delete next.reasons[change.date];
+    } else {
+      delete next.days[change.date];
+      delete next.reasons[change.date];
+    }
+  }
+  return next;
+}
+
 /** What this day would be deducted for, so it can be let off. */
 export function deductibleKinds(day: DayBreakdownEntry): DeductionKind[] {
   const kinds: DeductionKind[] = [];

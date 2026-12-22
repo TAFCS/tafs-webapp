@@ -9,12 +9,16 @@ import {
   SalaryIncrementHistory,
   SalaryIncrementMode,
 } from "@/lib/hr.service";
+import { todayPk } from "@/lib/report-url-params";
+import { fmtDate } from "@/lib/pay-months";
+import { IncrementStart } from "../../salary-increments/_components/IncrementStart";
+import { CancelIncrementModal } from "../../salary-increments/_components/ScheduledIncrements";
 
 const inputCls =
   "h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 const money = (n: number | null | undefined) =>
   `Rs. ${Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayPk();
 
 function errMessage(err: unknown, fallback: string): string {
   const res = (err as { response?: { data?: { message?: string } } })?.response;
@@ -79,6 +83,8 @@ export function EmployeeSalaryIncrementSection({
   const [effective, setEffective] = useState(today());
   const [notes, setNotes] = useState("");
   const [applying, setApplying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const waiting = history.find((h) => h.scheduled);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -145,7 +151,7 @@ export function EmployeeSalaryIncrementSection({
       if (res.failures.length) {
         toast.error(res.failures[0].error || "The increment could not be applied.");
       } else {
-        toast.success("Salary increment applied.");
+        toast.success(res.scheduled ? `Salary increment scheduled from ${fmtDate(effective)}.` : "Salary increment applied.");
         setShowModal(false);
         setValue("");
         setNotes("");
@@ -248,12 +254,35 @@ export function EmployeeSalaryIncrementSection({
         <button
           type="button"
           onClick={() => setShowModal(true)}
-          disabled={monthlyPay == null}
+          disabled={monthlyPay == null || !!waiting}
           className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-[11px] font-bold uppercase tracking-tight text-white hover:bg-primary/90 disabled:opacity-50"
         >
           <CalendarClock className="h-4 w-4" />
           Give increment
         </button>
+      )}
+      {waiting && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <p>
+            <strong>Increase scheduled from {fmtDate(waiting.effective_from.slice(0, 10))}:</strong>{" "}
+            {money(Number(waiting.previous_pay))} → {money(Number(waiting.new_pay))}
+          </p>
+          {canManage && (
+            <button type="button" onClick={() => setCancelling(true)} className="shrink-0 font-semibold hover:underline">
+              Cancel increment
+            </button>
+          )}
+        </div>
+      )}
+      {waiting && cancelling && (
+        <CancelIncrementModal
+          row={waiting}
+          onClose={() => setCancelling(false)}
+          onChanged={async () => {
+            await load();
+            onApplied?.();
+          }}
+        />
       )}
       {canManage && monthlyPay == null && (
         <p className="text-xs text-rose-600">Set a monthly pay before applying an increment.</p>
@@ -279,7 +308,7 @@ export function EmployeeSalaryIncrementSection({
               <tbody>
                 {history.map((row) => (
                   <tr key={row.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="p-3 tabular-nums">{row.effective_from}</td>
+                    <td className="p-3 tabular-nums">{row.effective_from}{row.scheduled && <span className="block text-xs font-semibold text-emerald-600">Scheduled</span>}</td>
                     <td>
                       {row.mode === "PERCENTAGE"
                         ? `${Number(row.percentage ?? 0)}%`
@@ -341,15 +370,7 @@ export function EmployeeSalaryIncrementSection({
                   onChange={(e) => setValue(e.target.value)}
                 />
               </div>
-              <div>
-                <label className="text-xs font-semibold">Effective from</label>
-                <input
-                  type="date"
-                  className={inputCls}
-                  value={effective}
-                  onChange={(e) => setEffective(e.target.value)}
-                />
-              </div>
+              <IncrementStart id="employee-increment" value={effective} onChange={setEffective} inputClass={inputCls} />
               <div>
                 <label className="text-xs font-semibold">Notes (optional)</label>
                 <input
@@ -383,7 +404,7 @@ export function EmployeeSalaryIncrementSection({
                 disabled={applying || previewPay == null}
                 className="h-10 rounded-xl bg-primary px-4 text-[11px] font-bold uppercase tracking-tight text-white hover:bg-primary/90 disabled:opacity-50"
               >
-                {applying ? "Applying…" : "Confirm and apply"}
+                {applying ? "Saving…" : effective > today() ? "Confirm and schedule" : "Confirm and apply"}
               </button>
             </div>
           </div>

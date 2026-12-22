@@ -7,6 +7,7 @@ import {
   type ValuesOf,
 } from "@/lib/report-url-params";
 import type { QuickReport } from "../../_components/quick-reports";
+import { DEFAULTER_CRITERIA_SCHEMA } from "../../_components/defaulter-criteria";
 
 /** TAFSD-674: everything the Deposits tab can be set to, as URL params. */
 export const DEPOSITS_SCHEMA = {
@@ -16,6 +17,10 @@ export const DEPOSITS_SCHEMA = {
   to: { kind: "text" },
   method: { kind: "list" },
   bank: { kind: "list" },
+  // TAFSD-813: picked students (C.C. #s), as on Collections.
+  student: { kind: "ids" },
+  // TAFSD-813: the Defaulters filters: who is behind, and by how much.
+  ...DEFAULTER_CRITERIA_SCHEMA,
   // Consolidated Recoveries dialog.
   rc_month: { kind: "text", default: "fee", allowed: ["fee", "deposit"] },
   rc_breakdown: { kind: "flag" },

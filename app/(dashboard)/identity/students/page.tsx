@@ -17,6 +17,7 @@ import { VideoDemoModal } from "@/components/VideoDemoModal";
 import { StudentMatchReason, STUDENT_SEARCH_PLACEHOLDER } from "@/components/students/StudentMatchReason";
 import { useStudentAccess } from "@/hooks/use-student-access";
 import { useStudentCategories, type StudentCategory } from "@/lib/student-benefits";
+import { todayPk } from "@/lib/report-url-params";
 
 const DEFAULT_DEMO_VIDEO_URL =
     "https://tafs-assets.sgp1.cdn.digitaloceanspaces.com/demos/student-directory/student-directory-demo.mp4";
@@ -32,8 +33,8 @@ interface ColumnOption {
 
 const STUDENT_COLUMNS: ColumnOption[] = [
     { key: "student_name", label: "Student Name" },
-    { key: "cc", label: "CC" },
-    { key: "gr", label: "GR" },
+    { key: "cc", label: "C.C. #" },
+    { key: "gr", label: "G.R. #" },
     { key: "cnic", label: "Student CNIC" },
     { key: "dob", label: "Date of Birth" },
     { key: "gender", label: "Gender" },
@@ -329,8 +330,8 @@ function StudentCard({ student, onClick }: { student: Student; onClick: () => vo
                         <StatusBadge status={c.enrollment_status} />
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span className="text-[11px] text-zinc-400 font-mono font-bold">CC {c.cc_number}</span>
-                        {c.gr_number && <span className="text-[11px] text-zinc-400 font-mono font-bold">GR {c.gr_number}</span>}
+                        <span className="text-[11px] text-zinc-400 font-mono font-bold">C.C. # {c.cc_number}</span>
+                        {c.gr_number && <span className="text-[11px] text-zinc-400 font-mono font-bold">G.R. # {c.gr_number}</span>}
                         {c.cnic && <span className="text-[11px] text-zinc-400 font-mono font-bold">CNIC {c.cnic}</span>}
                         {c.primary_guardian_cnic && <span className="text-[11px] text-zinc-400 font-mono font-bold">G.CNIC {c.primary_guardian_cnic}</span>}
                     </div>
@@ -557,7 +558,7 @@ function DirectoryContent() {
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement("a");
             link.href = url;
-            link.setAttribute("download", `student-directory-${new Date().toISOString().slice(0, 10)}.xlsx`);
+            link.setAttribute("download", `student-directory-${todayPk()}.xlsx`);
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -597,6 +598,8 @@ function DirectoryContent() {
         { value: "no_house", label: "Missing House" },
         { value: "no_biometric", label: "Not Mapped (no active PIN)" },
         { value: "has_biometric", label: "Mapped (active PIN)" },
+        // TAFSD-692: AS / A2 only. Without a teaching group their statement of entry lists no papers.
+        { value: "no_teaching_group", label: "No Teaching Group (AS / A2)" },
         { value: "abnormal", label: "Abnormal (All)" },
     ];
     const photoOptions = [
@@ -619,7 +622,8 @@ function DirectoryContent() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                {/* TAFSD-451: Student Reports sits under this page's address, so it has the directory's access. */}
+                {/* TAFSD-811: Student Reports has its own grant, not the directory's view. */}
+                {access.can("reports.view") && (
                 <Link
                     href="/identity/students/reports"
                     className="flex items-center gap-1.5 px-4 h-9 text-[11px] font-bold text-primary bg-primary/5 border border-primary/20 rounded-xl hover:bg-primary/10 transition-colors"
@@ -627,8 +631,9 @@ function DirectoryContent() {
                     <BarChart3 className="h-3.5 w-3.5" />
                     REPORTS
                 </Link>
-                {/* TAFSD-483: CC-named photo batches; each becomes the current photo, older ones stay in the progression. */}
-                {access.can("identity.edit") && (
+                )}
+                {/* TAFSD-483: CC-named photo batches; each becomes the current photo, older ones stay in the progression. TAFSD-811: own grant. */}
+                {access.can("photos.bulk") && (
                     <Link
                         href="/identity/students/photos"
                         className="flex items-center gap-1.5 px-4 h-9 text-[11px] font-bold text-zinc-700 bg-white border border-zinc-200 rounded-xl hover:bg-zinc-50 transition-colors"
@@ -774,7 +779,7 @@ function DirectoryContent() {
                         <button
                             type="button"
                             onClick={() => { setUniformPhotoPending((on) => !on); setPage(1); }}
-                            title="New students (after CC 7525) still on their admission photo, or with no photo"
+                            title="New students (after C.C. # 7525) still on their admission photo, or with no photo"
                             className={`flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold rounded-xl transition-colors ${uniformPhotoPending
                                     ? "text-amber-800 bg-amber-100 hover:bg-amber-200"
                                     : "text-zinc-600 bg-white border border-zinc-200 hover:bg-zinc-50"

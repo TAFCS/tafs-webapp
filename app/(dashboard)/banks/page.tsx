@@ -18,11 +18,15 @@ import {
     X,
     AlertCircle,
     ShieldAlert,
+    Smartphone,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { bankAccountsService, BankAccount } from "@/lib/bank-accounts.service";
+import { bankAccountsService, BankAccount, type BankPaySteps } from "@/lib/bank-accounts.service";
 import { useDeleteGuard } from "@/hooks/use-delete-guard";
 import { useBanksAccess } from "@/hooks/use-banks-access";
+import { useAuthState } from "@/context/AuthContext";
+import { Switch } from "@/components/ui";
+import { BankPayStepsModal } from "./_components/BankPayStepsModal";
 
 export default function BanksManagement() {
     const access = useBanksAccess();
@@ -33,6 +37,12 @@ export default function BanksManagement() {
     const [isSaving, setIsSaving] = useState(false);
     const [editingBank, setEditingBank] = useState<BankAccount | null>(null);
     const deleteGuard = useDeleteGuard("bank-accounts");
+    const { user } = useAuthState();
+    const isSuperAdmin = user?.role === "SUPER_ADMIN";
+    // TAFSD-803: each bank's "Show in app" switch and payment steps. Super admins only.
+    const [paySteps, setPaySteps] = useState<Record<string, BankPaySteps> | null>(null);
+    const [payStepsSaving, setPayStepsSaving] = useState<number | null>(null);
+    const [payStepsBank, setPayStepsBank] = useState<BankAccount | null>(null);
 
     // Form State
     const [formData, setFormData] = useState({
@@ -58,6 +68,37 @@ export default function BanksManagement() {
             toast.error("Failed to fetch bank accounts");
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (!isSuperAdmin) return;
+        bankAccountsService
+            .getBankPaySteps()
+            .then(setPaySteps)
+            .catch(() => toast.error("Couldn't load the app payment steps"));
+    }, [isSuperAdmin]);
+
+    // Banks added after the page loaded have no entry yet: reload them.
+    useEffect(() => {
+        if (isSuperAdmin && paySteps && banks.some((b) => !paySteps[String(b.id)])) {
+            bankAccountsService.getBankPaySteps().then(setPaySteps).catch(() => undefined);
+        }
+    }, [banks, isSuperAdmin, paySteps]);
+
+    const saveBankPaySteps = async (bankId: number, next: BankPaySteps, message: string) => {
+        setPayStepsSaving(bankId);
+        try {
+            const saved = await bankAccountsService.setBankPaySteps(bankId, next);
+            setPaySteps((cur) => ({ ...(cur ?? {}), [String(bankId)]: saved }));
+            toast.success(message);
+            return true;
+        } catch (err) {
+            const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+            toast.error(typeof msg === "string" ? msg : Array.isArray(msg) ? String(msg[0]) : "Couldn't save the app payment steps");
+            return false;
+        } finally {
+            setPayStepsSaving(null);
         }
     };
 
@@ -265,6 +306,40 @@ export default function BanksManagement() {
                             </div>
                         </div>
 
+                        {/* TAFSD-803: payment steps on this bank's challans in the parent app. */}
+                        {isSuperAdmin && paySteps?.[String(bank.id)] && (() => {
+                            const steps = paySteps[String(bank.id)];
+                            const empty = !steps.branch_steps && !steps.app_steps && !steps.other_bank_steps;
+                            return (
+                                <div className="mt-4 rounded-[20px] border border-line px-4 py-3">
+                                    <div className="flex items-center justify-between gap-4">
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold text-ink">Show in app</p>
+                                            <p className="text-[12px] text-ink-3">
+                                                {empty ? "No payment steps written yet" : "How to pay, on this bank's challans in the parent app"}
+                                            </p>
+                                        </div>
+                                        <Switch
+                                            checked={steps.show_in_app}
+                                            onChange={(v) =>
+                                                saveBankPaySteps(bank.id, { ...steps, show_in_app: v }, v ? "Parents now see this bank's payment steps." : "Parents no longer see this bank's payment steps.")
+                                            }
+                                            disabled={payStepsSaving !== null}
+                                            title={payStepsSaving !== null ? "Saving…" : undefined}
+                                            label={`Show ${bank.bank_name} payment steps in the app`}
+                                        />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPayStepsBank(bank)}
+                                        className="mt-2 flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
+                                    >
+                                        <Smartphone className="h-3.5 w-3.5" aria-hidden /> App payment steps <ChevronRight className="h-3 w-3" aria-hidden />
+                                    </button>
+                                </div>
+                            );
+                        })()}
+
                         {/* Actions Overlay */}
                         <div className="mt-8 pt-8 border-t border-zinc-50 flex items-center justify-between">
                             <div className="flex items-center gap-4">
@@ -311,6 +386,19 @@ export default function BanksManagement() {
                     </div>
                 )}
             </div>
+
+            {payStepsBank && paySteps?.[String(payStepsBank.id)] && (
+                <BankPayStepsModal
+                    bankName={payStepsBank.bank_name}
+                    initial={paySteps[String(payStepsBank.id)]}
+                    onClose={() => setPayStepsBank(null)}
+                    onSave={async (next) => {
+                        if (await saveBankPaySteps(payStepsBank.id, next, "Saved. Parents see these steps the next time they open a challan.")) {
+                            setPayStepsBank(null);
+                        }
+                    }}
+                />
+            )}
 
             {/* Add/Edit Bank Modal */}
             {showModal && (

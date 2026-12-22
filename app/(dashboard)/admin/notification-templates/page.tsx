@@ -79,9 +79,17 @@ const TEMPLATE_GROUPS: TemplateGroup[] = [
       { key: "notif_fee_expiry_1d_title", label: "Expiry Reminder (1 day)", audience: "Parent", field: "title", defaultValue: "Payment Deadline Approaching", variables: [] },
       { key: "notif_fee_expiry_1d_body", label: "Expiry Reminder (1 day)", audience: "Parent", field: "body", defaultValue: "{student_name}'s outstanding school fees must be paid by {expiry_date}. Please settle the balance soon.", variables: ["student_name", "expiry_date"] },
 
+      // TAFSD-612: sent when an extracurricular voucher is issued (single, bulk or reissue). Defaults mirror ec-voucher-notify.service.ts.
+      { key: "notif_ec_fee_issued_title", label: "Extracurricular Voucher Issued", audience: "Parent", field: "title", defaultValue: "Extracurricular Fee Voucher", variables: ["student_name", "charges", "amount", "expiry_date", "voucher_number"] },
+      { key: "notif_ec_fee_issued_body", label: "Extracurricular Voucher Issued", audience: "Parent", field: "body", defaultValue: "{student_name}'s extracurricular voucher for {charges} is ready: Rs {amount}, valid till {expiry_date}.", variables: ["student_name", "charges", "amount", "expiry_date", "voucher_number"] },
+
       // TAFSD-384: sent by "Notify through app" on the Defaulters report. Defaults mirror defaulter-notify.service.ts.
       { key: "notif_fee_defaulter_title", label: "Fee Defaulter Notice", audience: "Parent", field: "title", defaultValue: "Outstanding School Fees", variables: ["student_name", "gr_number", "class_name", "campus_name"] },
       { key: "notif_fee_defaulter_body", label: "Fee Defaulter Notice", audience: "Parent", field: "body", defaultValue: "Dear Parent, {student_name} ({gr_number}, {class_name}) has outstanding school fees of {outstanding_amount}, pending since {oldest_month}. Please clear the balance at the earliest. If you have already paid, please ignore this notice.", variables: ["student_name", "gr_number", "class_name", "campus_name", "outstanding_amount", "arrears_amount", "late_fee_amount", "months_behind", "oldest_month"] },
+
+      // TAFSD-729: posted to a held family's app when the month's voucher Run is closed. Defaults mirror voucher-runs.service.ts.
+      { key: "notif_voucher_run_held_title", label: "Voucher Held (Run)", audience: "Parent", field: "title", defaultValue: "{month} fee voucher on hold", variables: ["month", "student_name"] },
+      { key: "notif_voucher_run_held_body", label: "Voucher Held (Run)", audience: "Parent", field: "body", defaultValue: "Dear Parent, {month} fee vouchers have been issued, but {student_name}'s voucher is on hold because of an unpaid balance of {amount} (voucher {voucher_number}). Please clear it; the {month} voucher will be issued as soon as the payment is received.", variables: ["month", "student_name", "gr_number", "amount", "voucher_number"] },
     ],
   },
   {

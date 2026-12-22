@@ -139,7 +139,7 @@ export function StudentProfileModal({ studentId, student: initialStudent, onClos
                             <div>
                                 <h2 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight uppercase">{student.student_full_name}</h2>
                                 <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400 mt-1">
-                                    {student.gr_number ? `${student.gr_number} GR` : "N/A GR"} • {student.cc_number ? `${student.cc_number} CC` : "N/A CC"}
+                                    {`G.R. # ${student.gr_number || "N/A"}`} • {`C.C. # ${student.cc_number || "N/A"}`}
                                 </p>
                             </div>
 
@@ -272,7 +272,7 @@ export function StudentProfileModal({ studentId, student: initialStudent, onClos
                                                             <p className="text-[9px] text-indigo-600 font-bold mt-1 uppercase tracking-tight">S/O: {sibling.father_name.toUpperCase()}</p>
                                                         )}
                                                         <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium mt-1 uppercase tracking-tight">
-                                                            {sibling.cc_number} CC • {sibling.gr_number || 'N/A'} GR{sibling.grade ? ` • ${sibling.grade}` : ''}
+                                                            C.C. # {sibling.cc_number} • G.R. # {sibling.gr_number || 'N/A'}{sibling.grade ? ` • ${sibling.grade}` : ''}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -300,7 +300,7 @@ export function StudentProfileModal({ studentId, student: initialStudent, onClos
                                 </h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 gap-y-6">
                                     <DataPoint label="Date of Birth" value={student.date_of_birth?.toString() || ""} />
-                                    <DataPoint label="Computer Code" value={student.registration_number?.toString() || ""} />
+                                    <DataPoint label="C.C. #" value={student.registration_number?.toString() || ""} />
                                     <DataPoint label="Student CNIC" value={student.cnic?.toString() || ""} />
                                     <DataPoint label="Primary Guardian" value={student.primary_guardian_name?.toString() || ""} />
                                     <DataPoint label="Father's Name" value={student.father_name?.toString() || ""} />
@@ -524,7 +524,7 @@ export function ChangeFamilyModal({ studentId, studentName, currentFamilyId, onC
                         <input
                             autoFocus
                             type="text"
-                            placeholder="Search Household, Sibling CC/GR, or CNIC..."
+                            placeholder="Search Household, Sibling C.C. # / G.R. #, or CNIC..."
                             className="w-full pl-9 pr-4 py-2.5 text-sm border-zinc-200 dark:border-zinc-800 border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm"
                             value={searchQ}
                             onChange={(e) => setSearchQ(e.target.value)}

@@ -13,6 +13,7 @@ import { useEmployeeAttendanceCycleAccess } from "@/hooks/use-employee-attendanc
 import { isDayOverridable, useOverrideCutoff } from "@/lib/attendance-override-cutoff";
 import { useLeaveRequestsAccess } from "@/hooks/use-leave-requests-access";
 import { MarkLeaveModal } from "@/components/attendance/MarkLeaveModal";
+import { todayPk } from "@/lib/report-url-params";
 
 function isoDaysAgo(days: number) {
     const d = new Date();
@@ -21,7 +22,7 @@ function isoDaysAgo(days: number) {
 }
 
 function todayIso() {
-    return new Date().toISOString().slice(0, 10);
+    return todayPk();
 }
 
 const SEGMENT_STYLES: Record<TimelineSegmentType, { bg: string; label: string }> = {

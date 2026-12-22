@@ -1,8 +1,8 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useState, useEffect } from "react";
-import { ArrowLeft, Loader2, AlertCircle, Play } from "lucide-react";
+import { Loader2, AlertCircle, Play } from "lucide-react";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 import TransferOrderForm from "@/components/transfer/TransferOrderForm";
@@ -16,7 +16,6 @@ const transferOrderDemoVideoUrl =
 
 export default function TransferOrderPage() {
     const params = useParams();
-    const router = useRouter();
     const cc = parseInt(params.cc as string);
 
     const [studentData, setStudentData] = useState<any>(null);
@@ -45,16 +44,10 @@ export default function TransferOrderPage() {
         <div className="max-w-4xl mx-auto py-10 px-6 space-y-8">
             <div className="flex items-center justify-between gap-4 mb-2 flex-wrap">
                 <div className="flex items-center gap-4">
-                    <button
-                        onClick={() => router.back()}
-                        className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-full transition-colors"
-                    >
-                        <ArrowLeft className="h-6 w-6 text-zinc-500" />
-                    </button>
                     <h1 className="text-xl font-black tracking-tight text-zinc-900 dark:text-zinc-100">
                         Transfer Order{" "}
                         <span className="text-xs bg-zinc-100 dark:bg-zinc-900 px-2 py-1 rounded-lg text-zinc-400">
-                            CC #{cc}
+                            C.C. # {cc}
                         </span>
                     </h1>
                 </div>

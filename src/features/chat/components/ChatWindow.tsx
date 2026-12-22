@@ -692,6 +692,12 @@ export const ChatWindow = ({ familyId, activeConversation, messages, onSendMessa
                                                 <span className={`text-[10px] font-black uppercase tracking-widest ${isAnnouncement ? "text-primary" : "text-zinc-500"}`}>
                                                     {cluster.sender_name && cluster.sender_name !== "Guardian" ? cluster.sender_name : (isMe ? "TAFS Admin" : (activeConversation?.primary_guardian?.name || activeConversation?.families?.household_name || "Guardian"))}
                                                 </span>
+                                                {/* TAFSD-732: a super admin sent this while acting as the parent. */}
+                                                {!isMe && firstMsg?.media_metadata?.sent_by_staff?.name && (
+                                                    <span className="text-[10px] font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                                                        Sent by {firstMsg.media_metadata.sent_by_staff.name} as the parent
+                                                    </span>
+                                                )}
                                             </div>
                                         )}
                                         <div className="relative">
@@ -1002,7 +1008,7 @@ export const ChatWindow = ({ familyId, activeConversation, messages, onSendMessa
                                                     </div>
                                                     <div className="flex-1 min-w-0">
                                                         <p className="text-xs font-black text-zinc-900 dark:text-zinc-100 truncate">{student.full_name}</p>
-                                                        <p className="text-[9px] font-bold text-primary uppercase mt-0.5">CC: {student.cc}</p>
+                                                        <p className="text-[9px] font-bold text-primary uppercase mt-0.5">C.C. # {student.cc}</p>
                                                     </div>
                                                 </button>
                                             ))}
@@ -1124,7 +1130,7 @@ export const ChatWindow = ({ familyId, activeConversation, messages, onSendMessa
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <h4 className="font-black text-sm text-zinc-900 dark:text-zinc-100 truncate tracking-tight">{student.full_name}</h4>
-                                        <p className="text-[10px] font-bold text-primary uppercase mt-0.5 tracking-wider">CC: {student.cc}</p>
+                                        <p className="text-[10px] font-bold text-primary uppercase mt-0.5 tracking-wider">C.C. # {student.cc}</p>
                                         <div className="flex flex-wrap gap-2 mt-2">
                                             <span className="px-2 py-0.5 bg-white dark:bg-zinc-800 rounded-md text-[9px] font-black border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400">{student.classes?.description} {student.sections?.description}</span>
                                             <span className="px-2 py-0.5 bg-white dark:bg-zinc-800 rounded-md text-[9px] font-black border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400">{student.campuses?.campus_name}</span>

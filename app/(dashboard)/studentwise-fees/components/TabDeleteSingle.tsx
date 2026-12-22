@@ -8,9 +8,9 @@ import api from "@/lib/api";
 import toast from "react-hot-toast";
 
 const ACADEMIC_YEARS = getAcademicYears(1, 2);
-const sel = "w-full h-10 px-3 appearance-none bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all cursor-pointer";
-const inp = "w-full h-10 px-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all";
-const label = "block text-[10px] font-bold text-zinc-500 mb-1.5";
+const sel = "w-full h-10 px-3 appearance-none bg-sunken border border-line rounded-xl text-sm font-medium text-ink focus:outline-none focus:border-brand transition-all cursor-pointer";
+const inp = "w-full h-10 px-3 bg-sunken border border-line rounded-xl text-sm font-medium text-ink focus:outline-none focus:border-brand transition-all";
+const label = "block text-[12px] font-semibold text-ink-3 mb-1.5";
 
 export function TabDeleteSingle() {
     const feeTypes = useAppSelector((s: any) => s.feeTypes.items);
@@ -79,28 +79,28 @@ export function TabDeleteSingle() {
 
             <div className="grid grid-cols-2 gap-4">
                 <div>
-                    <label className={label}>Academic Year <span className="text-rose-500">*</span></label>
+                    <label className={label}>Academic Year <span className="text-bad">*</span></label>
                     <div className="relative">
                         <select value={academicYear} onChange={e => setAcademicYear(e.target.value)} className={sel}>
                             {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                         </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                     </div>
                 </div>
 
                 <div>
-                    <label className={label}>Fee Date <span className="text-rose-500">*</span></label>
+                    <label className={label}>Fee Date <span className="text-bad">*</span></label>
                     <input type="date" value={feeDate} onChange={e => { setFeeDate(e.target.value); setPreviewData(null); }} className={inp} />
                 </div>
 
                 <div className="col-span-2">
-                    <label className={label}>Fee Type Filter <span className="text-zinc-300">(optional — leave blank to target all types on this date)</span></label>
+                    <label className={label}>Fee Type Filter <span className="text-line-strong">(optional — leave blank to target all types on this date)</span></label>
                     <div className="relative">
                         <select value={feeTypeId} onChange={e => setFeeTypeId(e.target.value)} className={sel}>
                             <option value="">All fee types</option>
                             {feeTypes.map((ft: any) => <option key={ft.id} value={ft.id}>{ft.description}</option>)}
                         </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                     </div>
                 </div>
             </div>
@@ -108,7 +108,7 @@ export function TabDeleteSingle() {
             <button
                 onClick={handlePreview}
                 disabled={isPreviewing || !scope.campusId || !feeDate}
-                className="w-full h-10 bg-zinc-900 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-zinc-700 transition-all"
+                className="w-full h-10 bg-brand-ink text-white text-sm font-semibold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-brand-ink transition-all"
             >
                 {isPreviewing ? <><Loader2 className="h-4 w-4 animate-spin" /> Fetching...</> : "Preview Matches"}
             </button>
@@ -116,33 +116,33 @@ export function TabDeleteSingle() {
             {previewData && (
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                        <p className="text-[11px] text-zinc-500 font-semibold">
-                            <span className="text-rose-600 font-black">{previewData.can_delete} will be deleted</span>
-                            {previewData.blocked > 0 && <span className="text-zinc-400"> · {previewData.blocked} blocked (vouchers exist)</span>}
+                        <p className="text-[11px] text-ink-3 font-semibold">
+                            <span className="text-bad font-semibold">{previewData.can_delete} will be deleted</span>
+                            {previewData.blocked > 0 && <span className="text-ink-3"> · {previewData.blocked} blocked (vouchers exist)</span>}
                         </p>
-                        <p className="text-[10px] text-zinc-400">{checkedIds.length} selected</p>
+                        <p className="text-[12px] text-ink-3">{checkedIds.length} selected</p>
                     </div>
 
                     {previewData.total === 0 && (
-                        <div className="py-6 text-center text-zinc-400 text-sm">No matching fee heads found for this date and scope.</div>
+                        <div className="py-6 text-center text-ink-3 text-sm">No matching fee heads found for this date and scope.</div>
                     )}
 
                     {previewData.total > 0 && canDeleteRows.length === 0 && (
-                        <div className="flex items-center gap-3 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl">
-                            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
-                            <p className="text-sm text-amber-800 font-semibold">Nothing to delete. All matched heads are attached to existing vouchers.</p>
+                        <div className="flex items-center gap-3 px-4 py-3 bg-warn-tint border border-warn-tint rounded-xl">
+                            <AlertTriangle className="h-5 w-5 text-warn shrink-0" />
+                            <p className="text-sm text-warn font-semibold">Nothing to delete. All matched heads are attached to existing vouchers.</p>
                         </div>
                     )}
 
                     {previewData.total > 0 && (
-                        <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
+                        <div className="border border-line rounded-xl overflow-hidden max-h-64 overflow-y-auto">
                             <table className="w-full text-xs">
-                                <thead className="bg-zinc-50 dark:bg-zinc-900 sticky top-0">
+                                <thead className="bg-sunken sticky top-0">
                                     <tr>
                                         <th className="p-2 w-8 text-left">
                                             <input 
                                                 type="checkbox" 
-                                                className="accent-rose-500"
+                                                className="accent-brand"
                                                 checked={canDeleteRows.length > 0 && checkedIds.length === canDeleteRows.length}
                                                 onChange={(e) => {
                                                     if (e.target.checked) {
@@ -153,29 +153,29 @@ export function TabDeleteSingle() {
                                                 }}
                                             />
                                         </th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Student</th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">GR#</th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Fee Type</th>
-                                        <th className="p-2 text-right font-bold text-zinc-500">Amount</th>
-                                        <th className="p-2 text-left font-bold text-zinc-500">Status</th>
+                                        <th className="p-2 text-left font-semibold text-ink-3">Student</th>
+                                        <th className="p-2 text-left font-semibold text-ink-3">G.R. #</th>
+                                        <th className="p-2 text-left font-semibold text-ink-3">Fee Type</th>
+                                        <th className="p-2 text-right font-semibold text-ink-3">Amount</th>
+                                        <th className="p-2 text-left font-semibold text-ink-3">Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {previewData.rows.map((r: any) => (
-                                        <tr key={r.id} className={`border-t border-zinc-100 dark:border-zinc-800 ${r.status === "blocked" ? "opacity-50" : ""}`}>
+                                        <tr key={r.id} className={`border-t border-line ${r.status === "blocked" ? "opacity-50" : ""}`}>
                                             <td className="p-2">
                                                 {r.status === "can_delete" && (
-                                                    <input type="checkbox" checked={checkedIds.includes(r.id)} onChange={() => toggleCheck(r.id)} className="accent-rose-500" />
+                                                    <input type="checkbox" checked={checkedIds.includes(r.id)} onChange={() => toggleCheck(r.id)} className="accent-brand" />
                                                 )}
                                             </td>
-                                            <td className="p-2 font-semibold text-zinc-800 dark:text-zinc-200">{r.student_name}</td>
-                                            <td className="p-2 text-zinc-500">{r.gr_number}</td>
-                                            <td className="p-2 text-zinc-500">{r.fee_type}</td>
-                                            <td className="p-2 text-right font-mono text-zinc-700">PKR {Number(r.amount).toLocaleString()}</td>
+                                            <td className="p-2 font-semibold text-ink">{r.student_name}</td>
+                                            <td className="p-2 text-ink-3">{r.gr_number}</td>
+                                            <td className="p-2 text-ink-3">{r.fee_type}</td>
+                                            <td className="p-2 text-right font-mono text-ink-2">PKR {Number(r.amount).toLocaleString()}</td>
                                             <td className="p-2">
                                                 {r.status === "can_delete"
-                                                    ? <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded font-bold text-[9px] uppercase">Can Delete</span>
-                                                    : <span className="px-1.5 py-0.5 bg-rose-50 text-rose-600 rounded font-bold text-[9px] uppercase">Blocked · Voucher</span>
+                                                    ? <span className="px-1.5 py-0.5 bg-ok-tint text-ok rounded font-semibold text-[11px]">Can Delete</span>
+                                                    : <span className="px-1.5 py-0.5 bg-bad-tint text-bad rounded font-semibold text-[11px]">Blocked · Voucher</span>
                                                 }
                                             </td>
                                         </tr>
@@ -189,7 +189,7 @@ export function TabDeleteSingle() {
                         <button
                             onClick={handleConfirm}
                             disabled={isConfirming || checkedIds.length === 0}
-                            className="w-full h-10 bg-rose-600 text-white text-sm font-bold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-rose-700 transition-all"
+                            className="w-full h-10 bg-bad text-white text-sm font-semibold rounded-xl disabled:opacity-40 flex items-center justify-center gap-2 hover:bg-[#9a1e14] transition-all"
                         >
                             {isConfirming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                             Delete {checkedIds.length} heads
@@ -199,9 +199,9 @@ export function TabDeleteSingle() {
             )}
 
             {result && (
-                <div className="flex items-center gap-3 px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl">
-                    <Trash2 className="h-5 w-5 text-rose-600 shrink-0" />
-                    <p className="text-sm text-rose-800 font-semibold">{result.deleted} heads deleted. {result.blocked} blocked (vouchers still exist).</p>
+                <div className="flex items-center gap-3 px-4 py-3 bg-bad-tint border border-bad-tint rounded-xl">
+                    <Trash2 className="h-5 w-5 text-bad shrink-0" />
+                    <p className="text-sm text-bad font-semibold">{result.deleted} heads deleted. {result.blocked} blocked (vouchers still exist).</p>
                 </div>
             )}
         </div>

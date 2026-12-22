@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, type ReactNode } from "react";
 import {
   X, Loader2, AlertTriangle, RefreshCw, Coffee,
   CheckCircle2, Clock, AlertCircle, Timer, History, MapPin, UserCog, Plus, Trash2,
 } from "lucide-react";
-import { hrService, PayrollRun, PayrollRunLine, AttendanceLineBase, DayBreakdownEntry, DayClassification, DeductionKind } from "@/lib/hr.service";
-import { CycleDeductionSwitches, DayDeductionLetOff, emptyWaivers } from "./DeductionWaivers";
+import { hrService, PayrollRun, PayrollRunLine, AttendanceLineBase, DayBreakdownEntry, DayClassification, DeductionKind, DeductionWaivers, CycleTenure } from "@/lib/hr.service";
+import { CycleDeductionSwitches, DayDeductionLetOff, applyWaiverChange, emptyWaivers } from "./DeductionWaivers";
 import { attendanceService, StaffAttendanceStatus, StaffDayHistory } from "@/lib/attendance.service";
 import { AttendanceTagBadges } from "./AttendanceTagBadges";
 import { PayrollRecoveryCyclePanel } from "./PayrollRecoveryCyclePanel";
@@ -194,6 +194,7 @@ type PayFields = Partial<
     | "early_leave_deduction"
     | "break_deduction"
     | "sandwich_deduction"
+    | "after_leaving_deduction"
     | "consecutive_late_deduction"
     | "eobi_deduction"
     | "income_tax_deduction"
@@ -211,6 +212,18 @@ type PayFields = Partial<
   >
 >;
 
+/** Names the days a line was not on staff, which payroll does not pay for. */
+function offStaffLabel(tenure: CycleTenure | undefined): string {
+  if (!tenure) return "Days not on staff";
+  const days = tenure.period_days - tenure.in_tenure_days;
+  const count = days > 0 ? ` (${days} day${days === 1 ? "" : "s"})` : "";
+  if (tenure.rejoined) return `Days not on staff${count}`;
+  if (tenure.joined_on && tenure.left_on) return `Before joining & after leaving${count}`;
+  if (tenure.joined_on) return `Before joining${count}`;
+  if (tenure.left_on) return `After leaving${count}`;
+  return `Days not on staff${count}`;
+}
+
 interface Props {
   campusId: number;
   isFinal: boolean;
@@ -227,11 +240,44 @@ interface Props {
     runId: number;
     onRegenerated: (run: PayrollRun) => void;
   };
+  /** TAFSD-745: drawn inside another window (the Adjustments Recalculate tab): no backdrop, no header. */
+  embedded?: boolean;
+  /**
+   * TAFSD-745: recalculating a finalized line. Let-offs are proposals held by
+   * the caller (nothing is saved on the line), and day overrides stay open; the
+   * caller works the line out again after each change.
+   */
+  correction?: {
+    waivers: DeductionWaivers;
+    onWaiversChange: (next: DeductionWaivers) => void;
+    onAttendanceSaved: () => void;
+    busy?: boolean;
+  };
+}
+
+/** The modal frame, or a plain column when embedded in another window. */
+function LineShell({ embedded, onClose, children }: { embedded?: boolean; onClose: () => void; children: ReactNode }) {
+  if (embedded) {
+    return <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-zinc-50 dark:bg-zinc-950">{children}</div>;
+  }
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-3xl h-[88vh] bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+        onClick={e => e.stopPropagation()}
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onResolved, regenerate, initialDate, canResolve = true }: Props) {
+export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onResolved, regenerate, initialDate, canResolve = true, embedded, correction }: Props) {
   const overrideCutoff = useOverrideCutoff();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -360,7 +406,9 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
       );
       if (historyOpen.has(date)) loadHistory(date);
       else setHistory(h => { const next = { ...h }; delete next[date]; return next; });
-      if (regenerate) setDirty(true);
+      // TAFSD-745: recalculating a finalized line: the caller works it out again.
+      if (correction) correction.onAttendanceSaved();
+      else if (regenerate) setDirty(true);
       setResolvingDate(null);
       onResolved?.();
     } catch (err: any) {
@@ -392,9 +440,15 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
   };
 
   // TAFSD-471/472: deductions switched off on this run, for the cycle or one day.
-  const waivers = emptyWaivers(line.deduction_waivers);
-  const canWaive = !!regenerate && !isFinal && line.total_deductions !== undefined;
+  const waivers = correction ? correction.waivers : emptyWaivers(line.deduction_waivers);
+  const canWaive = correction ? true : !!regenerate && !isFinal && line.total_deductions !== undefined;
+  const waiveBusy = dirty || !!correction?.busy;
   const saveWaivers = async (body: { types?: DeductionKind[]; date?: string; day_kinds?: DeductionKind[]; reason?: string }) => {
+    // TAFSD-745: a proposal only; the caller recalculates and shows the difference.
+    if (correction) {
+      correction.onWaiversChange(applyWaiverChange(waivers, body));
+      return;
+    }
     if (!regenerate) return;
     setError(null);
     try {
@@ -425,16 +479,9 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
         </div>
       )}
 
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-        onClick={onClose}
-      >
-        <div
-          className="w-full max-w-3xl h-[88vh] bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden"
-          onClick={e => e.stopPropagation()}
-        >
+      <LineShell embedded={embedded} onClose={onClose}>
           {/* Header */}
+          {!embedded && (
           <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               {emp?.photo_url ? (
@@ -477,7 +524,11 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
               </button>
             </div>
           </div>
+          )}
 
+          {/* Everything below the header scrolls as one, so the day list gets
+              the modal's full height instead of what the panels above leave. */}
+          <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-y-auto">
           {/* Period summary */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-6 py-3 bg-zinc-50 dark:bg-zinc-900/50 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
             <div className="text-center">
@@ -512,6 +563,13 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
                   <span className="text-zinc-400">Monthly Pay</span>
                   <span className="sm:block font-semibold text-zinc-700 dark:text-zinc-300">{formatPkr(line.monthly_pay ?? 0)}</span>
                 </div>
+                {/* TAFSD-714: pay for the cycle's days off staff. It is in Total Deductions, so it is listed too. */}
+                {Number(line.after_leaving_deduction) > 0 && (
+                  <div className="flex justify-between sm:block">
+                    <span className="text-zinc-400">{offStaffLabel(line.tenure)}</span>
+                    <span className="sm:block font-semibold text-rose-600">-{formatPkr(line.after_leaving_deduction!)}</span>
+                  </div>
+                )}
                 {Number(line.absence_deduction) > 0 && (
                   <div className="flex justify-between sm:block">
                     <span className="text-zinc-400">Absence</span>
@@ -608,7 +666,7 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
               {canWaive && !("always_full_pay" in line && line.always_full_pay === true) && (
                 <CycleDeductionSwitches
                   waivers={waivers}
-                  disabled={dirty}
+                  disabled={waiveBusy}
                   onChange={(types) => saveWaivers({ types }).catch(() => undefined)}
                 />
               )}
@@ -674,8 +732,8 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
             </div>
           )}
 
-          {/* Legend */}
-          <div className="flex flex-wrap items-center gap-3 px-6 py-2.5 bg-white dark:bg-zinc-900/80 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
+          {/* Legend — stays pinned while the days scroll under it */}
+          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 px-6 py-2.5 bg-white dark:bg-zinc-900 border-b border-zinc-100 dark:border-zinc-800">
             {(Object.entries(SEG) as [SegType, typeof SEG[SegType]][]).map(([k, v]) => (
               <div key={k} className="flex items-center gap-1.5">
                 <span className={`w-3 h-3 rounded-sm flex-shrink-0 ${v.bg}`} />
@@ -693,7 +751,7 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
           </div>
 
           {/* Day list */}
-          <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 space-y-2">
+          <div className="p-4 space-y-2">
             {localBreakdown.map(day => {
               const effClass = day.classification;
               const pill = PILL[effClass];
@@ -720,7 +778,8 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
                 hasCheckIn: !!day.check_in_at,
                 hasCheckOut: !!day.check_out_at,
               });
-              const canAct = !isFinal && canResolve && (day.is_working_day || hasPunches) && dateOk;
+              // TAFSD-745: a finalized line's days can still be fixed while recalculating it.
+              const canAct = (!isFinal || !!correction) && canResolve && (day.is_working_day || hasPunches) && dateOk;
               const needsClock = isUnresolved && canAct;
               // Raw device punches — shown when they aren't what the bar
               // draws (overridden day) or when the bar hides where they came
@@ -821,7 +880,7 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
                       key={`${day.date}-${(waivers.days[day.date] ?? []).join()}`}
                       day={day}
                       waivers={waivers}
-                      disabled={!canWaive || dirty}
+                      disabled={!canWaive || waiveBusy}
                       onSave={(kinds, reason) => saveWaivers({ date: day.date, day_kinds: kinds, reason })}
                     />
                   )}
@@ -1105,8 +1164,8 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
               );
             })}
           </div>
-        </div>
-      </div>
+          </div>
+      </LineShell>
     </>
   );
 }

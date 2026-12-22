@@ -262,7 +262,7 @@ export default function HeldBackJobDialog({ sourceJobId, banks, onClose, onStart
                                 value={settings}
                                 onChange={setSettings}
                                 banks={banks}
-                                variant="full"
+                                variant="compact"
                                 showReprintFee={false}
                                 datesNote={
                                     <label className="mt-2 flex items-start gap-2 cursor-pointer select-none">

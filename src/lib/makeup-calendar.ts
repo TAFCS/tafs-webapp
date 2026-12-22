@@ -155,7 +155,7 @@ export function resolveMakeupOverlayStatus(
     makeup_date: string;
     makeup_roll_session?: { status: string } | null;
   },
-  todayIso: string = todayIsoUtc(),
+  todayIso: string = todayIsoPkt(),
 ): MakeupSlotCellStatus {
   if (row.status === 'COMPLETED' || row.makeup_roll_session?.status === 'SUBMITTED') {
     return 'made_up';
@@ -202,15 +202,14 @@ export function rescheduleDateIso(value: string): string {
   return value.slice(0, 10);
 }
 
-export function todayIsoUtc(): string {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString().slice(0, 10);
+/** Today's date in Pakistan (Asia/Karachi), YYYY-MM-DD. */
+export function todayIsoPkt(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
 }
 
 export function isValidRescheduleRow(
   row: { source_date: string; makeup_date: string; status: string },
-  todayIso: string = todayIsoUtc(),
+  todayIso: string = todayIsoPkt(),
 ): boolean {
   if (row.status === 'CANCELLED') return false;
   const src = rescheduleDateIso(row.source_date);
@@ -222,7 +221,7 @@ export function isValidRescheduleRow(
 
 export function getRescheduleInvalidReason(
   row: { source_date: string; makeup_date: string; status: string },
-  todayIso: string = todayIsoUtc(),
+  todayIso: string = todayIsoPkt(),
 ): string | null {
   if (row.status === 'CANCELLED') return null;
   const src = rescheduleDateIso(row.source_date);

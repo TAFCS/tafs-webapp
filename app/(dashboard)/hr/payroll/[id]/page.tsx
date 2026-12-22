@@ -1,24 +1,68 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   Wallet, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Lock,
   Trash2, AlertTriangle, Building2, Calendar, LayoutGrid, List, Download,
-  FlaskConical, FileText, HandCoins, RefreshCw, UserMinus, UserPlus, CalendarRange, LockOpen, Smartphone, EyeOff,
+  FlaskConical, FileText, HandCoins, RefreshCw, UserMinus, UserPlus, CalendarRange, LockOpen, Smartphone, EyeOff, PlusCircle,
+  Search, X,
 } from "lucide-react";
 import { hrService, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { StatutoryKey, StatutoryWaiverToggles, STATUTORY_LABELS } from "../_components/StatutoryWaiverToggles";
 import { StatutoryBulkPanel } from "../_components/StatutoryBulkPanel";
 import { ExcludeEmployeeModal } from "../_components/ExcludeEmployeeModal";
+import { RunNameEditor } from "../_components/RunNameEditor";
+import { PaymentBar, PaymentStatusBadge } from "../_components/PaymentProgress";
+import { FilterDropdown } from "@/components/filters/FilterDropdown";
+import { serializeIds, toggleId } from "@/components/filters/filter-params";
+
+/** TAFSD-723: where a line stands on being paid; the run page filters by it. */
+type PaymentState = "paid" | "partly_paid" | "adjustment_due" | "to_pay" | "pending";
+const PAYMENT_STATES: { id: PaymentState; label: string }[] = [
+  { id: "paid", label: "Paid" },
+  { id: "partly_paid", label: "Partly paid (balance owed)" },
+  { id: "adjustment_due", label: "Paid, adjustment still to pay" },
+  { id: "to_pay", label: "To pay (finalized, not paid)" },
+  { id: "pending", label: "Not finalized" },
+];
+function paymentStateOf(line: PayrollRunLine): PaymentState {
+  // TAFSD-814: salary taken in parts and a balance still owed.
+  if (line.disbursed_at && line.salary_payments?.partly_paid) return "partly_paid";
+  // TAFSD-726: salary paid, but an adjustment on top still isn't.
+  if (line.disbursed_at && (line.adjustments ?? []).some((a) => a.status === "APPLIED")) return "adjustment_due";
+  if (line.disbursed_at) return "paid";
+  if (line.finalized_at) return "to_pay";
+  return "pending";
+}
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
 import { PayrollLineDetailModal } from "../_components/PayrollLineDetailModal";
 import { PayrollMatrixView } from "../_components/PayrollMatrixView";
 import { AttendanceTagBadges } from "../_components/AttendanceTagBadges";
 import { SettlePaymentModal } from "../_components/SettlePaymentModal";
+import { LineAdjustmentsModal, adjustmentsDue, adjustmentsPaid } from "../_components/LineAdjustmentsModal";
+import { ChangeNpdModal } from "../_components/ChangeNpdModal";
 import { FlagReviewPanel } from "../_components/FlagReviewPanel";
 import { SaturdayGapsPanel } from "../../_shared/MissingSaturdays";
 import { useSaturdaySchedulesAccess } from "@/hooks/use-saturday-schedules-access";
+
+/**
+ * TAFSD-747: the dates adjustments on this line were paid on their own (not
+ * together with the salary), oldest first, with what was paid on each.
+ */
+function adjustmentPaidDates(line: PayrollRunLine): { date: string; items: string[] }[] {
+  const byDate = new Map<string, { at: number; items: string[] }>();
+  for (const a of line.adjustments ?? []) {
+    if (a.status !== "PAID" || a.paid_with_line || !a.paid_at) continue;
+    const at = new Date(a.paid_at);
+    const date = at.toLocaleDateString();
+    const amount = `${a.amount < 0 ? "−" : "+"}Rs ${Math.abs(a.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const entry = byDate.get(date) ?? { at: at.getTime(), items: [] };
+    entry.items.push(`${a.kind_label} ${amount}${a.paid_via ? ` (${a.paid_via === "IBFT" ? "IBFT" : a.paid_via.toLowerCase()})` : ""}`);
+    byDate.set(date, entry);
+  }
+  return [...byDate.entries()].sort((x, y) => x[1].at - y[1].at).map(([date, e]) => ({ date, items: e.items }));
+}
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -42,6 +86,23 @@ function formatPkr(value: number | null | undefined): string {
   return `₨ ${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * TAFSD-716: the checkbox and Employee cells stay pinned while the table
+ * scrolls sideways. A pinned cell needs its own opaque background, or the
+ * columns sliding under it show through.
+ */
+const STICKY_SELECT = "sticky left-0 z-10 w-10 min-w-[2.5rem] pl-4 pr-1 py-3";
+const STICKY_EMPLOYEE = "sticky left-0 z-10 border-r border-zinc-200 dark:border-zinc-800";
+const STICKY_EMPLOYEE_AFTER_SELECT = "sticky left-10 z-10 border-r border-zinc-200 dark:border-zinc-800";
+/** The top-left header cells sit above both the sticky header row and the sticky column. */
+const CORNER_Z: React.CSSProperties = { zIndex: 30 };
+
+function stickyCellBg(line: PayrollRunLine): string {
+  return line.unresolved_days > 0
+    ? "bg-amber-50 dark:bg-zinc-950"
+    : "bg-white dark:bg-zinc-950 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-900";
+}
+
 function initials(name: string) {
   return name.split(" ").filter(Boolean).map((n) => n[0]).slice(0, 2).join("").toUpperCase();
 }
@@ -52,12 +113,65 @@ function isLineFinal(line: PayrollRunLine): boolean {
   return line.line_status !== "PENDING";
 }
 
-function SummaryCard({ label, value, accent }: { label: string; value: string; accent?: "amber" | "rose" }) {
-  const color = accent === "amber" ? "text-amber-600" : accent === "rose" ? "text-rose-600" : "text-zinc-900 dark:text-white";
+function PaymentStat({
+  dot,
+  label,
+  count,
+  of,
+  amount,
+  hint,
+  amountLabel = "net",
+}: {
+  dot: string;
+  label: string;
+  count: number;
+  of: number;
+  amount: number;
+  hint?: string;
+  amountLabel?: string;
+}) {
   return (
-    <div className="bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4">
+    <div className={`rounded-xl px-3 py-2.5 ${count > 0 ? "bg-zinc-50 dark:bg-zinc-900/60" : "opacity-50"}`}>
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+        <span className={`h-2 w-2 rounded-full ${dot}`} /> {label}
+      </p>
+      <p className="mt-1 text-lg font-black text-zinc-900 dark:text-white tabular-nums">
+        {count}
+        <span className="text-xs font-semibold text-zinc-400"> / {of} employees</span>
+      </p>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">{formatPkr(amount)} {amountLabel}</p>
+      {hint && count > 0 && <p className="mt-0.5 text-[11px] text-zinc-400">{hint}</p>}
+    </div>
+  );
+}
+
+function SummaryCard({
+  label,
+  value,
+  accent,
+  sub,
+  title,
+}: {
+  label: string;
+  value: string;
+  accent?: "amber" | "rose" | "emerald";
+  /** A short line under the value, e.g. what an amount includes. */
+  sub?: string;
+  title?: string;
+}) {
+  const color =
+    accent === "amber"
+      ? "text-amber-600"
+      : accent === "rose"
+        ? "text-rose-600"
+        : accent === "emerald"
+          ? "text-emerald-600"
+          : "text-zinc-900 dark:text-white";
+  return (
+    <div title={title} className="bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4">
       <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">{label}</p>
-      <p className={`text-xl font-black mt-1 ${color}`}>{value}</p>
+      <p className={`text-xl font-black mt-1 whitespace-nowrap ${color}`}>{value}</p>
+      {sub && <p className="mt-0.5 text-[11px] text-zinc-400">{sub}</p>}
     </div>
   );
 }
@@ -114,8 +228,23 @@ function ExcludedEmployeesPanel({
 }
 
 export default function PayrollRunDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 flex justify-center">
+          <Loader2 className="h-8 w-8 text-primary animate-spin" />
+        </div>
+      }
+    >
+      <PayrollRunDetail />
+    </Suspense>
+  );
+}
+
+function PayrollRunDetail() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const id = Number(params.id);
   const access = usePayrollAccess();
 
@@ -148,6 +277,9 @@ export default function PayrollRunDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [disbursingAll, setDisbursingAll] = useState(false);
   const [settlingLine, setSettlingLine] = useState<PayrollRunLine | null>(null);
+  // TAFSD-726/727: by employee, so the modal reads the line fresh after each change.
+  const [adjustingEmployeeId, setAdjustingEmployeeId] = useState<number | null>(null);
+  const [npdEmployeeId, setNpdEmployeeId] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
   const saturdayAccess = useSaturdaySchedulesAccess();
 
@@ -189,7 +321,50 @@ export default function PayrollRunDetailPage() {
   const totalGross = lines.reduce((sum, l) => sum + Number(l.monthly_pay), 0);
   const totalDeductions = lines.reduce((sum, l) => sum + Number(l.total_deductions), 0);
   const totalNet = lines.reduce((sum, l) => sum + Number(l.net_pay), 0);
+  // TAFSD-720: who's paid, who's finalized but waiting, who isn't finalized.
+  const netOf = (pick: (l: PayrollRunLine) => boolean) =>
+    lines.filter(pick).reduce((sum, l) => sum + Number(l.net_pay), 0);
+  // TAFSD-726: adjustments are paid or recovered on top of net pay.
+  const adjustmentsDueTotal = lines.reduce((sum, l) => sum + adjustmentsDue(l), 0);
+  const adjustmentsPaidTotal = lines.reduce((sum, l) => sum + adjustmentsPaid(l), 0);
+  const adjustmentDueLines = lines.filter((l) => paymentStateOf(l) === "adjustment_due").length;
+  // TAFSD-814: a salary paid in transactions counts what the transactions add
+  // up to (they already cover its paid adjustments); the rest is still owed.
+  const paidInParts = lines.filter((l) => l.disbursed_at && l.salary_payments);
+  const partlyPaidCount = lines.filter((l) => paymentStateOf(l) === "partly_paid").length;
+  const partlyPaidOwed = paidInParts.reduce((sum, l) => sum + Math.max(l.salary_payments!.balance, 0), 0);
+  const payment = {
+    counts: {
+      lines: lines.length,
+      finalized: lines.filter((l) => l.finalized_at).length,
+      // Fully paid: salary and every adjustment on the line.
+      paid: lines.filter((l) => paymentStateOf(l) === "paid").length,
+      partly_paid: partlyPaidCount,
+    },
+    paidNet: netOf((l) => !!l.disbursed_at),
+    // What actually went out: a settlement can add overtime and a cash bonus
+    // on top of the line's net pay. A line disbursed without a settlement
+    // record (the older Disburse flow) paid its net pay. Paid adjustments too.
+    paidOut:
+      lines
+        .filter((l) => l.disbursed_at)
+        .reduce(
+          (sum, l) =>
+            sum +
+            (l.salary_payments
+              ? l.salary_payments.total_paid - adjustmentsPaid(l)
+              : Number(l.payroll_settlements?.net_paid ?? l.net_pay)),
+          0,
+        ) + adjustmentsPaidTotal,
+    adjustmentsPaid: adjustmentsPaidTotal,
+    // Still owed: the net pay of everyone not paid yet, finalized or not,
+    // adjustments not paid, and what is left on salaries paid in part.
+    balance: netOf((l) => !l.disbursed_at) + adjustmentsDueTotal + partlyPaidOwed,
+    toPayNet: netOf((l) => !!l.finalized_at && !l.disbursed_at) + lines.filter((l) => l.finalized_at).reduce((s, l) => s + adjustmentsDue(l), 0),
+    pendingNet: netOf((l) => !l.finalized_at) + lines.filter((l) => !l.finalized_at).reduce((s, l) => s + adjustmentsDue(l), 0),
+  };
   const undisbursedCount = lines.filter((l) => l.finalized_at && !l.disbursed_at).length;
+  const carriedCount = run?.carried_adjustments?.length ?? 0;
   const pendingFlags = lines.reduce(
     (sum, l) => sum + (l.payroll_flags?.filter((f) => f.status === "PENDING").length ?? 0),
     0,
@@ -197,7 +372,90 @@ export default function PayrollRunDetailPage() {
   const pendingCount = lines.filter((l) => l.line_status === "PENDING").length;
   const lockedCount = lines.filter((l) => l.finalized_at).length;
   const canBulkWaive = access.can("line_manage") && !run?.is_test;
-  const openIds = lines.filter((l) => l.line_status === "PENDING").map((l) => l.employee_id);
+  // TAFSD-723: payment filter, multi-select, empty = every line, kept in the URL.
+  const paymentFilter = useMemo(
+    () =>
+      (searchParams.get("payment") ?? "")
+        .split(",")
+        .filter((v): v is PaymentState => PAYMENT_STATES.some((o) => o.id === v)),
+    [searchParams],
+  );
+  const setPaymentFilter = (values: PaymentState[]) => {
+    const next = new URLSearchParams(searchParams.toString());
+    const v = serializeIds(values);
+    if (v) next.set("payment", v);
+    else next.delete("payment");
+    const qs = next.toString();
+    router.replace(`/hr/payroll/${id}${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+  // TAFSD-738: search this run's employees on the server (name, code, CNIC,
+  // device PIN). Kept in the URL as ?q= next to the payment filter.
+  const urlQuery = searchParams.get("q") ?? "";
+  const [query, setQuery] = useState(urlQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(urlQuery.trim());
+  const [matchIds, setMatchIds] = useState<Set<number> | null>(null);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+  useEffect(() => {
+    if ((searchParams.get("q") ?? "") === debouncedQuery) return;
+    const next = new URLSearchParams(searchParams.toString());
+    if (debouncedQuery) next.set("q", debouncedQuery);
+    else next.delete("q");
+    const qs = next.toString();
+    router.replace(`/hr/payroll/${id}${qs ? `?${qs}` : ""}`, { scroll: false });
+  }, [debouncedQuery, searchParams, router, id]);
+  useEffect(() => {
+    if (!debouncedQuery || !id) {
+      setMatchIds(null);
+      setSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    hrService
+      .searchPayrollRunEmployees(id, debouncedQuery)
+      .then((hits) => { if (!cancelled) setMatchIds(new Set(hits.map((h) => h.employee_id))); })
+      .catch((err) => { console.error(err); if (!cancelled) setMatchIds(new Set()); })
+      .finally(() => { if (!cancelled) setSearching(false); });
+    return () => { cancelled = true; };
+  }, [debouncedQuery, id]);
+  const searchActive = query.trim() !== "";
+  const stillTyping = query.trim() !== debouncedQuery || searching;
+
+  const filtering = paymentFilter.length > 0;
+  const narrowing = filtering || searchActive;
+  const visibleLines = useMemo(
+    () =>
+      lines.filter(
+        (l) =>
+          (!filtering || paymentFilter.includes(paymentStateOf(l))) &&
+          (matchIds === null || matchIds.has(l.employee_id)),
+      ),
+    [lines, paymentFilter, filtering, matchIds],
+  );
+  const clearAll = () => {
+    setQuery("");
+    setDebouncedQuery("");
+    setMatchIds(null);
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("q");
+    next.delete("payment");
+    const qs = next.toString();
+    router.replace(`/hr/payroll/${id}${qs ? `?${qs}` : ""}`, { scroll: false });
+  };
+  const paymentOptions = useMemo(
+    () =>
+      PAYMENT_STATES.map((o) => ({
+        ...o,
+        label: `${o.label} (${lines.filter((l) => paymentStateOf(l) === o.id).length})`,
+      })),
+    [lines],
+  );
+  // Bulk changes only ever reach lines that are on screen.
+  const openIds = visibleLines.filter((l) => l.line_status === "PENDING").map((l) => l.employee_id);
   const pickedOpen = openIds.filter((id) => picked.has(id));
   const allOpenPicked = openIds.length > 0 && pickedOpen.length === openIds.length;
 
@@ -443,13 +701,17 @@ export default function PayrollRunDetailPage() {
     if (!run) return;
     const targets = pickedOpen.length > 0 ? pickedOpen : openIds;
     if (targets.length === 0) return;
-    const who = pickedOpen.length > 0 ? `${targets.length} selected employee(s)` : `all ${targets.length} unfinalized employee(s)`;
+    const who =
+      pickedOpen.length > 0
+        ? `${targets.length} selected employee(s)`
+        : `all ${targets.length} unfinalized employee(s)${narrowing ? " shown by the search and filter" : ""}`;
     if (!confirm(`${waive ? "Waive" : "Charge"} ${STATUTORY_LABELS[key]} for ${who} in this cycle only?\n\nProfiles are not changed, and finalized lines are left alone.`)) return;
     setBulkBusy(`${key}:${waive}`);
     setError(null);
     try {
       const updated = await hrService.setPayrollRunStatutoryWaivers(run.id, {
-        employee_ids: pickedOpen.length > 0 ? targets : undefined,
+        // No ids means every open line in the run, so a filtered view sends its own.
+        employee_ids: pickedOpen.length > 0 || narrowing ? targets : undefined,
         [key]: waive,
       });
       setRun(updated);
@@ -518,7 +780,11 @@ export default function PayrollRunDetailPage() {
 
   const handleDisburseAll = async () => {
     if (!run) return;
-    if (!confirm(`Mark all ${undisbursedCount} undisbursed employee line(s) as paid?`)) return;
+    const parts = [
+      undisbursedCount > 0 ? `${undisbursedCount} undisbursed employee line(s)` : null,
+      adjustmentDueLines > 0 ? `the adjustments still to pay on ${adjustmentDueLines} paid line(s)` : null,
+    ].filter(Boolean);
+    if (!confirm(`Mark ${parts.join(" and ")} as paid?`)) return;
     setDisbursingAll(true);
     setError(null);
     try {
@@ -542,10 +808,15 @@ export default function PayrollRunDetailPage() {
       prev
         ? {
             ...prev,
-            payroll_run_lines: prev.payroll_run_lines?.map((l) => (l.id === updatedLine.id ? updatedLine : l)),
+            payroll_run_lines: prev.payroll_run_lines?.map((l) =>
+              l.id === updatedLine.id ? { ...updatedLine, adjustments: l.adjustments } : l,
+            ),
           }
         : prev,
     );
+    // TAFSD-726: settling also pays the line's adjustments; refresh quietly
+    // (no loading state, so the open modal stays mounted).
+    hrService.getPayrollRun(id).then(setRun).catch(() => undefined);
   };
 
   const handleFlagsDecided = (updated: PayrollRun) => {
@@ -586,7 +857,7 @@ export default function PayrollRunDetailPage() {
 
   if (initialLoading) {
     return (
-      <div className="max-w-6xl mx-auto flex flex-col items-center justify-center py-32 space-y-4">
+      <div className="max-w-[1800px] mx-auto flex flex-col items-center justify-center py-32 space-y-4">
         <Loader2 className="h-10 w-10 text-primary animate-spin" />
         <p className="text-zinc-500 dark:text-zinc-400 text-sm">Loading payroll run…</p>
       </div>
@@ -595,7 +866,7 @@ export default function PayrollRunDetailPage() {
 
   if (!run) {
     return (
-      <div className="max-w-6xl mx-auto text-center py-32">
+      <div className="max-w-[1800px] mx-auto text-center py-32">
         <p className="text-zinc-500">{error || "Payroll run not found."}</p>
         <button onClick={() => router.push("/hr/payroll")} className="mt-4 text-primary font-semibold text-sm">← Back to Payroll</button>
       </div>
@@ -608,7 +879,7 @@ export default function PayrollRunDetailPage() {
   const cycleComplete = run.status === "FINALIZED";
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-[1800px] mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
@@ -626,8 +897,16 @@ export default function PayrollRunDetailPage() {
               <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2">
                 <Calendar className="h-5 w-5 text-zinc-400" />
                 {formatPeriod(run.period_start, run.period_end)}
-                {run.group_name && <span className="text-primary">· {run.group_name}</span>}
               </h1>
+              <RunNameEditor
+                run={run}
+                canRename={access.can("generate")}
+                onRenamed={(updated) => {
+                  setRun(updated);
+                  setSuccess(updated.group_name ? `Run renamed to "${updated.group_name}".` : "This is now the campus's unnamed run.");
+                }}
+                onError={setError}
+              />
               <div className="flex items-center gap-2 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 <Building2 className="h-3.5 w-3.5" />
                 {run.campuses?.campus_name ?? `Campus #${run.campus_id}`}
@@ -644,15 +923,21 @@ export default function PayrollRunDetailPage() {
                     <CalendarRange className="h-3 w-3" /> Custom dates
                   </span>
                 )}
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 ${
-                    cycleComplete
-                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-                      : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
-                  }`}
-                >
-                  {cycleComplete ? "Complete" : "Incomplete"}
-                </span>
+                {run.is_test ? (
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 ${
+                      cycleComplete
+                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+                        : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
+                    }`}
+                  >
+                    {cycleComplete ? "Complete" : "Incomplete"}
+                  </span>
+                ) : (
+                  <span className="ml-2">
+                    <PaymentStatusBadge counts={payment.counts} />
+                  </span>
+                )}
                 {!run.is_test && (
                   <span
                     title={
@@ -743,14 +1028,15 @@ export default function PayrollRunDetailPage() {
               {run.released_to_staff_at ? "Hide from staff app" : "Release to staff app"}
             </button>
           )}
-          {access.can("disburse") && undisbursedCount > 0 && (
+          {access.can("disburse") && undisbursedCount + adjustmentDueLines > 0 && (
             <button
               onClick={handleDisburseAll}
               disabled={disbursingAll}
+              title={adjustmentDueLines > 0 ? `Includes adjustments still to pay on ${adjustmentDueLines} paid line(s)` : undefined}
               className="inline-flex items-center gap-1.5 h-10 px-5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-all disabled:opacity-50"
             >
               {disbursingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Disburse All ({undisbursedCount})
+              Disburse All ({undisbursedCount + adjustmentDueLines})
             </button>
           )}
         </div>
@@ -786,6 +1072,7 @@ export default function PayrollRunDetailPage() {
           campusId={String(run.campus_id)}
           canWrite={saturdayAccess.can("manage")}
           title="Staff missing working Saturdays this cycle"
+          defaultOpen={false}
           onAdded={() => setSuccess("Working Saturdays added. Regenerate those employees' lines (or Regen All) so payroll counts them.")}
         />
       )}
@@ -807,42 +1094,218 @@ export default function PayrollRunDetailPage() {
       )}
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-2 gap-3 ${run.is_test ? "sm:grid-cols-4" : "sm:grid-cols-3 xl:grid-cols-6"}`}>
         <SummaryCard label="Employees" value={String(lines.length)} />
         <SummaryCard label="Total Gross" value={formatPkr(totalGross)} />
         <SummaryCard label="Total Deductions" value={formatPkr(totalDeductions)} accent={totalDeductions > 0 ? "rose" : undefined} />
         <SummaryCard label="Total Net Pay" value={formatPkr(totalNet)} />
+        {/* TAFSD-720: paid out so far, and what's still owed */}
+        {!run.is_test && (
+          <>
+            <SummaryCard
+              label="Paid"
+              value={formatPkr(payment.paidOut)}
+              accent={payment.paidOut > 0 ? "emerald" : undefined}
+              sub={
+                partlyPaidCount > 0
+                  ? `${payment.counts.paid} paid in full, ${partlyPaidCount} partly paid`
+                  : Math.abs(payment.paidOut - payment.paidNet) >= 0.01
+                    ? `incl. ${formatPkr(payment.paidOut - payment.paidNet)} overtime / bonus / adjustments`
+                    : `${payment.counts.paid} of ${lines.length} employees`
+              }
+              title="What has been paid out on settled lines, including any overtime or bonus added at settlement"
+            />
+            <SummaryCard
+              label="Balance"
+              value={formatPkr(payment.balance)}
+              accent={payment.balance > 0 ? "amber" : "emerald"}
+              sub={
+                partlyPaidOwed > 0
+                  ? `incl. ${formatPkr(partlyPaidOwed)} owed on ${partlyPaidCount} partly paid`
+                  : adjustmentsDueTotal !== 0
+                    ? `incl. ${formatPkr(adjustmentsDueTotal)} adjustments`
+                    : `${lines.length - payment.counts.paid} employee${lines.length - payment.counts.paid === 1 ? "" : "s"} not paid yet`
+              }
+              title="Net pay of every employee not paid yet, finalized or not, plus adjustments still to pay and the balance on salaries paid in part"
+            />
+          </>
+        )}
       </div>
 
-      {/* Tab switcher */}
-      <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-2xl w-fit">
-        <button
-          onClick={() => setTab("lines")}
-          className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
-            tab === "lines"
-              ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
-              : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
-          }`}
-        >
-          <List className="h-3.5 w-3.5" /> Employee Lines
-        </button>
-        <button
-          onClick={() => setTab("matrix")}
-          className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
-            tab === "matrix"
-              ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
-              : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
-          }`}
-        >
-          <LayoutGrid className="h-3.5 w-3.5" /> Punch Card Matrix
-        </button>
+      {/* TAFSD-720: who has been paid and who is still waiting */}
+      {!run.is_test && lines.length > 0 && (
+        <div className="bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Payments</p>
+            <PaymentStatusBadge counts={payment.counts} />
+          </div>
+          <PaymentBar counts={payment.counts} showCounts={false} />
+          {(adjustmentDueLines > 0 || carriedCount > 0 || partlyPaidCount > 0) && (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {partlyPaidCount > 0 && (
+                <span className="text-orange-700 dark:text-orange-400 font-semibold">
+                  {partlyPaidCount} employee{partlyPaidCount === 1 ? " was" : "s were"} paid in part, {formatPkr(partlyPaidOwed)} still owed.
+                  Disburse All does not pay it: record the rest as a salary transaction.{" "}
+                </span>
+              )}
+              {adjustmentDueLines > 0 && (
+                <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                  {adjustmentDueLines} paid employee{adjustmentDueLines === 1 ? " has" : "s have"} an adjustment still to pay.{" "}
+                </span>
+              )}
+              {carriedCount > 0 && (
+                <span>
+                  {carriedCount} adjustment{carriedCount === 1 ? "" : "s"} carried to next month&apos;s payroll.
+                </span>
+              )}
+            </p>
+          )}
+          <div className={`grid grid-cols-1 gap-3 ${partlyPaidCount > 0 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+            <PaymentStat
+              dot="bg-emerald-500"
+              label="Paid"
+              count={payment.counts.paid}
+              of={lines.length}
+              amount={payment.paidOut}
+              amountLabel="paid"
+            />
+            {partlyPaidCount > 0 && (
+              <PaymentStat
+                dot="bg-orange-400"
+                label="Partly paid"
+                count={partlyPaidCount}
+                of={lines.length}
+                amount={partlyPaidOwed}
+                amountLabel="still owed"
+                hint="Record the rest on each line's payment"
+              />
+            )}
+            <PaymentStat
+              dot="bg-sky-400"
+              label="Finalized, to pay"
+              count={payment.counts.finalized - payment.counts.paid - partlyPaidCount}
+              of={lines.length}
+              amount={payment.toPayNet}
+              hint="Settle Payment on each line, or Disburse All"
+            />
+            <PaymentStat
+              dot="bg-amber-400"
+              label="Not finalized"
+              count={lines.length - payment.counts.finalized}
+              of={lines.length}
+              amount={payment.pendingNet}
+              hint="Finalize before paying"
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        {/* Tab switcher */}
+        <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-2xl w-fit">
+          <button
+            onClick={() => setTab("lines")}
+            className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
+              tab === "lines"
+                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
+            }`}
+          >
+            <List className="h-3.5 w-3.5" /> Employee Lines
+          </button>
+          <button
+            onClick={() => setTab("matrix")}
+            className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
+              tab === "matrix"
+                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" /> Punch Card Matrix
+          </button>
+        </div>
+
+        {/* TAFSD-738: employee search; TAFSD-723: payment filter */}
+        <div className="flex flex-wrap items-end gap-3">
+          {narrowing && (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 pb-3">
+              {stillTyping && searchActive ? "Searching…" : `Showing ${visibleLines.length} of ${lines.length}`}
+            </p>
+          )}
+          <div className="w-[300px]">
+            <label htmlFor="payroll-line-search" className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
+              Search employees on this run
+            </label>
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+              <input
+                id="payroll-line-search"
+                type="text"
+                placeholder="Name, code, CNIC or device PIN"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full h-11 pl-10 pr-9 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="w-[260px]">
+            <FilterDropdown<PaymentState>
+              label="Payment"
+              icon={Wallet}
+              value={paymentFilter}
+              options={paymentOptions}
+              placeholder="All employees"
+              onToggle={(v) => setPaymentFilter(toggleId(paymentFilter, v))}
+              onClear={() => setPaymentFilter([])}
+              onSetValue={setPaymentFilter}
+            />
+          </div>
+          {narrowing && (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="h-11 px-4 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-colors"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
+
+      {narrowing && visibleLines.length === 0 && (
+        <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-sm text-zinc-500">
+          {stillTyping && searchActive ? (
+            "Searching this run…"
+          ) : (
+            <>
+              {searchActive && filtering
+                ? `No employees on this run match "${query.trim()}" with this payment filter.`
+                : searchActive
+                  ? `No employees on this run match "${query.trim()}".`
+                  : "No employees on this run match the payment filter."}{" "}
+              <button type="button" onClick={clearAll} className="font-semibold text-primary hover:underline">
+                Clear filters
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {tab === "matrix" && run && (
         <PayrollMatrixView
           periodStart={run.period_start}
           periodEnd={run.period_end}
-          lines={lines}
+          lines={visibleLines}
           onOpenLine={(line, date) => {
             setSelectedLine(line as PayrollRunLine);
             setSelectedDate(date);
@@ -855,19 +1318,21 @@ export default function PayrollRunDetailPage() {
         <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-sm">
           {/* TAFSD-470: same bulk action as before, shown with counts and the current state. */}
           <StatutoryBulkPanel
-            targets={lines.filter((l) => (pickedOpen.length > 0 ? pickedOpen : openIds).includes(l.employee_id))}
+            targets={visibleLines.filter((l) => (pickedOpen.length > 0 ? pickedOpen : openIds).includes(l.employee_id))}
             selectedCount={pickedOpen.length}
             canAct={canBulkWaive && openIds.length > 0}
             busy={bulkBusy}
             onBulk={handleBulkWaiver}
             onClearSelection={() => setPicked(new Set())}
           />
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          {/* TAFSD-716: the table scrolls on its own, so the header row and the
+              Employee column (with its checkbox) stay put while scrolling. */}
+          <div className="overflow-auto max-h-[calc(100vh-8rem)]">
+            <table className="min-w-full text-left border-separate border-spacing-0 [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:bg-zinc-50 dark:[&_th]:bg-zinc-900 [&_th]:border-b [&_th]:border-zinc-200 dark:[&_th]:border-zinc-800 [&>tbody>tr>td]:border-b [&>tbody>tr>td]:border-zinc-100 dark:[&>tbody>tr>td]:border-zinc-800">
               <thead>
-                <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
+                <tr>
                   {canBulkWaive && (
-                    <th className="pl-5 pr-1 py-3 w-8">
+                    <th className={STICKY_SELECT} style={CORNER_Z}>
                       <input
                         type="checkbox"
                         aria-label="Select every unfinalized employee"
@@ -877,27 +1342,27 @@ export default function PayrollRunDetailPage() {
                       />
                     </th>
                   )}
-                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest">Employee</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Present</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Absent / Unpaid</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Unresolved</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Late (min)</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center">Break (min)</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Daily Rate</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Total Pay</th>
+                  <th className={`${canBulkWaive ? STICKY_EMPLOYEE_AFTER_SELECT : STICKY_EMPLOYEE} px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest`} style={CORNER_Z}>Employee</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Present</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Absent / Unpaid</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Unresolved</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Late (min)</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Break (min)</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Daily Rate</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Total Pay</th>
                   <th
                     className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center whitespace-nowrap"
                     title="EOBI, SESSI and income tax for this cycle. Click one to waive it for that employee in this cycle only."
                   >
                     Statutory · this cycle
                   </th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Deductions</th>
-                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Net Pay</th>
-                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right">Actions</th>
+                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Deductions</th>
+                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right whitespace-nowrap">Net Pay</th>
+                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {lines.map((line) => (
+              <tbody>
+                {visibleLines.map((line) => (
                   <PayrollLineRow
                     key={line.id}
                     line={line}
@@ -908,6 +1373,7 @@ export default function PayrollRunDetailPage() {
                     togglingFullPay={fullPayLineId === line.employee_id}
                     onToggleFullPay={() => handleToggleFullPay(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`, !line.full_pay_override)}
                     onSettle={() => setSettlingLine(line)}
+                    onAdjust={!run?.is_test && (access.can("adjust") || (line.adjustments?.length ?? 0) > 0) ? () => setAdjustingEmployeeId(line.employee_id) : undefined}
                     onRegenerate={() => handleRegenerateLine(line.employee_id)}
                     onUnfinalizeAndRegenerate={() => handleUnfinalizeAndRegenerate(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`)}
                     onFinalize={() => handleFinalizeLine(line.employee_id)}
@@ -938,9 +1404,10 @@ export default function PayrollRunDetailPage() {
                       />
                     }
                     onClick={() => { setSelectedLine(line); setSelectedDate(undefined); }}
+                    stickyEmployee={canBulkWaive ? STICKY_EMPLOYEE_AFTER_SELECT : STICKY_EMPLOYEE}
                     select={
                       canBulkWaive ? (
-                        <td className="pl-5 pr-1 py-3 w-8" onClick={(e) => e.stopPropagation()}>
+                        <td className={`${STICKY_SELECT} ${stickyCellBg(line)}`} onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
                             aria-label={`Select ${line.employee_profiles?.full_name ?? `employee #${line.employee_id}`}`}
@@ -996,12 +1463,61 @@ export default function PayrollRunDetailPage() {
         />
       )}
 
+      {adjustingEmployeeId !== null && run && (() => {
+        const adjLine = lines.find((l) => l.employee_id === adjustingEmployeeId);
+        if (!adjLine) return null;
+        return (
+          <LineAdjustmentsModal
+            run={run}
+            line={adjLine}
+            canAdjust={access.can("adjust")}
+            canPay={access.can("disburse")}
+            isSuperAdmin={access.isSuperAdmin}
+            onChanged={(updated, message) => {
+              setRun(updated);
+              setSuccess(message);
+            }}
+            onChangeNpd={() => setNpdEmployeeId(adjLine.employee_id)}
+            onClose={() => setAdjustingEmployeeId(null)}
+          />
+        );
+      })()}
+
+      {npdEmployeeId !== null && run && (() => {
+        const npdLine = lines.find((l) => l.employee_id === npdEmployeeId);
+        return (
+          <ChangeNpdModal
+            employeeId={npdEmployeeId}
+            employeeName={npdLine?.employee_profiles?.full_name ?? `Employee #${npdEmployeeId}`}
+            runId={run.id}
+            onDone={(updated, message) => {
+              if (updated) setRun(updated);
+              setSuccess(message);
+              setNpdEmployeeId(null);
+            }}
+            onClose={() => setNpdEmployeeId(null)}
+          />
+        );
+      })()}
+
       {settlingLine && run && (
         <SettlePaymentModal
           runId={run.id}
           line={settlingLine}
+          canEdit={access.can("line_manage")}
+          canUndo={access.isSuperAdmin}
+          onPaymentsChanged={() => {
+            hrService.getPayrollRun(run.id).then(setRun).catch(() => undefined);
+          }}
           onClose={() => setSettlingLine(null)}
           onSettled={handleSettled}
+          onUndone={(updated) => {
+            setSuccess(
+              `Payment undone. ${settlingLine.employee_profiles?.full_name ?? "The employee"} is back on the to-pay list.`,
+            );
+            setSettlingLine(null);
+            setRun(updated);
+          }}
         />
       )}
     </div>
@@ -1012,6 +1528,7 @@ function PayrollLineRow({
   line,
   onClick,
   onSettle,
+  onAdjust,
   onRegenerate,
   onUnfinalizeAndRegenerate,
   onFinalize,
@@ -1026,10 +1543,13 @@ function PayrollLineRow({
   access,
   waivers,
   select,
+  stickyEmployee,
 }: {
   line: PayrollRunLine;
   onClick: () => void;
   onSettle: () => void;
+  /** TAFSD-726: opens the line's adjustments; absent when there's nothing to show or do. */
+  onAdjust?: () => void;
   onRegenerate: () => void;
   onUnfinalizeAndRegenerate: () => void;
   onFinalize: () => void;
@@ -1045,6 +1565,8 @@ function PayrollLineRow({
   waivers: React.ReactNode;
   /** TAFSD-436: the bulk-select checkbox cell, or null when bulk changes aren't allowed. */
   select?: React.ReactNode;
+  /** TAFSD-716: classes that pin the Employee cell to the left edge. */
+  stickyEmployee: string;
 }) {
   const emp = line.employee_profiles;
   const name = emp?.full_name ?? `Employee #${line.employee_id}`;
@@ -1054,20 +1576,20 @@ function PayrollLineRow({
   return (
     <tr
       onClick={onClick}
-      className={`cursor-pointer hover:bg-zinc-50/50 dark:hover:bg-zinc-900/20 transition-colors ${hasIssue ? "bg-amber-50/40 dark:bg-amber-950/10" : ""}`}
+      className={`group cursor-pointer transition-colors ${hasIssue ? "bg-amber-50 dark:bg-amber-950/10" : "hover:bg-zinc-50 dark:hover:bg-zinc-900/40"}`}
     >
       {select}
-      <td className="px-5 py-3">
-        <div className="flex items-center gap-3">
+      <td className={`${stickyEmployee} ${stickyCellBg(line)} px-5 py-3 min-w-[240px] max-w-[300px]`}>
+        <div className="flex items-center gap-3 min-w-0">
           {emp?.photo_url ? (
-            <img src={emp.photo_url.replace(/([^:])\/\//g, "$1/")} alt={name} className="h-8 w-8 rounded-lg object-cover bg-zinc-100" />
+            <img src={emp.photo_url.replace(/([^:])\/\//g, "$1/")} alt={name} className="h-8 w-8 rounded-lg object-cover bg-zinc-100 flex-shrink-0" />
           ) : (
-            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">
+            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-xs font-bold flex-shrink-0">
               {initials(name)}
             </div>
           )}
-          <div>
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight">{name}</p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight truncate" title={name}>{name}</p>
             <p className="text-[11px] text-zinc-400 font-mono">{emp?.employee_code ?? "—"}</p>
             <AttendanceTagBadges line={line} className="mt-1" />
             {line.full_pay_override && (
@@ -1092,10 +1614,10 @@ function PayrollLineRow({
           </div>
         </div>
       </td>
-      <td className="px-4 py-3 text-center text-sm text-zinc-600 dark:text-zinc-300">{line.present_days}/{line.scheduled_working_days}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-center text-sm text-zinc-600 dark:text-zinc-300">{line.present_days}/{line.scheduled_working_days}</td>
       <td className="px-4 py-3 text-center text-sm">
         {(line.absent_days + (line.unpaid_leave_days ?? 0)) > 0 ? (
-          <span className="font-semibold text-rose-600">
+          <span className="font-semibold text-rose-600 whitespace-nowrap">
             {line.absent_days + (line.unpaid_leave_days ?? 0)}
             {(line.unpaid_leave_days ?? 0) > 0 && (
               <span className="text-[10px] font-normal text-zinc-400 ml-1">
@@ -1121,18 +1643,53 @@ function PayrollLineRow({
       </td>
       <td className="px-4 py-3 text-center text-sm text-zinc-600 dark:text-zinc-300">{line.total_break_minutes}</td>
       <td
-        className="px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300"
+        className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300"
         title={`Monthly pay ÷ ${line.total_calendar_days} calendar days in the period (weekends/holidays included). A custom range shorter than a pay month uses the days in its starting month instead.`}
       >
         {formatPkr(line.daily_rate)}
       </td>
-      <td className="px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300">{formatPkr(line.monthly_pay)}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300">{formatPkr(line.monthly_pay)}</td>
       <td className="px-4 py-3">{waivers}</td>
-      <td className="px-4 py-3 text-right text-sm font-mono text-rose-600">
+      <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-rose-600">
         {Number(line.total_deductions) > 0 ? `-${formatPkr(line.total_deductions)}` : formatPkr(0)}
       </td>
-      <td className="px-5 py-3 text-right text-sm font-bold text-zinc-900 dark:text-white">{formatPkr(line.net_pay)}</td>
-      <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+      <td className="whitespace-nowrap px-5 py-3 text-right text-sm font-bold text-zinc-900 dark:text-white">
+        {formatPkr(line.net_pay)}
+        {(() => {
+          const due = adjustmentsDue(line);
+          const paidAdj = adjustmentsPaid(line);
+          if (due === 0 && paidAdj === 0) return null;
+          const total = due + paidAdj;
+          return (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onAdjust?.();
+              }}
+              title={due !== 0 ? `${formatPkr(due)} still to ${due < 0 ? "recover" : "pay"}` : "Adjustments paid"}
+              className={`block ml-auto mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                due !== 0
+                  ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
+                  : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+              }`}
+            >
+              adj {total < 0 ? "−" : "+"}
+              {formatPkr(Math.abs(total))}
+            </button>
+          );
+        })()}
+      </td>
+      <td className="px-5 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-3">
+        {onAdjust && (
+          <button
+            onClick={onAdjust}
+            title="Adjustments: pay or recover a difference, this payroll or next. Change NPD."
+            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-primary hover:underline"
+          >
+            <PlusCircle className="h-3.5 w-3.5" /> Adjust
+          </button>
+        )}
         {line.line_status === "SETTLED" ? (
           <div className="flex items-center justify-end gap-2">
             {line.payroll_settlements?.payslip_pdf_url && (
@@ -1146,9 +1703,43 @@ function PayrollLineRow({
                 <FileText className="h-3.5 w-3.5" />
               </a>
             )}
-            <button onClick={onSettle} className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 hover:opacity-80">
+            <button
+              onClick={onSettle}
+              title="Salary paid on this date"
+              className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 hover:opacity-80"
+            >
               {new Date(line.disbursed_at!).toLocaleDateString()}
             </button>
+            {/* TAFSD-814: paid in part, a balance still owed. */}
+            {line.salary_payments?.partly_paid && (
+              <button
+                onClick={onSettle}
+                title={`Partly paid: ${formatPkr(line.salary_payments.total_paid)} of ${formatPkr(line.salary_payments.due)} in ${line.salary_payments.count} transaction${line.salary_payments.count === 1 ? "" : "s"}`}
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400 hover:opacity-80"
+              >
+                partly paid · {formatPkr(line.salary_payments.balance)} owed
+              </button>
+            )}
+            {/* TAFSD-747: adjustments paid on their own, after the salary, each on its own date. */}
+            {adjustmentPaidDates(line).map((d) => (
+              <button
+                key={d.date}
+                onClick={onAdjust}
+                title={`Adjustments paid on ${d.date}: ${d.items.join(", ")}`}
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400 hover:opacity-80"
+              >
+                adj {d.date}
+              </button>
+            ))}
+            {adjustmentsDue(line) !== 0 && (
+              <button
+                onClick={onAdjust}
+                title="Adjustments on this line are still to be paid"
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 hover:opacity-80"
+              >
+                adj due
+              </button>
+            )}
           </div>
         ) : line.line_status === "FINALIZED" ? (
           <div className="flex items-center justify-end gap-3">
@@ -1235,6 +1826,7 @@ function PayrollLineRow({
             )}
           </div>
         )}
+        </div>
       </td>
     </tr>
   );

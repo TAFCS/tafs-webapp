@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import api from "@/lib/api";
 import { campusesService, type Campus } from "@/lib/campuses.service";
+import { todayPk } from "@/lib/report-url-params";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -307,7 +308,7 @@ export function QuickRegistrationModal({ isOpen, onClose }: QuickRegistrationMod
                                     <input
                                         type="date"
                                         value={dob}
-                                        max={new Date().toISOString().split("T")[0]}
+                                        max={todayPk()}
                                         onChange={(e) => setDob(e.target.value)}
                                         className={inputCls}
                                     />

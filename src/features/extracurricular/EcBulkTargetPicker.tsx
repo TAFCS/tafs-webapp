@@ -118,7 +118,7 @@ export function EcBulkTargetPicker({ value, onChange }: { value: EcTargetState; 
                     <p className="sm:col-span-3 text-xs text-zinc-400">Only enrolled students you can see are included. Pick at least one campus, class or section.</p>
                 </div>
             ) : (
-                <EcField label="C.C. numbers" htmlFor="ec-bulk-ccs" hint={`${ccs.length} C.C.${ccs.length === 1 ? "" : "s"} read. Separate them with commas, spaces or new lines.`}>
+                <EcField label="C.C. #s" htmlFor="ec-bulk-ccs" hint={`${ccs.length} C.C.${ccs.length === 1 ? "" : "s"} read. Separate them with commas, spaces or new lines.`}>
                     <textarea
                         id="ec-bulk-ccs"
                         value={value.ccText}

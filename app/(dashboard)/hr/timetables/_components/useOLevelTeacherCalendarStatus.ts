@@ -18,7 +18,7 @@ import {
   resolveMakeupCellStatus,
   RescheduleCellRole,
   RescheduleLinkInfo,
-  todayIsoUtc,
+  todayIsoPkt,
   weekDatesFromMonday,
 } from '@/lib/makeup-calendar';
 
@@ -42,7 +42,7 @@ function mapTeacherHold(hold: TeacherHoldStatus) {
 function baselineHoldForSlotDate(
   slot: TimetableSlot,
   dateIso: string,
-  todayIso: string = todayIsoUtc(),
+  todayIso: string = todayIsoPkt(),
 ): TeacherHoldStatus {
   const dow = new Date(`${dateIso}T00:00:00.000Z`).getUTCDay();
   if (slot.day_of_week !== dow) return 'off_day';
@@ -68,7 +68,7 @@ async function buildHoldFromTimeline(
 ): Promise<HoldStatusPayload> {
   if (weekDates.length === 0) return { dates: [] };
 
-  const todayIso = todayIsoUtc();
+  const todayIso = todayIsoPkt();
   const timeline = await attendanceService.getStaffTimeline(employeeId, {
     date_from: weekDates[0]!,
     date_to: weekDates[weekDates.length - 1]!,
@@ -132,7 +132,7 @@ function buildHoldByKey(
 
 function staffOverlayStatus(
   row: StaffLessonReschedule,
-  todayIso: string = todayIsoUtc(),
+  todayIso: string = todayIsoPkt(),
 ): MakeupSlotCellStatus {
   if (row.status === 'COMPLETED') return 'made_up';
   const makeupIso = row.makeup_date.slice(0, 10);

@@ -104,6 +104,56 @@ export type UblSettlementPreview = {
   fields: { key: MappingField; label: string; required: boolean }[];
 };
 
+/** TAFSD-771: one request UBL made to the bill inquiry / payment API, with what TAFS answered. */
+export type UblApiLogRow = {
+  id: number;
+  created_at: string;
+  method: string;
+  endpoint: string;
+  client_ip: string | null;
+  consumer_number: string | null;
+  transaction_id: string | null;
+  http_status: number;
+  response_code: string | null;
+  response_desc: string | null;
+  credentials_sent: boolean;
+  duration_ms: number;
+  request: unknown;
+  response: unknown;
+};
+
+export type UblApiLogQuery = {
+  from_date: string;
+  to_date: string;
+  response_code?: string;
+  endpoint?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+};
+
+/** The codes TAFS sends UBL (ubl.service.ts UBL_RESPONSE), plus NONE for replies without one. */
+export const UBL_RESPONSE_CODES = [
+  { value: "00", label: "00 Success" },
+  { value: "01", label: "01 Consumer number not found" },
+  { value: "02", label: "02 No voucher issued" },
+  { value: "03", label: "03 Already paid" },
+  { value: "04", label: "04 Voucher expired" },
+  { value: "05", label: "05 Not payable" },
+  { value: "06", label: "06 Amount mismatch" },
+  { value: "07", label: "07 Newer voucher issued" },
+  { value: "08", label: "08 Duplicate transaction" },
+  { value: "09", label: "09 Invalid request" },
+  { value: "10", label: "10 Refused (credentials or address)" },
+  { value: "99", label: "99 General error, rate limit or service down" },
+  { value: "NONE", label: "No code (rejected request)" },
+] as const;
+
+export const UBL_API_ENDPOINTS = [
+  { value: "bill-inquiry", label: "Bill inquiry" },
+  { value: "bill-payment", label: "Bill payment" },
+] as const;
+
 export type UblReconQuery = {
   from_date: string;
   to_date: string;
@@ -151,6 +201,14 @@ export const ublReconciliationService = {
       headers: { "Content-Type": "multipart/form-data" },
     });
     return res.data?.data as UblSettlementImport;
+  },
+  async apiLogs(params: UblApiLogQuery) {
+    const res = await api.get("/v1/financial-reports/ubl/api-logs", { params: clean(params) });
+    return res.data?.data as {
+      items: UblApiLogRow[];
+      pagination: { page: number; limit: number; total: number; pages: number; hasNext: boolean; hasPrev: boolean };
+      by_code: Record<string, number>;
+    };
   },
   async deleteSettlement(id: number) {
     await api.delete(`/v1/financial-reports/ubl/settlements/${id}`);

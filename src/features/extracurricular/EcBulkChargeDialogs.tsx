@@ -179,7 +179,7 @@ export function EcBulkAssignDialog({
                 <div className="space-y-2">
                     <label className="flex items-center gap-2 text-sm cursor-pointer">
                         <input type="radio" name="ec-amount-source" checked={source === "SCHEDULE"} onChange={() => setSource("SCHEDULE")} />
-                        Each student&apos;s class amount (from Class Amounts)
+                        Each student&apos;s class amount (from EC Class Fee Schedule)
                     </label>
                     <label className="flex items-center gap-2 text-sm cursor-pointer">
                         <input type="radio" name="ec-amount-source" checked={source === "CUSTOM"} onChange={() => setSource("CUSTOM")} />
@@ -377,8 +377,8 @@ function StudentCell({ name, cc, gr }: { name: string | null; cc: number; gr: st
         <div>
             <div className="font-medium text-zinc-800 dark:text-zinc-100">{name ?? `Student ${cc}`}</div>
             <div className="text-[11px] text-zinc-400">
-                C.C. {cc}
-                {gr ? ` · G.R. ${gr}` : ""}
+                C.C. # {cc}
+                {gr ? ` · G.R. # ${gr}` : ""}
             </div>
         </div>
     );

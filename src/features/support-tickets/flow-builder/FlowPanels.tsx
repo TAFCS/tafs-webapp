@@ -320,7 +320,7 @@ function StudentPicker({ value, onChange }: { value: SimpleStudentSearchResult |
             <div className="flex items-center gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 px-3 py-2">
                 <div className="flex-1 text-sm">
                     <span className="font-bold">{value.full_name}</span>
-                    <span className="text-zinc-500"> · CC {value.cc} · {value.campuses?.campus_name} · {value.classes?.description}</span>
+                    <span className="text-zinc-500"> · C.C. # {value.cc} · {value.campuses?.campus_name} · {value.classes?.description}</span>
                 </div>
                 <button type="button" className={ghostBtn} onClick={() => onChange(null)}>
                     <X className="h-3.5 w-3.5" /> Clear
@@ -352,7 +352,7 @@ function StudentPicker({ value, onChange }: { value: SimpleStudentSearchResult |
                                 }}
                             >
                                 <span className="font-semibold">{s.full_name}</span>
-                                <span className="text-zinc-500"> · CC {s.cc} · {s.campuses?.campus_name} · {s.classes?.description}</span>
+                                <span className="text-zinc-500"> · C.C. # {s.cc} · {s.campuses?.campus_name} · {s.classes?.description}</span>
                             </button>
                         ))
                     )}

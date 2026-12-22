@@ -13,6 +13,7 @@ import {
     Loader2,
     RefreshCw,
     Save,
+    Scale,
     Search,
     Users,
     X,
@@ -39,6 +40,7 @@ import {
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId, serializeIds } from "@/components/filters/filter-params";
 import { VideoDemoModal } from "@/components/VideoDemoModal";
+import { BalanceSectionsModal } from "./BalanceSectionsModal";
 
 const DEFAULT_ALLOCATION_RULES_DEMO_VIDEO_URL =
     "https://tafs-assets.sgp1.cdn.digitaloceanspaces.com/demos/allocation-rules/allocation-rules-demo.mp4";
@@ -148,6 +150,8 @@ export default function SectionAllocationRulesPage() {
     const [destinationByStudent, setDestinationByStudent] = useState<Record<number, string>>({});
     const [movingStudentId, setMovingStudentId] = useState<number | null>(null);
     const [isDemoOpen, setIsDemoOpen] = useState(false);
+    // "campusId:classId" of the class whose sections are being balanced
+    const [balancingKey, setBalancingKey] = useState<string | null>(null);
 
     const loadData = async () => {
         setIsLoading(true);
@@ -210,6 +214,19 @@ export default function SectionAllocationRulesPage() {
             });
         return rows;
     }, [campuses, campusIds, classIds]);
+
+    // One entry per campus + class on screen that has at least two open sections.
+    const balanceGroups = useMemo(() => {
+        const groups = new Map<string, SectionWithContext[]>();
+        sectionsWithContext
+            .filter((s) => s.is_active !== false)
+            .forEach((s) => {
+                const key = `${s.campusId}:${s.classId}`;
+                groups.set(key, [...(groups.get(key) ?? []), s]);
+            });
+        return [...groups].filter(([, list]) => list.length > 1);
+    }, [sectionsWithContext]);
+    const balancingSections = balanceGroups.find(([key]) => key === balancingKey)?.[1];
 
     // Stable key for campus+class+section so multi-campus offerings don't collide
     const sectionKey = (s: Pick<SectionWithContext, "campusId" | "classId" | "id">) =>
@@ -488,6 +505,23 @@ export default function SectionAllocationRulesPage() {
                 </div>
             ) : (
                 <div className="space-y-4">
+                    {canMoveStudents && balanceGroups.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                            {balanceGroups.map(([key, list]) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setBalancingKey(key)}
+                                    title="Move students between sections so each has about the same number"
+                                    className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
+                                >
+                                    <Scale className="h-4 w-4" />
+                                    Balance sections
+                                    {balanceGroups.length > 1 ? `: ${list[0].campusName} · ${list[0].className}` : ""}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     {sectionsWithContext.map((section) => {
                         const draft = drafts[section.campus_section_id] ?? toDraft(section);
                         const occupancy =
@@ -684,7 +718,7 @@ export default function SectionAllocationRulesPage() {
                                 <input
                                     value={rosterSearch}
                                     onChange={(event) => setRosterSearch(event.target.value)}
-                                    placeholder="Search by student name, CC, or GR number"
+                                    placeholder="Search by student name, C.C. #, or G.R. #"
                                     className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-950"
                                 />
                             </div>
@@ -729,8 +763,8 @@ export default function SectionAllocationRulesPage() {
                                                         {student.student_full_name}
                                                     </div>
                                                     <div className="text-xs text-slate-500">
-                                                        CC {student.cc}
-                                                        {student.gr_number ? ` · GR ${student.gr_number}` : ""}
+                                                        C.C. # {student.cc}
+                                                        {student.gr_number ? ` · G.R. # ${student.gr_number}` : ""}
                                                         {student.campus ? ` · ${student.campus}` : ""}
                                                     </div>
                                                 </td>
@@ -809,6 +843,18 @@ export default function SectionAllocationRulesPage() {
                         )}
                     </div>
                 </div>
+            )}
+
+            {balancingSections && canMoveStudents && (
+                <BalanceSectionsModal
+                    key={balancingKey}
+                    campusId={balancingSections[0].campusId}
+                    classId={balancingSections[0].classId}
+                    title={`${balancingSections[0].campusName} · ${balancingSections[0].className}`}
+                    sections={balancingSections}
+                    onClose={() => setBalancingKey(null)}
+                    onApplied={refreshCampusData}
+                />
             )}
 
             <VideoDemoModal

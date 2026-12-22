@@ -83,7 +83,8 @@ export interface StrengthColumn {
 
 export interface StrengthRow {
     key: string;
-    level: StrengthRowLevel;
+    /** TAFSD-730: "day" on Admissions at a Glance. */
+    level: StrengthRowLevel | "day";
     campus_id: number | null;
     class_id: number | null;
     section_id: number | null;
@@ -192,7 +193,8 @@ export interface MovementFilters {
 }
 export type MovementGrid = StrengthGrid & { total_label: string; notes: string[] };
 export interface MovementCellStudent {
-    type: "ADMITTED" | MovementDeparture;
+    /** TAFSD-734: At a Glance lists every action, not only admissions and departures. */
+    type: "ADMITTED" | MovementDeparture | GlanceAction;
     type_label: string;
     date: string;
     cc: number;
@@ -229,6 +231,77 @@ export const movementService = {
     },
 };
 
+/** TAFSD-734: the student actions At a Glance counts, in the order the picker shows them. */
+export const GLANCE_ACTIONS = [
+    { id: "ADMITTED", label: "Admitted", hint: "By date of admission, in the class joined" },
+    { id: "SOFT_ADMISSION", label: "Soft admission", hint: "Form #1 registered" },
+    { id: "ENROLLED", label: "Enrolled", hint: "Soft admission confirmed with a G.R. #" },
+    { id: "READMITTED", label: "Readmitted", hint: "Came back after leaving, as a new admission" },
+    { id: "REINSTATED", label: "Reinstated", hint: "A departure undone" },
+    { id: "TRANSFERRED", label: "Transferred", hint: "Moved to another campus" },
+    { id: "PROMOTED", label: "Promoted", hint: "Moved up a class" },
+    { id: "LEFT", label: "Left", hint: "Marked as left" },
+    { id: "EXPELLED", label: "Expelled", hint: "Marked as expelled" },
+    { id: "GRADUATED", label: "Graduated", hint: "Marked as graduated" },
+] as const;
+export type GlanceAction = (typeof GLANCE_ACTIONS)[number]["id"];
+export type GlanceColumns = "class" | "section" | "campus";
+
+/** TAFSD-730 / TAFSD-734: At a Glance. Rows are days, columns are classes (or class and section, or campuses). */
+export interface GlanceFilters {
+    campus_id: number[];
+    class_id: number[];
+    section_id: number[];
+    /** Empty: every action. */
+    action: GlanceAction[];
+    columns: GlanceColumns;
+    /** YYYY-MM-DD */
+    from: string;
+    to: string;
+}
+export interface GlanceGrid {
+    columns: StrengthColumn[];
+    rows: StrengthRow[];
+    totals: { counts: Record<string, number>; total: number };
+    /** How many actions are counted (a student can be behind more than one). */
+    student_count: number;
+    actions: GlanceAction[];
+    from: string;
+    to: string;
+    notes: string[];
+}
+
+export function glanceParams(f: GlanceFilters): Record<string, string> {
+    const p: Record<string, string> = { from: f.from, to: f.to };
+    if (f.action.length) p.action = f.action.join(",");
+    if (f.columns !== "class") p.columns = f.columns;
+    if (f.campus_id.length) p.campus_id = f.campus_id.join(",");
+    if (f.class_id.length) p.class_id = f.class_id.join(",");
+    if (f.section_id.length) p.section_id = f.section_id.join(",");
+    return p;
+}
+
+export const glanceService = {
+    async grid(f: GlanceFilters): Promise<GlanceGrid> {
+        const { data } = await api.get("/v1/student-reports/glance", { params: glanceParams(f) });
+        const g = data.data as Omit<GlanceGrid, "rows"> & { rows: Array<{ key: string; label: string; counts: Record<string, number>; total: number }> };
+        // In the Strength row shape, so the same table draws it.
+        return {
+            ...g,
+            rows: g.rows.map((r) => ({ ...r, level: "day" as const, campus_id: null, class_id: null, section_id: null, campus: "" })),
+        };
+    },
+    async cellStudents(
+        f: GlanceFilters,
+        cell: { row?: string; column?: string },
+    ): Promise<{ total: number; truncated: boolean; items: MovementCellStudent[] }> {
+        const { data } = await api.get("/v1/student-reports/glance/students", {
+            params: { ...glanceParams(f), ...(cell.row ? { row: cell.row } : {}), ...(cell.column ? { column: cell.column } : {}) },
+        });
+        return data.data;
+    },
+};
+
 export const studentReportsService = {
     async strength(f: StrengthFilters): Promise<StrengthGrid> {
         const { data } = await api.get("/v1/student-reports/strength", { params: strengthParams(f) });
@@ -242,6 +315,60 @@ export const studentReportsService = {
         const { data } = await api.get("/v1/student-reports/strength/students", {
             params: { ...strengthParams(f), ...(cell.row ? { row: cell.row } : {}), ...(cell.column ? { column: cell.column } : {}) },
         });
+        return data.data;
+    },
+};
+
+// ─── TAFSD-754: Admissions Funnel ────────────────────────────────────────────
+
+/** Campus × class × month of booking. Empty campus / class means all. */
+export interface FunnelFilters {
+    campus_id: number[];
+    class_id: number[];
+    /** Booked from / to, YYYY-MM-DD. */
+    from: string;
+    to: string;
+}
+
+export interface FunnelColumn {
+    key: string;
+    label: string;
+    group?: string;
+    subtotal?: boolean;
+}
+
+export interface FunnelRow {
+    key: string;
+    level: "campus" | "month";
+    campus_id: number;
+    campus: string;
+    class_id: number | null;
+    class_name: string | null;
+    month: string | null;
+    label: string;
+    counts: Record<string, number>;
+}
+
+export interface FunnelGrid {
+    columns: FunnelColumn[];
+    rows: FunnelRow[];
+    totals: Record<string, number>;
+    application_count: number;
+    skip_count: number;
+    from: string;
+    to: string;
+}
+
+export function funnelParams(f: FunnelFilters): Record<string, string> {
+    const p: Record<string, string> = { from: f.from, to: f.to };
+    if (f.campus_id.length) p.campus_id = f.campus_id.join(",");
+    if (f.class_id.length) p.class_id = f.class_id.join(",");
+    return p;
+}
+
+export const funnelService = {
+    async grid(f: FunnelFilters): Promise<FunnelGrid> {
+        const { data } = await api.get("/v1/student-reports/funnel", { params: funnelParams(f) });
         return data.data;
     },
 };

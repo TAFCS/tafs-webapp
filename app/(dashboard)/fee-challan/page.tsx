@@ -35,6 +35,7 @@ import { studentsService, type SimpleStudentSearchResult } from "@/lib/students.
 import { StudentMatchReason, STUDENT_SEARCH_PLACEHOLDER } from "@/components/students/StudentMatchReason";
 import { buildVoucherFilename } from "@/lib/voucher-filename";
 import toast from "react-hot-toast";
+import { Button, PageHeader, buttonCls } from "@/components/ui";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
 import { bankAccountsService, BankAccount } from "@/lib/bank-accounts.service";
@@ -52,6 +53,7 @@ import { PayImmediateDatesNote } from "@/features/vouchers/components/PayImmedia
 import VoucherSettingsPanel, {
   type VoucherSettings,
 } from "@/features/vouchers/components/VoucherSettingsPanel";
+import { todayPk } from "@/lib/report-url-params";
 
 // ─── Dev flags ───────────────────────────────────────────────────────────────
 // Kill switch: set to true to re-enable discount display in voucher generation.
@@ -159,7 +161,7 @@ function computeVoucherGenStatus(fees: StudentFee[]): VoucherGenStatus {
 function VoucherGenBadge({ status }: { status: VoucherGenStatus }) {
   if (status.allWaived) {
     return (
-      <span className="text-[10px] font-black bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full uppercase tracking-widest inline-flex items-center gap-1.5">
+      <span className="text-[12px] font-semibold bg-ok-tint text-ok px-3 py-1 rounded-full inline-flex items-center gap-1.5">
         <CheckCircle2 className="h-3 w-3" /> Waived
       </span>
     );
@@ -168,22 +170,22 @@ function VoucherGenBadge({ status }: { status: VoucherGenStatus }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {status.anyPaid ? (
-        <span className="text-[10px] font-black bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full uppercase tracking-widest inline-flex items-center gap-1.5">
+        <span className="text-[12px] font-semibold bg-ok-tint text-ok px-3 py-1 rounded-full inline-flex items-center gap-1.5">
           <CheckCircle2 className="h-3 w-3" /> Already Paid
         </span>
       ) : status.anyPartiallyPaid ? (
-        <span className="text-[10px] font-black bg-amber-500/10 text-amber-600 px-3 py-1 rounded-full uppercase tracking-widest inline-flex items-center gap-1.5">
+        <span className="text-[12px] font-semibold bg-warn-tint text-warn px-3 py-1 rounded-full inline-flex items-center gap-1.5">
           <AlertCircle className="h-3 w-3" /> Partially Paid
         </span>
       ) : (
-        <span className="text-[10px] font-black bg-blue-500/10 text-blue-600 px-3 py-1 rounded-full uppercase tracking-widest inline-flex items-center gap-1.5">
+        <span className="text-[12px] font-semibold bg-brand-tint text-brand px-3 py-1 rounded-full inline-flex items-center gap-1.5">
           <Info className="h-3 w-3" /> Already Generated
         </span>
       )}
       {status.anyUnreleased && (
         <span
           title="Held — not yet released to parents (invisible & silent until an admin releases it)"
-          className="text-[10px] font-black bg-violet-500/10 text-violet-600 dark:text-violet-300 px-3 py-1 rounded-full uppercase tracking-widest inline-flex items-center gap-1.5"
+          className="text-[12px] font-semibold bg-brand-tint text-brand px-3 py-1 rounded-full inline-flex items-center gap-1.5"
         >
           <Lock className="h-3 w-3" /> Unreleased
         </span>
@@ -220,7 +222,7 @@ export default function FeeChallanGenerator() {
     ],
   );
   const [issueDate, setIssueDate] = useState(
-    new Date().toISOString().split("T")[0],
+    todayPk(),
   );
   const [dueDate, setDueDate] = useState("");
   const [validityDate, setValidityDate] = useState("");
@@ -1001,33 +1003,33 @@ export default function FeeChallanGenerator() {
     );
     return (
       <div className="relative" ref={yearDropdownRef}>
-        <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1">
+        <label className="text-[12px] font-semibold text-ink-3 ml-1">
           Academic Year
         </label>
         <button
           onClick={() => setShowYearDropdown(!showYearDropdown)}
-          className="w-full h-12 px-5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-[13px] font-bold flex items-center justify-between focus:outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all"
+          className="w-full h-12 px-5 bg-sunken border border-line rounded-xl text-[13px] font-semibold flex items-center justify-between focus:outline-none focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all"
         >
-          <span className="text-zinc-900 dark:text-zinc-100">
+          <span className="text-ink">
             {academicYear}
           </span>
-          <Calendar className="h-4 w-4 text-zinc-400" />
+          <Calendar className="h-4 w-4 text-ink-3" />
         </button>
         {showYearDropdown && (
-          <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 min-w-[280px]">
-            <div className="p-3 border-b border-zinc-100 dark:border-zinc-900 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-900/50">
+          <div className="absolute top-full left-0 right-0 mt-2 bg-canvas border border-line rounded-xl shadow-float z-50 overflow-hidden duration-200 min-w-[280px]">
+            <div className="p-3 border-b border-line flex items-center justify-between bg-sunken">
               <button
                 onClick={() => setBaseYear((prev) => prev - 12)}
-                className="p-1.5 hover:bg-white dark:hover:bg-zinc-800 rounded-lg transition-all"
+                className="p-1.5 hover:bg-canvas rounded-lg transition-all"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="text-[11px] font-black uppercase tracking-widest text-zinc-400">
+              <span className="text-[11px] font-semibold text-ink-3">
                 {baseYear} - {baseYear + 11}
               </span>
               <button
                 onClick={() => setBaseYear((prev) => prev + 12)}
-                className="p-1.5 hover:bg-white dark:hover:bg-zinc-800 rounded-lg transition-all"
+                className="p-1.5 hover:bg-canvas rounded-lg transition-all"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -1040,7 +1042,7 @@ export default function FeeChallanGenerator() {
                     setAcademicYear(y);
                     setShowYearDropdown(false);
                   }}
-                  className={`px-3 py-2.5 text-center text-[12px] font-bold rounded-xl transition-all border ${academicYear === y ? "bg-primary text-white border-primary shadow-lg shadow-primary/20" : "hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-transparent"}`}
+                  className={`px-3 py-2.5 text-center text-[12px] font-semibold rounded-xl transition-all border ${academicYear === y ? "bg-brand text-white border-brand" : "hover:bg-sunken text-ink-2 border-transparent"}`}
                 >
                   {y}
                 </button>
@@ -1053,58 +1055,41 @@ export default function FeeChallanGenerator() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8 pb-32 mt-6 px-4">
+    <div className="space-y-6 pb-32">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div>
-          <h1 className="text-4xl font-black tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center gap-4">
-            <div className="h-12 w-12 bg-primary/10 rounded-2xl flex items-center justify-center text-primary shadow-inner">
-              <CreditCard className="h-7 w-7" />
-            </div>
-            Fee Challan Generator
-          </h1>
-          <p className="text-zinc-500 dark:text-zinc-400 mt-2 font-medium flex items-center gap-2">
-            <Info className="h-4 w-4 text-primary" />
-            Issue and manage student fee vouchers with custom validity.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            title="Refresh/Reload"
-            className="inline-flex items-center gap-2 h-12 px-5 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-sm font-medium text-zinc-700 dark:text-zinc-300 rounded-2xl hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all shadow-sm disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} /> Refresh
-          </button>
-          <Link
-            href="/bulk-voucher"
-            className="h-12 px-6 bg-primary text-white rounded-2xl flex items-center gap-3 font-bold hover:bg-primary/90 transition-all shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98]"
-          >
-            <Layers className="h-5 w-5" />
-            Bulk Voucher Generation
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Fee Challan Generator"
+        subtitle="Issue and manage student fee vouchers with custom validity."
+        actions={
+          <>
+            <Button onClick={handleRefresh} disabled={isRefreshing} title="Refresh/Reload">
+              <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} /> Refresh
+            </Button>
+            <Link href="/bulk-voucher" className={buttonCls("secondary")}>
+              <Layers className="h-4 w-4" />
+              Bulk Voucher Generation
+            </Link>
+          </>
+        }
+      />
 
       <div className="flex flex-col gap-10">
         {/* Step 1: Select Student (FULL WIDTH) */}
         <div
-          className={`bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[40px] p-8 space-y-10 shadow-xl transition-all duration-500 w-full ${currentStep === 1 ? "ring-4 ring-primary/5 active-step" : "opacity-60 grayscale-[0.5] hover:grayscale-0 hover:opacity-100 cursor-pointer"}`}
+          className={`bg-canvas border border-line rounded-xl p-8 space-y-10 transition-all duration-500 w-full ${currentStep === 1 ? "ring-2 ring-brand active-step" : "opacity-60 hover:opacity-100 cursor-pointer"}`}
           onClick={() => { if (currentStep > 1) setCurrentStep(1); }}
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-5">
-              <div className="h-14 w-14 bg-primary/10 rounded-3xl flex items-center justify-center text-primary rotate-3 transition-transform shadow-sm border border-primary/5">
+              <div className="h-14 w-14 bg-brand-tint rounded-xl flex items-center justify-center text-brand transition-transform border border-brand-tint">
                 <UserSearch className="h-7 w-7" />
               </div>
               <div>
-                <h2 className="text-xl font-black text-zinc-900 dark:text-zinc-100 flex items-center gap-3">
+                <h2 className="text-xl font-semibold text-ink flex items-center gap-3">
                   1. Select Student
-                  {currentStep > 1 && <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full uppercase tracking-widest font-black">Completed</span>}
+                  {currentStep > 1 && <span className="text-[12px] bg-ok-tint text-ok px-3 py-1 rounded-full font-semibold">Completed</span>}
                 </h2>
-                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest mt-0.5">
+                <p className="text-[11px] font-semibold text-ink-3 mt-0.5">
                   Search student profile to begin
                 </p>
               </div>
@@ -1112,13 +1097,13 @@ export default function FeeChallanGenerator() {
             {currentStep > 1 ? (
               <button
                 onClick={(e) => { e.stopPropagation(); setCurrentStep(1); }}
-                className="px-4 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary hover:text-white transition-all shadow-sm"
+                className="px-4 py-2 bg-fill text-ink-2 rounded-xl text-[12px] font-semibold hover:bg-brand hover:text-white transition-all"
               >
                 Change Student
               </button>
             ) : (
               student && (
-                <div className="h-8 w-8 bg-emerald-500 rounded-full flex items-center justify-center text-white shadow-lg animate-in zoom-in">
+                <div className="h-8 w-8 bg-ok rounded-full flex items-center justify-center text-white">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
               )
@@ -1127,7 +1112,7 @@ export default function FeeChallanGenerator() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
             <div className="relative" ref={searchDropdownRef}>
-              <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1 mb-2 block">
+              <label className="text-[12px] font-semibold text-ink-3 ml-1 mb-2 block">
                 Find Student
               </label>
               <div className="relative group">
@@ -1136,36 +1121,36 @@ export default function FeeChallanGenerator() {
                   placeholder={STUDENT_SEARCH_PLACEHOLDER}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-14 pl-14 pr-14 bg-zinc-50 dark:bg-zinc-900/50 border-2 border-zinc-100 dark:border-zinc-800 rounded-2xl text-[14px] font-bold focus:outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all pointer-events-auto"
+                  className="w-full h-14 pl-14 pr-14 bg-sunken border-2 border-line rounded-xl text-[14px] font-semibold focus:outline-none focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all pointer-events-auto"
                   disabled={currentStep !== 1}
                 />
-                <Search className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-zinc-400 group-focus-within:text-primary transition-colors" />
+                <Search className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-ink-3 group-focus-within:text-brand transition-colors" />
                 {isSearching && (
-                  <Loader2 className="absolute right-5 top-1/2 -translate-y-1/2 h-5 w-5 text-primary animate-spin" />
+                  <Loader2 className="absolute right-5 top-1/2 -translate-y-1/2 h-5 w-5 text-brand animate-spin" />
                 )}
               </div>
               {showSearchDropdown && searchResults.length > 0 && currentStep === 1 && (
-                <div className="absolute top-full left-0 right-0 mt-3 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-[28px] shadow-2xl z-[100] max-h-[400px] overflow-hidden overflow-y-auto animate-in fade-in slide-in-from-top-4 duration-300">
+                <div className="absolute top-full left-0 right-0 mt-3 bg-canvas border border-line rounded-xl shadow-float z-[100] max-h-[400px] overflow-hidden overflow-y-auto duration-300">
                   {searchResults.map((res) => (
                     <button
                       key={res.cc}
                       onClick={(e) => { e.stopPropagation(); handleSelectStudent(res); }}
-                      className="w-full px-6 py-5 flex items-center gap-5 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 text-left transition-all border-b border-zinc-50 dark:border-zinc-800/50 last:border-0 group"
+                      className="w-full px-6 py-5 flex items-center gap-5 hover:bg-sunken text-left transition-all border-b border-line last:border-0 group"
                     >
-                      <div className="h-12 w-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400 group-hover:bg-primary group-hover:text-white transition-all shadow-sm">
+                      <div className="h-12 w-12 rounded-xl bg-fill flex items-center justify-center text-ink-3 group-hover:bg-brand group-hover:text-white transition-all">
                         <UserCircle className="h-7 w-7" />
                       </div>
                       <div className="flex-1">
                         <div className="flex items-center justify-between">
-                          <p className="text-[14px] font-black text-zinc-900 dark:text-zinc-100">
+                          <p className="text-[14px] font-semibold text-ink">
                             {res.full_name}
                           </p>
-                          <span className="text-[10px] font-black bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-lg text-zinc-500">
-                            GR: {res.gr_number}
+                          <span className="text-[12px] font-semibold bg-fill px-2 py-0.5 rounded-lg text-ink-3">
+                            G.R. # {res.gr_number}
                           </span>
                         </div>
-                        <p className="text-[11px] text-primary font-bold mt-0.5">
-                          COMPUTER CODE: {res.cc}
+                        <p className="text-[11px] text-brand font-semibold mt-0.5">
+                          C.C. # {res.cc}
                         </p>
                         <StudentMatchReason matchedOn={res.matched_on} className="mt-0.5" />
                       </div>
@@ -1176,27 +1161,27 @@ export default function FeeChallanGenerator() {
             </div>
 
             {student && (
-              <div className="p-6 bg-zinc-50 dark:bg-zinc-900/50 border-2 border-zinc-100 dark:border-zinc-800 rounded-[32px] relative overflow-hidden group hover:shadow-lg transition-all duration-500">
+              <div className="p-6 bg-sunken border-2 border-line rounded-xl relative overflow-hidden group transition-all duration-500">
                 <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none group-hover:opacity-10 transition-opacity">
-                  <UserSearch className="h-16 w-16 text-primary" />
+                  <UserSearch className="h-16 w-16 text-brand" />
                 </div>
                 <div className="flex items-center gap-6 relative z-10">
-                  <div className="h-16 w-16 rounded-[22px] bg-white dark:bg-zinc-800 flex items-center justify-center text-zinc-300 shadow-sm ring-1 ring-zinc-100 dark:ring-zinc-700">
+                  <div className="h-16 w-16 rounded-xl bg-canvas flex items-center justify-center text-line-strong ring-1 ring-line">
                     <UserCircle className="h-10 w-10" />
                   </div>
                   <div className="flex-1 space-y-2">
-                    <h3 className="font-black text-lg text-zinc-900 dark:text-zinc-100 leading-tight">
+                    <h3 className="font-semibold text-lg text-ink leading-tight">
                       {student.student_full_name}
                     </h3>
                     <div className="flex flex-wrap gap-2">
-                      <span className="px-3 py-1 rounded-full bg-zinc-200 text-zinc-500 text-[10px] font-black uppercase tracking-tight flex items-center gap-1.5">
+                      <span className="px-3 py-1 rounded-full bg-fill-2 text-ink-3 text-[12px] font-semibold tracking-tight flex items-center gap-1.5">
                         <Building2 className="h-3 w-3" /> {student.campus}
                       </span>
-                      <span className="px-3 py-1 rounded-full bg-primary/10 text-primary text-[10px] font-black uppercase tracking-tight">
-                        CC: {student.cc}
+                      <span className="px-3 py-1 rounded-full bg-brand-tint text-brand text-[12px] font-semibold tracking-tight">
+                        C.C. # {student.cc}
                       </span>
-                      <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-[10px] font-black uppercase tracking-tight">
-                        GR: {student.gr_number}
+                      <span className="px-3 py-1 rounded-full bg-ok-tint text-ok text-[12px] font-semibold tracking-tight">
+                        G.R. # {student.gr_number}
                       </span>
                     </div>
                   </div>
@@ -1209,20 +1194,20 @@ export default function FeeChallanGenerator() {
         {/* Step 2: Parameters (FULL WIDTH) */}
         {(currentStep >= 2 || student) && (
           <div
-            className={`bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[40px] shadow-2xl transition-all duration-500 w-full animate-in slide-in-from-top-10 ${currentStep === 2 ? "ring-4 ring-primary/5 active-step" : "opacity-60 grayscale-[0.5] hover:grayscale-0 hover:opacity-100 cursor-pointer"}`}
+            className={`bg-canvas border border-line rounded-xl transition-all duration-500 w-full ${currentStep === 2 ? "ring-2 ring-brand active-step" : "opacity-60 hover:opacity-100 cursor-pointer"}`}
             onClick={() => { if (currentStep !== 2) setCurrentStep(2); }}
           >
-            <div className="p-8 border-b border-zinc-100 dark:border-zinc-900 flex items-center justify-between bg-zinc-50/30 dark:bg-zinc-900/10">
+            <div className="p-8 border-b border-line flex items-center justify-between bg-sunken">
               <div className="flex items-center gap-5">
-                <div className="h-14 w-14 bg-primary/10 rounded-3xl flex items-center justify-center text-primary shadow-sm border border-primary/5">
+                <div className="h-14 w-14 bg-brand-tint rounded-xl flex items-center justify-center text-brand border border-brand-tint">
                   <SettingsIcon className="h-7 w-7" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-black text-zinc-900 dark:text-zinc-100 flex items-center gap-3">
+                  <h2 className="text-xl font-semibold text-ink flex items-center gap-3">
                     2. Define Parameters
-                    {currentStep > 2 && <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full uppercase tracking-widest font-black">Completed</span>}
+                    {currentStep > 2 && <span className="text-[12px] bg-ok-tint text-ok px-3 py-1 rounded-full font-semibold">Completed</span>}
                   </h2>
-                  <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest mt-0.5">
+                  <p className="text-[11px] font-semibold text-ink-3 mt-0.5">
                     Configure voucher constraints and banking
                   </p>
                 </div>
@@ -1232,14 +1217,14 @@ export default function FeeChallanGenerator() {
                   {currentStep === 2 ? (
                     <button
                       onClick={(e) => { e.stopPropagation(); setCurrentStep(1); }}
-                      className="px-6 py-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded-2xl text-[11px] font-black uppercase tracking-widest hover:bg-zinc-200 transition-all flex items-center gap-2"
+                      className="px-6 py-3 bg-fill text-ink-2 rounded-xl text-[11px] font-semibold hover:bg-fill-2 transition-all flex items-center gap-2"
                     >
                       <ChevronLeft className="h-4 w-4" /> Change Student
                     </button>
                   ) : (
                     <button
                       onClick={(e) => { e.stopPropagation(); setCurrentStep(2); }}
-                      className="px-4 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary hover:text-white transition-all shadow-sm"
+                      className="px-4 py-2 bg-fill text-ink-2 rounded-xl text-[12px] font-semibold hover:bg-brand hover:text-white transition-all"
                     >
                       Edit Params
                     </button>
@@ -1256,21 +1241,21 @@ export default function FeeChallanGenerator() {
               <div className="space-y-12">
                   <div className="space-y-6">
                     <div className="flex items-center gap-3">
-                      <Calendar className="h-4 w-4 text-primary" />
-                      <h3 className="text-[12px] font-black text-zinc-900 dark:text-zinc-100 uppercase tracking-widest">
+                      <Calendar className="h-4 w-4 text-brand" />
+                      <h3 className="text-[12px] font-semibold text-ink">
                         Fee Date Range
                       </h3>
                     </div>
                     <div className="flex flex-wrap items-end gap-6">
                       <div className="flex-1 min-w-[140px] space-y-2">
-                        <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1">Start Date</label>
-                        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-full h-12 px-5 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 rounded-2xl text-[13px] font-black" />
+                        <label className="text-[12px] font-semibold text-ink-3 ml-1">Start Date</label>
+                        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-full h-12 px-5 bg-sunken border border-line rounded-xl text-[13px] font-semibold" />
                       </div>
                       <div className="flex-1 min-w-[140px] space-y-2">
-                        <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-1">End Date</label>
-                        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-full h-12 px-5 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 rounded-2xl text-[13px] font-black" />
+                        <label className="text-[12px] font-semibold text-ink-3 ml-1">End Date</label>
+                        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-full h-12 px-5 bg-sunken border border-line rounded-xl text-[13px] font-semibold" />
                       </div>
-                      <button onClick={handleApplyDateFilter} className="h-12 px-8 bg-primary text-white rounded-2xl text-[11px] font-black uppercase tracking-widest shadow-lg active:scale-95">Apply</button>
+                      <button onClick={handleApplyDateFilter} className="h-12 px-8 bg-brand text-white rounded-xl text-[11px] font-semibold">Apply</button>
                     </div>
                   </div>
 
@@ -1303,10 +1288,10 @@ export default function FeeChallanGenerator() {
               </div>
 
             {currentStep === 2 && (
-              <div className="p-10 border-t border-zinc-100 dark:border-zinc-900 flex justify-end bg-zinc-50/30 dark:bg-zinc-900/10 rounded-b-[40px]">
+              <div className="p-10 border-t border-line flex justify-end bg-sunken rounded-b-xl">
                 <button
                   onClick={() => { if (selectedBank) setCurrentStep(3); else toast.error("Select bank"); }}
-                  className="px-12 h-16 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-[24px] text-[13px] font-black uppercase tracking-[0.2em] shadow-2xl transition-all hover:-translate-y-1 active:scale-95 flex items-center gap-4 group"
+                  className="px-12 h-16 bg-brand-ink text-white rounded-xl text-[13px] font-semibold transition-all hover:-translate-y-1 flex items-center gap-4 group"
                 >
                   Preview & Generate
                   <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
@@ -1318,24 +1303,24 @@ export default function FeeChallanGenerator() {
 
         {/* Step 3: Review & Generate (FULL WIDTH STACKED) */}
         {currentStep === 3 && (
-          <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[40px] shadow-2xl overflow-hidden min-h-[600px] flex flex-col animate-in slide-in-from-top-10 duration-700 w-full">
-            <div className="p-10 border-b border-zinc-100 dark:border-zinc-900 flex items-center justify-between bg-zinc-50/30 dark:bg-zinc-900/10">
+          <div className="bg-canvas border border-line rounded-xl overflow-hidden min-h-[600px] flex flex-col duration-700 w-full">
+            <div className="p-10 border-b border-line flex items-center justify-between bg-sunken">
               <div className="flex items-center gap-5">
-                <div className="h-14 w-14 bg-emerald-500/10 rounded-3xl flex items-center justify-center text-emerald-600 shadow-sm border border-emerald-500/10">
+                <div className="h-14 w-14 bg-ok-tint rounded-xl flex items-center justify-center text-ok border border-ok">
                   <FileSearch className="h-7 w-7" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-black text-zinc-900 dark:text-zinc-100 uppercase tracking-tight">
+                  <h2 className="text-xl font-semibold text-ink tracking-tight">
                     3. Review & Generate
                   </h2>
-                  <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em] mt-0.5">
+                  <p className="text-[12px] font-semibold text-ink-3 mt-0.5">
                     Final Verification & Voucher Generation
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-4">
                 {holdForRelease ? (
-                  <div className="px-6 py-3 rounded-2xl text-[11px] font-black uppercase tracking-widest flex items-center gap-2 border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200/60">
+                  <div className="px-6 py-3 rounded-xl text-[11px] font-semibold flex items-center gap-2 border bg-warn-tint text-warn border-warn-tint">
                     <Lock className="h-4 w-4" />
                     Held — Pending Release
                   </div>
@@ -1345,7 +1330,7 @@ export default function FeeChallanGenerator() {
                   title={sendNotification
                     ? "Parents will be notified in the app the moment each voucher is generated"
                     : "No notification at generation. Due, overdue and expiry reminders are still sent on schedule."}
-                  className={`px-6 py-3 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all flex items-center gap-2 border ${sendNotification ? "bg-primary/10 text-primary border-primary/20" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border-zinc-200 dark:border-zinc-700"}`}
+                  className={`px-6 py-3 rounded-xl text-[11px] font-semibold transition-all flex items-center gap-2 border ${sendNotification ? "bg-brand-tint text-brand border-brand-tint" : "bg-fill text-ink-3 border-line"}`}
                 >
                   <Bell className="h-4 w-4" />
                   {sendNotification ? "Notify Parents: On" : "Notify Parents: Off"}
@@ -1353,33 +1338,33 @@ export default function FeeChallanGenerator() {
                 )}
                 <button
                   onClick={() => setCurrentStep(2)}
-                  className="px-6 py-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 rounded-2xl text-[11px] font-black uppercase tracking-widest hover:bg-zinc-200 transition-all flex items-center gap-2"
+                  className="px-6 py-3 bg-fill text-ink-2 rounded-xl text-[11px] font-semibold hover:bg-fill-2 transition-all flex items-center gap-2"
                 >
                   <ChevronLeft className="h-4 w-4" /> Back to Parameters
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 p-10 overflow-y-auto bg-zinc-50/20 dark:bg-zinc-900/5">
+            <div className="flex-1 p-10 overflow-y-auto bg-sunken">
               {isFetchingFees ? (
                 <div className="py-20 flex flex-col items-center gap-4">
-                  <Loader2 className="h-12 w-12 animate-spin text-primary" />
-                  <p className="text-zinc-400 font-bold text-[13px] uppercase tracking-widest">Scanning academic records...</p>
+                  <Loader2 className="h-12 w-12 animate-spin text-brand" />
+                  <p className="text-ink-3 font-semibold text-[13px]">Scanning academic records...</p>
                 </div>
               ) : feeGroupsByDate.length > 0 ? (
                 <div className="space-y-10 w-full max-w-6xl mx-auto pb-10">
-                  <div className="bg-primary/5 border-2 border-primary/10 p-8 rounded-[32px] flex items-center justify-between shadow-sm">
+                  <div className="bg-brand-tint border-2 border-brand-tint p-8 rounded-xl flex items-center justify-between">
                     <div className="flex items-center gap-6">
-                      <div className="h-14 w-14 rounded-2xl bg-white dark:bg-zinc-800 flex items-center justify-center text-primary shadow-sm ring-1 ring-primary/10">
+                      <div className="h-14 w-14 rounded-xl bg-canvas flex items-center justify-center text-brand ring-1 ring-brand/20">
                         <CreditCard className="h-7 w-7" />
                       </div>
                       <div>
-                        <h3 className="text-lg font-black text-primary uppercase tracking-tight">{feeGroupsByDate.length} Voucher Groups Found</h3>
-                        <p className="text-[11px] font-bold text-primary/60 uppercase tracking-widest mt-0.5">Each fee_date becomes a separate voucher</p>
+                        <h3 className="text-lg font-semibold text-brand tracking-tight">{feeGroupsByDate.length} Voucher Groups Found</h3>
+                        <p className="text-[11px] font-semibold text-brand mt-0.5">Each fee_date becomes a separate voucher</p>
                       </div>
                     </div>
                     {access.can("create") && (
-                      <button onClick={handleGenerateAllGroups} disabled={isGeneratingAll} className="h-14 px-10 bg-primary text-white rounded-2xl font-black uppercase text-[12px] tracking-widest shadow-xl flex items-center gap-4 disabled:opacity-50">
+                      <button onClick={handleGenerateAllGroups} disabled={isGeneratingAll} className="h-14 px-10 bg-brand text-white rounded-xl font-semibold text-[12px] flex items-center gap-4 disabled:opacity-50">
                         {isGeneratingAll ? <Loader2 className="h-5 w-5 animate-spin" /> : <Printer className="h-5 w-5" />} Generate All
                       </button>
                     )}
@@ -1389,20 +1374,20 @@ export default function FeeChallanGenerator() {
                     {feeGroupsByDate.map((g) => {
                       const genStatus = computeVoucherGenStatus(g.fees);
                       return (
-                        <div key={g.fee_date} className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[32px] overflow-hidden shadow-xl animate-in fade-in slide-in-from-bottom-4 duration-500">
-                          <div className="p-8 flex items-center justify-between bg-zinc-50/30 dark:bg-zinc-900/10">
+                        <div key={g.fee_date} className="bg-canvas border border-line rounded-xl overflow-hidden duration-500">
+                          <div className="p-8 flex items-center justify-between bg-sunken">
                             <div className="flex items-center gap-5">
-                              <Calendar className="h-6 w-6 text-zinc-400" />
+                              <Calendar className="h-6 w-6 text-ink-3" />
                               <div>
-                                <h4 className="font-black text-lg text-zinc-900 dark:text-zinc-100 flex items-center gap-3">
+                                <h4 className="font-semibold text-lg text-ink flex items-center gap-3">
                                   FEE DATE: {g.fee_date}
                                   <VoucherGenBadge status={genStatus} />
                                 </h4>
-                                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">{g.fees.length} fees</p>
+                                <p className="text-[11px] font-semibold text-ink-3">{g.fees.length} fees</p>
                               </div>
                             </div>
                             <div className="flex items-center gap-3">
-                              <button onClick={() => handleShowPreviewForGroup(g)} disabled={previewingGroupDate === g.fee_date} className="h-12 px-6 rounded-2xl text-[11px] uppercase font-black tracking-widest bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center gap-2 transition-all hover:bg-zinc-200 dark:hover:bg-zinc-700">
+                              <button onClick={() => handleShowPreviewForGroup(g)} disabled={previewingGroupDate === g.fee_date} className="h-12 px-6 rounded-xl text-[11px] font-semibold bg-fill text-ink-2 flex items-center gap-2 transition-all hover:bg-fill-2">
                                 {previewingGroupDate === g.fee_date ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSearch className="h-4 w-4" />} Preview
                               </button>
                               {access.can("create") && (
@@ -1410,7 +1395,7 @@ export default function FeeChallanGenerator() {
                                   onClick={() => handleSaveVoucherForGroup(g, true)}
                                   disabled={generatingGroupDate === g.fee_date || (generatedGroupDates.has(g.fee_date) && genStatus.anyPartiallyPaid)}
                                   title={generatedGroupDates.has(g.fee_date) && genStatus.anyPartiallyPaid ? "Cannot regenerate: this voucher has partial payments" : undefined}
-                                  className={`h-12 px-10 rounded-2xl text-[11px] uppercase font-black tracking-widest transition-all flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed ${generatedGroupDates.has(g.fee_date) ? "bg-emerald-50 text-emerald-600" : "bg-zinc-900 text-white"}`}
+                                  className={`h-12 px-10 rounded-xl text-[11px] font-semibold transition-all flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed ${generatedGroupDates.has(g.fee_date) ? "bg-ok-tint text-ok" : "bg-brand-ink text-white"}`}
                                 >
                                   {generatingGroupDate === g.fee_date ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
                                   {generatedGroupDates.has(g.fee_date) ? "Regenerate" : "Generate"}
@@ -1418,10 +1403,10 @@ export default function FeeChallanGenerator() {
                               )}
                               {generatedGroupDates.has(g.fee_date) && savedGroupVoucherPdfUrls[g.fee_date] && (
                                 <>
-                                  <button onClick={() => { setPreviewPdfUrl(savedGroupVoucherPdfUrls[g.fee_date]); setPreviewFilename(buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: g.fee_date, voucherId: savedGroupVoucherIds[g.fee_date] })); setPreviewModalOpen(true); }} className="h-12 px-6 rounded-2xl text-[11px] uppercase font-black tracking-widest bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center gap-2">
+                                  <button onClick={() => { setPreviewPdfUrl(savedGroupVoucherPdfUrls[g.fee_date]); setPreviewFilename(buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: g.fee_date, voucherId: savedGroupVoucherIds[g.fee_date] })); setPreviewModalOpen(true); }} className="h-12 px-6 rounded-xl text-[11px] font-semibold bg-fill text-ink-2 flex items-center gap-2">
                                     <FileText className="h-4 w-4" /> View PDF
                                   </button>
-                                  <button onClick={() => downloadPdf(savedGroupVoucherPdfUrls[g.fee_date], buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: g.fee_date, voucherId: savedGroupVoucherIds[g.fee_date] }))} className="h-12 px-6 rounded-2xl text-[11px] uppercase font-black tracking-widest bg-emerald-600 text-white flex items-center gap-2">
+                                  <button onClick={() => downloadPdf(savedGroupVoucherPdfUrls[g.fee_date], buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: g.fee_date, voucherId: savedGroupVoucherIds[g.fee_date] }))} className="h-12 px-6 rounded-xl text-[11px] font-semibold bg-ok text-white flex items-center gap-2">
                                     <Download className="h-4 w-4" /> Download
                                   </button>
                                 </>
@@ -1440,15 +1425,15 @@ export default function FeeChallanGenerator() {
                                     [g.fee_date]: { apply: checked, amount: prev[g.fee_date]?.amount || 100 },
                                   }));
                                 }}
-                                className="h-4 w-4 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
+                                className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
                               />
-                              <span className="text-[11px] font-black text-zinc-600 dark:text-zinc-400 uppercase tracking-widest">
+                              <span className="text-[11px] font-semibold text-ink-2">
                                 Add Reprint Fee
                               </span>
                             </label>
                             {groupReprintFee[g.fee_date]?.apply && (
                               <div className="flex flex-col gap-1">
-                                <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest ml-1">Amount (PKR)</label>
+                                <label className="text-[11px] font-semibold text-ink-3 ml-1">Amount (PKR)</label>
                                 <input
                                   type="number"
                                   value={groupReprintFee[g.fee_date]?.amount ?? 100}
@@ -1459,7 +1444,7 @@ export default function FeeChallanGenerator() {
                                       [g.fee_date]: { apply: true, amount },
                                     }));
                                   }}
-                                  className="w-32 h-10 px-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-black text-zinc-700 dark:text-zinc-300 outline-none focus:ring-4 focus:ring-primary/10"
+                                  className="w-32 h-10 px-4 bg-sunken border border-line rounded-xl text-sm font-semibold text-ink-2 outline-none focus:ring-4 focus:ring-brand/20"
                                   placeholder="100"
                                 />
                               </div>
@@ -1489,40 +1474,40 @@ export default function FeeChallanGenerator() {
                           setApplyReprintFee(e.target.checked);
                           if (e.target.checked && !reprintFeeAmount) setReprintFeeAmount(100);
                         }}
-                        className="h-4 w-4 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
+                        className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
                       />
-                      <span className="text-[11px] font-black text-zinc-600 dark:text-zinc-400 uppercase tracking-widest">
+                      <span className="text-[11px] font-semibold text-ink-2">
                         Add Reprint Fee
                       </span>
                     </label>
                     {applyReprintFee && (
                       <div className="flex flex-col gap-1">
-                        <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest ml-1">Amount (PKR)</label>
+                        <label className="text-[11px] font-semibold text-ink-3 ml-1">Amount (PKR)</label>
                         <input
                           type="number"
                           value={reprintFeeAmount}
                           onChange={(e) => setReprintFeeAmount(Number(e.target.value))}
-                          className="w-32 h-10 px-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-black text-zinc-700 dark:text-zinc-300 outline-none focus:ring-4 focus:ring-primary/10"
+                          className="w-32 h-10 px-4 bg-sunken border border-line rounded-xl text-sm font-semibold text-ink-2 outline-none focus:ring-4 focus:ring-brand/20"
                           placeholder="100"
                         />
                       </div>
                     )}
                   </div>
                   <div className="flex justify-end gap-4 pb-10">
-                    <button onClick={() => handleShowPreview(studentFees, dateFrom || issueDate)} disabled={isFetchingArrears} className="h-16 px-8 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-[24px] font-black uppercase text-[12px] tracking-widest flex items-center gap-3 transition-all hover:-translate-y-1">
+                    <button onClick={() => handleShowPreview(studentFees, dateFrom || issueDate)} disabled={isFetchingArrears} className="h-16 px-8 bg-fill text-ink-2 rounded-xl font-semibold text-[12px] flex items-center gap-3 transition-all hover:-translate-y-1">
                       {isFetchingArrears ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileSearch className="h-5 w-5" />} Preview
                     </button>
                     {access.can("create") && (
-                    <button onClick={handleSaveVoucher} disabled={isSavingVoucher} className="h-16 px-12 bg-zinc-900 text-white rounded-[24px] font-black uppercase text-[12px] tracking-widest flex items-center gap-4 shadow-2xl transition-all hover:-translate-y-1">
+                    <button onClick={handleSaveVoucher} disabled={isSavingVoucher} className="h-16 px-12 bg-brand-ink text-white rounded-xl font-semibold text-[12px] flex items-center gap-4 transition-all hover:-translate-y-1">
                       {isSavingVoucher ? <Loader2 className="h-5 w-5 animate-spin" /> : <Printer className="h-5 w-5" />} Generate
                     </button>
                     )}
                     {voucherSaved && savedVoucherPdfUrl && (
                       <>
-                        <button onClick={() => { setPreviewPdfUrl(savedVoucherPdfUrl); setPreviewFilename(buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: dateFrom || issueDate, voucherId: savedVoucherId! })); setPreviewModalOpen(true); }} className="h-16 px-8 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-[24px] font-black uppercase text-[12px] tracking-widest flex items-center gap-3 transition-all hover:-translate-y-1">
+                        <button onClick={() => { setPreviewPdfUrl(savedVoucherPdfUrl); setPreviewFilename(buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: dateFrom || issueDate, voucherId: savedVoucherId! })); setPreviewModalOpen(true); }} className="h-16 px-8 bg-fill text-ink-2 rounded-xl font-semibold text-[12px] flex items-center gap-3 transition-all hover:-translate-y-1">
                           <FileText className="h-5 w-5" /> View PDF
                         </button>
-                        <button onClick={() => downloadPdf(savedVoucherPdfUrl!, buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: dateFrom || issueDate, voucherId: savedVoucherId! }))} className="h-16 px-8 bg-emerald-600 text-white rounded-[24px] font-black uppercase text-[12px] tracking-widest flex items-center gap-3 shadow-xl transition-all hover:-translate-y-1">
+                        <button onClick={() => downloadPdf(savedVoucherPdfUrl!, buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: dateFrom || issueDate, voucherId: savedVoucherId! }))} className="h-16 px-8 bg-ok text-white rounded-xl font-semibold text-[12px] flex items-center gap-3 transition-all hover:-translate-y-1">
                           <Download className="h-5 w-5" /> Download
                         </button>
                       </>
@@ -1532,7 +1517,7 @@ export default function FeeChallanGenerator() {
               ) : (
                 <div className="py-32 flex flex-col items-center gap-6 opacity-30">
                   <AlertCircle className="h-20 w-20" />
-                  <p className="text-[16px] font-black uppercase tracking-[0.2em]">No fees identified in range</p>
+                  <p className="text-[16px] font-semibold">No fees identified in range</p>
                 </div>
               )}
             </div>
@@ -1542,29 +1527,29 @@ export default function FeeChallanGenerator() {
 
       {/* Content Preview Modal (soft-run — no PDF generated) */}
       {contentPreviewOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setContentPreviewOpen(false)}>
-          <div className="relative w-full max-w-xl max-h-[85vh] bg-white dark:bg-zinc-950 rounded-[32px] shadow-2xl overflow-hidden flex flex-col mx-4" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30" onClick={() => setContentPreviewOpen(false)}>
+          <div className="relative w-full max-w-xl max-h-[85vh] bg-canvas rounded-xl overflow-hidden flex flex-col mx-4" onClick={(e) => e.stopPropagation()}>
 
             {/* Header */}
-            <div className="flex items-center justify-between p-6 border-b border-zinc-100 dark:border-zinc-900 bg-zinc-50/30 dark:bg-zinc-900/10">
+            <div className="flex items-center justify-between p-6 border-b border-line bg-sunken">
               <div>
-                <h3 className="font-black text-zinc-900 dark:text-zinc-100 text-[13px] uppercase tracking-widest flex items-center gap-2">
-                  <FileSearch className="h-5 w-5 text-primary" /> Voucher Preview
+                <h3 className="font-semibold text-ink text-[13px] flex items-center gap-2">
+                  <FileSearch className="h-5 w-5 text-brand" /> Voucher Preview
                 </h3>
-                <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mt-0.5">Not yet issued — review before generating</p>
+                <p className="text-[12px] text-ink-3 font-semibold mt-0.5">Not yet issued — review before generating</p>
               </div>
-              <button onClick={() => setContentPreviewOpen(false)} className="h-10 w-10 bg-zinc-100 dark:bg-zinc-800 rounded-xl flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors">
+              <button onClick={() => setContentPreviewOpen(false)} className="h-10 w-10 bg-fill rounded-xl flex items-center justify-center text-ink-3 hover:text-ink transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {/* Student / Meta Info */}
-            <div className="px-7 py-4 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/20">
-              <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-bold">
-                <span className="text-zinc-700 dark:text-zinc-300 font-black">{student?.student_full_name}</span>
-                <span className="text-primary">GR {student?.gr_number}</span>
-                <span className="text-zinc-400">Fee Date: {contentPreviewFeeDate}</span>
-                <span className="text-zinc-400">Year: {academicYear}</span>
+            <div className="px-7 py-4 border-b border-line bg-sunken">
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-semibold">
+                <span className="text-ink-2 font-semibold">{student?.student_full_name}</span>
+                <span className="text-brand">G.R. # {student?.gr_number}</span>
+                <span className="text-ink-3">Fee Date: {contentPreviewFeeDate}</span>
+                <span className="text-ink-3">Year: {academicYear}</span>
               </div>
             </div>
 
@@ -1574,17 +1559,17 @@ export default function FeeChallanGenerator() {
               {/* Arrears */}
               {(contentPreviewArrears?.rows ?? []).length > 0 && (
                 <div className="space-y-3">
-                  <h4 className="text-[10px] font-black text-amber-500 uppercase tracking-widest border-b border-zinc-100 dark:border-zinc-800 pb-2">Arrears</h4>
+                  <h4 className="text-[12px] font-semibold text-warn border-b border-line pb-2">Arrears</h4>
                   {contentPreviewArrears!.rows.map((r, i) => {
                     const isPartial = Number(r.amount_paid) > 0;
                     const d = new Date(r.fee_date);
                     const monthLabel = d.toLocaleString('en', { month: 'short' }).toUpperCase() + ' ' + String(d.getFullYear()).slice(-2);
                     return (
                       <div key={i} className="flex items-center justify-between gap-4">
-                        <span className="text-[12px] font-bold text-zinc-600 dark:text-zinc-400 flex-1">
+                        <span className="text-[12px] font-semibold text-ink-2 flex-1">
                           {isPartial ? 'BALANCE — ' : ''}{r.fee_type} ({monthLabel})
                         </span>
-                        <span className="font-black text-zinc-900 dark:text-zinc-100 text-[13px] font-mono tabular-nums">
+                        <span className="font-semibold text-ink text-[13px] font-mono tabular-nums">
                           PKR {Number(r.outstanding).toLocaleString()}
                         </span>
                       </div>
@@ -1596,7 +1581,7 @@ export default function FeeChallanGenerator() {
               {/* Current Fees */}
               {contentPreviewFees.length > 0 && (
                 <div className="space-y-3">
-                  <h4 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-zinc-800 pb-2">Current Fees</h4>
+                  <h4 className="text-[12px] font-semibold text-ink-3 border-b border-line pb-2">Current Fees</h4>
                   {contentPreviewFees.map((f) => {
                     const installLabel = f.installment_sequence && f.installment_total
                       ? ` (${f.installment_sequence} of ${f.installment_total})`
@@ -1606,10 +1591,10 @@ export default function FeeChallanGenerator() {
                     if (f.is_discount) {
                       return (
                         <div key={f.id} className="flex items-center justify-between gap-4">
-                          <span className="text-[12px] font-bold text-zinc-600 dark:text-zinc-400 flex-1">
+                          <span className="text-[12px] font-semibold text-ink-2 flex-1">
                             {f.discount_presets?.title || 'Discount'}
                           </span>
-                          <span className="font-black text-emerald-500 text-[13px] font-mono tabular-nums">
+                          <span className="font-semibold text-ok text-[13px] font-mono tabular-nums">
                             - PKR {Number(f.amount).toLocaleString()}
                           </span>
                         </div>
@@ -1619,11 +1604,11 @@ export default function FeeChallanGenerator() {
                       // Permanent write-off — shown for the record, contributes 0 to the total.
                       return (
                         <div key={f.id} className="flex items-center justify-between gap-4">
-                          <span className="text-[12px] font-bold text-emerald-600 dark:text-emerald-400 flex-1">
+                          <span className="text-[12px] font-semibold text-ok flex-1">
                             {f.fee_types?.description || 'Fee'}{installLabel}
-                            <span className="ml-2 text-[9px] font-black uppercase tracking-widest text-emerald-500">Waived</span>
+                            <span className="ml-2 text-[11px] font-semibold text-ok">Waived</span>
                           </span>
-                          <span className="font-black text-emerald-500 text-[13px] font-mono tabular-nums line-through decoration-1">
+                          <span className="font-semibold text-ok text-[13px] font-mono tabular-nums line-through decoration-1">
                             PKR {Number(f.amount).toLocaleString()}
                           </span>
                         </div>
@@ -1632,11 +1617,11 @@ export default function FeeChallanGenerator() {
                     const discount = Math.max(0, Number(f.amount_before_discount || 0) - Number(f.amount || 0));
                     return (
                       <div key={f.id} className="flex items-center justify-between gap-4">
-                        <span className="text-[12px] font-bold text-zinc-600 dark:text-zinc-400 flex-1">
+                        <span className="text-[12px] font-semibold text-ink-2 flex-1">
                           {f.fee_types?.description || 'Fee'}{installLabel}
-                          {DEV_SHOW_DISCOUNTS && discount > 0 && <span className="ml-2 text-emerald-500 text-[10px]">(-{discount.toLocaleString()} disc)</span>}
+                          {DEV_SHOW_DISCOUNTS && discount > 0 && <span className="ml-2 text-ok text-[12px]">(-{discount.toLocaleString()} disc)</span>}
                         </span>
-                        <span className="font-black text-zinc-900 dark:text-zinc-100 text-[13px] font-mono tabular-nums">
+                        <span className="font-semibold text-ink text-[13px] font-mono tabular-nums">
                           PKR {Number(f.amount).toLocaleString()}
                         </span>
                       </div>
@@ -1646,9 +1631,9 @@ export default function FeeChallanGenerator() {
               )}
 
               {/* Estimated Total */}
-              <div className="pt-2 border-t-2 border-zinc-200 dark:border-zinc-700 flex items-center justify-between">
-                <span className="text-[11px] font-black text-zinc-500 uppercase tracking-widest">Estimated Total</span>
-                <span className="font-black text-zinc-900 dark:text-zinc-100 text-[18px] font-mono tabular-nums">
+              <div className="pt-2 border-t-2 border-line flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-ink-3">Estimated Total</span>
+                <span className="font-semibold text-ink text-[18px] font-mono tabular-nums">
                   PKR {(
                     (contentPreviewArrears?.rows ?? []).reduce((s, r) => s + Number(r.outstanding), 0) +
                     contentPreviewFees.reduce((s, f) => s + (f.status === 'WAIVED' ? 0 : f.is_discount ? -Number(f.amount) : Number(f.amount)), 0)
@@ -1658,14 +1643,14 @@ export default function FeeChallanGenerator() {
             </div>
 
             {/* Bank Footer */}
-            <div className="px-7 py-4 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/20 flex items-center justify-between">
-              <div className="text-[11px] font-bold space-y-0.5">
-                <p className="text-zinc-700 dark:text-zinc-300 font-black">{selectedBank?.bank_name}</p>
-                <p className="text-zinc-400">{selectedBank?.account_number}</p>
+            <div className="px-7 py-4 border-t border-line bg-sunken flex items-center justify-between">
+              <div className="text-[11px] font-semibold space-y-0.5">
+                <p className="text-ink-2 font-semibold">{selectedBank?.bank_name}</p>
+                <p className="text-ink-3">{selectedBank?.account_number}</p>
               </div>
-              <div className="text-right text-[11px] font-bold space-y-0.5">
-                <p className="text-zinc-500">Issued: {issueDate}</p>
-                <p className="text-rose-500">Due: {dueDate}</p>
+              <div className="text-right text-[11px] font-semibold space-y-0.5">
+                <p className="text-ink-3">Issued: {issueDate}</p>
+                <p className="text-bad">Due: {dueDate}</p>
               </div>
             </div>
           </div>
@@ -1674,23 +1659,23 @@ export default function FeeChallanGenerator() {
 
       {/* PDF Preview Modal */}
       {previewModalOpen && previewPdfUrl && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setPreviewModalOpen(false)}>
-          <div className="relative w-full max-w-4xl h-[90vh] bg-white dark:bg-zinc-950 rounded-[32px] shadow-2xl overflow-hidden flex flex-col mx-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-6 border-b border-zinc-100 dark:border-zinc-900 bg-zinc-50/30 dark:bg-zinc-900/10">
-              <h3 className="font-black text-zinc-900 dark:text-zinc-100 uppercase tracking-widest text-[13px] flex items-center gap-3">
-                <FileText className="h-5 w-5 text-emerald-500" />
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30" onClick={() => setPreviewModalOpen(false)}>
+          <div className="relative w-full max-w-4xl h-[90vh] bg-canvas rounded-xl overflow-hidden flex flex-col mx-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-6 border-b border-line bg-sunken">
+              <h3 className="font-semibold text-ink text-[13px] flex items-center gap-3">
+                <FileText className="h-5 w-5 text-ok" />
                 Voucher Preview
               </h3>
               <div className="flex items-center gap-3">
-                <button onClick={() => downloadPdf(previewPdfUrl!, previewFilename)} className="h-10 px-6 bg-emerald-600 text-white rounded-xl text-[11px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-emerald-700 transition-colors">
+                <button onClick={() => downloadPdf(previewPdfUrl!, previewFilename)} className="h-10 px-6 bg-ok text-white rounded-xl text-[11px] font-semibold flex items-center gap-2 hover:bg-[#19633a] transition-colors">
                   <Download className="h-4 w-4" /> Download
                 </button>
-                <button onClick={() => setPreviewModalOpen(false)} className="h-10 w-10 bg-zinc-100 dark:bg-zinc-800 rounded-xl flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors">
+                <button onClick={() => setPreviewModalOpen(false)} className="h-10 w-10 bg-fill rounded-xl flex items-center justify-center text-ink-3 hover:text-ink transition-colors">
                   <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
-            <iframe src={previewPdfUrl} className="flex-1 w-full bg-zinc-100" title="Voucher Preview" />
+            <iframe src={previewPdfUrl} className="flex-1 w-full bg-fill" title="Voucher Preview" />
           </div>
         </div>
       )}

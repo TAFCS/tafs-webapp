@@ -50,6 +50,7 @@ import {
   splitAcrossMonths,
 } from "../../_components/RecoveryScheduleEditor";
 import { CycleKey, currentCycleKey, cycleKeyFromPeriodStart, cycleToMonthValue, shiftCycle } from "../../_components/payroll-cycle";
+import { todayPk } from "@/lib/report-url-params";
 
 const PORTAL_PASSWORD_MIN = 6;
 const FRIDAY = 5;
@@ -74,7 +75,7 @@ function cycleStartOf(iso: string): Date {
  */
 function npdStartFor(joinDate: string): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(joinDate)) return undefined;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayPk();
   const start = cycleStartOf(joinDate);
   const previous = cycleStartOf(today);
   previous.setUTCMonth(previous.getUTCMonth() - 1);
@@ -573,7 +574,7 @@ export function EmployeeForm({ employeeId }: EmployeeFormProps) {
   // ── Load employee for edit mode ───────────────────────────────────────────
   const loadEmployee = useCallback(async (id: number) => {
     const emp = await hrService.getEmployee(id);
-    setClassSectionRows(assignmentsToRows(emp.employee_class_section_assignments));
+    setClassSectionRows(assignmentsToRows(emp.employee_class_section_assignments, emp.campus_id ?? null));
 
     if (emp.spouse_name || emp.spouse_cnic || emp.spouse_photo_url) {
       setHasSpouse(true);
@@ -889,7 +890,7 @@ export function EmployeeForm({ employeeId }: EmployeeFormProps) {
 
   // ── Build payload ─────────────────────────────────────────────────────────
   const buildPayload = (): EmployeeCreatePayload => {
-    const assignments = rowsToAssignments(classSectionRows);
+    const assignments = rowsToAssignments(classSectionRows, formData.campus_id ? parseInt(formData.campus_id, 10) : null);
     return {
       full_name: optionalText(formData.full_name),
       father_name: optionalText(formData.father_name),

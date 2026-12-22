@@ -103,7 +103,7 @@ export function PersonPicker({ personType, selected, onSelect }: PersonPickerPro
                     onChange={(e) => setQuery(e.target.value)}
                     onFocus={() => setOpen(true)}
                     placeholder={
-                        personType === "STAFF" ? "Search staff by name or code…" : "Search students by name or GR#…"
+                        personType === "STAFF" ? "Search staff by name or code…" : "Search students by name or G.R. #…"
                     }
                     className="w-full pl-9 pr-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 focus:border-primary focus:ring-1 focus:ring-primary rounded-xl text-sm outline-none transition-all"
                 />

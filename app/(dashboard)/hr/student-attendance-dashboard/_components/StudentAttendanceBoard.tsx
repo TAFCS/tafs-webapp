@@ -23,7 +23,6 @@ import {
     Save,
     Search,
     SearchX,
-    Sparkles,
     UserX,
     X,
 } from "lucide-react";
@@ -43,9 +42,10 @@ import { ScopeBlock, ScopeValue } from "../../../studentwise-fees/components/Sco
 import { SimulateScanModal } from "@/components/attendance/simulate-scan-modal";
 import { useStudentAttendanceAccess } from "@/hooks/use-student-attendance-access";
 import { useLockedCampusId, useScopedClassIds } from "@/hooks/use-tile-access";
+import { todayPk } from "@/lib/report-url-params";
 
 function todayIso() {
-    return new Date().toISOString().slice(0, 10);
+    return todayPk();
 }
 
 function formatMarkDateLabel(iso: string): string {
@@ -226,7 +226,7 @@ function StudentSearch({ onSelect }: { onSelect: (cc: number) => void }) {
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200 truncate">{s.full_name}</p>
-                                            <p className="text-xs text-zinc-400">CC: {s.cc} · GR: {s.gr_number ?? "—"}</p>
+                                            <p className="text-xs text-zinc-400">C.C. # {s.cc} · G.R. # {s.gr_number ?? "—"}</p>
                                             <StudentMatchReason matchedOn={s.matched_on} className="mt-0.5" />
                                         </div>
                                         <ChevronRight className="h-4 w-4 text-zinc-300" />
@@ -244,9 +244,11 @@ function StudentSearch({ onSelect }: { onSelect: (cc: number) => void }) {
 interface StudentAttendanceBoardProps {
     /** Shows the page-level "Student Attendance Dashboard" heading + search/actions. Off when embedded elsewhere (e.g. the main attendance module dashboard), which already has its own module header. */
     showHeader?: boolean;
+    /** The report shows the register without its marking workflow. */
+    readOnly?: boolean;
 }
 
-export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceBoardProps) {
+export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: StudentAttendanceBoardProps) {
     const dispatch = useAppDispatch();
     const router = useRouter();
     const { user } = useAuthState();
@@ -255,7 +257,7 @@ export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceB
     const isSuperAdmin = user?.role === "SUPER_ADMIN";
     const access = useStudentAttendanceAccess();
     // The tile action only ever narrows the legacy capability check.
-    const canMark =
+    const canMark = !readOnly &&
         (isSuperAdmin || !!user?.permissions?.includes("attendance.student.rollcall.mark")) &&
         access.can("mark");
     const allCampuses = useAppSelector((s) => s.campuses.items);
@@ -406,6 +408,7 @@ export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceB
 
     return (
         <div className="space-y-8 pb-16">
+            {readOnly && !showHeader && <StudentSearch onSelect={(cc) => router.push(`/hr/student-attendance-dashboard/${cc}`)} />}
             {showHeader && (
                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-2">
                     <div>
@@ -497,7 +500,7 @@ export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceB
                     allowedClassIds={scopedClassIds}
                     requireClassAndSection={false}
                 />
-                <div className="flex items-center justify-between gap-3 pt-1 border-t border-zinc-100 dark:border-zinc-900">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-zinc-100 dark:border-zinc-900">
                     <div className="flex items-center gap-3">
                         <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Date</label>
                         <input
@@ -563,9 +566,9 @@ export function StudentAttendanceBoard({ showHeader = true }: StudentAttendanceB
                         <Building2 className="w-7 h-7" />
                     </div>
                     <div className="max-w-md">
-                        <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Select a Campus to View & Mark Attendance</h3>
+                        <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">{canMark ? "Select a campus to view and mark attendance" : "Select a campus to view attendance"}</h3>
                         <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                            Choose your campus from the scope filters above to load student records, view summary statistics, and mark daily attendance.
+                            Choose a campus above to see student records and attendance totals.
                         </p>
                     </div>
                 </div>

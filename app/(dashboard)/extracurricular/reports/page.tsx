@@ -2,26 +2,14 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import {
-    Banknote,
-    Building2,
-    CalendarRange,
-    ChevronLeft,
-    ChevronRight,
-    CircleDot,
-    Download,
-    FileText,
-    GraduationCap,
-    Layers,
-    Loader2,
-    RotateCcw,
-    Search,
-    Tags,
-    TriangleAlert,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Loader2, TriangleAlert } from "lucide-react";
 import toast from "react-hot-toast";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { toggleId } from "@/components/filters/filter-params";
+import Link from "next/link";
+import { PageHeader, SearchPill, buttonCls } from "@/components/ui";
+import { ReportNav } from "@/components/reports/report-nav";
+import { ReportToolbar, choices, fieldFilter } from "@/components/reports/report-toolbar";
+import { DateRange, ExportButton } from "../../financial-reports/_components/report-filter-bar";
+import { TotalTile } from "../../financial-reports/_components/total-tile";
 import { campusesService, type Campus, type CampusClassInfo, type SectionInfo } from "@/lib/campuses.service";
 import { ecFeesService, ecSaveBlob } from "@/lib/ec-fees.service";
 import {
@@ -41,8 +29,9 @@ import { getAcademicYears } from "@/lib/fee-utils";
 import { EC_TILES, useExtracurricularAccess } from "@/hooks/use-extracurricular-access";
 import { useUserScope } from "@/hooks/use-tile-access";
 import { parseIds, parseList, useDebounced, useUrlSync } from "@/features/extracurricular/url-state";
-import { EcField, EcPageFallback, EcPageHeader, EcStat, ecInputClass, ecSecondaryButton } from "@/features/extracurricular/ui";
+import { EcPageFallback } from "@/features/extracurricular/ui";
 import { EcStateBadge, EcVoucherDrawer } from "@/features/extracurricular/EcVoucherBits";
+import { todayPk } from "@/lib/report-url-params";
 
 type Tab = "summary" | "outstanding" | "payments";
 const TABS: { id: Tab; label: string }[] = [
@@ -167,8 +156,8 @@ function EcReportsInner() {
         setPage(1);
     }, [tab, base, q, states, methods, dateFrom, dateTo]);
 
-    const filtersActive =
-        campusIds.length + classIds.length + sectionIds.length + headIds.length + years.length + states.length + methods.length > 0 || !!(search.trim() || dateFrom || dateTo);
+    const filtersActive = campusIds.length + classIds.length + sectionIds.length + headIds.length + years.length > 0 || !!search.trim() ||
+        (tab === "payments" ? !!(methods.length || dateFrom || dateTo) : states.length > 0);
     const clearFilters = () => {
         setCampusIds([]);
         setClassIds([]);
@@ -186,7 +175,7 @@ function EcReportsInner() {
         setExporting(true);
         try {
             const filters = tab === "summary" ? base : tab === "outstanding" ? outstandingFilters : paymentFilters;
-            ecSaveBlob(await ecFeesService.exportReport(tab, filters as Record<string, unknown>), `extracurricular-${tab}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+            ecSaveBlob(await ecFeesService.exportReport(tab, filters as Record<string, unknown>), `extracurricular-${tab}-${todayPk()}.xlsx`);
         } catch (err) {
             toast.error(ecErrMsg(err, "Export failed"));
         } finally {
@@ -200,102 +189,72 @@ function EcReportsInner() {
 
     return (
         <div className="space-y-6 pb-12">
-            <EcPageHeader
-                icon={FileText}
-                title="Reports"
-                description="Extracurricular money only; the academic financial reports never include it. The summary accounts for every rupee charged: received, waived, not yet issued, outstanding on a valid voucher, or lapsed on an expired one."
-                actions={
-                    access.can("export") && (
-                        <button type="button" className={ecSecondaryButton} onClick={doExport} disabled={exporting}>
-                            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Export
-                        </button>
-                    )
-                }
+            <PageHeader
+                eyebrow="Finance / Extracurricular fees"
+                title="EC financial reports"
+                subtitle="Track extracurricular charges, collections, waivers, unissued fees, outstanding balances and lapsed vouchers separately from academic fees."
+                actions={<Link href="/extracurricular" className={buttonCls()}>Extracurricular fees</Link>}
+            />
+            <ReportNav
+                label="EC financial reports"
+                active={tab}
+                tabs={TABS.map((t) => {
+                    const query = new URLSearchParams(params);
+                    query.set("tab", t.id);
+                    query.delete("page");
+                    return { ...t, href: "/extracurricular/reports?" + query };
+                })}
+                onPick={(id) => {
+                    setTab(id as Tab);
+                    return true;
+                }}
+            />
+            <ReportToolbar
+                page={"ec-" + tab}
+                period={tab === "payments" && <DateRange label="Paid" from={dateFrom} to={dateTo} onChange={({ from, to }) => { setDateFrom(from); setDateTo(to); }} />}
+                search={tab !== "summary" && <SearchPill label="Search" value={search} onChange={setSearch} busy={typing}
+                    placeholder={tab === "payments" ? "Student, voucher or payment reference" : "Student or voucher number"} />}
+                filters={[
+                    choices("Campus", campusIds, campusOptions, setCampusIds, "All campuses"),
+                    choices("Class", classIds, userScope.filterOptions("classes", classes, (c) => c.id).map((c) => ({ id: c.id, label: c.description })), setClassIds, "All classes"),
+                    choices("Section", sectionIds, userScope.filterOptions("sections", sections, (s) => s.id).map((s) => ({ id: s.id, label: s.description })), setSectionIds, "All sections"),
+                    choices("Heads", headIds, heads.map((h) => ({ id: h.id, label: h.name })), setHeadIds, "All heads"),
+                    choices("Academic year", years, yearOptions.map((y) => ({ id: y, label: y })), setYears, "All years"),
+                    ...(tab === "outstanding" ? [choices("State", states, OUTSTANDING_STATES.map((s) => ({ id: s, label: EC_VOUCHER_STATE_LABEL[s] })), setStates, "Open and lapsed")] : []),
+                    ...(tab === "payments" ? [
+                        choices("Method", methods, MANUAL_PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label })), setMethods, "Every method"),
+                        fieldFilter("Paid from", dateFrom, () => setDateFrom("")),
+                        fieldFilter("Paid to", dateTo, () => setDateTo("")),
+                    ] : []),
+                    ...(tab !== "summary" ? [fieldFilter("Search", search, () => setSearch(""))] : []),
+                ]}
+                onClear={clearFilters}
+                exportSlot={access.can("export") && <ExportButton label="Export Excel" icon={Download} onClick={doExport} busy={exporting} />}
             />
 
-            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Report">
-                {TABS.map((t) => (
-                    <button
-                        key={t.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === t.id}
-                        onClick={() => setTab(t.id)}
-                        className={`h-9 px-3.5 rounded-xl text-sm font-semibold border ${tab === t.id ? "bg-primary border-primary text-white" : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300"}`}
-                    >
-                        {t.label}
-                    </button>
-                ))}
-            </div>
-
-            <div className="space-y-3">
-                {tab !== "summary" && (
-                    <EcField label="Search" htmlFor="ec-report-search">
-                        <div className="relative">
-                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-                            <input
-                                id="ec-report-search"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder={tab === "payments" ? "A student, a voucher number or a payment reference" : "A student or a voucher number"}
-                                className={`${ecInputClass} pl-11`}
-                            />
-                        </div>
-                    </EcField>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-                    <FilterDropdown label="Campus" icon={Building2} value={campusIds} options={campusOptions} placeholder="All campuses" onToggle={(id) => setCampusIds((p) => toggleId(p, id))} onClear={() => setCampusIds([])} onSetValue={setCampusIds} />
-                    <FilterDropdown label="Class" icon={GraduationCap} value={classIds} options={classes.map((c) => ({ id: c.id, label: c.description }))} placeholder="All classes" onToggle={(id) => setClassIds((p) => toggleId(p, id))} onClear={() => setClassIds([])} onSetValue={setClassIds} />
-                    <FilterDropdown label="Section" icon={Layers} value={sectionIds} options={sections.map((s) => ({ id: s.id, label: s.description }))} placeholder="All sections" onToggle={(id) => setSectionIds((p) => toggleId(p, id))} onClear={() => setSectionIds([])} onSetValue={setSectionIds} />
-                    <FilterDropdown label="Heads" icon={Tags} value={headIds} options={heads.map((h) => ({ id: h.id, label: h.name }))} placeholder="All heads" onToggle={(id) => setHeadIds((p) => toggleId(p, id))} onClear={() => setHeadIds([])} onSetValue={setHeadIds} />
-                    <FilterDropdown<string> label="Academic year" icon={CalendarRange} value={years} options={yearOptions.map((y) => ({ id: y, label: y }))} placeholder="All years" onToggle={(id) => setYears((p) => toggleId(p, id))} onClear={() => setYears([])} onSetValue={setYears} />
-                    {tab === "outstanding" && (
-                        <FilterDropdown<EcOutstandingState> label="State" icon={CircleDot} value={states} options={OUTSTANDING_STATES.map((s) => ({ id: s, label: EC_VOUCHER_STATE_LABEL[s] }))} placeholder="Open and lapsed" onToggle={(id) => setStates((p) => toggleId(p, id))} onClear={() => setStates([])} onSetValue={setStates} />
-                    )}
-                    {tab === "payments" && (
-                        <FilterDropdown<string> label="Method" icon={Banknote} value={methods} options={MANUAL_PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label }))} placeholder="Every method" onToggle={(id) => setMethods((p) => toggleId(p, id))} onClear={() => setMethods([])} onSetValue={setMethods} />
-                    )}
-                </div>
-                {tab === "payments" && (
-                    <div className="grid grid-cols-2 gap-3 max-w-md">
-                        <EcField label="Paid from" htmlFor="ec-pay-from">
-                            <input id="ec-pay-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={ecInputClass} />
-                        </EcField>
-                        <EcField label="Paid to" htmlFor="ec-pay-to">
-                            <input id="ec-pay-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={ecInputClass} />
-                        </EcField>
-                    </div>
-                )}
-                {filtersActive && (
-                    <button type="button" onClick={clearFilters} className="h-9 px-1 text-sm font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 inline-flex items-center gap-1">
-                        <RotateCcw className="h-4 w-4" /> Clear filters
-                    </button>
-                )}
-            </div>
-
             {loading && ((tab === "summary" && !summary) || (tab === "outstanding" && !outstanding) || (tab === "payments" && !payments)) ? (
-                <div className="py-16 text-center text-zinc-400">
+                <div className="py-16 text-center text-ink-3">
                     <Loader2 className="h-5 w-5 animate-spin inline" />
                 </div>
             ) : tab === "summary" && summary ? (
                 <SummaryTab report={summary} loading={loading} />
             ) : tab === "outstanding" && outstanding ? (
                 <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3 max-w-xl">
-                        <EcStat label="Open (valid vouchers)" value={ecRs(outstanding.summary.open_balance)} hint={`${outstanding.summary.open_count} voucher(s)`} accent />
-                        <EcStat label="Lapsed (expired)" value={ecRs(outstanding.summary.lapsed_balance)} hint={`${outstanding.summary.lapsed_count} voucher(s)`} />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 max-w-xl">
+                        <TotalTile label="Open (valid vouchers)" value={ecRs(outstanding.summary.open_balance)} sub={`${outstanding.summary.open_count} voucher(s)`} accent />
+                        <TotalTile label="Lapsed (expired)" value={ecRs(outstanding.summary.lapsed_balance)} sub={`${outstanding.summary.lapsed_count} voucher(s)`} />
                     </div>
                     <ReportTable
                         loading={loading}
                         empty={typing || loading ? "Searching…" : filtersActive ? "No voucher matches these filters." : "Nothing is outstanding."}
                         head={["Voucher", "Student", "Class", "Valid till", "State", "Total (Rs)", "Received (Rs)", "Balance (Rs)"]}
                         rows={outstanding.items.map((v) => [
-                            <button key="v" type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-primary hover:underline">
+                            <button key="v" type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-brand hover:underline">
                                 {v.voucher_number}
                             </button>,
                             <span key="s">
                                 {v.student.full_name}
-                                <span className="block text-[11px] text-zinc-400">C.C. {v.student.cc}</span>
+                                <span className="block text-xs text-ink-3">C.C. # {v.student.cc}</span>
                             </span>,
                             `${v.class_name}${v.section_name ? ` ${v.section_name}` : ""}`,
                             ecDate(v.expiry_date),
@@ -310,7 +269,7 @@ function EcReportsInner() {
             ) : tab === "payments" && payments ? (
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                        <EcStat label="Received" value={ecRs(payments.summary.amount)} hint={`${payments.summary.count} payment(s)`} accent />
+                        <TotalTile label="Received" value={ecRs(payments.summary.amount)} sub={`${payments.summary.count} payment(s)`} accent />
                         <Breakdown title="By method" rows={payments.summary.by_method.map((m) => ({ label: formatPaymentMethod(m.payment_method), amount: m.amount }))} />
                         <Breakdown title="By head" rows={payments.summary.by_head.map((h) => ({ label: h.name, amount: h.amount }))} />
                     </div>
@@ -322,12 +281,12 @@ function EcReportsInner() {
                             ecDate(p.deposit_date),
                             <span key="s">
                                 {p.student.full_name}
-                                <span className="block text-[11px] text-zinc-400">
-                                    C.C. {p.student.cc} · {p.class_name}
+                                <span className="block text-xs text-ink-3">
+                                    C.C. # {p.student.cc} · {p.class_name}
                                     {p.section_name ? ` ${p.section_name}` : ""}
                                 </span>
                             </span>,
-                            <button key="v" type="button" onClick={() => setOpenId(p.voucher.id)} className="font-semibold text-primary hover:underline">
+                            <button key="v" type="button" onClick={() => setOpenId(p.voucher.id)} className="font-semibold text-brand hover:underline">
                                 {p.voucher.voucher_number}
                             </button>,
                             formatPaymentMethod(p.payment_method),
@@ -342,14 +301,14 @@ function EcReportsInner() {
 
             {meta && meta.pages > 1 && (
                 <div className="flex items-center justify-between text-sm">
-                    <span className="text-zinc-500">
+                    <span className="text-ink-3">
                         Page {meta.page} of {meta.pages} · {meta.total.toLocaleString()} rows
                     </span>
                     <div className="flex gap-1">
-                        <button type="button" className={ecSecondaryButton} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                        <button type="button" className={buttonCls()} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
                             <ChevronLeft className="h-4 w-4" /> Previous
                         </button>
-                        <button type="button" className={ecSecondaryButton} disabled={page >= meta.pages} onClick={() => setPage((p) => p + 1)}>
+                        <button type="button" className={buttonCls()} disabled={page >= meta.pages} onClick={() => setPage((p) => p + 1)}>
                             Next <ChevronRight className="h-4 w-4" />
                         </button>
                     </div>
@@ -367,17 +326,17 @@ function SummaryTab({ report, loading }: { report: EcSummaryReport; loading: boo
     return (
         <div className={`space-y-4 ${loading ? "opacity-60" : ""}`}>
             {unbalanced && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900 px-4 py-3 text-sm text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                <div className="rounded-xl border border-warn bg-warn-tint px-4 py-3 text-sm text-warn flex items-center gap-2">
                     <TriangleAlert className="h-4 w-4" /> These figures don&apos;t add up. Please report it: charged should equal received + waived + not issued + outstanding + lapsed.
                 </div>
             )}
-            <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-                <EcStat label="Charged" value={ecRs(t.charged)} />
-                <EcStat label="Received" value={ecRs(t.received)} accent />
-                <EcStat label="Waived" value={ecRs(t.waived)} />
-                <EcStat label="Not yet issued" value={ecRs(t.not_issued)} />
-                <EcStat label="Outstanding" value={ecRs(t.outstanding)} hint="on valid vouchers" />
-                <EcStat label="Lapsed" value={ecRs(t.lapsed)} hint="expired, not reissued" />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <TotalTile label="Charged" value={ecRs(t.charged)} />
+                <TotalTile label="Received" value={ecRs(t.received)} accent />
+                <TotalTile label="Waived" value={ecRs(t.waived)} />
+                <TotalTile label="Not yet issued" value={ecRs(t.not_issued)} />
+                <TotalTile label="Outstanding" value={ecRs(t.outstanding)} sub="on valid vouchers" />
+                <TotalTile label="Lapsed" value={ecRs(t.lapsed)} sub="expired, not reissued" />
             </div>
             <ReportTable
                 loading={false}
@@ -387,7 +346,7 @@ function SummaryTab({ report, loading }: { report: EcSummaryReport; loading: boo
                     ...report.rows.map((r) => [
                         <span key="n" className="font-semibold">
                             {r.name}
-                            {!r.balanced && <TriangleAlert className="h-3.5 w-3.5 text-amber-500 inline ml-1" />}
+                            {!r.balanced && <TriangleAlert className="h-3.5 w-3.5 text-warn inline ml-1" />}
                         </span>,
                         r.students.toLocaleString(),
                         r.charged.toLocaleString("en-PK"),
@@ -420,15 +379,15 @@ function SummaryTab({ report, loading }: { report: EcSummaryReport; loading: boo
 
 function Breakdown({ title, rows }: { title: string; rows: { label: string; amount: number }[] }) {
     return (
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-5 py-4">
-            <div className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400 mb-1">{title}</div>
+        <div className="rounded-xl border border-line bg-canvas px-5 py-4">
+            <div className="text-xs font-medium text-ink-3 mb-1">{title}</div>
             {rows.length === 0 ? (
-                <div className="text-sm text-zinc-400">—</div>
+                <div className="text-sm text-ink-3">—</div>
             ) : (
                 <ul className="text-sm space-y-0.5">
                     {rows.map((r) => (
                         <li key={r.label} className="flex justify-between gap-3">
-                            <span className="text-zinc-600 dark:text-zinc-300">{r.label}</span>
+                            <span className="text-ink-2">{r.label}</span>
                             <span className="tabular-nums font-semibold">{ecRs(r.amount)}</span>
                         </li>
                     ))}
@@ -440,11 +399,11 @@ function Breakdown({ title, rows }: { title: string; rows: { label: string; amou
 
 function ReportTable({ head, rows, numeric, empty, loading }: { head: string[]; rows: React.ReactNode[][]; numeric: number[]; empty: string; loading: boolean }) {
     return (
-        <div className={`rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden ${loading ? "opacity-60" : ""}`}>
+        <div className={`rounded-xl border border-line bg-canvas overflow-hidden ${loading ? "opacity-60" : ""}`}>
             <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                     <thead>
-                        <tr className="text-left text-xs text-zinc-500 bg-zinc-50 dark:bg-zinc-900/50 border-b border-zinc-100 dark:border-zinc-900">
+                        <tr className="text-left text-xs text-ink-3 bg-sunken border-b border-line">
                             {head.map((h, i) => (
                                 <th key={h} className={`py-2.5 px-4 font-medium ${numeric.includes(i) ? "text-right" : ""}`}>
                                     {h}
@@ -455,13 +414,13 @@ function ReportTable({ head, rows, numeric, empty, loading }: { head: string[]; 
                     <tbody>
                         {rows.length === 0 ? (
                             <tr>
-                                <td colSpan={head.length} className="py-12 text-center text-zinc-400">
+                                <td colSpan={head.length} className="py-12 text-center text-ink-3">
                                     {empty}
                                 </td>
                             </tr>
                         ) : (
                             rows.map((r, i) => (
-                                <tr key={i} className="border-b border-zinc-50 dark:border-zinc-900/60 last:border-0">
+                                <tr key={i} className="border-b border-line last:border-0">
                                     {r.map((c, j) => (
                                         <td key={j} className={`py-2.5 px-4 ${numeric.includes(j) ? "text-right tabular-nums" : ""}`}>
                                             {c}

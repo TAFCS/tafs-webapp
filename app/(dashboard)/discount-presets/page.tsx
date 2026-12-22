@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Tag, Plus, Pencil, Power, PowerOff, Loader2, AlertCircle, CheckCircle, X } from "lucide-react";
 import api from "@/lib/api";
 import { useDiscountPresetsAccess } from "@/hooks/use-discount-presets-access";
+import { SiblingDiscountSettingsCard } from "@/components/student-fees/SiblingDiscountSettingsCard";
 
 interface DiscountPreset {
     id: number;
@@ -131,6 +132,9 @@ export default function DiscountPresetsPage() {
                         {success}
                     </div>
                 )}
+
+                {/* TAFSD-757: sibling discount % by child number */}
+                <SiblingDiscountSettingsCard canEdit={access.can("edit")} />
 
                 {/* Table */}
                 <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">

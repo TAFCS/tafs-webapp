@@ -148,7 +148,7 @@ export function PreviewPhone({
         try {
             const cc = walk.child && routeCc.trim() ? Number(routeCc.trim()) : undefined;
             if (walk.child && !cc) {
-                toast.error('Enter a real student CC to see where a ticket about a child goes');
+                toast.error('Enter a real student C.C. # to see where a ticket about a child goes');
                 return;
             }
             setRoute(await ticketFlowService.previewRoute(steps.map((s) => s.key), cc, useDraft));
@@ -227,7 +227,7 @@ export function PreviewPhone({
                 <ScreenTitle>{urdu ? 'ٹکٹ بھیج دیا گیا' : 'Ticket sent'}</ScreenTitle>
                 <p className="text-sm text-zinc-600 dark:text-zinc-300">Preview only: nothing was sent.</p>
                 <div className="space-y-2">
-                    {walk.child && <input className={input} placeholder="Real student CC (for the route check)" value={routeCc} onChange={(e) => setRouteCc(e.target.value)} />}
+                    {walk.child && <input className={input} placeholder="Real student C.C. # (for the route check)" value={routeCc} onChange={(e) => setRouteCc(e.target.value)} />}
                     <button type="button" className={`${primaryBtn} w-full`} onClick={checkRoute} disabled={routing}>
                         {routing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Route className="h-4 w-4" />} Where would this go?
                     </button>

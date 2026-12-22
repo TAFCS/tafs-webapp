@@ -9,6 +9,7 @@ import { formatRescheduleDate } from '@/lib/reschedule-ui';
 import { DAYS } from './TimetableGrid';
 import { getCurrentAcademicYear } from '@/lib/fee-utils';
 import { academicYearAugustFirst } from '@/lib/makeup-calendar';
+import { todayPk } from "@/lib/report-url-params";
 
 interface Props {
   open: boolean;
@@ -66,7 +67,7 @@ export function SlotMakeupModal({
         ? defaultSourceDate
         : sourceDateOptions[0] ?? '';
     setSourceDate(preferred);
-    setMakeupDate(new Date().toISOString().slice(0, 10));
+    setMakeupDate(todayPk());
     setStaffHint(null);
     setError(null);
   }, [open, slot, sourceDateOptions, defaultSourceDate]);

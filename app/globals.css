@@ -16,8 +16,48 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-apple: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", var(--font-geist-sans), system-ui, sans-serif;
   --color-primary: #255A94;
   --color-secondary: #D56637;
+
+  /* DESIGN.md tokens — see DESIGN.md §2 */
+  --color-canvas: #FFFFFF;
+  --color-sunken: #F5F5F7;
+  --color-line: #E5E5EA;
+  --color-line-strong: #D2D2D7;
+  --color-ink: #1D1D1F;
+  --color-ink-2: #48484D;
+  --color-ink-3: #6E6E73;
+  --color-accent: #255A94;
+  --color-accent-soft: #EEF3F9;
+  --color-ok: #1F7A45;
+  --color-warn: #A35B12;
+  --color-bad: #B42318;
+  --color-ok-tint: #EAF5EE;
+  --color-warn-tint: #FBF1E6;
+  --color-bad-tint: #FCEDEB;
+  --color-fill: #EFEFF2;
+  --color-fill-2: #E5E5EA;
+
+  /* The app frame — DESIGN.md §2c: the grey ground around the white page panel */
+  --color-frame: #F3F3F6;
+  --color-frame-2: #E8E8ED;
+
+  /* Brand — DESIGN.md §2b */
+  --color-brand: #255A94;
+  --color-brand-ink: #0F2A47;
+  --color-brand-ink-2: #183A60;
+  --color-brand-line: #2A4E77;
+  --color-brand-tint: #EEF3F9;
+  --color-on-brand: #C9D9EC;
+  --color-on-brand-2: #8FA8C6;
+  --color-highlight: #D56637;
+  --color-highlight-ink: #B4521F;
+  --color-highlight-tint: #FCEEE7;
+
+  --shadow-float: 0 0 0 0.5px rgba(0,0,0,.08), 0 10px 30px rgba(0,0,0,.12);
+  --shadow-thumb: 0 0 0 0.5px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.14);
+  --shadow-window: 0 1px 2px rgba(0,0,0,.06), 0 24px 56px -16px rgba(0,0,0,.22);
 }
 
 body {

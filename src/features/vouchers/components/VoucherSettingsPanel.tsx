@@ -34,6 +34,7 @@
 
 import { Bell, Building2, Calendar, FileText, Info, Lock, AlertCircle, Printer } from "lucide-react";
 import type { BankAccount } from "@/lib/bank-accounts.service";
+import { todayPk } from "@/lib/report-url-params";
 
 export type BalanceDisposition =
     | "ISSUE_AND_NOTIFY"
@@ -70,7 +71,7 @@ export function defaultVoucherSettings(
 ): VoucherSettings {
     return {
         bankAccountId: null,
-        issueDate: new Date().toISOString().split("T")[0],
+        issueDate: todayPk(),
         dueDate: "",
         validityDate: "",
         applyLateFee: true,
@@ -175,7 +176,7 @@ export default function VoucherSettingsPanel({
     const sectionTitle = (icon: React.ReactNode, text: string) => (
         <div className="flex items-center gap-3">
             {icon}
-            <h3 className="text-[12px] font-black text-zinc-900 dark:text-zinc-100 uppercase tracking-widest">
+            <h3 className="text-[12px] font-semibold text-ink">
                 {text}
             </h3>
         </div>
@@ -193,7 +194,7 @@ export default function VoucherSettingsPanel({
             {showBalanceDisposition && (
                 <div className="space-y-3">
                     {sectionTitle(
-                        <FileText className="h-4 w-4 text-primary" />,
+                        <FileText className="h-4 w-4 text-brand" />,
                         "Balance Voucher",
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -204,20 +205,20 @@ export default function VoucherSettingsPanel({
                                     key={opt.value}
                                     type="button"
                                     onClick={() => onChange(applyDisposition(value, opt.value))}
-                                    className={`text-left p-3.5 rounded-2xl border transition-all ${
+                                    className={`text-left p-3.5 rounded-xl border transition-all ${
                                         active
-                                            ? "border-primary bg-primary/5 ring-2 ring-primary/15"
-                                            : "border-zinc-200 dark:border-zinc-800 hover:border-primary/40"
+                                            ? "border-brand bg-brand-tint ring-2 ring-brand/20"
+                                            : "border-line hover:border-brand"
                                     }`}
                                 >
                                     <span
-                                        className={`block text-[12px] font-black uppercase tracking-wide ${
-                                            active ? "text-primary" : "text-zinc-700 dark:text-zinc-300"
+                                        className={`block text-[12px] font-semibold ${
+                                            active ? "text-brand" : "text-ink-2"
                                         }`}
                                     >
                                         {opt.label}
                                     </span>
-                                    <span className="block text-[11px] font-medium text-zinc-500 mt-1 leading-snug">
+                                    <span className="block text-[11px] font-medium text-ink-3 mt-1 leading-snug">
                                         {opt.hint}
                                     </span>
                                 </button>
@@ -231,7 +232,7 @@ export default function VoucherSettingsPanel({
                 {/* Collection bank */}
                 <div className="space-y-3">
                     {sectionTitle(
-                        <Building2 className="h-4 w-4 text-primary" />,
+                        <Building2 className="h-4 w-4 text-brand" />,
                         "Collection Bank",
                     )}
                     <select
@@ -239,7 +240,7 @@ export default function VoucherSettingsPanel({
                         onChange={(e) =>
                             set({ bankAccountId: e.target.value ? Number(e.target.value) : null })
                         }
-                        className="w-full h-12 px-4 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-[13px] font-bold focus:outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all"
+                        className="w-full h-12 px-4 bg-sunken border border-line rounded-xl text-[13px] font-semibold focus:outline-none focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all"
                     >
                         <option value="">Select bank account…</option>
                         {banks.map((b) => (
@@ -253,7 +254,7 @@ export default function VoucherSettingsPanel({
                 {/* Timeline */}
                 <div className="space-y-3">
                     {sectionTitle(
-                        <Calendar className="h-4 w-4 text-primary" />,
+                        <Calendar className="h-4 w-4 text-brand" />,
                         "Voucher Timeline",
                     )}
                     <div className="grid grid-cols-3 gap-3">
@@ -263,7 +264,7 @@ export default function VoucherSettingsPanel({
                             { key: "validityDate" as const, label: "Valid Till" },
                         ].map((f) => (
                             <div key={f.key} className="space-y-1.5">
-                                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-0.5">
+                                <label className="text-[12px] font-semibold text-ink-3 ml-0.5">
                                     {f.label}
                                 </label>
                                 <input
@@ -271,15 +272,15 @@ export default function VoucherSettingsPanel({
                                     value={value[f.key]}
                                     disabled={doNotIssue || (lockDates && f.key !== "issueDate")}
                                     onChange={(e) => set({ [f.key]: e.target.value } as Partial<VoucherSettings>)}
-                                    className={`w-full h-11 px-3 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[12px] font-black focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all disabled:opacity-40 ${
-                                        f.key === "validityDate" ? "text-rose-600" : ""
+                                    className={`w-full h-11 px-3 bg-sunken border border-line rounded-xl text-[12px] font-semibold focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all disabled:opacity-40 ${
+                                        f.key === "validityDate" ? "text-bad" : ""
                                     }`}
                                 />
                             </div>
                         ))}
                     </div>
                     {doNotIssue && (
-                        <p className="text-[11px] font-medium text-zinc-500 ml-0.5">
+                        <p className="text-[11px] font-medium text-ink-3 ml-0.5">
                             No balance voucher is issued, so these dates are unused.
                         </p>
                     )}
@@ -289,15 +290,15 @@ export default function VoucherSettingsPanel({
                 {/* Late surcharge */}
                 <div className="space-y-3">
                     {sectionTitle(
-                        <AlertCircle className="h-4 w-4 text-rose-500" />,
+                        <AlertCircle className="h-4 w-4 text-bad" />,
                         "Due-Date Late Fee",
                     )}
-                    <div className="flex items-center gap-3 bg-zinc-100/50 dark:bg-zinc-900/50 p-1.5 rounded-[18px] border border-zinc-200/50">
+                    <div className="flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line">
                         <button
                             type="button"
                             onClick={() => set({ applyLateFee: true })}
-                            className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                value.applyLateFee ? "bg-white dark:bg-zinc-800 text-rose-600 shadow" : "text-zinc-400"
+                            className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
+                                value.applyLateFee ? "bg-canvas text-bad" : "text-ink-3"
                             }`}
                         >
                             Apply
@@ -305,8 +306,8 @@ export default function VoucherSettingsPanel({
                         <button
                             type="button"
                             onClick={() => set({ applyLateFee: false })}
-                            className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                !value.applyLateFee ? "bg-white dark:bg-zinc-800 text-zinc-500 shadow" : "text-zinc-400"
+                            className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
+                                !value.applyLateFee ? "bg-canvas text-ink-3" : "text-ink-3"
                             }`}
                         >
                             None
@@ -314,14 +315,14 @@ export default function VoucherSettingsPanel({
                     </div>
                     {value.applyLateFee && (
                         <div className="space-y-1.5">
-                            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-0.5">
+                            <label className="text-[12px] font-semibold text-ink-3 ml-0.5">
                                 Amount (PKR)
                             </label>
                             <input
                                 type="number"
                                 value={value.lateFeeAmount}
                                 onChange={(e) => set({ lateFeeAmount: Number(e.target.value) })}
-                                className="w-full h-11 px-4 bg-rose-50/50 dark:bg-rose-950/20 border-2 border-rose-100 dark:border-rose-900/40 rounded-xl text-[13px] font-black text-rose-600"
+                                className="w-full h-11 px-4 bg-bad-tint border-2 border-bad-tint rounded-xl text-[13px] font-semibold text-bad"
                             />
                         </div>
                     )}
@@ -330,15 +331,15 @@ export default function VoucherSettingsPanel({
                 {/* Waive arrear surcharge */}
                 <div className="space-y-3">
                     {sectionTitle(
-                        <Info className="h-4 w-4 text-emerald-500" />,
+                        <Info className="h-4 w-4 text-ok" />,
                         "Arrear Late-Payment Surcharge",
                     )}
-                    <div className="flex items-center gap-3 bg-zinc-100/50 dark:bg-zinc-900/50 p-1.5 rounded-[18px] border border-zinc-200/50">
+                    <div className="flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line">
                         <button
                             type="button"
                             onClick={() => set({ waiveSurcharge: false })}
-                            className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                !value.waiveSurcharge ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow" : "text-zinc-400"
+                            className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
+                                !value.waiveSurcharge ? "bg-canvas text-ok" : "text-ink-3"
                             }`}
                         >
                             Charge
@@ -346,14 +347,14 @@ export default function VoucherSettingsPanel({
                         <button
                             type="button"
                             onClick={() => set({ waiveSurcharge: true })}
-                            className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                value.waiveSurcharge ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow" : "text-zinc-400"
+                            className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
+                                value.waiveSurcharge ? "bg-canvas text-ok" : "text-ink-3"
                             }`}
                         >
                             Waive
                         </button>
                     </div>
-                    <p className="text-[11px] font-medium text-zinc-500 ml-0.5">
+                    <p className="text-[11px] font-medium text-ink-3 ml-0.5">
                         {value.waiveSurcharge
                             ? "Every Rs. 1,000 late-payment surcharge on the arrears is forgiven on this voucher."
                             : "Arrear months keep their Rs. 1,000 late-payment surcharge."}
@@ -364,19 +365,19 @@ export default function VoucherSettingsPanel({
                     <>
                         <div className="space-y-3">
                             {sectionTitle(
-                                <Bell className="h-4 w-4 text-primary" />,
+                                <Bell className="h-4 w-4 text-brand" />,
                                 "Parent Notification",
                             )}
                             <div
-                                className={`flex items-center gap-3 bg-zinc-100/50 dark:bg-zinc-900/50 p-1.5 rounded-[18px] border border-zinc-200/50 ${
+                                className={`flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line ${
                                     value.holdForRelease ? "opacity-40 pointer-events-none" : ""
                                 }`}
                             >
                                 <button
                                     type="button"
                                     onClick={() => set({ sendNotification: true })}
-                                    className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                        value.sendNotification ? "bg-white dark:bg-zinc-800 text-primary shadow" : "text-zinc-400"
+                                    className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
+                                        value.sendNotification ? "bg-canvas text-brand" : "text-ink-3"
                                     }`}
                                 >
                                     Notify Now
@@ -384,8 +385,8 @@ export default function VoucherSettingsPanel({
                                 <button
                                     type="button"
                                     onClick={() => set({ sendNotification: false })}
-                                    className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                        !value.sendNotification ? "bg-white dark:bg-zinc-800 text-zinc-500 shadow" : "text-zinc-400"
+                                    className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
+                                        !value.sendNotification ? "bg-canvas text-ink-3" : "text-ink-3"
                                     }`}
                                 >
                                     Don&apos;t Notify
@@ -395,15 +396,15 @@ export default function VoucherSettingsPanel({
 
                         <div className="space-y-3">
                             {sectionTitle(
-                                <Lock className="h-4 w-4 text-amber-500" />,
+                                <Lock className="h-4 w-4 text-warn" />,
                                 "Hold for Release",
                             )}
-                            <div className="flex items-center gap-3 bg-zinc-100/50 dark:bg-zinc-900/50 p-1.5 rounded-[18px] border border-zinc-200/50">
+                            <div className="flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line">
                                 <button
                                     type="button"
                                     onClick={() => set({ holdForRelease: false })}
-                                    className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                        !value.holdForRelease ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow" : "text-zinc-400"
+                                    className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
+                                        !value.holdForRelease ? "bg-canvas text-ok" : "text-ink-3"
                                     }`}
                                 >
                                     Release Now
@@ -411,14 +412,14 @@ export default function VoucherSettingsPanel({
                                 <button
                                     type="button"
                                     onClick={() => set({ holdForRelease: true })}
-                                    className={`flex-1 h-9 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all ${
-                                        value.holdForRelease ? "bg-white dark:bg-zinc-800 text-amber-600 shadow" : "text-zinc-400"
+                                    className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
+                                        value.holdForRelease ? "bg-canvas text-warn" : "text-ink-3"
                                     }`}
                                 >
                                     Hold
                                 </button>
                             </div>
-                            <p className="text-[11px] font-medium text-zinc-500 ml-0.5">
+                            <p className="text-[11px] font-medium text-ink-3 ml-0.5">
                                 {value.holdForRelease
                                     ? "Created in the system but invisible to parents until an admin releases it."
                                     : "Visible to parents immediately after generation."}
@@ -428,16 +429,16 @@ export default function VoucherSettingsPanel({
                 )}
 
                 {!doNotIssue && (
-                    <label className="flex items-start gap-3 rounded-[18px] border border-zinc-200/50 dark:border-zinc-800 bg-zinc-100/50 dark:bg-zinc-900/50 p-3 cursor-pointer">
+                    <label className="flex items-start gap-3 rounded-xl border border-line bg-fill p-3 cursor-pointer">
                         <input
                             type="checkbox"
-                            className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
                             checked={value.markRevised}
                             onChange={(e) => set({ markRevised: e.target.checked })}
                             disabled={disabled}
                         />
-                        <span className="text-[12px] leading-snug text-zinc-600 dark:text-zinc-300">
-                            <span className="font-black text-zinc-900 dark:text-zinc-100">Mark as REVISED.</span>{" "}
+                        <span className="text-[12px] leading-snug text-ink-2">
+                            <span className="font-semibold text-ink">Mark as REVISED.</span>{" "}
                             Prints a diagonal REVISED stamp on this voucher and every reprint, to show it replaces an earlier one.
                             {showBalanceDisposition && " A balance voucher that is PAY IMMEDIATELY always gets it."}
                         </span>
@@ -447,7 +448,7 @@ export default function VoucherSettingsPanel({
                 {showReprintFee && (
                     <div className="space-y-3">
                         {sectionTitle(
-                            <Printer className="h-4 w-4 text-zinc-500" />,
+                            <Printer className="h-4 w-4 text-ink-3" />,
                             "Reprint Fee",
                         )}
                         <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -461,22 +462,22 @@ export default function VoucherSettingsPanel({
                                         reprintFeeAmount: value.reprintFeeAmount || 100,
                                     })
                                 }
-                                className="h-4 w-4 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
+                                className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
                             />
-                            <span className="text-[11px] font-black text-zinc-600 dark:text-zinc-400 uppercase tracking-widest">
+                            <span className="text-[11px] font-semibold text-ink-2">
                                 Add reprint fee
                             </span>
                         </label>
                         {value.applyReprintFee && !doNotIssue && (
                             <div className="space-y-1.5">
-                                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest ml-0.5">
+                                <label className="text-[12px] font-semibold text-ink-3 ml-0.5">
                                     Amount (PKR)
                                 </label>
                                 <input
                                     type="number"
                                     value={value.reprintFeeAmount}
                                     onChange={(e) => set({ reprintFeeAmount: Number(e.target.value) })}
-                                    className="w-40 h-11 px-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[13px] font-black text-zinc-700 dark:text-zinc-300"
+                                    className="w-40 h-11 px-4 bg-sunken border border-line rounded-xl text-[13px] font-semibold text-ink-2"
                                     placeholder="100"
                                 />
                             </div>

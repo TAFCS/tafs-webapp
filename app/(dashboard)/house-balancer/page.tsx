@@ -781,7 +781,7 @@ function AssignmentTable({
                     <table className="min-w-full text-sm">
                         <thead className="sticky top-0 bg-slate-50 text-left text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                             <tr>
-                                <th className="px-4 py-3 font-medium">CC</th>
+                                <th className="px-4 py-3 font-medium">C.C. #</th>
                                 <th className="px-4 py-3 font-medium">Student</th>
                                 <th className="px-4 py-3 font-medium">Current House</th>
                                 <th className="px-4 py-3 font-medium">Proposed House</th>
@@ -831,7 +831,7 @@ function MovesTable({
             <table className="min-w-full text-sm">
                 <thead className="sticky top-0 bg-slate-50 text-left text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                     <tr>
-                        <th className="px-4 py-3 font-medium">CC</th>
+                        <th className="px-4 py-3 font-medium">C.C. #</th>
                         <th className="px-4 py-3 font-medium">Student</th>
                         <th className="px-4 py-3 font-medium">Old House</th>
                         <th className="px-4 py-3 font-medium">New House</th>

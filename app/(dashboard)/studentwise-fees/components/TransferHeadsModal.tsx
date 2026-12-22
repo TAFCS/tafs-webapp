@@ -6,8 +6,8 @@ import api from "@/lib/api";
 import toast from "react-hot-toast";
 
 const ACADEMIC_YEARS = getAcademicYears(1, 2);
-const sel = "w-full h-10 px-3 appearance-none bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-primary transition-all cursor-pointer";
-const label = "block text-[10px] font-bold text-zinc-500 mb-1.5";
+const sel = "w-full h-10 px-3 appearance-none bg-sunken border border-line rounded-xl text-sm font-medium text-ink focus:outline-none focus:border-brand transition-all cursor-pointer";
+const label = "block text-[12px] font-semibold text-ink-3 mb-1.5";
 
 const MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -59,25 +59,25 @@ const BADGES: { key: keyof PreviewRow["flags"]; text: string; cls: string; title
     {
         key: "collision",
         text: "COLLISION",
-        cls: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300",
+        cls: "bg-bad-tint text-bad",
         title: "A head of the same fee type already sits on this month of the destination year.",
     },
     {
         key: "frozen_receipt",
         text: "FROZEN RECEIPT",
-        cls: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+        cls: "bg-warn-tint text-warn",
         title: "The paid receipt PDF is already generated and pinned. It will NOT re-render, so that receipt keeps the old month label permanently.",
     },
     {
         key: "on_paid_voucher",
         text: "PAID VOUCHER",
-        cls: "bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300",
+        cls: "bg-highlight-tint text-highlight-ink",
         title: "This head is attached to a PAID voucher. The voucher stays in its own academic year while the head moves out of it.",
     },
     {
         key: "label_unchanged",
         text: "NO CHANGE",
-        cls: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
+        cls: "bg-fill text-ink-3",
         title: "The month label is identical before and after — transferring this head achieves nothing.",
     },
 ];
@@ -186,18 +186,18 @@ export function TransferHeadsModal({
     if (!open) return null;
 
     return (
-        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 p-4">
-            <div className="bg-white dark:bg-zinc-950 border border-amber-200 dark:border-amber-900 rounded-3xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/30 duration-200 p-4">
+            <div className="bg-canvas border border-warn-tint rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col duration-200">
 
                 {/* Header */}
-                <div className="flex items-start gap-4 p-6 pb-4 border-b border-zinc-100 dark:border-zinc-800">
-                    <div className="h-10 w-10 bg-amber-100 dark:bg-amber-950/50 rounded-2xl flex items-center justify-center shrink-0 mt-0.5">
-                        <Repeat className="h-5 w-5 text-amber-600" />
+                <div className="flex items-start gap-4 p-6 pb-4 border-b border-line">
+                    <div className="h-10 w-10 bg-warn-tint rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                        <Repeat className="h-5 w-5 text-warn" />
                     </div>
                     <div className="min-w-0">
-                        <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-100">Transfer Fee Heads to Another Year</h3>
-                        <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-0.5">
-                            {studentName ?? "Student"}{grNumber ? ` — GR ${grNumber}` : ""} · from {currentAcademicYear}
+                        <h3 className="text-lg font-semibold text-ink">Transfer Fee Heads to Another Year</h3>
+                        <p className="text-[12px] font-semibold text-ink-3 mt-0.5">
+                            {studentName ?? "Student"}{grNumber ? ` — G.R. # ${grNumber}` : ""} · from {currentAcademicYear}
                         </p>
                     </div>
                 </div>
@@ -205,9 +205,9 @@ export function TransferHeadsModal({
                 <div className="p-6 space-y-6 overflow-y-auto">
 
                     {/* Why this exists */}
-                    <div className="flex gap-3 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                        <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-                        <p className="text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    <div className="flex gap-3 p-3 rounded-xl bg-sunken border border-line">
+                        <AlertTriangle className="h-4 w-4 text-warn shrink-0 mt-0.5" />
+                        <p className="text-[11px] leading-relaxed text-ink-2">
                             Use this when a student moved between term systems (Aug–Jul ↔ Apr–Mar) and their
                             older heads now show the wrong calendar year. The transfer rewrites the head&apos;s
                             academic year <strong>and</strong> its term together — the two can never be set apart,
@@ -218,7 +218,7 @@ export function TransferHeadsModal({
                     {/* Destination */}
                     <div className="grid grid-cols-2 gap-4">
                         <div>
-                            <label className={label}>Target Academic Year <span className="text-rose-500">*</span></label>
+                            <label className={label}>Target Academic Year <span className="text-bad">*</span></label>
                             <div className="relative">
                                 <select
                                     value={targetYear}
@@ -227,11 +227,11 @@ export function TransferHeadsModal({
                                 >
                                     {ACADEMIC_YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                                 </select>
-                                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                             </div>
                         </div>
                         <div>
-                            <label className={label}>Target Term <span className="text-rose-500">*</span></label>
+                            <label className={label}>Target Term <span className="text-bad">*</span></label>
                             <div className="relative">
                                 <select
                                     value={targetTerm}
@@ -241,9 +241,9 @@ export function TransferHeadsModal({
                                     <option value={8}>Aug – Jul</option>
                                     <option value={4}>Apr – Mar</option>
                                 </select>
-                                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400 pointer-events-none" />
+                                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
                             </div>
-                            <p className="text-[10px] text-zinc-400 mt-1">
+                            <p className="text-[12px] text-ink-3 mt-1">
                                 Defaulted to the student&apos;s current class term.
                             </p>
                         </div>
@@ -252,23 +252,23 @@ export function TransferHeadsModal({
                     {/* Head selection */}
                     <div>
                         <label className={label}>Heads to Transfer ({selectedIds.length} selected)</label>
-                        <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-100 dark:divide-zinc-800 max-h-52 overflow-y-auto">
+                        <div className="border border-line rounded-xl divide-y divide-line max-h-52 overflow-y-auto">
                             {candidates.length === 0 && (
-                                <p className="p-4 text-xs text-zinc-400">No saved fee heads in this year.</p>
+                                <p className="p-4 text-xs text-ink-3">No saved fee heads in this year.</p>
                             )}
                             {candidates.map(c => (
-                                <label key={c.dbId} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900">
+                                <label key={c.dbId} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-sunken">
                                     <input
                                         type="checkbox"
                                         checked={selectedIds.includes(c.dbId)}
                                         onChange={() => toggle(c.dbId)}
-                                        className="h-3.5 w-3.5 accent-amber-600"
+                                        className="h-3.5 w-3.5 accent-brand"
                                     />
-                                    <span className="text-xs font-mono text-zinc-400 w-10">{MONTHS[c.target_month]}</span>
-                                    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 flex-1 truncate">{c.feeDescription}</span>
-                                    <span className="text-xs font-mono text-zinc-500">Rs {c.amount}</span>
+                                    <span className="text-xs font-mono text-ink-3 w-10">{MONTHS[c.target_month]}</span>
+                                    <span className="text-xs font-medium text-ink-2 flex-1 truncate">{c.feeDescription}</span>
+                                    <span className="text-xs font-mono text-ink-3">Rs {c.amount}</span>
                                     {c.status && (
-                                        <span className="text-[9px] font-bold text-zinc-400 w-20 text-right">{c.status}</span>
+                                        <span className="text-[11px] font-semibold text-ink-3 w-20 text-right">{c.status}</span>
                                     )}
                                 </label>
                             ))}
@@ -278,7 +278,7 @@ export function TransferHeadsModal({
                     <button
                         onClick={handlePreview}
                         disabled={isPreviewing || !selectedIds.length}
-                        className="w-full h-10 rounded-xl text-sm font-black text-white bg-zinc-800 hover:bg-zinc-900 dark:bg-zinc-700 dark:hover:bg-zinc-600 transition-all disabled:opacity-40 flex items-center justify-center gap-2"
+                        className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-brand-ink hover:bg-brand-ink transition-all disabled:opacity-40 flex items-center justify-center gap-2"
                     >
                         {isPreviewing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                         Preview Changes
@@ -287,33 +287,33 @@ export function TransferHeadsModal({
                     {/* Preview */}
                     {preview && (
                         <div className="space-y-3">
-                            <div className="text-[11px] font-bold text-zinc-500">
+                            <div className="text-[11px] font-semibold text-ink-3">
                                 {preview.changes} label(s) change · {preview.unchanged} unchanged · {riskCount} carrying risk
                             </div>
-                            <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-100 dark:divide-zinc-800 max-h-60 overflow-y-auto">
+                            <div className="border border-line rounded-xl divide-y divide-line max-h-60 overflow-y-auto">
                                 {preview.rows.map(r => (
                                     <div key={r.id} className="px-3 py-2.5 space-y-1">
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-[10px] font-mono text-zinc-400">#{r.id}</span>
-                                            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 flex-1 truncate">
+                                            <span className="text-[12px] font-mono text-ink-3">#{r.id}</span>
+                                            <span className="text-xs font-medium text-ink-2 flex-1 truncate">
                                                 {r.fee_type ?? "Fee"}
                                             </span>
-                                            <span className="text-xs font-mono text-zinc-400 line-through">{r.label_before}</span>
-                                            <ArrowRight className="h-3 w-3 text-zinc-400" />
-                                            <span className="text-xs font-mono font-black text-emerald-600">{r.label_after}</span>
+                                            <span className="text-xs font-mono text-ink-3 line-through">{r.label_before}</span>
+                                            <ArrowRight className="h-3 w-3 text-ink-3" />
+                                            <span className="text-xs font-mono font-semibold text-ok">{r.label_after}</span>
                                         </div>
                                         <div className="flex items-center gap-1.5 flex-wrap">
                                             {BADGES.filter(b => r.flags[b.key]).map(b => (
                                                 <span key={b.text} title={b.title}
-                                                    className={`text-[9px] font-black px-1.5 py-0.5 rounded ${b.cls}`}>
+                                                    className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${b.cls}`}>
                                                     {b.text}
                                                 </span>
                                             ))}
                                             {r.flags.collision && (
-                                                <span className="text-[9px] text-rose-500">with #{r.collision_with_fee_id}</span>
+                                                <span className="text-[11px] text-bad">with #{r.collision_with_fee_id}</span>
                                             )}
                                             {r.flags.voucher_label_differs && (
-                                                <span className="text-[9px] text-zinc-400" title="The voucher renders this head through the class it was issued against, so it already differs from the schedule.">
+                                                <span className="text-[11px] text-ink-3" title="The voucher renders this head through the class it was issued against, so it already differs from the schedule.">
                                                     voucher shows {r.label_on_voucher}
                                                 </span>
                                             )}
@@ -323,14 +323,14 @@ export function TransferHeadsModal({
                             </div>
 
                             {/* Acknowledgement */}
-                            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 cursor-pointer">
+                            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-warn-tint border border-warn-tint cursor-pointer">
                                 <input
                                     type="checkbox"
                                     checked={acknowledged}
                                     onChange={e => setAcknowledged(e.target.checked)}
-                                    className="h-3.5 w-3.5 accent-amber-600 mt-0.5"
+                                    className="h-3.5 w-3.5 accent-brand mt-0.5"
                                 />
-                                <span className="text-[11px] leading-relaxed text-amber-900 dark:text-amber-200">
+                                <span className="text-[11px] leading-relaxed text-warn">
                                     I understand these heads will move to <strong>{targetYear}</strong>: they will
                                     disappear from the {preview.rows[0]?.from_academic_year} fee schedule while any
                                     voucher they sit on stays in that year, already-generated receipt PDFs will keep
@@ -342,17 +342,17 @@ export function TransferHeadsModal({
                 </div>
 
                 {/* Footer */}
-                <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-zinc-100 dark:border-zinc-800">
+                <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-line">
                     <button
                         onClick={onClose}
-                        className="h-10 px-5 rounded-2xl text-sm font-black text-zinc-600 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-all"
+                        className="h-10 px-5 rounded-xl text-sm font-semibold text-ink-2 bg-fill hover:bg-fill-2 transition-all"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleTransfer}
                         disabled={!preview || !acknowledged || isTransferring}
-                        className="h-10 px-8 rounded-2xl text-sm font-black text-white bg-amber-600 hover:bg-amber-700 shadow-lg shadow-amber-600/20 transition-all disabled:opacity-40 flex items-center gap-2"
+                        className="h-10 px-8 rounded-xl text-sm font-semibold text-white bg-warn hover:bg-[#8a4d0f] transition-all disabled:opacity-40 flex items-center gap-2"
                     >
                         {isTransferring ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                         Transfer {preview ? `${preview.rows.length} Head(s)` : ""}

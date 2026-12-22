@@ -32,6 +32,7 @@ import { campusesService, type Campus } from "@/lib/campuses.service";
 import { isClassOffered } from "@/lib/fee-utils";
 import { useQuickRegistrationAccess } from "@/hooks/use-quick-registration-access";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
+import { todayPk } from "@/lib/report-url-params";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -325,13 +326,6 @@ export default function QuickRegistrationPage() {
             {/* ── Page Header ── */}
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-3">
-                    <button
-                        type="button"
-                        onClick={() => router.back()}
-                        className="p-1.5 rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-all"
-                    >
-                        <ArrowLeft className="h-4.5 w-4.5" />
-                    </button>
                     <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
                             <ClipboardPlus className="h-4.5 w-4.5 text-primary" />
@@ -401,7 +395,7 @@ export default function QuickRegistrationPage() {
                                     <input
                                         type="date"
                                         value={dob}
-                                        max={new Date().toISOString().split("T")[0]}
+                                        max={todayPk()}
                                         onChange={(e) => setDob(e.target.value)}
                                         className={inputCls}
                                     />
@@ -747,7 +741,7 @@ export default function QuickRegistrationPage() {
                                     <p className="text-[15px] font-black text-emerald-700">Record saved!</p>
                                     {generatedCc && (
                                         <p className="text-[13px] text-emerald-600 font-bold">
-                                            CC #{generatedCc} · Deposit slip opened
+                                            C.C. # {generatedCc} · Deposit slip opened
                                         </p>
                                     )}
                                 </div>

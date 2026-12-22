@@ -20,6 +20,7 @@ import { fetchSections } from "@/store/slices/sectionsSlice";
 import { fetchVouchers, VoucherFilters, VoucherItem } from "@/store/slices/vouchersSlice";
 import { useVouchersAccess } from "@/hooks/use-vouchers-access";
 import toast from "react-hot-toast";
+import { Button, PageHeader, StatCard } from "@/components/ui";
 import { FilterDropdown, type FilterDropdownOption } from "@/components/filters/FilterDropdown";
 import { bankAccountsService, type BankAccount } from "@/lib/bank-accounts.service";
 // SHARED voucher-issuance settings form — the SAME component /fee-challan uses.
@@ -56,14 +57,14 @@ function generateGraduationYears(): string[] {
 // ─── Constants ──────────────────────────────────────────────────────────────
 
 const STATUS_OPTIONS = [
-    { value: "", label: "All Statuses", icon: Filter, color: "text-zinc-400" },
-    { value: "UNPAID", label: "Unpaid", icon: Clock, color: "text-amber-500" },
-    { value: "PARTIALLY_PAID", label: "Partially Paid", icon: FileText, color: "text-blue-500" },
-    { value: "PAID", label: "Paid", icon: CheckCircle2, color: "text-emerald-500" },
-    { value: "OVERDUE", label: "Overdue", icon: XCircle, color: "text-rose-500" },
-    { value: "VOID", label: "Void", icon: XCircle, color: "text-zinc-500" },
-    { value: "EXPIRED", label: "Expired", icon: Hourglass, color: "text-orange-500" },
-    { value: "WAIVED", label: "Waived", icon: BadgeMinus, color: "text-violet-500" },
+    { value: "", label: "All Statuses", icon: Filter, color: "text-ink-3" },
+    { value: "UNPAID", label: "Unpaid", icon: Clock, color: "text-warn" },
+    { value: "PARTIALLY_PAID", label: "Partially Paid", icon: FileText, color: "text-brand" },
+    { value: "PAID", label: "Paid", icon: CheckCircle2, color: "text-ok" },
+    { value: "OVERDUE", label: "Overdue", icon: XCircle, color: "text-bad" },
+    { value: "VOID", label: "Void", icon: XCircle, color: "text-ink-3" },
+    { value: "EXPIRED", label: "Expired", icon: Hourglass, color: "text-highlight-ink" },
+    { value: "WAIVED", label: "Waived", icon: BadgeMinus, color: "text-brand" },
 ];
 
 // The student's own status, not the voucher's. A LEFT or EXPELLED student keeps
@@ -134,19 +135,19 @@ function getVoucherGrossTotal(voucher: VoucherItem): number {
 function getStatusConfig(status: string | null) {
     switch (status) {
         case "PAID":
-            return { label: "Paid", classes: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800" };
+            return { label: "Paid", classes: "bg-ok-tint text-ok border-ok-tint" };
         case "PARTIALLY_PAID":
-            return { label: "Partially Paid", classes: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800" };
+            return { label: "Partially Paid", classes: "bg-brand-tint text-brand border-brand-tint" };
         case "OVERDUE":
-            return { label: "Overdue", classes: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/20 dark:text-rose-400 dark:border-rose-800" };
+            return { label: "Overdue", classes: "bg-bad-tint text-bad border-bad-tint" };
         case "VOID":
-            return { label: "Void", classes: "bg-zinc-50 text-zinc-500 border-zinc-200 dark:bg-zinc-800/10 dark:text-zinc-500 dark:border-zinc-800 line-through" };
+            return { label: "Void", classes: "bg-sunken text-ink-3 border-line line-through" };
         case "EXPIRED":
-            return { label: "Expired", classes: "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-800" };
+            return { label: "Expired", classes: "bg-highlight-tint text-highlight-ink border-highlight-tint" };
         case "WAIVED":
-            return { label: "Waived", classes: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-900/20 dark:text-violet-400 dark:border-violet-800" };
+            return { label: "Waived", classes: "bg-brand-tint text-brand border-brand-tint" };
         default:
-            return { label: "Unpaid", classes: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800" };
+            return { label: "Unpaid", classes: "bg-warn-tint text-warn border-warn-tint" };
     }
 }
 
@@ -265,54 +266,54 @@ function PartiallyPaidModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-            <div className="bg-white dark:bg-zinc-950 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+            <div className="bg-canvas rounded-xl border border-line w-full max-w-2xl max-h-[90vh] overflow-y-auto">
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-line">
                     <div className="flex items-center gap-3">
-                        <span className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
-                            <Split className="h-5 w-5 text-blue-500" />
+                        <span className="p-2 bg-brand-tint rounded-xl">
+                            <Split className="h-5 w-5 text-brand" />
                         </span>
                         <div>
-                            <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                            <h2 className="text-base font-semibold text-ink">
                                 Partially Paid Voucher — VCH-{voucher.id}
                             </h2>
-                            <p className="text-xs text-zinc-400">
-                                {voucher.students?.full_name} · CC-{voucher.students?.cc}
+                            <p className="text-xs text-ink-3">
+                                {voucher.students?.full_name} · C.C. # {voucher.students?.cc}
                             </p>
                         </div>
                     </div>
-                    <button onClick={onClose} disabled={submitting} className="p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50">
-                        <X className="h-4 w-4 text-zinc-400" />
+                    <button onClick={onClose} disabled={submitting} className="p-2 rounded-lg hover:bg-fill transition-colors disabled:opacity-50">
+                        <X className="h-4 w-4 text-ink-3" />
                     </button>
                 </div>
 
                 <div className="px-6 py-5 space-y-5">
                     {/* Summary */}
                     <div className="grid grid-cols-2 gap-3">
-                        <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-4">
-                            <p className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mb-1">Already Deposited</p>
-                            <p className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
+                        <div className="bg-ok-tint border border-ok-tint rounded-xl p-4">
+                            <p className="text-[12px] font-semibold text-ok mb-1">Already Deposited</p>
+                            <p className="text-xl font-semibold text-ok font-mono">
                                 {Math.round(paidTotal).toLocaleString()}
                             </p>
-                            <p className="text-[10px] text-emerald-600/70 mt-1">{paidHeads.length} head{paidHeads.length !== 1 ? "s" : ""}</p>
+                            <p className="text-[12px] text-ok mt-1">{paidHeads.length} head{paidHeads.length !== 1 ? "s" : ""}</p>
                         </div>
-                        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4">
-                            <p className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest mb-1">Outstanding Balance</p>
-                            <p className="text-xl font-black text-amber-700 dark:text-amber-300 font-mono">
+                        <div className="bg-warn-tint border border-warn-tint rounded-xl p-4">
+                            <p className="text-[12px] font-semibold text-warn mb-1">Outstanding Balance</p>
+                            <p className="text-xl font-semibold text-warn font-mono">
                                 {Math.round(unpaidTotal).toLocaleString()}
                             </p>
-                            <p className="text-[10px] text-amber-600/70 mt-1">{unpaidHeads.length} head{unpaidHeads.length !== 1 ? "s" : ""} → new unpaid voucher</p>
+                            <p className="text-[12px] text-warn mt-1">{unpaidHeads.length} head{unpaidHeads.length !== 1 ? "s" : ""} → new unpaid voucher</p>
                         </div>
                     </div>
 
                     {/* Breakdown table */}
-                    <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+                    <div className="border border-line rounded-xl overflow-hidden">
                         <table className="w-full text-xs">
-                            <thead className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
+                            <thead className="bg-sunken border-b border-line">
                                 <tr>
                                     {["Fee Head", "Net Amount", "Deposited", "Balance", "Goes to"].map(h => (
-                                        <th key={h} className="px-4 py-2.5 text-left text-[10px] font-black text-zinc-400 uppercase tracking-widest whitespace-nowrap">{h}</th>
+                                        <th key={h} className="px-4 py-2.5 text-left text-[12px] font-semibold text-ink-3 whitespace-nowrap">{h}</th>
                                     ))}
                                 </tr>
                             </thead>
@@ -324,45 +325,45 @@ function PartiallyPaidModal({
                                     const inPaid = dep > 0;
                                     const inUnpaid = bal > 0;
                                     const goesTo = inPaid && inUnpaid ? "Both" : inPaid ? "Paid PDF" : "New Unpaid";
-                                    const goesToColor = goesTo === "Both" ? "text-purple-600 dark:text-purple-400" : goesTo === "Paid PDF" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400";
+                                    const goesToColor = goesTo === "Both" ? "text-brand" : goesTo === "Paid PDF" ? "text-ok" : "text-warn";
                                     return (
-                                        <tr key={h.id} className="border-b border-zinc-100 dark:border-zinc-800/60">
-                                            <td className="px-4 py-2.5 font-medium text-zinc-700 dark:text-zinc-300 flex flex-col gap-0.5">
+                                        <tr key={h.id} className="border-b border-line">
+                                            <td className="px-4 py-2.5 font-medium text-ink-2 flex flex-col gap-0.5">
                                                 <span>
                                                     {h.description_prefix ? `${h.description_prefix}` : ''}
                                                     {h.student_fees?.fee_types?.description || `Head #${h.id}`}
                                                 </span>
                                                 <div className="flex items-center gap-1.5">
                                                     {h.student_fees?.fee_date && (
-                                                        <span className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md ${
+                                                        <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-md ${
                                                             new Date(h.student_fees.fee_date) < new Date(voucher.fee_date || 0)
-                                                                ? "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400"
-                                                                : "bg-zinc-100 dark:bg-zinc-800 text-zinc-400"
+                                                                ? "bg-warn-tint text-warn"
+                                                                : "bg-fill text-ink-3"
                                                         }`}>
                                                             {new Date(h.student_fees.fee_date) < new Date(voucher.fee_date || 0) ? "Arrear" : "Current"}
                                                         </span>
                                                     )}
                                                     {(h.student_fees?.target_month || h.student_fees?.month) && (
-                                                        <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-md">
+                                                        <span className="text-[11px] font-semibold px-1.5 py-0.5 bg-brand-tint text-brand rounded-md">
                                                             {MONTH_NAMES[h.student_fees.target_month || h.student_fees.month!] || h.student_fees.target_month || h.student_fees.month}
                                                         </span>
                                                     )}
                                                     {h.is_installment && (
-                                                        <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-md">
+                                                        <span className="text-[11px] font-semibold px-1.5 py-0.5 bg-brand-tint text-brand rounded-md">
                                                             Installment
                                                         </span>
                                                     )}
                                                     {h.has_installment_merged && (
-                                                        <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400 rounded-md">
+                                                        <span className="text-[11px] font-semibold px-1.5 py-0.5 bg-brand-tint text-brand rounded-md">
                                                             Merged Installment
                                                         </span>
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-2.5 font-mono text-zinc-600 dark:text-zinc-400">{Math.round(net).toLocaleString()}</td>
-                                            <td className="px-4 py-2.5 font-mono font-bold text-emerald-600 dark:text-emerald-400">{Math.round(dep).toLocaleString()}</td>
-                                            <td className="px-4 py-2.5 font-mono font-bold text-amber-600 dark:text-amber-400">{Math.round(bal).toLocaleString()}</td>
-                                            <td className={`px-4 py-2.5 text-[10px] font-black uppercase tracking-wider ${goesToColor}`}>{goesTo}</td>
+                                            <td className="px-4 py-2.5 font-mono text-ink-2">{Math.round(net).toLocaleString()}</td>
+                                            <td className="px-4 py-2.5 font-mono font-semibold text-ok">{Math.round(dep).toLocaleString()}</td>
+                                            <td className="px-4 py-2.5 font-mono font-semibold text-warn">{Math.round(bal).toLocaleString()}</td>
+                                            <td className={`px-4 py-2.5 text-[12px] font-semibold ${goesToColor}`}>{goesTo}</td>
                                         </tr>
                                     );
                                 })}
@@ -374,7 +375,7 @@ function PartiallyPaidModal({
                         VoucherSettingsPanel. Do not fork this; add new knobs to
                         the shared component (and both backends). */}
                     {unpaidHeads.length > 0 && (
-                        <div className="bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+                        <div className="bg-sunken border border-line rounded-xl p-4">
                             <VoucherSettingsPanel
                                 value={settings}
                                 onChange={setSettings}
@@ -389,7 +390,7 @@ function PartiallyPaidModal({
 
                     {/* Actions */}
                     <div className="flex items-center justify-between pt-1">
-                        <p className="text-[11px] text-zinc-400 max-w-xs">
+                        <p className="text-[11px] text-ink-3 max-w-xs">
                             The original voucher is marked VOID and replaced by a PAID receipt
                             {issuesBalance ? " plus a new balance voucher (settings above)." : "; the outstanding balance is left un-issued."}
                         </p>
@@ -397,14 +398,14 @@ function PartiallyPaidModal({
                             <button
                                 onClick={onClose}
                                 disabled={submitting}
-                                className="px-4 py-2 text-sm font-semibold border border-zinc-200 dark:border-zinc-800 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                                className="px-4 py-2 text-sm font-semibold border border-line rounded-xl hover:bg-sunken transition-colors disabled:opacity-50"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleConfirm}
                                 disabled={submitting || unpaidHeads.length === 0}
-                                className="flex items-center gap-2 px-5 py-2 bg-blue-600 text-white text-sm font-bold rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="flex items-center gap-2 px-5 py-2 bg-brand text-white text-sm font-semibold rounded-xl hover:bg-[#1f4e81] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Split className="h-4 w-4" />}
                                 {submitting ? "Processing…" : "Confirm & Create"}
@@ -627,50 +628,50 @@ function VoucherRow({
 
     return (
         <>
-        <tr className={`group border-b border-zinc-100 dark:border-zinc-800/60 transition-colors ${isSelected ? "bg-primary/[0.03] dark:bg-primary/10" : "hover:bg-zinc-50 dark:hover:bg-zinc-900/50"}`}>
+        <tr className={`group border-b border-line transition-colors ${isSelected ? "bg-brand-tint" : "hover:bg-sunken"}`}>
             <td className="px-5 py-3.5 text-center">
                 <input
                     type="checkbox"
                     checked={isSelected}
                     onChange={onToggleSelect}
-                    className="h-4 w-4 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
+                    className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
                 />
             </td>
             <td className="px-5 py-3.5 text-center">
-                <span className="text-[11px] font-mono text-zinc-400">{voucher.id}</span>
+                <span className="text-[11px] font-mono text-ink-3">{voucher.id}</span>
             </td>
             <td className="px-5 py-3.5">
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate max-w-[180px]">
+                    <span className="text-sm font-semibold text-ink truncate max-w-[180px]">
                         {voucher.students?.full_name || "—"}
                     </span>
                     <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-black tracking-wider bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 px-2 py-0.5 rounded-md">
-                            CC-{voucher.students?.cc}
+                        <span className="text-[12px] font-semibold bg-fill text-ink-3 px-2 py-0.5 rounded-md">
+                            C.C. # {voucher.students?.cc}
                         </span>
                         {voucher.students?.gr_number && (
-                            <span className="text-[10px] font-semibold text-zinc-400">
-                                GR: {voucher.students.gr_number}
+                            <span className="text-[12px] font-semibold text-ink-3">
+                                G.R. # {voucher.students.gr_number}
                             </span>
                         )}
                     </div>
                 </div>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-zinc-700 dark:text-zinc-300 font-medium">
+                <span className="text-sm text-ink-2 font-medium">
                     {voucher.campuses?.campus_name || "—"}
                 </span>
             </td>
             <td className="px-5 py-3.5">
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm text-zinc-700 dark:text-zinc-300 font-medium">
+                    <span className="text-sm text-ink-2 font-medium">
                         {voucher.classes?.description || "—"}
                     </span>
                     {/* The voucher's class is frozen at generation; if the student
                         has since been promoted, name where they sit today so the
                         row can't be misread as a current-class statement. */}
                     {currentClass && currentClass !== voucher.classes?.description && (
-                        <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400" title="Student's current class">
+                        <span className="text-[12px] font-semibold text-warn" title="Student's current class">
                             now {currentClass}
                         </span>
                     )}
@@ -678,54 +679,54 @@ function VoucherRow({
             </td>
             <td className="px-5 py-3.5">
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm text-zinc-500 dark:text-zinc-400">
-                        {voucher.sections?.description || <span className="text-zinc-300">—</span>}
+                    <span className="text-sm text-ink-3">
+                        {voucher.sections?.description || <span className="text-line-strong">—</span>}
                     </span>
                     {currentSection && currentSection !== voucher.sections?.description && (
-                        <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400" title="Student's current section">
+                        <span className="text-[12px] font-semibold text-warn" title="Student's current section">
                             now {currentSection}
                         </span>
                     )}
                 </div>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
+                <span className="text-xs font-semibold text-ink-2 whitespace-nowrap">
                     {getVoucherMonths(voucher)}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-zinc-600 dark:text-zinc-400 font-mono">
+                <span className="text-sm text-ink-2 font-mono">
                     {formatDate(voucher.fee_date)}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-zinc-600 dark:text-zinc-400 font-mono">
+                <span className="text-sm text-ink-2 font-mono">
                     {formatDate(voucher.issue_date)}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-zinc-600 dark:text-zinc-400 font-mono">
+                <span className="text-sm text-ink-2 font-mono">
                     {formatDate(voucher.due_date)}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-zinc-600 dark:text-zinc-400 font-mono">
+                <span className="text-sm text-ink-2 font-mono">
                     {formatDate(voucher.validity_date || voucher.due_date)}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-zinc-400 dark:text-zinc-600 font-mono line-through decoration-rose-300">
+                <span className="text-sm text-ink-3 font-mono line-through decoration-bad/40">
                     {Math.round(getVoucherGrossTotal(voucher)).toLocaleString()}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-emerald-600 dark:text-emerald-400 font-black font-mono">
+                <span className="text-sm text-ok font-semibold font-mono">
                     {Math.round(Number(voucher.sf_net_total ?? voucher.total_payable_before_due ?? 0)).toLocaleString()}
                 </span>
             </td>
             <td className="px-5 py-3.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={`inline-flex items-center px-2.5 py-1 text-[10px] font-black uppercase tracking-widest rounded-full border ${status.classes}`}>
+                    <span className={`inline-flex items-center px-2.5 py-1 text-[12px] font-semibold rounded-full border ${status.classes}`}>
                         {status.label}
                     </span>
                     {isVoucherHeld(voucher) && <UnreleasedBadge />}
@@ -733,7 +734,7 @@ function VoucherRow({
                 </div>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-[140px] block">
+                <span className="text-xs text-ink-3 truncate max-w-[140px] block">
                     {voucher.bank_accounts?.bank_name || "—"}
                 </span>
             </td>
@@ -749,7 +750,7 @@ function VoucherRow({
                             title={voucher.paid_pdf_url
                                 ? "Download the saved PAID receipt (generated once, never re-rendered)"
                                 : "Generate and download the PAID-stamped PDF"}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-widest rounded-lg border border-emerald-200 dark:border-emerald-800/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors disabled:opacity-50"
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-ok-tint text-ok text-[12px] font-semibold rounded-lg border border-ok-tint hover:bg-ok-tint transition-colors disabled:opacity-50"
                         >
                             {isDownloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Stamp className="h-3.5 w-3.5" />}
                             {isDownloading ? "…" : "PAID PDF"}
@@ -761,7 +762,7 @@ function VoucherRow({
                                 onClick={handleMainColumnReceiptDownload}
                                 disabled={isDownloadingReceipt}
                                 title="Download a receipt with the old (arrear) heads shown as normal line items instead of consolidated Arrears"
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-50 dark:bg-violet-900/20 text-violet-600 dark:text-violet-400 text-[10px] font-black uppercase tracking-widest rounded-lg border border-violet-200 dark:border-violet-800/50 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors disabled:opacity-50"
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-tint text-brand text-[12px] font-semibold rounded-lg border border-brand-tint hover:bg-brand-tint transition-colors disabled:opacity-50"
                             >
                                 {isDownloadingReceipt ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Receipt className="h-3.5 w-3.5" />}
                                 {isDownloadingReceipt ? "…" : "Itemized Receipt"}
@@ -775,7 +776,7 @@ function VoucherRow({
                             onClick={() => handleUnpaidDownload(false)}
                             disabled={isDownloading}
                             title="Download the saved WAIVED challan"
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-50 dark:bg-violet-900/20 text-violet-600 dark:text-violet-400 text-[10px] font-black uppercase tracking-widest rounded-lg border border-violet-200 dark:border-violet-800/50 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition-colors disabled:opacity-50"
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-tint text-brand text-[12px] font-semibold rounded-lg border border-brand-tint hover:bg-brand-tint transition-colors disabled:opacity-50"
                         >
                             {isDownloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                             {isDownloading ? "…" : "Waived PDF"}
@@ -786,7 +787,7 @@ function VoucherRow({
                         <button
                             onClick={() => setShowPartialModal(true)}
                             title="View breakdown and create new unpaid voucher"
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-[10px] font-black uppercase tracking-widest rounded-lg border border-blue-200 dark:border-blue-800/50 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-tint text-brand text-[12px] font-semibold rounded-lg border border-brand-tint hover:bg-brand-tint transition-colors"
                         >
                             <Split className="h-3.5 w-3.5" />
                             Split
@@ -799,7 +800,7 @@ function VoucherRow({
                             onClick={() => handleUnpaidDownload(false)}
                             disabled={isDownloading}
                             title={localPdfUrl ? "Download the stored PDF" : "Generate and download the PDF"}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-widest rounded-lg border border-emerald-200 dark:border-emerald-800/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors disabled:opacity-50"
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-ok-tint text-ok text-[12px] font-semibold rounded-lg border border-ok-tint hover:bg-ok-tint transition-colors disabled:opacity-50"
                         >
                             {isDownloading && !isRegenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                             {isDownloading && !isRegenerating ? "…" : "Download"}
@@ -812,7 +813,7 @@ function VoucherRow({
                                 title={canReissue
                                     ? "Reissue this voucher with new dates, bank, late fee, surcharge and notification settings"
                                     : "Re-render and replace the stored PDF (only the student's latest voucher can be reissued)"}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 text-[10px] font-black uppercase tracking-widest rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-canvas text-ink-2 text-[12px] font-semibold rounded-lg border border-line hover:bg-sunken transition-colors disabled:opacity-50"
                             >
                                 {isRegenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                                 {isRegenerating ? "…" : canReissue ? "Regenerate" : "Refresh PDF"}
@@ -826,7 +827,7 @@ function VoucherRow({
                             <button
                                 onClick={(e) => { e.stopPropagation(); handleDelete(); }}
                                 title="Delete Voucher & Reset Heads"
-                                className="p-1.5 text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-lg transition-colors"
+                                className="p-1.5 text-ink-3 hover:text-bad hover:bg-bad-tint rounded-lg transition-colors"
                             >
                                 <Trash2 className="h-4 w-4" />
                             </button>
@@ -834,7 +835,7 @@ function VoucherRow({
                             <button
                                 disabled
                                 title="Only the most recent voucher for this student can be deleted. Delete newer vouchers first."
-                                className="p-1.5 text-zinc-200 dark:text-zinc-700 rounded-lg cursor-not-allowed"
+                                className="p-1.5 text-line-strong rounded-lg cursor-not-allowed"
                             >
                                 <Trash2 className="h-4 w-4" />
                             </button>
@@ -844,13 +845,13 @@ function VoucherRow({
             </td>
         </tr>
         {showRegenerateModal && createPortal(
-            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in p-4">
-                <div className="bg-white dark:bg-zinc-950 rounded-2xl shadow-2xl max-w-md w-full p-6 animate-in zoom-in-95">
-                    <div className="w-12 h-12 bg-zinc-100 dark:bg-zinc-900 rounded-full flex items-center justify-center mb-4 text-zinc-600 dark:text-zinc-300">
+            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30 p-4">
+                <div className="bg-canvas rounded-xl max-w-md w-full p-6">
+                    <div className="w-12 h-12 bg-fill rounded-full flex items-center justify-center mb-4 text-ink-2">
                         <RefreshCw className="h-6 w-6" />
                     </div>
-                    <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 mb-1">Refresh PDF?</h2>
-                    <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-5">
+                    <h2 className="text-xl font-semibold text-ink mb-1">Refresh PDF?</h2>
+                    <p className="text-sm text-ink-2 mb-5">
                         This re-renders the stored PDF for voucher #{voucher.id} without reissuing it. Only the student&apos;s latest
                         voucher can be regenerated with new settings. Choose whether parents should see it and whether to notify them.
                     </p>
@@ -858,26 +859,26 @@ function VoucherRow({
                     <div className="space-y-5">
                         <div>
                             <div className="flex items-center gap-2 mb-2">
-                                <Lock className="h-3.5 w-3.5 text-amber-500" />
-                                <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Visibility</span>
+                                <Lock className="h-3.5 w-3.5 text-warn" />
+                                <span className="text-[12px] font-semibold text-ink-3">Visibility</span>
                             </div>
-                            <div className="flex items-center gap-2 bg-zinc-100/70 dark:bg-zinc-900/50 p-1.5 rounded-xl border border-zinc-200/60 dark:border-zinc-800">
+                            <div className="flex items-center gap-2 bg-fill p-1.5 rounded-xl border border-line">
                                 <button
                                     type="button"
                                     onClick={() => setRegenHold(false)}
-                                    className={`flex-1 h-9 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${!regenHold ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow-sm" : "text-zinc-400"}`}
+                                    className={`flex-1 h-9 rounded-lg text-[12px] font-semibold transition-all ${!regenHold ? "bg-canvas text-ok" : "text-ink-3"}`}
                                 >
                                     Release now
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => { setRegenHold(true); setRegenNotify(false); }}
-                                    className={`flex-1 h-9 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${regenHold ? "bg-white dark:bg-zinc-800 text-amber-600 shadow-sm" : "text-zinc-400"}`}
+                                    className={`flex-1 h-9 rounded-lg text-[12px] font-semibold transition-all ${regenHold ? "bg-canvas text-warn" : "text-ink-3"}`}
                                 >
                                     Hold
                                 </button>
                             </div>
-                            <p className="text-[11px] text-zinc-500 mt-1.5">
+                            <p className="text-[11px] text-ink-3 mt-1.5">
                                 {regenHold
                                     ? "Parents cannot see this voucher until it is released."
                                     : "Visible to parents immediately after regeneration."}
@@ -886,26 +887,26 @@ function VoucherRow({
 
                         <div className={regenHold ? "opacity-40 pointer-events-none" : ""}>
                             <div className="flex items-center gap-2 mb-2">
-                                <Bell className="h-3.5 w-3.5 text-primary" />
-                                <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Parent notification</span>
+                                <Bell className="h-3.5 w-3.5 text-brand" />
+                                <span className="text-[12px] font-semibold text-ink-3">Parent notification</span>
                             </div>
-                            <div className="flex items-center gap-2 bg-zinc-100/70 dark:bg-zinc-900/50 p-1.5 rounded-xl border border-zinc-200/60 dark:border-zinc-800">
+                            <div className="flex items-center gap-2 bg-fill p-1.5 rounded-xl border border-line">
                                 <button
                                     type="button"
                                     onClick={() => setRegenNotify(true)}
-                                    className={`flex-1 h-9 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${regenNotify ? "bg-white dark:bg-zinc-800 text-primary shadow-sm" : "text-zinc-400"}`}
+                                    className={`flex-1 h-9 rounded-lg text-[12px] font-semibold transition-all ${regenNotify ? "bg-canvas text-brand" : "text-ink-3"}`}
                                 >
                                     Notify now
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setRegenNotify(false)}
-                                    className={`flex-1 h-9 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${!regenNotify ? "bg-white dark:bg-zinc-800 text-zinc-500 shadow-sm" : "text-zinc-400"}`}
+                                    className={`flex-1 h-9 rounded-lg text-[12px] font-semibold transition-all ${!regenNotify ? "bg-canvas text-ink-3" : "text-ink-3"}`}
                                 >
                                     Don&apos;t notify
                                 </button>
                             </div>
-                            <p className="text-[11px] text-zinc-500 mt-1.5">
+                            <p className="text-[11px] text-ink-3 mt-1.5">
                                 {regenHold
                                     ? "Held vouchers stay silent until an admin releases them."
                                     : regenNotify
@@ -915,15 +916,15 @@ function VoucherRow({
                         </div>
                     </div>
 
-                    <label className="mt-5 flex items-start gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/50 p-3 cursor-pointer">
+                    <label className="mt-5 flex items-start gap-3 rounded-xl border border-line bg-fill p-3 cursor-pointer">
                         <input
                             type="checkbox"
-                            className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
                             checked={regenRevised}
                             onChange={(e) => setRegenRevised(e.target.checked)}
                         />
-                        <span className="text-[12px] leading-snug text-zinc-600 dark:text-zinc-300">
-                            <span className="font-black text-zinc-900 dark:text-zinc-100">Mark as REVISED.</span>{" "}
+                        <span className="text-[12px] leading-snug text-ink-2">
+                            <span className="font-semibold text-ink">Mark as REVISED.</span>{" "}
                             Prints a diagonal REVISED stamp on this voucher and every reprint, to show it replaces an earlier one.
                         </span>
                     </label>
@@ -933,7 +934,7 @@ function VoucherRow({
                             type="button"
                             onClick={() => setShowRegenerateModal(false)}
                             disabled={isDownloading}
-                            className="px-5 py-2.5 text-sm font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-xl transition-colors disabled:opacity-50"
+                            className="px-5 py-2.5 text-sm font-semibold text-ink-2 hover:bg-fill rounded-xl transition-colors disabled:opacity-50"
                         >
                             Cancel
                         </button>
@@ -941,7 +942,7 @@ function VoucherRow({
                             type="button"
                             onClick={confirmRegenerate}
                             disabled={isDownloading}
-                            className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 hover:bg-zinc-800 rounded-xl transition-colors disabled:opacity-50"
+                            className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-brand-ink hover:bg-brand-ink rounded-xl transition-colors disabled:opacity-50"
                         >
                             {isRegenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                             Refresh PDF
@@ -1072,7 +1073,7 @@ export default function VouchersPage() {
         }
         
         // Don't search again if it's already selected
-        if (searchQuery.includes("CC:")) return;
+        if (searchQuery.includes("C.C. #")) return;
 
         setIsSearching(true);
         const timer = setTimeout(async () => {
@@ -1090,7 +1091,7 @@ export default function VouchersPage() {
     }, [searchQuery]);
 
     const handleSelectStudent = (s: SimpleStudentSearchResult) => {
-        setSearchQuery(`${s.full_name ?? ""} (CC: ${s.cc})`);
+        setSearchQuery(`${s.full_name ?? ""} (C.C. # ${s.cc})`);
         setSelectedCc(s.cc.toString());
         setShowSearchDropdown(false);
     };
@@ -1285,83 +1286,50 @@ export default function VouchersPage() {
     return (
         <div className="space-y-6 pb-20">
             {/* ── Header ───────────────────────────────────────────────────── */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center gap-3">
-                        <span className="p-2 bg-primary/10 rounded-xl">
-                            <Receipt className="h-6 w-6 text-primary" />
-                        </span>
-                        Vouchers
-                    </h1>
-                    <p className="text-zinc-500 dark:text-zinc-400 mt-1 text-sm">
-                        Browse and filter fee vouchers across campuses and classes.
-                    </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                    <button
-                        id="btn-toggle-filters"
-                        onClick={() => setShowFilters(f => !f)}
-                        className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-all
-                            ${showFilters ? "bg-primary/10 border-primary/20 text-primary" : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300"}`}
-                    >
-                        <SlidersHorizontal className="h-4 w-4" />
-                        Filters
-                        {activeFilterCount > 0 && (
-                            <span className="ml-1 bg-primary text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">
-                                {activeFilterCount}
-                            </span>
-                        )}
-                    </button>
-
-                    <button
-                        id="btn-refresh-vouchers"
-                        onClick={handleRefresh}
-                        disabled={vouchersLoading}
-                        className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 transition-all disabled:opacity-60"
-                    >
-                        <RefreshCw className={`h-4 w-4 ${vouchersLoading ? "animate-spin" : ""}`} />
-                        Refresh
-                    </button>
-                </div>
-            </div>
+            <PageHeader
+                title="Vouchers"
+                subtitle="Browse and filter fee vouchers across campuses and classes."
+                actions={
+                    <>
+                        <Button id="btn-toggle-filters" variant={showFilters ? "ink" : "secondary"} onClick={() => setShowFilters(f => !f)} aria-pressed={showFilters}>
+                            <SlidersHorizontal className="h-4 w-4" />
+                            Filters
+                            {activeFilterCount > 0 && (
+                                <span className="ml-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-highlight px-1 text-[11px] font-semibold text-white tabular-nums">
+                                    {activeFilterCount}
+                                </span>
+                            )}
+                        </Button>
+                        <Button id="btn-refresh-vouchers" onClick={handleRefresh} disabled={vouchersLoading}>
+                            <RefreshCw className={`h-4 w-4 ${vouchersLoading ? "animate-spin" : ""}`} />
+                            Refresh
+                        </Button>
+                    </>
+                }
+            />
 
             {/* ── Stat Cards ───────────────────────────────────────────────── */}
             {/* One card per status, so the status cards add up to Total (TAFSD-617). */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-4">
-                {[
-                    { label: "Total", value: stats.total, icon: FileText, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-900/20" },
-                    { label: "Paid", value: stats.paid, icon: CheckCircle2, color: "text-emerald-500", bg: "bg-emerald-50 dark:bg-emerald-900/20" },
-                    { label: "Unpaid", value: stats.unpaid, icon: Clock, color: "text-amber-500", bg: "bg-amber-50 dark:bg-amber-900/20" },
-                    { label: "Partially Paid", value: stats.partiallyPaid, icon: FileText, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-900/20" },
-                    { label: "Overdue", value: stats.overdue, icon: XCircle, color: "text-rose-500", bg: "bg-rose-50 dark:bg-rose-900/20" },
-                    { label: "Expired", value: stats.expired, icon: Hourglass, color: "text-orange-500", bg: "bg-orange-50 dark:bg-orange-900/20" },
-                    { label: "Waived", value: stats.waived, icon: BadgeMinus, color: "text-violet-500", bg: "bg-violet-50 dark:bg-violet-900/20" },
-                    { label: "Void", value: stats.void, icon: XCircle, color: "text-zinc-500", bg: "bg-zinc-50 dark:bg-zinc-900/20" },
-                ].map(s => (
-                    <div key={s.label} className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 flex items-center gap-4 shadow-sm">
-                        <div className={`p-3 rounded-xl ${s.bg}`}>
-                            <s.icon className={`h-5 w-5 ${s.color}`} />
-                        </div>
-                        <div>
-                            <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">{s.label}</p>
-                            <p className="text-2xl font-black text-zinc-900 dark:text-zinc-100 tabular-nums leading-tight">
-                                {vouchersLoading ? <span className="text-zinc-300">—</span> : s.value}
-                            </p>
-                        </div>
-                    </div>
-                ))}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+                <StatCard label="Total" value={stats.total} tone="peach" loading={vouchersLoading} />
+                <StatCard label="Paid" value={stats.paid} tone="green" loading={vouchersLoading} />
+                <StatCard label="Unpaid" value={stats.unpaid} tone="blue" loading={vouchersLoading} />
+                <StatCard label="Partially Paid" value={stats.partiallyPaid} loading={vouchersLoading} />
+                <StatCard label="Overdue" value={stats.overdue} valueTone={stats.overdue > 0 ? "bad" : undefined} loading={vouchersLoading} />
+                <StatCard label="Expired" value={stats.expired} loading={vouchersLoading} />
+                <StatCard label="Waived" value={stats.waived} loading={vouchersLoading} />
+                <StatCard label="Void" value={stats.void} loading={vouchersLoading} />
             </div>
 
             {/* ── Filter Panel ─────────────────────────────────────────────── */}
             {showFilters && (
-                <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[28px] p-6 shadow-sm animate-in slide-in-from-top-4 fade-in duration-200">
+                <div className="bg-canvas border border-line rounded-xl p-6 duration-200">
                     <div className="flex items-center justify-between mb-5">
                         <div className="flex items-center gap-2">
-                            <Filter className="h-4 w-4 text-primary" />
-                            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Filter Vouchers</span>
+                            <Filter className="h-4 w-4 text-brand" />
+                            <span className="text-sm font-semibold text-ink-2">Filter Vouchers</span>
                             {activeFilterCount > 0 && (
-                                <span className="text-[10px] font-black bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                                <span className="text-[12px] font-semibold bg-brand-tint text-brand px-2 py-0.5 rounded-full">
                                     {activeFilterCount} active
                                 </span>
                             )}
@@ -1370,7 +1338,7 @@ export default function VouchersPage() {
                             <button
                                 id="btn-clear-filters"
                                 onClick={handleClearFilters}
-                                className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-rose-500 transition-colors"
+                                className="flex items-center gap-1.5 text-xs font-semibold text-ink-3 hover:text-bad transition-colors"
                             >
                                 <X className="h-3.5 w-3.5" /> Clear all
                             </button>
@@ -1380,49 +1348,49 @@ export default function VouchersPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         {/* Search Student */}
                         <div className="flex flex-col gap-1.5" ref={searchDropdownRef}>
-                            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
+                            <label className="text-[12px] font-semibold text-ink-3 flex items-center gap-1.5 ml-1">
                                 <Search className="h-3 w-3" /> Search Student
                             </label>
                             <div className="relative">
-                                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-3" />
                                 <input
                                     type="text"
                                     placeholder={STUDENT_SEARCH_PLACEHOLDER}
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="w-full h-11 pl-11 pr-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/10 focus:border-primary/40 transition-all placeholder:text-zinc-400"
+                                    className="w-full h-11 pl-11 pr-10 bg-canvas border border-line rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition-all placeholder:text-ink-3"
                                 />
                                 {searchQuery && (
                                     <button
                                         onClick={() => { setSearchQuery(""); setSelectedCc(""); setShowSearchDropdown(false); }}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-zinc-500 transition-colors"
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-line-strong hover:text-ink-3 transition-colors"
                                     >
                                         <X className="h-4 w-4" />
                                     </button>
                                 )}
                                 {isSearching && (
                                     <div className="absolute right-10 top-1/2 -translate-y-1/2 pointer-events-none">
-                                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                                        <Loader2 className="h-4 w-4 animate-spin text-brand" />
                                     </div>
                                 )}
                             </div>
 
                             {showSearchDropdown && searchResults.length > 0 && (
-                                <div className="absolute z-50 mt-16 w-full max-w-sm bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                                <div className="absolute z-50 mt-16 w-full max-w-sm bg-canvas border border-line rounded-xl shadow-float overflow-hidden duration-200">
                                     <div className="max-h-64 overflow-y-auto p-2">
                                         {searchResults.map((s) => (
                                             <button
                                                 key={s.cc}
                                                 type="button"
                                                 onClick={() => handleSelectStudent(s)}
-                                                className="w-full flex items-center justify-between px-4 min-h-14 py-1.5 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all border border-transparent hover:border-zinc-100 group"
+                                                className="w-full flex items-center justify-between px-4 min-h-14 py-1.5 rounded-xl hover:bg-sunken transition-all border border-transparent hover:border-line group"
                                             >
                                                 <div className="flex flex-col items-start text-left min-w-0">
-                                                    <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-primary transition-colors">{s.full_name}</span>
-                                                    <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">GR: {s.gr_number || "N/A"}</span>
+                                                    <span className="text-[13px] font-semibold text-ink group-hover:text-brand transition-colors">{s.full_name}</span>
+                                                    <span className="text-[12px] font-medium text-ink-3">G.R. # {s.gr_number || "N/A"}</span>
                                                     <StudentMatchReason matchedOn={s.matched_on} className="max-w-full" />
                                                 </div>
-                                                <span className="text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full group-hover:bg-primary group-hover:text-white transition-all">{s.cc}</span>
+                                                <span className="text-[11px] font-semibold bg-fill text-ink-2 px-3 py-1 rounded-full group-hover:bg-brand group-hover:text-white transition-all">{s.cc}</span>
                                             </button>
                                         ))}
                                     </div>
@@ -1432,7 +1400,7 @@ export default function VouchersPage() {
 
                         {/* Status */}
                         <div className="flex flex-col gap-1.5">
-                            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
+                            <label className="text-[12px] font-semibold text-ink-3 flex items-center gap-1.5 ml-1">
                                 <CheckCircle2 className="h-3 w-3" /> Status
                             </label>
                             <div className="flex gap-2 flex-wrap">
@@ -1456,10 +1424,10 @@ export default function VouchersPage() {
                                                     );
                                                 }
                                             }}
-                                            className={`flex items-center gap-1.5 px-3.5 py-2 h-11 rounded-xl text-xs font-bold border transition-all
+                                            className={`flex items-center gap-1.5 px-3.5 py-2 h-11 rounded-xl text-xs font-semibold border transition-all
                                                 ${isSelected
-                                                    ? "bg-primary text-white border-primary shadow-sm"
-                                                    : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:border-zinc-300"
+                                                    ? "bg-brand text-white border-brand"
+                                                    : "bg-canvas border-line text-ink-3 hover:border-line-strong"
                                                 }`}
                                         >
                                             <opt.icon className={`h-3.5 w-3.5 ${isSelected ? "text-white" : opt.color}`} />
@@ -1475,16 +1443,16 @@ export default function VouchersPage() {
                         <button
                             type="button"
                             onClick={() => setShowExtendedFilters(e => !e)}
-                            className="flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors"
+                            className="flex items-center gap-1.5 text-xs font-semibold text-ink-3 hover:text-ink transition-colors"
                         >
-                            <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${showExtendedFilters ? "rotate-180" : ""}`} />
+                            <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${showExtendedFilters ? "" : ""}`} />
                             {showExtendedFilters ? "Hide Advanced Filters" : "Show Advanced Filters"}
                         </button>
 
                         <button
                             id="btn-apply-filters"
                             onClick={handleApplyFilters}
-                            className="flex items-center gap-2 px-6 py-2.5 bg-primary text-white text-sm font-bold rounded-xl hover:shadow-lg hover:shadow-primary/20 transition-all active:scale-95"
+                            className="flex items-center gap-2 px-6 py-2.5 bg-brand text-white text-sm font-semibold rounded-xl transition-all"
                         >
                             <Filter className="h-4 w-4" />
                             Apply Filters
@@ -1492,16 +1460,16 @@ export default function VouchersPage() {
                     </div>
 
                     {showExtendedFilters && (
-                        <div className="mt-5 pt-5 border-t border-zinc-100 dark:border-zinc-800 animate-in slide-in-from-top-4 fade-in duration-200">
+                        <div className="mt-5 pt-5 border-t border-line duration-200">
                             {/* Placement scope — governs Campus, Class and Section below.
                                 A voucher freezes the student's campus/class/section at
                                 generation time and never rewrites them, so after a
                                 promotion the two readings genuinely differ. */}
                             <div className="mb-5 flex flex-col sm:flex-row sm:items-center gap-3">
-                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
+                                <span className="text-[12px] font-semibold text-ink-3 flex items-center gap-1.5 ml-1">
                                     <GraduationCap className="h-3 w-3" /> Match Campus / Class / Section By
                                 </span>
-                                <div className="inline-flex p-1 bg-zinc-100 dark:bg-zinc-900 rounded-xl">
+                                <div className="inline-flex p-1 bg-fill rounded-xl">
                                     {([
                                         { value: "current", label: "Current placement", title: "Match the student's campus, class and section as they are today." },
                                         { value: "as_issued", label: "As issued", title: "Match the campus, class and section frozen on the voucher when it was generated." },
@@ -1512,17 +1480,17 @@ export default function VouchersPage() {
                                             type="button"
                                             title={opt.title}
                                             onClick={() => setClassScope(opt.value)}
-                                            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all
+                                            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all
                                                 ${classScope === opt.value
-                                                    ? "bg-white dark:bg-zinc-800 text-primary shadow-sm"
-                                                    : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+                                                    ? "bg-canvas text-brand"
+                                                    : "text-ink-3 hover:text-ink-2"
                                                 }`}
                                         >
                                             {opt.label}
                                         </button>
                                     ))}
                                 </div>
-                                <p className="text-[11px] text-zinc-400">
+                                <p className="text-[11px] text-ink-3">
                                     {classScope === "current"
                                         ? "Students in the selected class today — including their older vouchers."
                                         : "Vouchers billed under the selected class at the time they were generated."}
@@ -1593,14 +1561,14 @@ export default function VouchersPage() {
 
                                 {/* Graduation Year */}
                                 <div className="flex flex-col gap-1.5">
-                                    <label htmlFor="filter-graduation-year" className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
+                                    <label htmlFor="filter-graduation-year" className="text-[12px] font-semibold text-ink-3 flex items-center gap-1.5 ml-1">
                                         <CalendarRange className="h-3 w-3" /> Graduation Year
                                     </label>
                                     <select
                                         id="filter-graduation-year"
                                         value={graduatedYearRange}
                                         onChange={e => setGraduatedYearRange(e.target.value)}
-                                        className="w-full h-11 px-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/10 focus:border-primary/40 transition-all text-zinc-700 dark:text-zinc-300"
+                                        className="w-full h-11 px-4 bg-canvas border border-line rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition-all text-ink-2"
                                     >
                                         <option value="">Any Year</option>
                                         {graduationYears.map(yr => <option key={yr} value={yr}>{yr}</option>)}
@@ -1609,7 +1577,7 @@ export default function VouchersPage() {
 
                                 {/* Date From */}
                                 <div className="flex flex-col gap-1.5">
-                                    <label htmlFor="filter-date-from" className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
+                                    <label htmlFor="filter-date-from" className="text-[12px] font-semibold text-ink-3 flex items-center gap-1.5 ml-1">
                                         <Calendar className="h-3 w-3" /> Fee Date From
                                     </label>
                                     <div className="relative">
@@ -1618,12 +1586,12 @@ export default function VouchersPage() {
                                             type="date"
                                             value={dateFrom}
                                             onChange={e => setDateFrom(e.target.value)}
-                                            className="w-full h-11 px-4 pr-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/10 focus:border-primary/40 transition-all text-zinc-700 dark:text-zinc-300"
+                                            className="w-full h-11 px-4 pr-10 bg-canvas border border-line rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition-all text-ink-2"
                                         />
                                         {dateFrom && (
                                             <button
                                                 onClick={() => setDateFrom("")}
-                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-zinc-500 transition-colors"
+                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-line-strong hover:text-ink-3 transition-colors"
                                             >
                                                 <X className="h-4 w-4" />
                                             </button>
@@ -1633,7 +1601,7 @@ export default function VouchersPage() {
 
                                 {/* Date To */}
                                 <div className="flex flex-col gap-1.5">
-                                    <label htmlFor="filter-date-to" className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5 ml-1">
+                                    <label htmlFor="filter-date-to" className="text-[12px] font-semibold text-ink-3 flex items-center gap-1.5 ml-1">
                                         <Calendar className="h-3 w-3" /> Fee Date To
                                     </label>
                                     <div className="relative">
@@ -1642,12 +1610,12 @@ export default function VouchersPage() {
                                             type="date"
                                             value={dateTo}
                                             onChange={e => setDateTo(e.target.value)}
-                                            className="w-full h-11 px-4 pr-10 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/10 focus:border-primary/40 transition-all text-zinc-700 dark:text-zinc-300"
+                                            className="w-full h-11 px-4 pr-10 bg-canvas border border-line rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition-all text-ink-2"
                                         />
                                         {dateTo && (
                                             <button
                                                 onClick={() => setDateTo("")}
-                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-zinc-500 transition-colors"
+                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-line-strong hover:text-ink-3 transition-colors"
                                             >
                                                 <X className="h-4 w-4" />
                                             </button>
@@ -1658,7 +1626,7 @@ export default function VouchersPage() {
 
                             {/* Special Filters */}
                             <div className="mt-5 flex items-center gap-3">
-                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] flex items-center gap-1.5">
+                                <span className="text-[12px] font-semibold text-ink-3 flex items-center gap-1.5">
                                     <SlidersHorizontal className="h-3 w-3" /> Special
                                 </span>
                                 <button
@@ -1668,10 +1636,10 @@ export default function VouchersPage() {
                                         setSingleFeeDate(!singleFeeDate);
                                         if (!singleFeeDate) setMultipleFeeHeads(false);
                                     }}
-                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-all
+                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[11px] font-semibold transition-all
                                         ${singleFeeDate
-                                            ? "bg-primary text-white border-primary shadow-sm"
-                                            : "bg-zinc-50 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                                            ? "bg-brand text-white border-brand"
+                                            : "bg-sunken border-line text-ink-3 hover:bg-fill"
                                         }`}
                                 >
                                     Single Fee Date
@@ -1683,10 +1651,10 @@ export default function VouchersPage() {
                                         setMultipleFeeHeads(!multipleFeeHeads);
                                         if (!multipleFeeHeads) setSingleFeeDate(false);
                                     }}
-                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-all
+                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[11px] font-semibold transition-all
                                         ${multipleFeeHeads
-                                            ? "bg-primary text-white border-primary shadow-sm"
-                                            : "bg-zinc-50 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                                            ? "bg-brand text-white border-brand"
+                                            : "bg-sunken border-line text-ink-3 hover:bg-fill"
                                         }`}
                                 >
                                     Multiple Fee Dates
@@ -1702,7 +1670,7 @@ export default function VouchersPage() {
 
             {/* ── Error Banner ─────────────────────────────────────────────── */}
             {vouchersError && (
-                <div className="flex items-center gap-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 rounded-xl p-4 text-sm">
+                <div className="flex items-center gap-3 bg-bad-tint border border-bad-tint text-bad rounded-xl p-4 text-sm">
                     <AlertCircle className="h-5 w-5 shrink-0" />
                     <span className="font-medium">{vouchersError}</span>
                 </div>
@@ -1710,12 +1678,12 @@ export default function VouchersPage() {
 
             {/* ── Single Student Deletion Order Warning ───────────────────── */}
             {activeFiltersApplied.cc != null && (
-                <div className="flex items-start gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 rounded-xl p-4 text-sm">
+                <div className="flex items-start gap-3 bg-warn-tint border border-warn-tint text-warn rounded-xl p-4 text-sm">
                     <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
                     <div>
-                        <p className="font-bold">Single-student view — vouchers are sorted most recent first.</p>
-                        <p className="mt-0.5 text-amber-700 dark:text-amber-400">
-                            If you need to delete a voucher for this student, delete the <span className="font-bold">topmost (most recent)</span> one first so the previous voucher can be reactivated.
+                        <p className="font-semibold">Single-student view — vouchers are sorted most recent first.</p>
+                        <p className="mt-0.5 text-warn">
+                            If you need to delete a voucher for this student, delete the <span className="font-semibold">topmost (most recent)</span> one first so the previous voucher can be reactivated.
                             Never delete from the middle of the list — that breaks the reactivation chain.
                         </p>
                     </div>
@@ -1723,28 +1691,28 @@ export default function VouchersPage() {
             )}
 
             {/* ── Table ────────────────────────────────────────────────────── */}
-            <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-[24px] shadow-sm overflow-hidden">
+            <div className="bg-canvas border border-line rounded-xl overflow-hidden">
 
                 {/* Table header bar */}
-                <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                <div className="px-6 py-4 border-b border-line flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+                        <span className="text-sm font-semibold text-ink-2">
                             {vouchersLoading ? "Loading…" : `${pagination.total.toLocaleString()} total voucher${pagination.total !== 1 ? "s" : ""}`}
                         </span>
                         {activeFilterCount > 0 && (
-                            <span className="text-[10px] font-bold bg-primary/10 text-primary px-2.5 py-0.5 rounded-full">
+                            <span className="text-[12px] font-semibold bg-brand-tint text-brand px-2.5 py-0.5 rounded-full">
                                 filtered
                             </span>
                         )}
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Per page</label>
+                        <label className="text-[12px] font-semibold text-ink-3">Per page</label>
                         <select
                             id="select-page-size"
                             value={pageSize}
                             onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}
-                            className="h-8 px-3 text-xs font-bold bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-primary"
+                            className="h-8 px-3 text-xs font-semibold bg-sunken border border-line rounded-lg focus:outline-none focus:border-brand"
                         >
                             {PAGE_SIZE_OPTIONS.map(n => (
                                 <option key={n} value={n}>{n === ALL_PAGE_SIZE ? "All" : n}</option>
@@ -1755,24 +1723,24 @@ export default function VouchersPage() {
 
                 {vouchersLoading ? (
                     <div className="flex flex-col items-center justify-center py-40 gap-4">
-                        <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
-                        <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest">Fetching Vouchers…</p>
+                        <Loader2 className="h-10 w-10 animate-spin text-brand" />
+                        <p className="text-[11px] font-semibold text-ink-3">Fetching Vouchers…</p>
                     </div>
                 ) : vouchers.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-40 gap-5 text-center">
-                        <div className="p-7 bg-zinc-50 dark:bg-zinc-900 rounded-full border border-zinc-200 dark:border-zinc-800">
-                            <Receipt className="h-10 w-10 text-zinc-200 dark:text-zinc-700" />
+                        <div className="p-7 bg-sunken rounded-full border border-line">
+                            <Receipt className="h-10 w-10 text-line-strong" />
                         </div>
                         <div>
-                            <p className="font-bold text-zinc-900 dark:text-zinc-100">No vouchers found</p>
-                            <p className="text-sm text-zinc-400 mt-1">
+                            <p className="font-semibold text-ink">No vouchers found</p>
+                            <p className="text-sm text-ink-3 mt-1">
                                 {activeFilterCount > 0 ? "Try adjusting your filters." : "No vouchers have been generated yet."}
                             </p>
                         </div>
                         {activeFilterCount > 0 && (
                             <button
                                 onClick={handleClearFilters}
-                                className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-primary border border-primary/20 bg-primary/5 rounded-xl hover:bg-primary/10 transition-colors"
+                                className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-brand border border-brand-tint bg-brand-tint rounded-xl hover:bg-brand-tint transition-colors"
                             >
                                 <X className="h-4 w-4" /> Clear Filters
                             </button>
@@ -1781,18 +1749,18 @@ export default function VouchersPage() {
                 ) : (
                     <div className="overflow-auto">
                         <table className="w-full border-collapse">
-                            <thead className="sticky top-0 z-10 bg-zinc-50 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
+                            <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
                                 <tr>
                                     <th className="w-10 px-5 py-3.5 text-center">
                                         <input
                                             type="checkbox"
                                             checked={displayedVouchers.length > 0 && selectedVoucherIds.length === displayedVouchers.length}
                                             onChange={toggleSelectAll}
-                                            className="h-4 w-4 rounded border-zinc-300 text-primary focus:ring-primary/20 cursor-pointer"
+                                            className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
                                         />
                                     </th>
                                     {["ID", "Student", "Campus", "Class (At Issue)", "Section (At Issue)", "For the Month(s) Of", "Fee Date", "Issue Date", "Due Date", "Validity", "Original", "Net", "Status", "Bank", "Actions"].map(h => (
-                                        <th key={h} className="px-5 py-3.5 text-left text-[10px] font-black text-zinc-400 uppercase tracking-widest whitespace-nowrap">
+                                        <th key={h} className="px-5 py-3.5 text-left text-[12px] font-semibold text-ink-3 whitespace-nowrap">
                                             {h}
                                         </th>
                                     ))}
@@ -1822,8 +1790,8 @@ export default function VouchersPage() {
 
                 {/* Pagination */}
                 {!vouchersLoading && pagination.totalPages > 1 && (
-                    <div className="px-6 py-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                        <p className="text-xs text-zinc-400 font-medium">
+                    <div className="px-6 py-4 border-t border-line flex items-center justify-between">
+                        <p className="text-xs text-ink-3 font-medium">
                             Showing {((page - 1) * pageSize) + 1}–{Math.min(page * pageSize, pagination.total)} of {pagination.total}
                         </p>
                         <div className="flex items-center gap-1">
@@ -1831,9 +1799,9 @@ export default function VouchersPage() {
                                 id="btn-prev-page"
                                 onClick={() => setPage(p => Math.max(1, p - 1))}
                                 disabled={page === 1}
-                                className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                                className="p-2 rounded-lg border border-line hover:bg-sunken disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                             >
-                                <ChevronLeft className="h-4 w-4 text-zinc-500" />
+                                <ChevronLeft className="h-4 w-4 text-ink-3" />
                             </button>
                             {Array.from({ length: Math.min(5, pagination.totalPages) }, (_, i) => {
                                 let p: number;
@@ -1845,8 +1813,8 @@ export default function VouchersPage() {
                                     <button
                                         key={p} id={`btn-page-${p}`}
                                         onClick={() => setPage(p)}
-                                        className={`w-8 h-8 rounded-lg text-xs font-bold transition-all
-                                            ${p === page ? "bg-primary text-white" : "border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-900"}`}
+                                        className={`w-8 h-8 rounded-lg text-xs font-semibold transition-all
+                                            ${p === page ? "bg-brand text-white" : "border border-line text-ink-3 hover:bg-sunken"}`}
                                     >
                                         {p}
                                     </button>
@@ -1856,9 +1824,9 @@ export default function VouchersPage() {
                                 id="btn-next-page"
                                 onClick={() => setPage(p => Math.min(pagination.totalPages, p + 1))}
                                 disabled={page === pagination.totalPages}
-                                className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                                className="p-2 rounded-lg border border-line hover:bg-sunken disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                             >
-                                <ChevronRight className="h-4 w-4 text-zinc-500" />
+                                <ChevronRight className="h-4 w-4 text-ink-3" />
                             </button>
                         </div>
                     </div>
@@ -1867,14 +1835,14 @@ export default function VouchersPage() {
 
             {/* ── Batch Actions Bar ───────────────────────────────────────── */}
             {selectedVoucherIds.length > 0 && (
-                <div className="fixed bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-6 px-8 py-5 bg-zinc-900 dark:bg-white rounded-[32px] shadow-[0_20px_50px_rgba(0,0,0,0.3)] z-[60] animate-in slide-in-from-bottom-12 duration-500 min-w-[500px]">
-                    <div className="flex items-center gap-4 pr-6 border-r border-white/10 dark:border-zinc-200">
-                        <div className="h-10 w-10 bg-primary/20 rounded-2xl flex items-center justify-center text-primary">
+                <div className="fixed bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-6 px-8 py-5 bg-brand-ink rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] z-[60] duration-500 min-w-[500px]">
+                    <div className="flex items-center gap-4 pr-6 border-r border-white/10">
+                        <div className="h-10 w-10 bg-brand-tint rounded-xl flex items-center justify-center text-brand">
                             <Receipt className="h-5 w-5" />
                         </div>
                         <div>
-                            <p className="text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] mb-0.5">Selection Active</p>
-                            <p className="text-sm font-black text-white dark:text-zinc-900 tracking-tight">
+                            <p className="text-[12px] font-semibold text-ink-3 mb-0.5">Selection Active</p>
+                            <p className="text-sm font-semibold text-white tracking-tight">
                                 {selectedVoucherIds.length} Vouchers Selected
                             </p>
                         </div>
@@ -1885,7 +1853,7 @@ export default function VouchersPage() {
                         <button
                             onClick={() => handleBatchExport('zip')}
                             disabled={isExporting || isBulkDeleting}
-                            className="flex-1 h-12 flex items-center justify-center gap-2.5 px-6 bg-zinc-800 dark:bg-zinc-100 hover:bg-zinc-700 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 rounded-2xl text-xs font-black uppercase tracking-widest transition-all active:scale-95 disabled:opacity-50"
+                            className="flex-1 h-12 flex items-center justify-center gap-2.5 px-6 bg-brand-ink hover:bg-brand-ink text-white rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
                         >
                             <Download className="h-4 w-4" />
                             ZIP Export
@@ -1893,7 +1861,7 @@ export default function VouchersPage() {
                         <button
                             onClick={() => handleBatchExport('merge')}
                             disabled={isExporting || isBulkDeleting}
-                            className="flex-1 h-12 flex items-center justify-center gap-2.5 px-6 bg-primary text-white rounded-2xl text-xs font-black uppercase tracking-widest shadow-xl shadow-primary/20 hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50"
+                            className="flex-1 h-12 flex items-center justify-center gap-2.5 px-6 bg-brand text-white rounded-xl text-xs font-semibold hover:bg-[#1f4e81] transition-all disabled:opacity-50"
                         >
                             <FileText className="h-4 w-4" />
                             Merged PDF
@@ -1903,7 +1871,7 @@ export default function VouchersPage() {
                             <button
                                 onClick={() => setShowBulkDeleteModal(true)}
                                 disabled={isExporting || isBulkDeleting}
-                                className="h-12 flex items-center justify-center gap-2.5 px-6 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl text-xs font-black uppercase tracking-widest shadow-xl shadow-rose-600/20 transition-all active:scale-95 disabled:opacity-50"
+                                className="h-12 flex items-center justify-center gap-2.5 px-6 bg-bad hover:bg-[#9a1e14] text-white rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
                             >
                                 <Trash2 className="h-4 w-4" />
                                 Delete
@@ -1913,7 +1881,7 @@ export default function VouchersPage() {
 
                     <button
                         onClick={() => setSelectedVoucherIds([])}
-                        className="p-3 text-zinc-400 hover:text-white dark:hover:text-zinc-900 transition-colors"
+                        className="p-3 text-ink-3 hover:text-white transition-colors"
                     >
                         <X className="h-5 w-5" />
                     </button>
@@ -1922,20 +1890,20 @@ export default function VouchersPage() {
 
             {/* ── Bulk Delete Modal ───────────────────────────────────────── */}
             {showBulkDeleteModal && (
-                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in p-4">
-                    <div className="bg-white dark:bg-zinc-950 rounded-2xl shadow-2xl max-w-md w-full p-6 animate-in zoom-in-95">
-                        <div className="w-12 h-12 bg-rose-100 dark:bg-rose-900/20 rounded-full flex items-center justify-center mb-4 text-rose-600">
+                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30 p-4">
+                    <div className="bg-canvas rounded-xl max-w-md w-full p-6">
+                        <div className="w-12 h-12 bg-bad-tint rounded-full flex items-center justify-center mb-4 text-bad">
                             <AlertTriangle className="h-6 w-6" />
                         </div>
-                        <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 mb-2">Delete Vouchers?</h2>
-                        <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-1">
-                            You've selected <span className="font-bold text-zinc-900 dark:text-zinc-100">{selectedVoucherIds.length}</span> voucher{selectedVoucherIds.length !== 1 ? "s" : ""} for deletion.
+                        <h2 className="text-xl font-semibold text-ink mb-2">Delete Vouchers?</h2>
+                        <p className="text-sm text-ink-2 mb-1">
+                            You've selected <span className="font-semibold text-ink">{selectedVoucherIds.length}</span> voucher{selectedVoucherIds.length !== 1 ? "s" : ""} for deletion.
                         </p>
-                        <p className={`text-sm text-zinc-500 dark:text-zinc-400 ${activeFiltersApplied.cc != null ? "mb-1" : "mb-6"}`}>
-                            Paid and partially paid vouchers will be skipped automatically. Deleted vouchers will have their fee heads reset to <code className="text-xs bg-zinc-100 dark:bg-zinc-900 px-1 py-0.5 rounded">NOT_ISSUED</code>.
+                        <p className={`text-sm text-ink-3 ${activeFiltersApplied.cc != null ? "mb-1" : "mb-6"}`}>
+                            Paid and partially paid vouchers will be skipped automatically. Deleted vouchers will have their fee heads reset to <code className="text-xs bg-fill px-1 py-0.5 rounded">NOT_ISSUED</code>.
                         </p>
                         {activeFiltersApplied.cc != null && (
-                            <p className="text-sm text-amber-600 dark:text-amber-400 mb-6">
+                            <p className="text-sm text-warn mb-6">
                                 Single-student view — only the most recent voucher for this student will actually be deleted; any others in your selection will be skipped.
                             </p>
                         )}
@@ -1943,14 +1911,14 @@ export default function VouchersPage() {
                             <button
                                 onClick={() => setShowBulkDeleteModal(false)}
                                 disabled={isBulkDeleting}
-                                className="px-5 py-2.5 text-sm font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-xl transition-colors disabled:opacity-50"
+                                className="px-5 py-2.5 text-sm font-semibold text-ink-2 hover:bg-fill rounded-xl transition-colors disabled:opacity-50"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleBulkDelete}
                                 disabled={isBulkDeleting}
-                                className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-rose-500 hover:bg-rose-600 rounded-xl transition-colors shadow-lg shadow-rose-500/20 disabled:opacity-50"
+                                className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-bad hover:bg-[#9a1e14] rounded-xl transition-colors disabled:opacity-50"
                             >
                                 {isBulkDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                                 {isBulkDeleting ? "Deleting…" : `Delete ${selectedVoucherIds.length} Vouchers`}

@@ -1,35 +1,17 @@
 import { STUDENT_FILTER_SCHEMA, monthRange, type Schema, type ValuesOf } from "@/lib/report-url-params";
 import type { QuickReport } from "../../_components/quick-reports";
-
-export const BUCKETS = [
-  { id: "CURRENT", label: "Current month", hint: "Fees for the voucher's own month, no arrears" },
-  { id: "DEFAULTERS", label: "Defaulters (arrears)", hint: "Old dues carried onto the voucher, and arrear surcharges" },
-  { id: "ADVANCE", label: "Advance", hint: "Fees for a month after the month the money came in" },
-] as const;
-export type Bucket = (typeof BUCKETS)[number]["id"];
-
-/** The Summary table's rows. */
-export const SUMMARY_BY = [
-  { id: "day", label: "Day" },
-  { id: "campus", label: "Campus" },
-  { id: "class", label: "Class" },
-  { id: "payment_method", label: "Payment method" },
-] as const;
-export type SummaryBy = (typeof SUMMARY_BY)[number]["id"];
+import { DEFAULTER_CRITERIA_SCHEMA } from "../../_components/defaulter-criteria";
 
 /**
- * The payments list's groups, as on the other reports: a heading per group,
- * its payments, a subtotal. "money" lists each payment under what it paid for,
- * one line per part.
+ * TAFSD-710: the group each payment is listed under, one per payment: arrears
+ * make it a defaulter even if it also paid ahead.
  */
-export const GROUP_BY = [
-  { id: "money", label: "Money for" },
-  { id: "class", label: "Class" },
-  { id: "section", label: "Section" },
-  { id: "family", label: "Family" },
-  { id: "none", label: "None" },
+export const BUCKETS = [
+  { id: "CURRENT", label: "Current month", hint: "paid only the voucher's own month" },
+  { id: "DEFAULTERS", label: "Defaulters (arrears)", hint: "paid old dues carried onto the voucher" },
+  { id: "ADVANCE", label: "Advance", hint: "no arrears, paid months ahead" },
 ] as const;
-export type GroupBy = (typeof GROUP_BY)[number]["id"];
+export type Bucket = (typeof BUCKETS)[number]["id"];
 
 /**
  * TAFSD-674: everything the Collections tab can be set to. The keys are the
@@ -46,9 +28,8 @@ export const COLLECTIONS_SCHEMA = {
   method: { kind: "list" },
   bank: { kind: "list" },
   student: { kind: "ids" },
-  summary: { kind: "text", default: "day", allowed: SUMMARY_BY.map((g) => g.id) },
-  group: { kind: "text", default: "money", allowed: GROUP_BY.map((g) => g.id) },
-  sheet: { kind: "text", default: "payments", allowed: ["payments", "summary"] },
+  // TAFSD-813: the Defaulters filters: who is behind, and by how much.
+  ...DEFAULTER_CRITERIA_SCHEMA,
 } as const satisfies Schema;
 
 export type CollectionsValues = ValuesOf<typeof COLLECTIONS_SCHEMA>;
@@ -63,18 +44,16 @@ export const COLLECTIONS_QUICK_REPORTS: QuickReport<CollectionsValues>[] = [
   {
     id: "this-month",
     name: "This month",
-    note: "From the 1st to today, a row per day.",
+    note: "From the 1st of the month to today.",
     values: (today) => ({ from: monthRange(today).from }),
   },
   {
     id: "bank-cheque",
     name: "Bank transfers and cheques only",
-    note: "This month, by payment method — for matching the bank statement.",
+    note: "This month, bank transfers, cheques and pay orders only — for matching the bank statement.",
     values: (today) => ({
       from: monthRange(today).from,
       method: ["bank_transfer", "cheque", "pay_order"],
-      summary: "payment_method",
-      group: "none",
     }),
   },
 ];

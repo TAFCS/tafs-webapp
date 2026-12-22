@@ -189,6 +189,14 @@ export interface ExamSchedule extends AppTexts {
     classes: ExamScheduleClass[];
     papers: ExamPaper[];
     documents_issued: number;
+    /**
+     * TAFSD-691: how far the schedule is inside your scope: its campuses and classes you can
+     * reach (you only ever see their students and documents), and whether you reach all of it,
+     * which changing it needs. Absent from an older backend: read as all of it.
+     */
+    your_campus_ids?: number[];
+    your_class_ids?: number[];
+    fully_in_your_scope?: boolean;
     created_by: string | null;
     updated_by: string | null;
     created_at: string;
@@ -495,9 +503,9 @@ function filenameFrom(disposition: string | undefined, fallback: string) {
 }
 
 export const examDocumentsService = {
-    async listSchedules(params: { campus_ids?: number[]; academic_year?: string; q?: string } = {}): Promise<ExamScheduleSummary[]> {
+    async listSchedules(params: { campus_ids?: number[]; class_ids?: number[]; academic_year?: string; q?: string } = {}): Promise<ExamScheduleSummary[]> {
         const { data } = await api.get("/v1/exam-documents/schedules", {
-            params: { campus_ids: csv(params.campus_ids), academic_year: params.academic_year || undefined, q: params.q?.trim() || undefined },
+            params: { campus_ids: csv(params.campus_ids), class_ids: csv(params.class_ids), academic_year: params.academic_year || undefined, q: params.q?.trim() || undefined },
         });
         return data.data ?? [];
     },

@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Smartphone, Package, Lock } from "lucide-react";
+import { Lock, Smartphone } from "lucide-react";
+import { Status, Tag } from "@/components/ui";
 import type { AccessCatalogTile } from "@/lib/nav-config";
 
 /**
@@ -41,56 +42,44 @@ interface Props {
  */
 export function StaffAppAccessSection({ tiles, renderTileRow, packName, packAssigned, roleGrantingTabs }: Props) {
     return (
-        <section className="rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/40 dark:bg-sky-950/20 overflow-hidden">
-            <header className="flex items-start gap-3 px-4 pt-4 pb-3">
-                <span className="h-9 w-9 shrink-0 rounded-xl bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300 flex items-center justify-center">
-                    <Smartphone className="h-4 w-4" />
+        <section className="overflow-hidden rounded-xl border border-line">
+            <header className="flex items-center gap-3 px-4 py-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
+                    <Smartphone className="h-4 w-4" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-black text-zinc-900 dark:text-zinc-100">TAFS Staff App</p>
-                        <span className="px-1.5 py-0.5 rounded-md bg-sky-600 text-white text-[9px] font-black uppercase tracking-widest">
-                            Mobile tabs
-                        </span>
-                    </div>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        What this person sees in the mobile app. Separate from the web tiles above.
+                    <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink">
+                        TAFS Staff App <Tag tone="brand">Mobile tabs</Tag>
                     </p>
+                    <p className="text-[12px] text-ink-3">What this person sees in the mobile app.</p>
                 </div>
             </header>
 
             {packName && (
-                <div className="mx-4 mb-3 flex items-start gap-2 rounded-xl bg-white/70 dark:bg-zinc-900/60 border border-sky-100 dark:border-sky-900/50 px-3 py-2">
-                    <Package className="h-3.5 w-3.5 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                    <p className="text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300">
-                        Every employee gets these through the <strong>{packName}</strong> pack
-                        {packAssigned ? (
-                            <span className="ml-1.5 px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[9px] font-black uppercase tracking-wider">
-                                Assigned
-                            </span>
-                        ) : (
-                            <span className="ml-1.5 px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 text-[9px] font-black uppercase tracking-wider">
-                                Not assigned
-                            </span>
-                        )}
-                        .{" "}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-sunken px-4 py-2.5 text-[12px] text-ink-2">
+                    <span>
+                        Every employee gets these through the <span className="font-semibold text-ink">{packName}</span> pack
+                    </span>
+                    <Status tone={packAssigned ? "ok" : "warn"}>{packAssigned ? "Assigned" : "Not assigned"}</Status>
+                    <span className="basis-full text-ink-3">
                         {roleGrantingTabs
-                            ? "Tabs marked “via Role” cannot be hidden with a deny — the role grants them regardless."
+                            ? "Tabs marked “via Role” cannot be hidden with a deny: the role grants them regardless."
                             : "Deny a tab below to hide it from just this person."}
-                    </p>
+                    </span>
                 </div>
             )}
 
-            <ul className="space-y-1 px-2 pb-2">{tiles.map(renderTileRow)}</ul>
+            <ul className="divide-y divide-line border-t border-line">{tiles.map(renderTileRow)}</ul>
 
-            <div className="border-t border-sky-100 dark:border-sky-900/50 px-4 py-3 bg-white/50 dark:bg-zinc-950/30">
-                <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1.5">Not controlled here</p>
+            <div className="border-t border-line px-4 py-3">
+                <p className="mb-1.5 text-[12px] font-medium text-ink-3">Not controlled here</p>
                 <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
                     {UNGATED_TABS.map((tab) => (
-                        <li key={tab.label} className="flex items-center gap-1.5 min-w-0 text-[11px]">
-                            <Lock className="h-3 w-3 shrink-0 text-zinc-300 dark:text-zinc-600" />
-                            <span className="font-semibold text-zinc-600 dark:text-zinc-300">{tab.label}</span>
-                            <span className="truncate text-zinc-400">— {tab.rule}</span>
+                        // On phones the rule wraps instead of being cut off; there is no hover to read it.
+                        <li key={tab.label} className="flex min-w-0 items-start gap-1.5 text-[12px] sm:items-center">
+                            <Lock className="mt-[3px] h-3 w-3 shrink-0 text-ink-3 sm:mt-0" aria-hidden />
+                            <span className="shrink-0 font-medium text-ink-2">{tab.label}</span>
+                            <span className="min-w-0 text-ink-3 sm:truncate">{tab.rule}</span>
                         </li>
                     ))}
                 </ul>

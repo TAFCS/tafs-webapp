@@ -1,20 +1,22 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
-import { ChevronLeft, ChevronRight, History, X } from "lucide-react";
-import api from "@/lib/api";
+import { useSelector } from "react-redux";
+import toast from "react-hot-toast";
+import { ChevronLeft, ChevronRight, History, Loader2, Trash2, X } from "lucide-react";
+import type { RootState } from "@/store/store";
+import { studentPhotosService, type PhotoHistoryItem } from "@/lib/students.service";
 
 /**
  * Photo progression (TAFSD-483): every photo a student has had, oldest to
  * newest, with the newest marked as current. Retakes never overwrite a photo,
  * so this is the full record. Click a photo to step through them full size.
+ *
+ * TAFSD-737: a super admin can delete a PREVIOUS photo from the full-size
+ * view. Never the current one. The delete is permanent: the record and the
+ * stored file both go.
  */
 
-export interface PhotoHistoryItem {
-    id: number;
-    url: string;
-    uploaded_at: string;
-    uploaded_by?: string | null;
-}
+export type { PhotoHistoryItem };
 
 const cleanUrl = (u: string) => u.replace(/([^:])\/\//g, "$1/");
 
@@ -33,23 +35,56 @@ const sourceLabel = (by?: string | null) => {
     return `Uploaded by ${by}`;
 };
 
+/**
+ * `refreshKey` is the student's current photo URL: a change reloads the list,
+ * and that photo is never offered for deletion.
+ */
 export function PhotoProgression({ cc, refreshKey }: { cc: number; refreshKey?: string | null }) {
     const [items, setItems] = useState<PhotoHistoryItem[]>([]);
     const [open, setOpen] = useState<number | null>(null);
+    const [confirming, setConfirming] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const isSuperAdmin = useSelector((state: RootState) => state.auth.user?.role === "SUPER_ADMIN");
 
     useEffect(() => {
         if (!cc) return;
         let alive = true;
-        api.get(`/v1/staff-editing/students/${cc}/photo-history`)
-            .then((res) => {
-                const list = res.data?.data ?? res.data;
-                if (alive && Array.isArray(list)) setItems(list);
+        studentPhotosService
+            .history(cc)
+            .then((list) => {
+                if (alive) setItems(list);
             })
             .catch(() => {});
         return () => {
             alive = false;
         };
     }, [cc, refreshKey]);
+
+    // Asking to delete one photo never carries over to another.
+    useEffect(() => setConfirming(false), [open]);
+
+    const deleteOpenPhoto = async () => {
+        if (open == null) return;
+        const item = items[open];
+        setDeleting(true);
+        try {
+            const res = await studentPhotosService.deletePrevious(cc, item.id);
+            const rest = items.filter((x) => x.id !== item.id);
+            setItems(rest);
+            setOpen(rest.length ? Math.min(open, rest.length - 1) : null);
+            toast.success(
+                res.file_kept_in_use
+                    ? "Photo deleted. Its file is kept because another record still uses it."
+                    : "Photo deleted for good.",
+            );
+        } catch (err) {
+            const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            toast.error(message || "Couldn't delete the photo.");
+        } finally {
+            setDeleting(false);
+            setConfirming(false);
+        }
+    };
 
     const step = useCallback(
         (dir: -1 | 1) => setOpen((i) => (i == null ? i : Math.min(items.length - 1, Math.max(0, i + dir)))),
@@ -70,6 +105,10 @@ export function PhotoProgression({ cc, refreshKey }: { cc: number; refreshKey?: 
     if (items.length === 0) return null;
     const last = items.length - 1;
     const current = open != null ? items[open] : null;
+    // The newest photo is shown as current; so is whatever the student record
+    // points at. Neither can be deleted (the server refuses them too).
+    const canDelete =
+        isSuperAdmin && current != null && open !== last && !!current.id && current.url !== refreshKey;
 
     return (
         <div className="w-full pt-3 border-t border-zinc-100 dark:border-zinc-800">
@@ -137,14 +176,51 @@ export function PhotoProgression({ cc, refreshKey }: { cc: number; refreshKey?: 
                                     {sourceLabel(current.uploaded_by) ? ` · ${sourceLabel(current.uploaded_by)}` : ""}
                                 </p>
                             </div>
-                            <button
-                                onClick={() => setOpen(null)}
-                                className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl border border-zinc-700"
-                                aria-label="Close"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                {canDelete && !confirming && (
+                                    <button
+                                        onClick={() => setConfirming(true)}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-red-300 hover:text-white bg-red-950/60 hover:bg-red-700 rounded-xl border border-red-900"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Delete photo
+                                    </button>
+                                )}
+                                <button
+                                    onClick={() => setOpen(null)}
+                                    className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl border border-zinc-700"
+                                    aria-label="Close"
+                                >
+                                    <X className="h-4 w-4" />
+                                </button>
+                            </div>
                         </div>
+
+                        {canDelete && confirming && (
+                            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 bg-red-950/70 border-b border-red-900">
+                                <p className="text-xs text-red-100">
+                                    Delete this photo from {fmt(current.uploaded_at)} for good? It is removed from the
+                                    history and from storage. This can&apos;t be undone.
+                                </p>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => setConfirming(false)}
+                                        disabled={deleting}
+                                        className="px-3 py-1.5 text-xs font-bold text-zinc-200 bg-zinc-800 hover:bg-zinc-700 rounded-xl border border-zinc-700 disabled:opacity-50"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={deleteOpenPhoto}
+                                        disabled={deleting}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl disabled:opacity-50"
+                                    >
+                                        {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                        Delete for good
+                                    </button>
+                                </div>
+                            </div>
+                        )}
 
                         <div className="relative p-4 flex items-center justify-center">
                             <img

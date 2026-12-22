@@ -56,14 +56,14 @@ const MODE_COPY: Record<ReturnMode, {
     REINSTATED: {
         label: "Reinstate",
         icon: RotateCcw,
-        blurb: "Reverse the departure. The student resumes their existing class, section, house and GR. The time away is recorded as a gap in one continuous enrollment.",
+        blurb: "Reverse the departure. The student resumes their existing class, section, house and G.R. #. The time away is recorded as a gap in one continuous enrollment.",
         accent: "text-emerald-600",
         ring: "border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20",
     },
     READMITTED: {
         label: "Readmit",
         icon: UserPlus,
-        blurb: "Treat this as a fresh admission. You will re-assign class, section, house and GR, and a new admission record is created.",
+        blurb: "Treat this as a fresh admission. You will re-assign class, section, house and G.R. #, and a new admission record is created.",
         accent: "text-indigo-600",
         ring: "border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20",
     },
@@ -228,7 +228,7 @@ export function ReturnStudentModal({
             return;
         }
         if (submitMode === "READMITTED") {
-            if (!gr.trim()) { toast.error("A GR number is required to readmit"); return; }
+            if (!gr.trim()) { toast.error("A G.R. # is required to readmit"); return; }
             if (!houseId) { toast.error("A house is required to readmit"); return; }
         }
         setSubmitting(true);
@@ -409,7 +409,7 @@ export function ReturnStudentModal({
                                             <p className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-400">
                                                 {student?.class_name || student?.graduated_from_class?.description || "—"}
                                                 {student?.section_name ? ` · Section ${student.section_name}` : ""}
-                                                {student?.gr_number ? ` · GR ${student.gr_number}` : ""}
+                                                {student?.gr_number ? ` · G.R. # ${student.gr_number}` : ""}
                                                 {student?.academic_year ? ` · ${student.academic_year}` : ""}
                                             </p>
                                         </div>
@@ -434,7 +434,7 @@ export function ReturnStudentModal({
                                         {/* GR */}
                                         <div className="space-y-2">
                                             <div className="flex items-center justify-between ml-1">
-                                                <label className="text-xs font-black uppercase tracking-wider text-zinc-500">GR Number</label>
+                                                <label className="text-xs font-black uppercase tracking-wider text-zinc-500">G.R. #</label>
                                                 <span className="text-[10px] font-black text-indigo-600 uppercase tracking-widest bg-indigo-50 dark:bg-indigo-900/20 px-2 py-0.5 rounded-full">Recommended</span>
                                             </div>
                                             <div className="relative">
@@ -448,12 +448,12 @@ export function ReturnStudentModal({
                                             </div>
                                             {suggestions?.min_gr && (
                                                 <p className="text-[10px] text-zinc-400 font-bold ml-1 italic">
-                                                    Minimum GR for this campus is <span className="text-zinc-500">{suggestions.min_gr}</span>. Sequence integrity is enforced.
+                                                    Minimum G.R. # for this campus is <span className="text-zinc-500">{suggestions.min_gr}</span>. Sequence integrity is enforced.
                                                 </p>
                                             )}
                                             {student?.gr_number && gr && gr !== student.gr_number && (
                                                 <p className="text-[10px] text-amber-600 font-bold ml-1 italic">
-                                                    Changing from previous GR {student.gr_number}.
+                                                    Changing from previous G.R. # {student.gr_number}.
                                                 </p>
                                             )}
                                         </div>

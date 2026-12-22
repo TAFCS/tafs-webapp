@@ -104,8 +104,8 @@ export function EcVoucherDrawer({
                         </h2>
                         {shown && (
                             <p className="text-xs text-zinc-500 mt-0.5">
-                                {shown.student.full_name} · C.C. {shown.student.cc}
-                                {shown.student.gr_number ? ` · G.R. ${shown.student.gr_number}` : ""} · {shown.class_name}
+                                {shown.student.full_name} · C.C. # {shown.student.cc}
+                                {shown.student.gr_number ? ` · G.R. # ${shown.student.gr_number}` : ""} · {shown.class_name}
                                 {shown.section_name ? ` ${shown.section_name}` : ""}
                             </p>
                         )}

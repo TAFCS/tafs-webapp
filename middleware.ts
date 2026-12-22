@@ -22,6 +22,11 @@ export function middleware(request: NextRequest) {
         return NextResponse.next();
     }
 
+    // Public portfolio: rebuilt demos on made-up data, no API calls.
+    if (request.nextUrl.pathname === '/portfolio' || request.nextUrl.pathname.startsWith('/portfolio/')) {
+        return NextResponse.next();
+    }
+
     if (isRoot) {
         if (session) {
             return NextResponse.redirect(new URL('/dashboard', request.url));

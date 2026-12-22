@@ -94,8 +94,8 @@ export function ActivityTab({ onOpenStudent }: { onOpenStudent: (cc: number) => 
                                         </span>
                                         <span className="min-w-0 flex-1">
                                             <span className="block text-sm text-zinc-800 dark:text-zinc-100">
-                                                <span className="font-bold">{r.full_name ?? `CC ${r.cc}`}</span>
-                                                <span className="text-zinc-400"> · {r.gr_number ? `GR ${r.gr_number}` : `CC ${r.cc}`}{r.class_name ? ` · ${r.class_name}${r.section_name ? ` ${r.section_name}` : ""}` : ""}</span>
+                                                <span className="font-bold">{r.full_name ?? `C.C. # ${r.cc}`}</span>
+                                                <span className="text-zinc-400"> · {r.gr_number ? `G.R. # ${r.gr_number}` : `C.C. # ${r.cc}`}{r.class_name ? ` · ${r.class_name}${r.section_name ? ` ${r.section_name}` : ""}` : ""}</span>
                                             </span>
                                             <span className="mt-0.5 block text-xs text-zinc-500">{r.note ?? a.label}</span>
                                         </span>
