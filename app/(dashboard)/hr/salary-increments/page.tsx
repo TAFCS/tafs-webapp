@@ -4,10 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { BadgePercent, CalendarClock, ChevronDown, Loader2, Search, Settings2, TrendingUp, Users, Wallet, X } from "lucide-react";
 import { useAuthState } from "@/context/AuthContext";
-import { Department, hrService, SalaryIncrementAnalytics, SalaryIncrementDueRow, SalaryIncrementMode, SalaryIncrementPreview, SalaryIncrementSettings, Segment } from "@/lib/hr.service";
+import { Department, hrService, SalaryIncrementAnalytics, SalaryIncrementDueRow, SalaryIncrementMode, SalaryIncrementPreview, SalaryIncrementSettings, ScheduledSalaryIncrement, Segment } from "@/lib/hr.service";
 import { segmentsForCampuses } from "@/lib/segments";
 import { Campus, campusesService } from "@/lib/campuses.service";
 import { MultiSelect } from "./_components/MultiSelect";
+import { IncrementStart } from "./_components/IncrementStart";
+import { ScheduledIncrements } from "./_components/ScheduledIncrements";
+import { fmtDate } from "@/lib/pay-months";
+import { extractApiErrorMessage } from "@/lib/section-allocation";
 import { useSalaryIncrementsAccess } from "@/hooks/use-salary-increments-access";
 import { useLockedCampusId } from "@/hooks/use-tile-access";
 import { todayPk } from "@/lib/report-url-params";
@@ -31,7 +35,9 @@ export default function SalaryIncrementsPage() {
   const [settings, setSettings] = useState<SalaryIncrementSettings | null>(null);
   const [analytics, setAnalytics] = useState<SalaryIncrementAnalytics | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<"workspace" | "history">("workspace");
+  const [activeView, setActiveView] = useState<"workspace" | "scheduled" | "history">("workspace");
+  const [scheduled, setScheduled] = useState<ScheduledSalaryIncrement[] | null>(null);
+  const [scheduledError, setScheduledError] = useState<string | null>(null);
   const [showPolicy, setShowPolicy] = useState(false);
 
   const [status, setStatus] = useState<"due" | "upcoming" | "all">("due");
@@ -76,7 +82,7 @@ export default function SalaryIncrementsPage() {
     if (!canView) return;
     setLoading(true);
     setLoadError(null);
-    const [queue, prefs, campusData, depts, segmentData, analyticsData] = await Promise.allSettled([
+    const [queue, prefs, campusData, depts, segmentData, analyticsData, scheduledData] = await Promise.allSettled([
       hrService.listSalaryIncrementDue({
         status,
         campus_ids: campusIds,
@@ -91,6 +97,7 @@ export default function SalaryIncrementsPage() {
       hrService.listDepartments(),
       hrService.listSegments(),
       hrService.getSalaryIncrementAnalytics(),
+      hrService.listScheduledIncrements(),
     ]);
     if (queue.status === "fulfilled") setRows(queue.value);
     if (prefs.status === "fulfilled") setSettings(prefs.value);
@@ -98,6 +105,8 @@ export default function SalaryIncrementsPage() {
     if (depts.status === "fulfilled") setDepartments(depts.value);
     if (segmentData.status === "fulfilled") setSegments(segmentData.value);
     if (analyticsData.status === "fulfilled") setAnalytics(analyticsData.value);
+    if (scheduledData.status === "fulfilled") setScheduled(scheduledData.value);
+    setScheduledError(scheduledData.status === "rejected" ? extractApiErrorMessage(scheduledData.reason, "Could not load the scheduled increments.") : null);
     if ([queue, prefs, analyticsData].some((r) => r.status === "rejected"))
       setLoadError("The Salary Increments API is not available yet. Deploy the matching backend release and run its database migration, then refresh this page.");
     if ([campusData, depts, segmentData].some((r) => r.status === "rejected"))
@@ -136,6 +145,7 @@ export default function SalaryIncrementsPage() {
     notes: notes || undefined,
   });
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const startsLater = effective > today();
   const previewTotal = useMemo(() => preview?.reduce((sum, r) => sum + (r.increment_amount ?? 0), 0) ?? 0, [preview]);
 
   async function showPreview() {
@@ -154,12 +164,14 @@ export default function SalaryIncrementsPage() {
     setSaving(true);
     try {
       const result = await hrService.applySalaryIncrement(payload());
-      toast.success(`${result.successes.length} increment(s) applied.${result.failures.length ? ` ${result.failures.length} could not be applied.` : ""}`);
+      const done = result.scheduled ? "scheduled" : "applied";
+      if (result.successes.length) toast.success(`${result.successes.length} increment(s) ${done}.`);
+      if (result.failures.length) toast.error(`${result.failures.length} could not be ${done}: ${result.failures[0].error}`);
       setPreview(null);
       setSelected([]);
       await load();
     } catch {
-      toast.error("Could not apply increments.");
+      toast.error("Could not save the increments.");
     } finally {
       setSaving(false);
     }
@@ -202,6 +214,7 @@ export default function SalaryIncrementsPage() {
         </div>
         <div className="flex rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
           <button onClick={() => setActiveView("workspace")} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${activeView === "workspace" ? "bg-white shadow dark:bg-zinc-700" : "text-zinc-500"}`}>Bulk workspace</button>
+          <button onClick={() => setActiveView("scheduled")} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${activeView === "scheduled" ? "bg-white shadow dark:bg-zinc-700" : "text-zinc-500"}`}>Scheduled{scheduled?.length ? ` (${scheduled.length})` : ""}</button>
           <button onClick={() => setActiveView("history")} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${activeView === "history" ? "bg-white shadow dark:bg-zinc-700" : "text-zinc-500"}`}>History &amp; insights</button>
         </div>
       </div>
@@ -222,7 +235,9 @@ export default function SalaryIncrementsPage() {
         })}
       </section>
 
-      {activeView === "history" ? (
+      {activeView === "scheduled" ? (
+        <ScheduledIncrements rows={scheduled} error={scheduledError} canManage={access.can("apply")} onChanged={load} />
+      ) : activeView === "history" ? (
         <section className="overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800">
           <div className="border-b border-zinc-200 p-4 dark:border-zinc-800">
             <h2 className="font-bold">Past salary increments</h2>
@@ -294,7 +309,7 @@ export default function SalaryIncrementsPage() {
                       <td className="p-3 text-zinc-500">{r.campus ?? "—"}</td>
                       <td className="p-3 text-zinc-500">{r.department ?? "—"}<span className="block text-xs">{[r.segment, r.staff_category].filter(Boolean).join(" · ")}</span></td>
                       <td>{money(r.monthly_pay)}</td>
-                      <td>{r.next_due_date ?? "Missing join date"}</td>
+                      <td>{r.next_due_date ?? "Missing join date"}{r.scheduled_from && <span className="block text-xs font-semibold text-emerald-600">Increase scheduled from {fmtDate(r.scheduled_from)}</span>}</td>
                       <td className={`font-semibold ${r.months_remaining != null && r.months_remaining <= 0 ? "text-rose-600" : "text-zinc-600"}`}>{r.months_remaining == null ? "—" : r.months_remaining <= 0 ? `${Math.abs(r.months_remaining)} mo overdue` : `${r.months_remaining} mo`}</td>
                       <td>{r.cycle_months} mo</td>
                     </tr>
@@ -330,13 +345,16 @@ export default function SalaryIncrementsPage() {
             <section className="sticky bottom-4 rounded-2xl bg-zinc-900 p-4 text-white shadow-xl">
               <div className="flex flex-wrap items-end gap-3">
                 <strong>{selected.length} selected</strong>
-                <select className={`${input} text-zinc-900`} value={mode} onChange={(e) => setMode(e.target.value as SalaryIncrementMode)}>
+                <label className="text-xs font-semibold">Method
+                <select className={`${input} mt-1 block text-zinc-900`} value={mode} onChange={(e) => setMode(e.target.value as SalaryIncrementMode)}>
                   <option value="PERCENTAGE">Percentage (%)</option>
                   <option value="FIXED_AMOUNT">Fixed PKR amount</option>
-                </select>
-                <input className={`${input} w-32 text-zinc-900`} type="number" min="0.01" placeholder={mode === "PERCENTAGE" ? "e.g. 10" : "e.g. 5000"} value={value} onChange={(e) => setValue(e.target.value)} />
-                <input className={`${input} text-zinc-900`} type="date" value={effective} onChange={(e) => setEffective(e.target.value)} />
-                <input className={`${input} w-48 text-zinc-900`} placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+                </select></label>
+                <label className="text-xs font-semibold">{mode === "PERCENTAGE" ? "Increase (%)" : "Increase (PKR per month)"}
+                <input className={`${input} mt-1 block w-32 text-zinc-900`} type="number" min="0.01" placeholder={mode === "PERCENTAGE" ? "e.g. 10" : "e.g. 5000"} value={value} onChange={(e) => setValue(e.target.value)} /></label>
+                <IncrementStart id="bulk-start" value={effective} onChange={setEffective} inputClass={`${input} text-zinc-900`} noteClass="text-xs text-zinc-300" />
+                <label className="text-xs font-semibold">Notes (optional)
+                <input className={`${input} mt-1 block w-48 text-zinc-900`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
                 <button onClick={showPreview} disabled={saving} className="h-10 rounded-xl bg-amber-400 px-4 text-sm font-bold text-zinc-900">Preview increase</button>
                 <button onClick={() => setSelected([])} className="p-2"><X /></button>
               </div>
@@ -352,6 +370,7 @@ export default function SalaryIncrementsPage() {
               <div>
                 <h2 className="text-lg font-bold">Confirm salary increments</h2>
                 <p className="text-sm text-zinc-500">New monthly and full 12-month salary are shown before payroll is changed.</p>
+                <p className="mt-1 text-sm font-semibold">{startsLater ? `Starts on ${fmtDate(effective)}. Salaries stay as they are until then.` : "Starts now. Salaries change as soon as you confirm."}</p>
               </div>
               <button onClick={() => setPreview(null)}><X /></button>
             </div>
@@ -374,7 +393,7 @@ export default function SalaryIncrementsPage() {
             <div className="mt-4 flex items-center justify-between">
               <span className="text-sm text-zinc-500">Total monthly increase: {money(previewTotal)}</span>
               {access.can("apply") && (
-                <button onClick={apply} disabled={saving || preview.every((r) => r.error)} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">{saving ? "Applying…" : "Confirm and apply"}</button>
+                <button onClick={apply} disabled={saving || preview.every((r) => r.error)} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">{saving ? "Saving…" : startsLater ? "Confirm and schedule" : "Confirm and apply"}</button>
               )}
             </div>
           </section>
