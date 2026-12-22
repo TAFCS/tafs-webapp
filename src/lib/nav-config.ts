@@ -1,5 +1,5 @@
 import {
-    Award, ChartNoAxesCombined,
+    Award, ChartNoAxesCombined, GraduationCap, BookOpenCheck,
     Users, UserPlus, ArrowLeftRight, UserCircle, Banknote, BadgePercent,
     Settings, Landmark, UserCog, ShieldCheck, LandPlot, BookOpen,
     LayoutGrid, TrendingUp, UserCheck, Contact, Tags, CalendarDays,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
+import { EXAMS_TILE, SUBJECTS_TILE, holdsAction } from "./exam-access";
 import { studentReportTabs } from "./student-report-tabs";
 import type { StaffUser } from "@/store/slices/authSlice";
 
@@ -235,6 +236,31 @@ const studentReports: NavItem = {
     description: "Strength, admissions, withdrawals, special categories, attendance and documents",
 };
 
+// Navigation shortcuts inherit their existing tile and action. They are never
+// separately grantable, so moving a page cannot silently grant new rights.
+const academicOwners: Record<string, { tile: string; action: string }> = {
+    "academics.student_subjects": { tile: SUBJECTS_TILE, action: "view" },
+    "academics.teacher_subjects": { tile: SUBJECTS_TILE, action: "view" },
+    "academics.marks": { tile: EXAMS_TILE, action: "marks.check" },
+    "academics.results": { tile: EXAMS_TILE, action: "results.view" },
+};
+
+const academics: NavModule = {
+    id: "academics", name: "Academics", icon: GraduationCap,
+    description: "Subjects, teaching assignments, exams, marks and results.",
+    color: "text-brand", bg: "bg-brand-tint", border: "border-line",
+    permissions: ["academic.subjects.view", "academic.exams.view", "hr.timetable.view", "hr.timetable.manage"],
+    items: [
+        { id: EXAMS_TILE, group: "Assessment", name: "Exams", description: "Class exams, papers and timetables", href: "/exams", icon: NotebookPen, permission: "academic.exams.view" },
+        { id: "academics.marks", group: "Assessment", name: "Marks", description: "Exam assignments and marks entry", href: "/exams/marks", icon: ClipboardPen },
+        { id: "academics.results", group: "Assessment", name: "Results", description: "Final marks by student and paper", href: "/exams/results", icon: BookOpenCheck },
+        { id: SUBJECTS_TILE, group: "Subjects and teaching", name: "Subjects", description: "Catalogue and class subject trees", href: "/subjects", icon: ListTree, permission: "academic.subjects.view" },
+        { id: "academics.student_subjects", group: "Subjects and teaching", name: "Student Subjects", description: "Electives and enrolment by student", href: "/subjects/students", icon: Users },
+        { id: "academics.teacher_subjects", group: "Subjects and teaching", name: "Teacher Subjects", description: "Who teaches each subject and section", href: "/subjects/teachers", icon: UserCheck },
+        { id: "attendance.teaching_groups", group: "Subjects and teaching", name: "Teaching Groups", description: "Subject groups and their students", href: "/hr/teaching-groups", icon: BookOpen, permissions: ["hr.timetable.view", "hr.timetable.manage"] },
+    ],
+};
+
 export const NAV_MODULES: NavModule[] = [
     {
         id: "student",
@@ -267,6 +293,7 @@ export const NAV_MODULES: NavModule[] = [
             { id: "student.house_balancer", name: "House Balancer", description: "Random evenly balanced house redistribution", href: "/house-balancer", icon: Shuffle, permission: "academic.campuses.view" },
         ],
     },
+    academics,
     {
         id: "finance",
         name: "Finance",
@@ -371,7 +398,6 @@ export const NAV_MODULES: NavModule[] = [
             { id: "attendance.non_enrolled_check_ins", group: "Students", name: "Not Enrolled Check-ins", description: "Students who left, were expelled or graduated but still scan in on a biometric device", href: "/attendance/non-enrolled-check-ins", icon: UserX, permission: "attendance.non_enrolled_check_ins.view" },
             { id: "attendance.alevel_roll_call", group: "Students", name: "A-Level Roll Call", description: "A-level section marking", href: "/hr/roll-call", icon: ClipboardList, permissions: ["attendance.student.rollcall.mark", "attendance.student.rollcall.view"] },
             { id: "attendance.timetables", group: "Scheduling", name: "Timetables", description: "Weekly schedules and O/A-Level makeup reschedules", href: "/hr/timetables", icon: CalendarDays, permissions: ["hr.timetable.view", "hr.timetable.manage"] },
-            { id: "attendance.teaching_groups", group: "Scheduling", name: "Teaching Groups", description: "Subject classes and student subject enrollment", href: "/hr/teaching-groups", icon: BookOpen, permissions: ["hr.timetable.view", "hr.timetable.manage"] },
             { id: "attendance.saturday_schedules", group: "Scheduling", name: "Saturday Schedules", description: "Mandatory teacher Saturdays", href: "/hr/saturday-schedules", icon: CalendarDays, permission: "hr.policies.manage" },
             { id: "attendance.shift_overrides", group: "Scheduling", name: "Shift Overrides", description: "Override check-in/out time for a campus or segment on specific days", href: "/hr/shift-overrides", icon: CalendarClock, permission: "hr.policies.manage" },
             { id: "attendance.academic_calendar", group: "Scheduling", name: "Academic Calendar", description: "School year and events", href: "/hr/calendar", icon: CalendarDays, permission: "hr.policies.manage" },
@@ -397,8 +423,6 @@ export const NAV_MODULES: NavModule[] = [
             { id: "school-setup.classes", name: "Classes", description: "Grade and year configuration", href: "/classes", icon: BookOpen, permission: "academic.classes.view" },
             { id: "school-setup.sections", name: "Sections", description: "Class subdivisions", href: "/sections", icon: LayoutGrid, permission: "academic.sections.view" },
             { id: "school-setup.houses", name: "Houses", description: "House names and color assignments", href: "/houses", icon: Flag, permission: "academic.campuses.view" },
-            { id: "school-setup.subjects", name: "Subjects", description: "Subject catalogue, class subject trees per year and student electives", href: "/subjects", icon: ListTree, permission: "academic.subjects.view" },
-            { id: "school-setup.exams", name: "Exams", description: "Exam runs per class on the subject trees: subjects, marks and paper dates", href: "/exams", icon: NotebookPen, permission: "academic.exams.view" },
             { id: "school-setup.segments", name: "Segments", description: "Wings that group classes and staff", href: "/segments", icon: Layers, permission: "academic.classes.view" },
             { id: "school-setup.special_categories", name: "Special Categories", description: "Fee Endowment, Complementary and other student categories", href: "/special-categories", icon: Award, permission: "academic.classes.view" },
             { id: "school-setup.section_allocation", name: "Section Allocation Rules", description: "Capacity and gender limits per campus/class/section", href: "/campuses/allocation-rules", icon: SlidersHorizontal, permission: "academic.campuses.view" },
@@ -459,16 +483,36 @@ export function catalogTileToNavItem(tile: AccessCatalogTile): NavItem {
  * The catalog as the grant pickers (People & Access, Access Packs) should show
  * it: without super-admin-only tiles, which the backend refuses to grant.
  */
+function withAcademics(catalog: AccessCatalog) {
+    // Keep the original grant IDs and support both the old catalog and new grouping.
+    const moved = new Set([SUBJECTS_TILE, EXAMS_TILE, "attendance.teaching_groups"]);
+    const academicTiles = catalog.modules.flatMap(m => m.tiles)
+        .filter(t => moved.has(t.id))
+        .map(t => ({
+            ...t, module: academics.id, group: null,
+            actions: t.id === EXAMS_TILE ? t.actions?.filter(a => a.id !== "marks.assign") : t.actions,
+        }));
+    const modules = catalog.modules.map(m => ({ ...m, tiles: m.tiles.filter(t => !moved.has(t.id)) }));
+    const existing = modules.find(m => m.id === academics.id);
+    if (existing) existing.tiles.push(...academicTiles);
+    else if (academicTiles.length) modules.push({ id: academics.id, tiles: academicTiles });
+    return modules;
+}
+
 export function grantableCatalogModules(catalog: AccessCatalog | null | undefined): AccessCatalog["modules"] {
-    return (catalog?.modules ?? []).map((m) => ({ ...m, tiles: m.tiles.filter((t) => !t.super_admin_only) }));
+    return (catalog ? withAcademics(catalog) : []).map((m) => ({ ...m, tiles: m.tiles.filter((t) => !t.super_admin_only) }));
 }
 
 /** Overlay live catalog tiles onto module metadata. Falls back to checked-in items. */
 export function mergeNavModules(catalog: AccessCatalog | null | undefined): NavModule[] {
     if (!catalog?.modules?.length) return NAV_MODULES;
-    const tilesByModule = new Map(catalog.modules.map((m) => [m.id, m.tiles]));
+    const tilesByModule = new Map(withAcademics(catalog).map((m) => [m.id, m.tiles]));
     return NAV_MODULES.map((mod) => {
         const tiles = tilesByModule.get(mod.id);
+        if (mod.id === academics.id) {
+            const present = new Set(tiles?.map(t => t.id));
+            return { ...mod, items: mod.items.filter(item => present.has(academicOwners[item.id!]?.tile ?? item.id!)) };
+        }
         const items = (tiles ?? []).map(catalogTileToNavItem);
         // The catalog contains grants. Like a folder, the reports tile groups
         // those grants for navigation only, never for the grant pickers.
@@ -485,6 +529,9 @@ export function isTileVisible(
     tileIdSet?: Set<string>,
 ): boolean {
     if (!user) return false;
+    const owner = item.id && academicOwners[item.id];
+    if (owner) return holdsAction(user, owner.tile, "view") && holdsAction(user, owner.tile, owner.action);
+    if (item.id === EXAMS_TILE) return holdsAction(user, EXAMS_TILE, "view");
     if (item.id === studentReports.id) return studentReportTabs(user).length > 0;
     // Developer Settings stays super-admin-only. ZK Device Logs used to be here too,
     // which hid it from anyone a super admin delegated the tile to; it now follows
