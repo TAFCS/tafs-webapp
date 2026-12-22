@@ -1,17 +1,17 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import {
-  ShieldCheck, Search, Check, Plus, Trash2, X, Lock, ChevronDown, Smartphone,
-} from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { ChevronDown, Lock, Plus, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { toast } from "react-hot-toast";
+import { Button, Checkbox, cx, EmptyState, Field, IconButton, inputCls, Modal, PageHeader, Panel, pillCls, SearchPill, StatusPill } from "@/components/ui";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
-import { grantableCatalogModules, tileLabelInModule } from "@/lib/nav-config";
-import { useAppSelector } from "@/store/hooks";
 import { useAccessPacksAccess } from "@/hooks/use-access-packs-access";
+import { useBackGuard } from "@/hooks/use-back-guard";
 import { usePeopleAccess } from "@/hooks/use-people-access";
+import { grantableCatalogModules, tileLabelInModule } from "@/lib/nav-config";
+import { extractApiErrorMessage } from "@/lib/section-allocation";
+import { useAppSelector } from "@/store/hooks";
 
 type StaffRole = "SUPER_ADMIN" | "CAMPUS_ADMIN" | "PRINCIPAL" | "FINANCE_CLERK" | "RECEPTIONIST" | "TEACHER" | "STAFF_EDITOR" | "GENERAL_RESPONDENT" | "EMPLOYEE";
 
@@ -44,9 +44,12 @@ const ROLE_LABELS: Record<StaffRole, string> = {
   EMPLOYEE: "Employee",
 };
 
+const NO_MANAGE = "You do not have permission to manage access packs";
+const confirmLeave = () => window.confirm("Discard unsaved changes to this pack?");
+const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((v) => b.has(v));
+
 export default function AccessPacksPage() {
   const caller = useAppSelector((s) => s.auth.user);
-  const isSuperAdmin = caller?.role === "SUPER_ADMIN";
   // `manage` lets someone change packs, but only with tiles and sub-permissions
   // they hold themselves, and never a pack assigned to them (the API says so).
   const { canManage: canManagePacks } = useAccessPacksAccess();
@@ -57,6 +60,8 @@ export default function AccessPacksPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [draftName, setDraftName] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
@@ -64,51 +69,74 @@ export default function AccessPacksPage() {
   /** `tileId#actionId` for each non-default sub-permission the pack confers. */
   const [draftActionKeys, setDraftActionKeys] = useState<Set<string>>(new Set());
   const [creating, setCreating] = useState(false);
-
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [advancedRole, setAdvancedRole] = useState<StaffRole>("FINANCE_CLERK");
-  const [allPermissions, setAllPermissions] = useState<PermissionEntry[]>([]);
-  const [rolePermIds, setRolePermIds] = useState<Set<number>>(new Set());
-  const [updatingId, setUpdatingId] = useState<number | null>(null);
 
-  const loadPacks = async () => {
-    setLoading(true);
+  const loadPacks = useCallback(async () => {
     try {
       const { data } = await api.get("/v1/access/packs");
       setPacks(data.data || []);
-    } catch {
-      toast.error("Failed to load access packs");
+    } catch (error) {
+      toast.error(extractApiErrorMessage(error, "Failed to load access packs"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { void loadPacks(); }, []);
+  useEffect(() => { void loadPacks(); }, [loadPacks]);
 
   // Packs carry Staff App tabs only; web tiles are granted per person in
   // People & Access (TAFSD-374), so only the Staff App section is offered.
-  const catalogModules = grantableCatalogModules(catalog).filter((m) => m.tiles.some((t) => t.surface === "staff_app"));
-  const appTileIds = new Set(catalogModules.flatMap((m) => m.tiles.filter((t) => t.surface === "staff_app").map((t) => t.id)));
+  const catalogModules = useMemo(
+    () => grantableCatalogModules(catalog)
+      .map((m) => ({ ...m, tiles: m.tiles.filter((t) => t.surface === "staff_app") }))
+      .filter((m) => m.tiles.length > 0),
+    [catalog],
+  );
+  const appTileIds = useMemo(() => new Set(catalogModules.flatMap((m) => m.tiles.map((t) => t.id))), [catalogModules]);
+  const catalogReady = appTileIds.size > 0;
+
+  /**
+   * What a pack really gives. Web tiles left in an old pack give nothing, so
+   * they are neither counted nor ticked, and the next save clears them out.
+   */
+  const usable = (pack: AccessPack) => ({
+    tiles: new Set(pack.tiles.map((t) => t.tile_id).filter((id) => appTileIds.has(id))),
+    actions: new Set((pack.tileActions ?? []).filter((a) => appTileIds.has(a.tileId)).map((a) => `${a.tileId}#${a.actionId}`)),
+  });
 
   const selected = packs.find((p) => p.id === selectedId) ?? null;
+  const editing = creating || selected != null;
 
   useEffect(() => {
     if (!selected) return;
+    const has = usable(selected);
     setDraftName(selected.name);
     setDraftDescription(selected.description ?? "");
-    // Web tiles left in an old pack give nothing; dropping them from the draft
-    // means the next save clears them out.
-    // (Until the catalog has loaded nothing is known to be web, so keep all.)
-    const keep = (id: string) => appTileIds.size === 0 || appTileIds.has(id);
-    setDraftTileIds(new Set(selected.tiles.map((t) => t.tile_id).filter(keep)));
-    setDraftActionKeys(new Set(
-      (selected.tileActions ?? []).filter((a) => keep(a.tileId)).map((a) => `${a.tileId}#${a.actionId}`),
-    ));
-    setCreating(false);
+    setDraftTileIds(has.tiles);
+    setDraftActionKeys(has.actions);
+    // Reload the draft when another pack is opened or the tiles arrive, not on every list refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, appTileIds.size]);
+  }, [selectedId, catalogReady]);
+
+  const dirty = (() => {
+    if (saving || !canManagePacks || !editing) return false;
+    if (creating) return !!draftName.trim() || !!draftDescription.trim() || draftTileIds.size > 0;
+    if (!selected || !catalogReady) return false;
+    const has = usable(selected);
+    return draftName.trim() !== selected.name || draftDescription.trim() !== (selected.description ?? "")
+      || !sameSet(draftTileIds, has.tiles) || !sameSet(draftActionKeys, has.actions);
+  })();
+  useBackGuard(dirty ? confirmLeave : null);
+
+  const openPack = (id: string) => {
+    if (id === selectedId && !creating) return;
+    if (dirty && !confirmLeave()) return;
+    setCreating(false);
+    setSelectedId(id);
+  };
 
   const startCreate = () => {
+    if (dirty && !confirmLeave()) return;
     setSelectedId(null);
     setCreating(true);
     setDraftName("");
@@ -126,7 +154,8 @@ export default function AccessPacksPage() {
     try {
       const payload = {
         name: draftName.trim(),
-        description: draftDescription.trim() || undefined,
+        // Sent even when empty: leaving it out would keep the old description.
+        description: draftDescription.trim(),
         tileIds: [...draftTileIds],
         // Only for tiles still in the pack: an action on a tile the pack does
         // not carry would resolve to nothing anyway.
@@ -141,15 +170,15 @@ export default function AccessPacksPage() {
         const { data } = await api.post("/v1/access/packs", payload);
         toast.success("Pack created");
         await loadPacks();
-        setSelectedId(data.data.id);
         setCreating(false);
+        setSelectedId(data.data.id);
       } else {
         await api.put(`/v1/access/packs/${selected.id}`, payload);
         toast.success("Pack saved");
         await loadPacks();
       }
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to save pack");
+    } catch (error) {
+      toast.error(extractApiErrorMessage(error, "Failed to save pack"));
     } finally {
       setSaving(false);
     }
@@ -157,290 +186,296 @@ export default function AccessPacksPage() {
 
   const deletePack = async () => {
     if (!selected || selected.is_system) return;
-    if (!confirm(`Delete pack "${selected.name}"?`)) return;
+    setDeleting(true);
     try {
       await api.delete(`/v1/access/packs/${selected.id}`);
       toast.success("Pack deleted");
+      setConfirmDelete(false);
       setSelectedId(null);
       await loadPacks();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to delete pack");
+    } catch (error) {
+      toast.error(extractApiErrorMessage(error, "Failed to delete pack"));
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const toggleAction = (key: string) => {
-    setDraftActionKeys((prev) => {
+  const flip = (set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) =>
+    set((prev) => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
-  };
 
-  const toggleTile = (id: string) => {
-    setDraftTileIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  const term = searchTerm.trim().toLowerCase();
+  const filteredModules = catalogModules
+    .map((m) => ({ ...m, tiles: m.tiles.filter((t) => t.label.toLowerCase().includes(term) || t.id.toLowerCase().includes(term)) }))
+    .filter((m) => m.tiles.length > 0);
+
+  return (
+    <div className="space-y-6 pb-10">
+      <PageHeader
+        title="Access Packs"
+        subtitle="Bundle TAFSync tiles and assign them on top of a person's role."
+        actions={
+          <Button variant="cta" onClick={startCreate} disabled={!canManagePacks} title={canManagePacks ? undefined : NO_MANAGE}>
+            <Plus className="h-4 w-4" aria-hidden /> New pack
+          </Button>
+        }
+      />
+
+      <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <Panel className="p-1.5">
+          {loading ? (
+            <p className="px-3 py-2.5 text-[13px] text-ink-3" role="status">Loading packs…</p>
+          ) : packs.length === 0 ? (
+            <p className="px-3 py-2.5 text-[13px] text-ink-3">No packs yet.</p>
+          ) : packs.map((p) => {
+            const on = selectedId === p.id && !creating;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => openPack(p.id)}
+                className={cx("block w-full rounded-lg px-3 py-2 text-left transition-colors duration-100", on ? "bg-brand-tint" : "hover:bg-sunken")}
+              >
+                <span className="flex items-center justify-between gap-2 text-[13px] font-semibold text-ink">
+                  <span className="truncate">{p.name}</span>
+                  {p.is_system && <Lock className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="System pack" />}
+                </span>
+                <span className="block text-[12px] tabular-nums text-ink-3">
+                  {catalogReady ? `${usable(p).tiles.size} tiles` : "…"}{p.is_system ? " · system" : ""}
+                </span>
+              </button>
+            );
+          })}
+        </Panel>
+
+        <Panel className="min-w-0 p-4 sm:p-5">
+          {!editing ? (
+            <EmptyState icon={ShieldCheck} title="Select a pack or create a new one." />
+          ) : (
+            <fieldset disabled={!canManagePacks || saving} className="min-w-0 space-y-5">
+              {!canManagePacks && <StatusPill icon={Lock}>Read-only. You do not have permission to change access packs.</StatusPill>}
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="w-full sm:w-56">
+                  <Field label="Pack name" htmlFor="pack-name">
+                    <input id="pack-name" maxLength={100} value={draftName} onChange={(e) => setDraftName(e.target.value)} className={inputCls} />
+                  </Field>
+                </div>
+                <div className="min-w-0 flex-1 basis-60">
+                  <Field label="Description" htmlFor="pack-description">
+                    <input id="pack-description" maxLength={255} value={draftDescription} onChange={(e) => setDraftDescription(e.target.value)} className={inputCls} />
+                  </Field>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="primary"
+                    onClick={savePack}
+                    disabled={saving || !canManagePacks || !catalogReady}
+                    title={!canManagePacks ? NO_MANAGE : !catalogReady ? "The tiles are still loading" : undefined}
+                  >
+                    {saving ? "Saving…" : "Save"}
+                  </Button>
+                  {selected && !selected.is_system && (
+                    <IconButton icon={Trash2} label="Delete pack" onClick={() => setConfirmDelete(true)} disabled={!canManagePacks} title={canManagePacks ? "Delete pack" : NO_MANAGE} />
+                  )}
+                </div>
+              </div>
+
+              <SearchPill label="Filter tiles" placeholder="Filter tiles…" value={searchTerm} onChange={setSearchTerm} />
+
+              {!catalogReady && <p className="text-[13px] text-ink-3" role="status">Loading tiles…</p>}
+              {catalogReady && filteredModules.length === 0 && <p className="text-[13px] text-ink-3">No tiles match “{searchTerm.trim()}”.</p>}
+              {filteredModules.map((mod) => (
+                <div key={mod.id}>
+                  <p className="mb-2 flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-ink">
+                    <Smartphone className="h-4 w-4 text-ink-3" aria-hidden /> TAFS Staff App
+                    <span className="font-normal text-ink-3">mobile tabs, not web pages</span>
+                  </p>
+                  <ul className="divide-y divide-line rounded-xl border border-line">
+                    {mod.tiles.map((tile) => {
+                      const on = draftTileIds.has(tile.id);
+                      const blocked = !on && !peopleAccess.canGiveTile(tile.id);
+                      // The default action comes with the tile; the rest are opt-in per pack.
+                      const extraActions = (tile.actions ?? []).filter((a) => !a.default);
+                      return (
+                        <li key={tile.id}>
+                          <label
+                            title={blocked ? "You can only add tiles you hold yourself" : undefined}
+                            className={cx("flex items-start gap-3 px-3 py-2.5", blocked || !canManagePacks ? "cursor-not-allowed" : "cursor-pointer hover:bg-sunken", blocked && "opacity-50")}
+                          >
+                            <span className="mt-0.5 flex">
+                              <Checkbox checked={on} disabled={blocked} onChange={() => flip(setDraftTileIds, tile.id)} />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-[13px] font-medium text-ink">{tileLabelInModule(tile, catalogModules.find((m) => m.id === mod.id)?.tiles ?? mod.tiles)}</span>
+                              <span className="block text-[12px] text-ink-3">{tile.description}</span>
+                            </span>
+                          </label>
+                          {on && extraActions.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pb-3 pl-10 pr-3">
+                              {extraActions.map((a) => {
+                                const actionOn = draftActionKeys.has(a.key);
+                                const actionBlocked = !actionOn && !peopleAccess.canGiveAction(tile.id, a.id);
+                                return (
+                                  <Button
+                                    key={a.key}
+                                    size="sm"
+                                    variant={actionOn ? "ink" : "secondary"}
+                                    aria-pressed={actionOn}
+                                    disabled={actionBlocked}
+                                    onClick={() => flip(setDraftActionKeys, a.key)}
+                                    title={actionBlocked ? "You can only add sub-permissions you hold yourself" : (a.description ?? undefined)}
+                                  >
+                                    {a.label}
+                                  </Button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </fieldset>
+          )}
+        </Panel>
+      </div>
+
+      {canManagePacks && (
+        <Panel>
+          <button
+            type="button"
+            aria-expanded={showAdvanced}
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-[13px] font-semibold text-ink-2 hover:text-ink sm:px-5"
+          >
+            Advanced: role defaults
+            <ChevronDown className={cx("h-4 w-4 text-ink-3", showAdvanced && "rotate-180")} aria-hidden />
+          </button>
+          {showAdvanced && <RoleDefaults callerRole={caller?.role} callerPermissions={caller?.permissions ?? []} term={term} />}
+        </Panel>
+      )}
+
+      {confirmDelete && selected && (
+        <Modal
+          title={`Delete pack "${selected.name}"?`}
+          onClose={() => { if (!deleting) setConfirmDelete(false); }}
+          width={440}
+          footer={
+            <>
+              <Button onClick={() => setConfirmDelete(false)} disabled={deleting}>Keep it</Button>
+              <Button variant="danger" onClick={deletePack} disabled={deleting}>{deleting ? "Deleting…" : "Delete pack"}</Button>
+            </>
+          }
+        >
+          <p className="text-[13px] text-ink-2">Anyone who has this pack loses the tiles it gives them.</p>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function RoleDefaults({ callerRole, callerPermissions, term }: { callerRole?: string; callerPermissions: string[]; term: string }) {
+  const isSuperAdmin = callerRole === "SUPER_ADMIN";
+  // Never the SUPER_ADMIN role or your own: the API refuses both for anyone
+  // but a super admin (TAFSD-365).
+  const roles = (Object.keys(ROLE_LABELS) as StaffRole[]).filter((r) => isSuperAdmin || (r !== "SUPER_ADMIN" && r !== callerRole));
+  const [role, setRole] = useState<StaffRole>(roles.includes("FINANCE_CLERK") ? "FINANCE_CLERK" : roles[0]);
+  const [permissions, setPermissions] = useState<PermissionEntry[] | null>(null);
+  /** The ticks, with the role they belong to, so one role never shows another's. */
+  const [held, setHeld] = useState<{ role: StaffRole; ids: Set<number> } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!showAdvanced) return;
-    api.get("/v1/users/permissions/all").then(({ data }) => setAllPermissions(data.data || [])).catch(() => undefined);
-  }, [showAdvanced]);
+    let live = true;
+    Promise.all([api.get("/v1/users/permissions/all"), api.get(`/v1/users/roles/${role}/permissions`)])
+      .then(([all, mine]) => {
+        if (!live) return;
+        setPermissions(all.data.data || []);
+        setHeld({ role, ids: new Set((mine.data.data || []).map((p: { permission_id: number }) => p.permission_id)) });
+        setFailed(false);
+      })
+      .catch((error) => {
+        if (!live) return;
+        setFailed(true);
+        toast.error(extractApiErrorMessage(error, "Could not load the role defaults"));
+      });
+    return () => { live = false; };
+  }, [role]);
 
-  useEffect(() => {
-    if (!showAdvanced) return;
-    api.get(`/v1/users/roles/${advancedRole}/permissions`).then(({ data }) => {
-      setRolePermIds(new Set((data.data || []).map((p: any) => p.permission_id)));
-    }).catch(() => undefined);
-  }, [showAdvanced, advancedRole]);
+  const ids = held?.role === role ? held.ids : null;
+  const groups = useMemo(() => {
+    const out: Record<string, PermissionEntry[]> = {};
+    for (const p of permissions ?? []) {
+      if (p.key.toLowerCase().includes(term) || p.module.toLowerCase().includes(term)) (out[p.module] ??= []).push(p);
+    }
+    return Object.entries(out);
+  }, [permissions, term]);
 
-  const groupedPermissions = useMemo(() => {
-    const filtered = allPermissions.filter((p) =>
-      p.key.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.module.toLowerCase().includes(searchTerm.toLowerCase()),
-    );
-    const groups: Record<string, PermissionEntry[]> = {};
-    filtered.forEach((p) => {
-      if (!groups[p.module]) groups[p.module] = [];
-      groups[p.module].push(p);
-    });
-    return groups;
-  }, [allPermissions, searchTerm]);
-
-  const toggleRolePerm = async (perm: PermissionEntry) => {
+  const toggle = async (perm: PermissionEntry, granted: boolean) => {
     setUpdatingId(perm.id);
-    const granted = !rolePermIds.has(perm.id);
     try {
-      await api.post("/v1/users/roles/permissions", { role: advancedRole, permission_id: perm.id, granted });
-      setRolePermIds((prev) => {
-        const next = new Set(prev);
+      await api.post("/v1/users/roles/permissions", { role, permission_id: perm.id, granted });
+      setHeld((prev) => {
+        if (prev?.role !== role) return prev;
+        const next = new Set(prev.ids);
         if (granted) next.add(perm.id);
         else next.delete(perm.id);
-        return next;
+        return { role, ids: next };
       });
-    } catch {
-      toast.error("Failed to update role default");
+    } catch (error) {
+      toast.error(extractApiErrorMessage(error, "Failed to update role default"));
     } finally {
       setUpdatingId(null);
     }
   };
 
-
-  const filteredModules = catalogModules.map((m) => ({
-    ...m,
-    tiles: m.tiles.filter((t) =>
-      t.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t.id.toLowerCase().includes(searchTerm.toLowerCase()),
-    ),
-  })).filter((m) => m.tiles.length > 0);
-
   return (
-    <div className="pb-20 max-w-full">
-      <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <h1 className="text-3xl font-black tracking-tight text-zinc-900 dark:text-zinc-50 flex items-center gap-3">
-            <div className="p-2.5 bg-primary/10 rounded-2xl text-primary">
-              <ShieldCheck className="h-7 w-7" />
-            </div>
-            Access Packs
-          </h1>
-          <p className="text-zinc-500 dark:text-zinc-400 mt-2 font-medium">
-            Bundle TAFSync tiles and assign them additively on top of a person&apos;s role.
-          </p>
-        </div>
-        <button onClick={startCreate} disabled={!canManagePacks} title={canManagePacks ? undefined : "You do not have permission to manage access packs"} className="h-12 px-6 bg-primary hover:bg-primary/90 text-white rounded-2xl font-bold flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-          <Plus className="h-5 w-5" /> New pack
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-        <div className="xl:col-span-3 space-y-2">
-          {loading ? (
-            <p className="text-sm text-zinc-400 px-2">Loading packs…</p>
-          ) : packs.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => { setSelectedId(p.id); setCreating(false); }}
-              className={`w-full text-left px-4 py-3 rounded-2xl border ${selectedId === p.id && !creating ? "border-primary bg-primary/5" : "border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950"}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sm">{p.name}</span>
-                {p.is_system && <Lock className="h-3.5 w-3.5 text-zinc-400" />}
-              </div>
-              <p className="text-[11px] text-zinc-400 mt-0.5">{p.tiles.length} tiles{p.is_system ? " · system" : ""}</p>
-            </button>
-          ))}
-        </div>
-
-        <div className="xl:col-span-9 bg-white dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800 rounded-3xl p-6">
-          {!creating && !selected ? (
-            <p className="text-sm text-zinc-400 font-medium">Select a pack or create a new one.</p>
-          ) : (
-            <>
-              <fieldset disabled={!canManagePacks} className="min-w-0 border-0">
-              {!canManagePacks && (
-                <p className="mb-4 text-xs font-medium text-zinc-500">
-                  Read-only. You do not have permission to change access packs.
-                </p>
-              )}
-              <div className="flex flex-wrap gap-3 mb-6">
-                <input
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  placeholder="Pack name"
-                  className="flex-1 min-w-[12rem] h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm font-bold"
-                />
-                <input
-                  value={draftDescription}
-                  onChange={(e) => setDraftDescription(e.target.value)}
-                  placeholder="Description"
-                  className="flex-[2] min-w-[12rem] h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm"
-                />
-                <button onClick={savePack} disabled={saving || !canManagePacks} className="h-11 px-5 rounded-xl bg-primary text-white font-bold disabled:opacity-60">
-                  {saving ? "Saving…" : "Save"}
-                </button>
-                {selected && !selected.is_system && (
-                  <button onClick={deletePack} disabled={!canManagePacks} className="h-11 px-4 rounded-xl border border-rose-200 text-rose-600 font-bold disabled:opacity-50 disabled:cursor-not-allowed">
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-
-              <div className="relative mb-4">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-                <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Filter tiles…" className="w-full h-10 pl-9 pr-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent text-sm" />
-              </div>
-
-              <div className="space-y-6">
-                {filteredModules.map((mod) => (
-                  <div key={mod.id}>
-                    {mod.id === "staff_app" ? (
-                      <p className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-sky-600 dark:text-sky-400 mb-2">
-                        <Smartphone className="h-3.5 w-3.5" /> TAFS Staff App
-                        <span className="normal-case tracking-normal font-semibold text-zinc-400">— mobile tabs, not web pages</span>
-                      </p>
-                    ) : (
-                      <p className="text-[11px] font-black uppercase tracking-widest text-zinc-400 mb-2">{mod.id.replace(/-/g, " ")}</p>
-                    )}
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {mod.tiles.map((tile) => {
-                        const on = draftTileIds.has(tile.id);
-                        // The default action comes with the tile; the rest are
-                        // opt-in per pack.
-                        const extraActions = (tile.actions ?? []).filter((a) => !a.default);
-                        return (
-                          <div
-                            key={tile.id}
-                            className={`rounded-xl border ${on ? "border-primary bg-primary/5" : "border-zinc-100 dark:border-zinc-800"}`}
-                          >
-                            <button
-                              type="button"
-                              disabled={!on && !peopleAccess.canGiveTile(tile.id)}
-                              title={!on && !peopleAccess.canGiveTile(tile.id) ? "You can only add tiles you hold yourself" : undefined}
-                              onClick={() => toggleTile(tile.id)}
-                              className="w-full text-left px-3 py-2.5 flex items-start gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                            >
-                              <span className={`mt-0.5 h-4 w-4 rounded flex items-center justify-center shrink-0 ${on ? "bg-primary text-white" : "bg-zinc-100 dark:bg-zinc-800 text-transparent"}`}>
-                                <Check className="h-3 w-3" />
-                              </span>
-                              <span>
-                                <span className="block text-sm font-semibold">{tileLabelInModule(tile, catalogModules.find((m) => m.id === mod.id)?.tiles ?? mod.tiles)}</span>
-                                <span className="block text-[11px] text-zinc-400">{tile.description}</span>
-                              </span>
-                            </button>
-                            {on && extraActions.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5 px-3 pb-3 pl-9">
-                                {extraActions.map((a) => {
-                                  const actionOn = draftActionKeys.has(a.key);
-                                  return (
-                                    <button
-                                      key={a.key}
-                                      type="button"
-                                      disabled={!actionOn && !peopleAccess.canGiveAction(tile.id, a.id)}
-                                      onClick={() => toggleAction(a.key)}
-                                      title={!actionOn && !peopleAccess.canGiveAction(tile.id, a.id) ? "You can only add sub-permissions you hold yourself" : (a.description ?? undefined)}
-                                      className={`disabled:opacity-30 disabled:cursor-not-allowed px-2.5 py-1 rounded-full text-[11px] font-bold border ${actionOn ? "bg-primary text-white border-primary" : "border-zinc-200 dark:border-zinc-800 text-zinc-500"}`}
-                                    >
-                                      {a.label}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              </fieldset>
-            </>
-          )}
-        </div>
-      </div>
-
-      {canManagePacks && (
-        <div className="mt-12">
-          <button onClick={() => setShowAdvanced((v) => !v)} className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-zinc-400 hover:text-zinc-700">
-            <ChevronDown className={`h-4 w-4 transition-transform ${showAdvanced ? "rotate-180" : ""}`} />
-            Advanced: role defaults
+    <div className="space-y-4 border-t border-line p-4 sm:p-5">
+      <p className="text-[13px] text-ink-2">Legacy capability matrix. Prefer access packs for new grants.</p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Role">
+        {roles.map((r) => (
+          <button key={r} type="button" aria-pressed={role === r} disabled={updatingId != null} onClick={() => setRole(r)} className={pillCls(role === r)}>
+            {ROLE_LABELS[r]}
           </button>
-          <AnimatePresence>
-            {showAdvanced && (
-              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                <div className="mt-4 p-6 rounded-3xl border border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-                  <p className="text-sm text-zinc-500 mb-4">Legacy capability matrix. Prefer access packs for new grants.</p>
-                  <div className="flex flex-wrap gap-2 mb-6">
-                    {(Object.keys(ROLE_LABELS) as StaffRole[])
-                      // Never the SUPER_ADMIN role or your own: the API refuses both
-                      // for anyone but a super admin (TAFSD-365).
-                      .filter((role) => isSuperAdmin || (role !== "SUPER_ADMIN" && role !== caller?.role))
-                      .map((role) => (
-                      <button key={role} onClick={() => setAdvancedRole(role)} className={`px-3 py-1.5 rounded-full text-xs font-bold ${advancedRole === role ? "bg-primary text-white" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"}`}>
-                        {ROLE_LABELS[role]}
-                      </button>
-                    ))}
-                  </div>
-                  {Object.entries(groupedPermissions).map(([module, perms]) => (
-                    <div key={module} className="mb-4">
-                      <p className="text-[11px] font-black uppercase tracking-widest text-zinc-400 mb-2">{module}</p>
-                      <ul className="space-y-1">
-                        {perms.map((perm) => {
-                          const on = rolePermIds.has(perm.id);
-                          return (
-                            <li key={perm.id}>
-                              <button
-                                disabled={
-                                  updatingId === perm.id ||
-                                  // You can only add a capability you hold yourself.
-                                  (!isSuperAdmin && !rolePermIds.has(perm.id) && !(caller?.permissions ?? []).includes(perm.key))
-                                }
-                                onClick={() => toggleRolePerm(perm)}
-                                className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-900"
-                              >
-                                <span>
-                                  <span className="block text-sm font-semibold">{perm.key}</span>
-                                  <span className="block text-[11px] text-zinc-400">{perm.description}</span>
-                                </span>
-                                {on ? <Check className="h-4 w-4 text-emerald-600" /> : <X className="h-4 w-4 text-zinc-300" />}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+        ))}
+      </div>
+      {!ids ? (
+        <p className="text-[13px] text-ink-3" role="status">{failed ? "Could not load this role. Refresh the page to try again." : "Loading role defaults…"}</p>
+      ) : groups.length === 0 ? (
+        <p className="text-[13px] text-ink-3">No permissions match the tile filter.</p>
+      ) : groups.map(([module, perms]) => (
+        <div key={module}>
+          <p className="mb-1.5 text-[12px] font-medium text-ink-3">{module}</p>
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {perms.map((perm) => {
+              const on = ids.has(perm.id);
+              // You can only add a capability you hold yourself.
+              const blocked = !isSuperAdmin && !on && !callerPermissions.includes(perm.key);
+              return (
+                <li key={perm.id}>
+                  <label
+                    title={blocked ? "You can only add permissions you hold yourself" : undefined}
+                    className={cx("flex items-center justify-between gap-4 px-3 py-2", blocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-sunken")}
+                  >
+                    <span className="min-w-0">
+                      <span className="block break-words text-[13px] font-medium text-ink">{perm.key}</span>
+                      <span className="block text-[12px] text-ink-3">{perm.description}</span>
+                    </span>
+                    <Checkbox checked={on} disabled={blocked || updatingId != null} onChange={(v) => toggle(perm, v)} />
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-      )}
+      ))}
     </div>
   );
 }
