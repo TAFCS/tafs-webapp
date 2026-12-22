@@ -204,7 +204,8 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
 
     // Section: Personal (Basic Info)
     const resolvedDiscipline = student.discipline || (student.student_admissions || []).find((a: any) => a.discipline?.trim())?.discipline || "";
-    const isEligibleForDiscipline = isDisciplineGroupEligible(
+    // Editable where the class has disciplines, or where one is already recorded.
+    const isEligibleForDiscipline = !!resolvedDiscipline || isDisciplineGroupEligible(
         student.class_name || student.class_description,
         student.class_code,
         student.academic_system
@@ -592,12 +593,10 @@ export function IdentityTab({ student, onReload, canEdit = false }: { student: a
                                 <p className="text-[12px] font-bold text-zinc-400 uppercase tracking-tight">Enrollment status</p>
                                 <p className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200 mt-0.5 uppercase">{student.status || "N/A"}</p>
                             </div>
-                            {isEligibleForDiscipline && (
-                                <div>
-                                    <p className="text-[12px] font-bold text-zinc-400 uppercase tracking-tight">Academic Discipline</p>
-                                    <p className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200 mt-0.5 uppercase">{resolvedDiscipline || "N/A"}</p>
-                                </div>
-                            )}
+                            <div>
+                                <p className="text-[12px] font-bold text-zinc-400 uppercase tracking-tight">Academic Discipline</p>
+                                <p className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200 mt-0.5 uppercase">{resolvedDiscipline || "N/A"}</p>
+                            </div>
                             {student.identification_marks && (
                                 <div className="col-span-2">
                                     <p className="text-[12px] font-bold text-zinc-400 uppercase tracking-tight">Identification marks</p>
