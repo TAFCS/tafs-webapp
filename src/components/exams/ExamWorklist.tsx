@@ -72,7 +72,7 @@ function RunList({ mode }: Props) {
             (r.name + " " + r.className).toLowerCase().includes(query.trim().toLowerCase()) &&
             (!classes.length || classes.includes(r.classId)) &&
             (!years.length || years.includes(r.year)) &&
-            (!admin || !assigned.length || assigned.includes(r.is_checker ? "mine" : r.checker ? "other" : "open")),
+            (!admin || !assigned.length || assigned.includes(r.is_checker || r.is_maker ? "mine" : r.checker ? "other" : "open")),
     );
     return (
         <div className="space-y-5">
@@ -83,8 +83,8 @@ function RunList({ mode }: Props) {
                     results
                         ? "Choose an exam to see finalized marks by student and paper."
                         : admin
-                          ? "Assign staff to each exam. Only the assigned checker can enter and finalize marks."
-                          : "Choose an assigned run. Use Backfill for missing scores from earlier assessments."
+                          ? "Assign staff to each exam. Makers save private drafts. Checkers enter and finalize marks."
+                          : "Choose an assigned exam. Use Backfill to enter missing marks."
                 }
                 actions={
                     <Link href="/exams" className={buttonCls()}>
@@ -148,6 +148,7 @@ function RunList({ mode }: Props) {
                                 <div key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
                                     <div className="min-w-0 flex-1 basis-56 space-y-1">
                                         <p className="text-xs font-medium text-ink-3">
+                                            {!results && (r.is_maker || r.is_checker) && <span className="mr-2 font-semibold text-ink">{r.is_maker ? "Maker · Drafts only" : "Checker"}</span>}
                                             {r.className} · {r.year} · {r.status === "PUBLISHED" ? "Published" : "Draft"}
                                         </p>
                                         <Link
@@ -178,12 +179,12 @@ function RunList({ mode }: Props) {
                                     )}
                                     <div className="flex flex-wrap gap-2">
                                         {admin && <ExamStaffButton id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
-                                        {!results && access.canEnter(r.is_checker) && (
+                                        {!results && access.entryRole(r.id) && (r.is_maker || r.is_checker) && (
                                             <Link className={buttonCls("primary")} href={`/exams/runs/${r.id}/marks`}>
-                                                Enter marks
+                                                {r.is_maker ? "Enter drafts" : "Enter marks"}
                                             </Link>
                                         )}
-                                        {!results && access.canEnter(r.is_checker) && (
+                                        {!results && access.entryRole(r.id) && (r.is_maker || r.is_checker) && (
                                             <Link className={buttonCls()} href={`/exams/runs/${r.id}/marks?backfill=1`}>
                                                 Backfill
                                             </Link>

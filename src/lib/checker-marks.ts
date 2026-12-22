@@ -11,7 +11,9 @@ export type MarkRow = {
 };
 
 export type Paper = { id: number; name: string; max: number };
+export type EntryRole = "maker" | "checker";
 export type Roster = {
+    role: EntryRole;
     name: string;
     className: string;
     year: string;
@@ -51,7 +53,7 @@ export function validMark(value: string, max: number) {
 const columns = ["C.C. #", "G.R. #", "Student", "Campus", "Section", "Mark", "Revision"];
 // Templates downloaded before the G.R. # column was added must still upload.
 const oldColumns = ["CC", "Student", "Campus", "Section", "Mark", "Revision"];
-const key = (id: number, paper: Paper) => `TAFS-${id}-${paper.id}-${paper.max}`;
+const key = (id: number, paper: Paper, role: EntryRole) => `${role === "maker" ? "MAKER-" : ""}TAFS-${id}-${paper.id}-${paper.max}`;
 
 export async function workbook(id: number, roster: Roster, rows: MarkRow[]) {
     const { Workbook } = (await import("exceljs")).default;
@@ -59,8 +61,8 @@ export async function workbook(id: number, roster: Roster, rows: MarkRow[]) {
     const sheet = book.addWorksheet("Marks", { views: [{ state: "frozen", ySplit: 4 }] });
     const paper = roster.paper!;
     [14, 16, 38, 24, 18, 16, 14].forEach((width, i) => { sheet.getColumn(i + 1).width = width; });
-    const title = [`${roster.name} · ${roster.className} · ${roster.year} · ${paper.name}`,
-        `Enter 0 to ${paper.max} or AB for absent. Leave blank to skip. Edit only the Mark column.`, key(id, paper)];
+    const title = [`${roster.role === "maker" ? "Maker draft · " : ""}${roster.name} · ${roster.className} · ${roster.year} · ${paper.name}`,
+        `Enter 0 to ${paper.max} or AB for absent. Leave blank to skip. Edit only the Mark column.`, key(id, paper, roster.role)];
     title.forEach((line, i) => {
         sheet.mergeCells(i + 1, 1, i + 1, columns.length);
         const cell = sheet.getCell(i + 1, 1);
@@ -84,14 +86,14 @@ export async function workbook(id: number, roster: Roster, rows: MarkRow[]) {
     return book.xlsx.writeBuffer();
 }
 
-export async function importMarks(file: ArrayBuffer, id: number, paper: Paper, rows: MarkRow[]) {
+export async function importMarks(file: ArrayBuffer, id: number, paper: Paper, rows: MarkRow[], role: EntryRole = "checker") {
     const { Workbook } = (await import("exceljs")).default;
     const book = new Workbook();
     await book.xlsx.load(file);
     const sheet = book.getWorksheet("Marks");
     const layout = [columns, oldColumns].find(list => list.every((h, i) => sheet?.getCell(4, i + 1).value === h));
-    if (!sheet || !layout || book.worksheets.length !== 1 || sheet.getCell("A3").value !== key(id, paper)) {
-        throw new Error("Use the template for this exam, paper and maximum.");
+    if (!sheet || !layout || book.worksheets.length !== 1 || sheet.getCell("A3").value !== key(id, paper, role)) {
+        throw new Error("Use the template for your role, exam, paper and maximum.");
     }
     const at = (header: string) => layout.indexOf(header) + 1;
     const roster = new Map(rows.map(r => [r.cc, r]));

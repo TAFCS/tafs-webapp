@@ -1,4 +1,4 @@
-import type { Roster } from "./checker-marks";
+import type { EntryRole, Roster } from "./checker-marks";
 import api from "./api";
 
 /**
@@ -35,6 +35,7 @@ export type AcademicRun = {
     year: string;
     classId: number;
     className: string;
+    is_maker: boolean;
     is_checker: boolean;
     maker?: { full_name: string; username: string } | null;
     checker?: { full_name: string; username: string } | null;
@@ -49,7 +50,7 @@ export type FinalMarks = {
 export type StaffAssignment = { makerId: string | null; checkerId: string | null; revision: number };
 export type StaffChoices = {
     assignment: StaffAssignment;
-    options: { id: string; name: string; username: string; canCheck: boolean; canGrant?: boolean }[];
+    options: { id: string; name: string; username: string; canMake: boolean; canGrantMaker: boolean; canCheck: boolean; canGrant?: boolean }[];
 };
 
 export interface RunSummary {
@@ -194,16 +195,18 @@ export interface SoeImportResult {
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 const campusParam = (campusId?: number | null) => (campusId ? { campus_id: campusId } : {});
 
+const sheetPath = (id: number, role: EntryRole) => `/v1/exam-runs/${id}/${role === "maker" ? "maker-drafts" : "marks"}`;
+
 export const examRunsService = {
     juniorDraft: async (id: number, body: { cc: number; unitId?: number }) =>
         (await api.post<Blob>(`/v1/exam-runs/${id}/results/junior-draft`, body, { responseType: "blob" })).data,
     worklist: (mode: "marking" | "results") => data<AcademicRun[]>(api.get("/v1/exam-runs/" + mode)),
     results: (id: number, q: string) => data<FinalMarks>(api.get(`/v1/exam-runs/${id}/results`, { params: { q: q || undefined } })),
     staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
-    setStaff: (id: number, assignment: StaffAssignment & { grantCheckerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
-    marks: (id: number, node?: number) => data<Roster>(api.get(`/v1/exam-runs/${id}/marks`, { params: { node } })),
-    saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; backfill?: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
-        data<{ saved: number }>(api.put(`/v1/exam-runs/${id}/marks`, body)),
+    setStaff: (id: number, assignment: StaffAssignment & { grantCheckerAccess?: boolean; grantMakerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
+    marks: (id: number, role: EntryRole, node?: number) => data<Roster>(api.get(sheetPath(id, role), { params: { node } })),
+    saveMarks: (id: number, role: EntryRole, body: { nodeId: number; max: number; finalize: boolean; backfill?: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
+        data<{ saved: number }>(api.put(sheetPath(id, role), body)),
     overview: (year?: string) => data<ExamOverview>(api.get("/v1/exam-runs/overview", { params: year ? { year } : {} })),
     treeRuns: (treeId: number) => data<TreeRuns>(api.get(`/v1/exam-runs/trees/${treeId}`)),
     create: (tree_id: number, name: string) => data<RunDetail>(api.post("/v1/exam-runs", { tree_id, name })),

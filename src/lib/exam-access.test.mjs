@@ -10,17 +10,30 @@ test("Even full Exams access or a retired assignment grant cannot assign staff",
     for (const key of ["*", "marks.assign"]) assert.equal(examAccess(viewer("view", key), false).can("marks.assign"), false);
     const admin = examAccess({ role: "SUPER_ADMIN" }, false);
     assert.equal(admin.can("marks.assign"), true);
-    assert.equal(admin.canEnter(false), false);
-    assert.equal(admin.canEnter(true), true);
+    assert.equal(admin.canOpen("/exams/marks"), true);
+    assert.equal(admin.canOpen("/exams/runs/8/marks"), false);
 });
 
-test("Entry requires a named checker and live tile, view and checker grants", () => {
-    for (const user of [null, viewer("view"), viewer("marks.check"), { ...viewer("*"), effectiveTileIds: [] }]) {
-        assert.equal(examAccess(user, false).canEnter(true), false);
+const assigned = (user, maker = [], checker = []) => ({ ...user, examAssignments: { maker, checker } });
+
+test("Only assigned staff with current access can open Marks and each individual sheet", () => {
+    for (const user of [null, viewer("*"), viewer("view", "marks.check"), assigned(viewer("view"), [], [8]),
+        assigned(viewer("marks.check"), [8]), assigned({ ...viewer("*"), effectiveTileIds: [] }, [8])]) {
+        const access = examAccess(user, false);
+        assert.equal(access.canOpen("/exams/marks"), false);
+        assert.equal(access.canOpen("/exams/runs/8/marks"), false);
     }
-    const checker = examAccess(viewer("view", "marks.check"), true);
-    assert.equal(checker.canEnter(true), true);
-    assert.equal(checker.canEnter(false), false);
+    const maker = examAccess(assigned(viewer("view"), [7]), true);
+    assert.equal(maker.canOpen("/exams/marks/"), true);
+    assert.equal(maker.entryRole(7), "maker");
+    assert.equal(maker.canOpen("/exams/runs/7/marks"), true);
+    assert.equal(maker.canOpen("/exams/runs/7/results"), false);
+    assert.equal(maker.can("marks.check"), false);
+    const mixed = examAccess(assigned(viewer("view", "marks.check"), [7], [8]), true);
+    assert.equal(mixed.entryRole(7), "maker");
+    assert.equal(mixed.entryRole(8), "checker");
+    assert.equal(mixed.entryRole(9), null);
+    assert.equal(mixed.canOpen("/exams/runs/9/marks"), false);
 });
 
 test("Campus and section restrictions take precedence over setup and publishing", () => {
@@ -41,7 +54,7 @@ test("Filling subject rows requires both setup grants", () => {
 
 test("Results access does not unlock edits or roster requests, including direct links", () => {
     const results = examAccess(viewer("view", "results.view"), false);
-    const checker = examAccess(viewer("view", "marks.check"), false);
+    const checker = examAccess(assigned(viewer("view", "marks.check"), [], [8]), false);
     for (const route of ["/exams/results", "/exams/runs/8/results/"]) {
         assert.equal(results.canOpen(route), true);
         assert.equal(checker.canOpen(route), false);
@@ -50,7 +63,7 @@ test("Results access does not unlock edits or roster requests, including direct 
         assert.equal(results.canOpen(route), false);
         assert.equal(checker.canOpen(route), true);
     }
-    assert.equal(results.canEnter(true), false);
+    assert.equal(results.entryRole(8), null);
 });
 
 test("Opening an import directly requires run setup across the whole class", () => {

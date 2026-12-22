@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { UserRoundCog } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, FieldLabel, inputCls, Modal, Select } from "@/components/ui";
+import { useAppDispatch } from "@/store/hooks";
+import { updateOwnExamAssignment } from "@/store/slices/authSlice";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import { examErrMsg, examRunsService, type StaffAssignment, type StaffChoices } from "@/lib/exam-runs.service";
 
@@ -25,6 +27,7 @@ export function ExamStaffButton(props: Props) {
 }
 
 function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => void }) {
+    const dispatch = useAppDispatch();
     const [data, setData] = useState<StaffChoices>();
     const [draft, setDraft] = useState<StaffAssignment>();
     const [error, setError] = useState("");
@@ -48,22 +51,29 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
         };
     }, [id, reload]);
 
+    const maker = data?.options.find((u) => u.id === draft?.makerId);
+    const grantMaker = maker?.canGrantMaker === true && !maker.canMake;
     const checker = data?.options.find((u) => u.id === draft?.checkerId);
     const grant = checker?.canGrant === true && !checker.canCheck;
     const unavailable =
         draft &&
         data &&
-        ((draft.makerId && !data.options.some((u) => u.id === draft.makerId)) ||
+        ((draft.makerId && !maker?.canMake && !grantMaker) ||
             (draft.checkerId && !checker?.canCheck && !grant));
     const changed = draft && data && (draft.makerId !== data.assignment.makerId || draft.checkerId !== data.assignment.checkerId);
-    const canSave = draft && (changed || grant) && !busy && !unavailable && !(draft.makerId && draft.makerId === draft.checkerId);
+    const canSave = draft && (changed || grant || grantMaker) && !busy && !unavailable && !(draft.makerId && draft.makerId === draft.checkerId);
 
     async function save() {
         if (!canSave || !draft) return;
         setBusy(true);
         try {
             const { makerId, checkerId, revision } = draft;
-            await examRunsService.setStaff(id, { makerId, checkerId, revision, ...(grant && { grantCheckerAccess: true }) });
+            const { assignment } = await examRunsService.setStaff(id, {
+                makerId, checkerId, revision,
+                ...(grant && { grantCheckerAccess: true }),
+                ...(grantMaker && { grantMakerAccess: true }),
+            });
+            dispatch(updateOwnExamAssignment({ id, ...assignment }));
             toast.success("Exam staff saved.");
             onSaved();
             close();
@@ -88,7 +98,7 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
                         Cancel
                     </Button>
                     <Button variant="primary" disabled={!canSave || !!error} onClick={save}>
-                        {busy ? "Saving…" : grant ? "Grant access and assign" : "Save assignment"}
+                        {busy ? "Saving…" : grant || grantMaker ? "Grant access and assign" : "Save assignment"}
                     </Button>
                 </>
             }
@@ -113,8 +123,8 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
                 {draft && data && (
                     <>
                         <p>
-                            Only the named checker can enter, upload and finalize marks within their student scope. A maker is
-                            optional and cannot enter marks yet.
+                            Makers save private drafts. Checkers enter marks separately and can finalize them.
+                            Each person sees only students within their scope.
                         </p>
                         <StaffPicker
                             role="Checker"
@@ -138,12 +148,17 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
                             disabled={busy}
                             change={(makerId) => setDraft({ ...draft, makerId })}
                         />
+                        {grantMaker && (
+                            <p role="status" className="rounded-lg bg-brand-tint p-3 text-ink">
+                                {maker.name} will get Exams view access and can save drafts for assigned exams within their scope.
+                            </p>
+                        )}
                         {unavailable && (
                             <p role="alert" className="text-warn">
                                 An assignee is no longer eligible. Choose a replacement or clear the assignment.
                             </p>
                         )}
-                        {!draft.checkerId && <p className="text-warn">Marks entry stays closed without a checker.</p>}
+                        {!draft.checkerId && <p className="text-warn">Assign a checker to enable finalization.</p>}
                         {draft.checkerId !== data.assignment.checkerId && data.assignment.checkerId && (
                             <p className="text-warn">
                                 The previous checker will lose entry access. Saved drafts and final marks will remain.
@@ -175,13 +190,13 @@ function StaffPicker({
     const search = query.trim().toLowerCase();
     const matches = options.filter((u) => (u.name + " " + u.username).toLowerCase().includes(search));
     type Person = StaffChoices["options"][number];
-    const restricted = (u: Person) => role === "Checker" && !u.canCheck && !u.canGrant;
+    const restricted = (u: Person) => role === "Checker" ? !u.canCheck && !u.canGrant : !u.canMake && !u.canGrantMaker;
     const note = (u: Person) =>
         u.id === other
             ? " · Already assigned"
             : restricted(u)
               ? " · Review in People & Access"
-              : role === "Checker" && !u.canCheck
+              : (role === "Checker" ? !u.canCheck : !u.canMake)
                 ? " · Needs access"
                 : "";
     const choose = (v: string) => {

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
-import { EXAMS_TILE, SUBJECTS_TILE, holdsAction } from "./exam-access";
+import { EXAMS_TILE, SUBJECTS_TILE, examAccess, holdsAction } from "./exam-access";
 import { studentReportTabs } from "./student-report-tabs";
 import type { StaffUser } from "@/store/slices/authSlice";
 
@@ -524,11 +524,12 @@ export function mergeNavModules(catalog: AccessCatalog | null | undefined): NavM
 }
 
 export function isTileVisible(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments"> | null | undefined,
     item: NavItem,
     tileIdSet?: Set<string>,
 ): boolean {
     if (!user) return false;
+    if (item.id === "academics.marks") return examAccess(user, false).canOpen("/exams/marks");
     const owner = item.id && academicOwners[item.id];
     if (owner) return holdsAction(user, owner.tile, "view") && holdsAction(user, owner.tile, owner.action);
     if (item.id === EXAMS_TILE) return holdsAction(user, EXAMS_TILE, "view");
@@ -562,7 +563,7 @@ export function isTileVisible(
 }
 
 export function visibleModulesForUser(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments"> | null | undefined,
     modules: NavModule[] = NAV_MODULES,
 ): NavModule[] {
     if (!user) return [];
@@ -602,7 +603,7 @@ export function tileIdsForPath(pathname: string, modules: NavModule[]): string[]
  * the menu; this stops the page opening when its URL is typed directly.
  */
 export function canOpenPath(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments"> | null | undefined,
     pathname: string,
     modules: NavModule[],
 ): boolean {
