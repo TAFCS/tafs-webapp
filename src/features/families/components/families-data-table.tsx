@@ -14,7 +14,9 @@ import {
     AlertCircle,
     RefreshCw,
 } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDebounce } from "@/hooks/use-debounce";
+import { STUDENT_SEARCH_PLACEHOLDER } from "@/components/students/StudentMatchReason";
 import api from "@/lib/api";
 import {
     familiesService,
@@ -59,7 +61,19 @@ export function FamiliesDataTable({
 
     // Detail modal
     const [selectedFamilyId, setSelectedFamilyId] = useState<number | null>(null);
-    const [detailFamilyId, setDetailFamilyId] = useState<number | null>(null);
+    // The open family lives in the URL (?family=ID), so a student's Guardians
+    // tab can link to it and the link can be shared.
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const detailFamilyId = Number(searchParams.get("family")) || null;
+    const setDetailFamilyId = (id: number | null) => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (id) params.set("family", String(id));
+        else params.delete("family");
+        const query = params.toString();
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    };
 
     // Aliases so the rest of the component can use concise names
     const isCreateFamilyModalOpen = isCreateOpen;
@@ -82,7 +96,11 @@ export function FamiliesDataTable({
     }, [isAssignOpen]);
 
     // ── Fetch families from API ───────────────────────────────────────────────
+    // Only the newest request may fill the list: a slow early search must not
+    // replace the results of what was typed after it.
+    const fetchSeq = React.useRef(0);
     const fetchFamilies = React.useCallback(async (currentPage: number, search: string, types: FamilyFilterType[]) => {
+        const seq = ++fetchSeq.current;
         setIsLoading(true);
         setError(null);
         try {
@@ -92,12 +110,13 @@ export function FamiliesDataTable({
                 search: search || undefined,
                 types: types.length > 0 ? types : undefined,
             });
+            if (seq !== fetchSeq.current) return;
             setFamilies(result.data);
             setMeta(result.meta);
         } catch {
-            setError("Failed to load families. Please try again.");
+            if (seq === fetchSeq.current) setError("Failed to load families. Please try again.");
         } finally {
-            setIsLoading(false);
+            if (seq === fetchSeq.current) setIsLoading(false);
         }
     }, []);
 
@@ -268,7 +287,7 @@ export function FamiliesDataTable({
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400 pointer-events-none" />
                         <input
                             type="text"
-                            placeholder="Search Household, ID, Email..."
+                            placeholder={STUDENT_SEARCH_PLACEHOLDER}
                             className="w-full h-11 pl-10 pr-10 text-sm font-semibold bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all placeholder:text-zinc-400"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}

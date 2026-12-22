@@ -4,7 +4,7 @@ import { FamiliesDataTable } from "@/features/families/components/families-data-
 import { familiesService, type FamilyStats } from "@/lib/families.service";
 import { useFamiliesAccess } from "@/hooks/use-families-access";
 import { Link as LinkIcon, Users, UserCheck, Smartphone, Play, ShieldAlert } from "lucide-react";
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { VideoDemoModal } from "@/components/VideoDemoModal";
 
 const DEFAULT_FAMILIES_DEMO_VIDEO_URL =
@@ -138,12 +138,14 @@ export default function FamiliesPage() {
                 ))}
             </div>
 
-            <FamiliesDataTable
-                isCreateOpen={isCreateFamilyModalOpen}
-                onCloseCreate={() => setIsCreateFamilyModalOpen(false)}
-                isAssignOpen={isChangeFamilyModalOpen}
-                onCloseAssign={() => setIsChangeFamilyModalOpen(false)}
-            />
+            <Suspense>
+                <FamiliesDataTable
+                    isCreateOpen={isCreateFamilyModalOpen}
+                    onCloseCreate={() => setIsCreateFamilyModalOpen(false)}
+                    isAssignOpen={isChangeFamilyModalOpen}
+                    onCloseAssign={() => setIsChangeFamilyModalOpen(false)}
+                />
+            </Suspense>
 
             <VideoDemoModal
                 isOpen={isDemoOpen}
