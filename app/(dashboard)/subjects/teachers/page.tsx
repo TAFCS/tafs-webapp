@@ -3,7 +3,7 @@
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Copy, Loader2, Plus, Search, Users, X } from "lucide-react";
+import { Copy, Loader2, Plus, Search, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { ChipMultiSelect } from "@/components/inputs/ChipMultiSelect";
 import { useSubjectsAccess } from "@/hooks/use-subjects-access";
@@ -159,9 +159,6 @@ function TeacherSubjects() {
     return (
         <div className="space-y-5 p-6">
             <div>
-                <Link href="/subjects" className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline">
-                    <ArrowLeft className="h-4 w-4" /> Subjects
-                </Link>
                 <h1 className="mt-2 text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Teacher subjects</h1>
                 <p className="mt-1 max-w-3xl text-sm text-zinc-500">
                     Who teaches which subject in each section. Add a teacher with <span className="font-semibold">+</span>, take one out with ×.

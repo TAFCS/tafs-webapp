@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Copy, Loader2, RotateCcw, Trash2, Undo2, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, CheckCircle2, Copy, Loader2, RotateCcw, Trash2, Undo2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { ExamStaffButton } from "@/components/exams/ExamStaffButton";
 import { ExamMaximumDialog } from "@/components/exams/ExamMaximumDialog";
@@ -156,9 +156,6 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
 
     return (
         <div className="space-y-5 p-6">
-            <Link href={`/exams/classes/${detail.tree.id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline">
-                <ArrowLeft className="h-4 w-4" /> {detail.tree.class.description} exams
-            </Link>
 
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>

@@ -1,9 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
-    AlertCircle, AlertTriangle, ArrowLeft, CalendarCheck,
+    AlertCircle, AlertTriangle, CalendarCheck,
     CheckCircle2, Clock, Loader2, X,
 } from "lucide-react";
 import { attendanceService, StudentTimeline, StudentTimelineSegmentType } from "@/lib/attendance.service";
@@ -77,7 +77,6 @@ export default function StudentAttendanceTimelinePage() {
 function StudentAttendanceTimelineInner() {
     const access = useStudentAttendanceAccess();
     const params = useParams<{ studentCc: string }>();
-    const router = useRouter();
     const searchParams = useSearchParams();
     const studentCc = Number(params.studentCc);
     const today = todayIso();
@@ -189,12 +188,6 @@ function StudentAttendanceTimelineInner() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <button
-                        onClick={() => router.push("/hr/student-attendance-dashboard")}
-                        className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 mb-2"
-                    >
-                        <ArrowLeft className="h-4 w-4" /> Back to Dashboard
-                    </button>
                     <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
                         <CalendarCheck className="h-6 w-6 text-primary" />
                         {timeline?.student.full_name ?? "Attendance Timeline"}

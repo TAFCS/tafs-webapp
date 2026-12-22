@@ -1,12 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import toast from "react-hot-toast";
 import {
   AlertTriangle,
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   CheckCircle2,
   Loader2,
@@ -100,12 +98,6 @@ export default function TicketRoutingPage() {
     <div className="max-w-6xl mx-auto space-y-6 pb-20">
       <div className={`${card} p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4`}>
         <div className="space-y-1">
-          <Link
-            href="/support-tickets"
-            className="inline-flex items-center gap-1 text-xs font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Support Tickets
-          </Link>
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-zinc-950 text-white rounded-2xl">
               <Route className="h-6 w-6" />

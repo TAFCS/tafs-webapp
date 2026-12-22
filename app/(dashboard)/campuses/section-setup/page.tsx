@@ -9,7 +9,7 @@ import {
     RefreshCw, 
     AlertCircle, 
     CheckCircle, 
-    ChevronLeft, 
+     
     GraduationCap, 
     LayoutGrid,
     AlertTriangle,
@@ -232,13 +232,6 @@ export default function CampusSectionSetupPage() {
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                    <Link 
-                        href="/campuses" 
-                        className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900 transition-colors font-medium"
-                    >
-                        <ChevronLeft className="h-3.5 w-3.5" />
-                        Back to Campuses
-                    </Link>
                     <h1 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Campus–Section Setup</h1>
                     <p className="text-zinc-500 dark:text-zinc-400 text-sm">
                         Declare which sections exist per class per campus branch.

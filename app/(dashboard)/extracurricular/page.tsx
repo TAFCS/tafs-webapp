@@ -4,7 +4,6 @@
 // extracurricular pages the user can open, the same way a module page does.
 
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { useAuthState } from "@/context/AuthContext";
 import { EC_FOLDER_GROUP, NAV_FOLDERS, folderItems, visibleModulesForUser } from "@/lib/nav-config";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
@@ -26,12 +25,6 @@ export default function ExtracurricularFeesPage() {
     return (
         <div className="space-y-7">
             <div>
-                <Link
-                    href={`/dashboard?module=${FOLDER.module}`}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-400 hover:text-primary transition-colors"
-                >
-                    <ArrowLeft className="h-3.5 w-3.5" /> {parent?.name ?? "Finance"}
-                </Link>
                 <div className="flex items-center gap-4 mt-3">
                     <div className={`p-3 rounded-2xl shadow-sm ${tint}`}>
                         <FOLDER.icon className="h-6 w-6" />

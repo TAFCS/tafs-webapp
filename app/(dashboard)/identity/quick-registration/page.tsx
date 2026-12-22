@@ -1,9 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 import {
-    ArrowLeft,
     User,
     Calendar,
     MapPin,
@@ -122,7 +120,6 @@ function FormField({ label, required, error, children }: { label: string; requir
 const INITIAL_GUARDIAN: GuardianInput = { name: "", relation: "Father", cnic: "", photoFile: null, photoPreview: null };
 
 export default function QuickRegistrationPage() {
-    const router = useRouter();
 
     // ── Candidate Info
     const [fullName, setFullName] = useState("");
@@ -794,14 +791,6 @@ export default function QuickRegistrationPage() {
                         </>
                     )}
 
-                    <button
-                        type="button"
-                        onClick={() => router.back()}
-                        className="w-full h-10 flex items-center justify-center gap-2 text-[14px] font-bold text-zinc-500 hover:text-zinc-700 transition-colors"
-                    >
-                        <ArrowLeft className="h-3.5 w-3.5" />
-                        Go Back
-                    </button>
                 </div>
             </div>
         </div>

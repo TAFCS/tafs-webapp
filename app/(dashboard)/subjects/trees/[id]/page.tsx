@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Plus, Search, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Plus, Search, Trash2, Undo2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useSubjectsAccess } from "@/hooks/use-subjects-access";
 import {
@@ -271,9 +271,6 @@ export default function SubjectTreePage() {
         <div className="space-y-5 p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <Link href="/subjects" className="inline-flex items-center gap-1 text-sm font-semibold text-zinc-500 hover:text-zinc-800">
-                        <ArrowLeft className="h-4 w-4" /> All classes
-                    </Link>
                     <h1 className="mt-1 text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
                         {here} <span className="text-zinc-400">· {t.academic_year}</span>
                     </h1>

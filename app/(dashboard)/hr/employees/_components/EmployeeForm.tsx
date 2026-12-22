@@ -1179,13 +1179,6 @@ export function EmployeeForm({ employeeId }: EmployeeFormProps) {
             {isEdit ? "Update the employee's profile and assignments." : "Choose Department and Category first to begin employee registration."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => router.push("/hr/employees")}
-          className="inline-flex items-center h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-sm font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-all"
-        >
-          ← Back to List
-        </button>
       </div>
 
       {/* ── Notifications ── */}

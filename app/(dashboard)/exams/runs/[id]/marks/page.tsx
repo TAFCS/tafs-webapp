@@ -1,6 +1,7 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
+import { useBackGuard } from "@/hooks/use-back-guard";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { Button, buttonCls, inputCls, Modal, PageHeader, Panel, rowCls, Select, td, th } from "@/components/ui";
@@ -63,6 +64,9 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
         window.addEventListener("beforeunload", warn);
         return () => window.removeEventListener("beforeunload", warn);
     }, [dirty]);
+
+    const guard = useCallback(() => !busy && (!dirty || window.confirm("Discard unsaved marks?")), [busy, dirty]);
+    useBackGuard(busy || dirty ? guard : null);
 
     function load(next?: number) {
         setRoster(undefined);

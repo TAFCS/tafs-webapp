@@ -1,13 +1,12 @@
 "use client";
 
 import { Fragment, Suspense, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ChevronDown, ChevronRight, LayoutDashboard, Loader2, Lock } from "lucide-react";
+import { ChevronDown, ChevronRight, LayoutDashboard, Loader2, Lock } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthState } from "@/context/AuthContext";
 import { ReportToolbar, choices, fieldFilter } from "@/components/reports/report-toolbar";
-import { SearchPill, buttonCls } from "@/components/ui";
+import { SearchPill } from "@/components/ui";
 import { FinancialHeader } from "../../_components/report-tabs";
 import { serializeIds } from "@/components/filters/filter-params";
 import {
@@ -176,8 +175,7 @@ function UblApiLogContent() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <FinancialHeader title="UBL API log" subtitle="Review UBL requests and TAFS responses. A missing payment attempt did not reach TAFS."
-        actions={<Link href="/financial-reports/ubl" className={buttonCls()}><ArrowLeft size={16} />UBL collections</Link>} />
+      <FinancialHeader title="UBL API log" subtitle="Review UBL requests and TAFS responses. A missing payment attempt did not reach TAFS." />
       <ReportToolbar page="ubl-api-log"
         period={<DateRange label="Received" from={fromDate} to={toDate} onChange={({ from, to }) => {
           setFromDate(from);

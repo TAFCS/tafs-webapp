@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
     AlertCircle,
     AlertTriangle,
-    ArrowLeft,
     ArrowRightLeft,
     Building2,
     CheckCircle,
@@ -430,12 +428,6 @@ export default function SectionAllocationRulesPage() {
         <div className="p-6 md:p-8 space-y-6">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div>
-                    <Link
-                        href="/campuses"
-                        className="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                    >
-                        <ArrowLeft className="h-4 w-4" /> Back to Campuses
-                    </Link>
                     <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
                         Section Allocation Rules
                     </h1>

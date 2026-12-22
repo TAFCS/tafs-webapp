@@ -237,11 +237,6 @@ export default function BookAdmissionTestPage() {
             eyebrow="Student & Profiling / Admission Tests"
             title="New booking"
             subtitle="Book a child for a Saturday admission test. Saving gives the application number and opens the test slip to print."
-            actions={
-                <Link href="/admission-tests" className={buttonCls("secondary")}>
-                    Back to applications
-                </Link>
-            }
         />
     );
 

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
     AlertTriangle,
-    ArrowLeft,
     Building2,
     CheckCircle2,
     GraduationCap,
@@ -217,7 +216,6 @@ function RunDetail() {
         <div className="space-y-6 p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <Link href="/voucher-runs" className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-primary"><ArrowLeft className="h-3 w-3" /> All Runs</Link>
                     <h1 className="mt-1 text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">
                         {run.month} Run{" "}
                         <span className={`ml-2 align-middle rounded-full px-2.5 py-0.5 text-xs font-bold ${open ? "bg-emerald-100 text-emerald-700" : "bg-zinc-100 text-zinc-600"}`}>

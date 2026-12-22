@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui";
+import { IconButton } from "@/components/ui";
+import { mayGoBack } from "@/hooks/use-back-guard";
 import { isPageToReturnTo, pageAbove } from "@/lib/page-back";
 
 /** The part of the browser's Navigation API used here; older browsers lack it. */
@@ -30,25 +31,25 @@ function hasPageToReturnTo() {
 }
 
 /**
- * Back to the previous page (TAFSD-823). The shell gives it to every page: in
- * PageHeader, or in the slim bar on pages without one. A page never adds its own.
+ * The arrow back to the previous page (TAFSD-823). The shell gives it to every
+ * page but the main tabs, beside the page's heading: in PageHeader, or in the
+ * slim bar on pages without one. A page never adds its own.
  */
 export function BackButton({ moduleOfHref }: { moduleOfHref: Record<string, string> }) {
     const router = useRouter();
     const pathname = usePathname();
     const canReturn = useSyncExternalStore(subscribe, hasPageToReturnTo, () => false);
-    const above = pageAbove(pathname, moduleOfHref);
-    const nowhere = !canReturn && !above;
     return (
-        <Button
-            size="sm"
-            disabled={nowhere}
-            title={nowhere ? "No previous page" : "Back to the previous page"}
-            // Going up replaces this entry, so the next Back keeps going up instead of returning here.
-            onClick={() => (canReturn ? router.back() : above && router.replace(above))}
-        >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            Back
-        </Button>
+        <IconButton
+            icon={ArrowLeft}
+            label="Back"
+            className="bg-fill print:hidden"
+            onClick={() => {
+                if (!mayGoBack()) return;
+                // Going up replaces this entry, so the next Back keeps going up instead of returning here.
+                if (canReturn) router.back();
+                else router.replace(pageAbove(pathname, moduleOfHref));
+            }}
+        />
     );
 }

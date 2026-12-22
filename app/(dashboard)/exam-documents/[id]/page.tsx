@@ -1,9 +1,8 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, FileSpreadsheet, Loader2, ScrollText, Trash2 } from "lucide-react";
+import { CheckCircle2, FileSpreadsheet, Loader2, ScrollText, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { downloadBlob, examDocumentsService, type ExamSchedule } from "@/lib/exam-documents.service";
 import { useExamDocumentsAccess } from "@/hooks/use-exam-documents-access";
@@ -110,9 +109,6 @@ function ExamScheduleView() {
         <div className="space-y-6 pb-12">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div>
-                    <Link href="/exam-documents" className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
-                        <ArrowLeft className="h-4 w-4" /> Exam Documents
-                    </Link>
                     <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center gap-2 mt-2">
                         <ScrollText className="h-6 w-6 text-blue-500" /> {schedule.title}
                         <StatusBadge status={schedule.status} />

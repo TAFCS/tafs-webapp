@@ -62,14 +62,10 @@ export function PageHeader({
         <div className="space-y-6">
             <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
                 <div className="min-w-0">
-                    {(chrome?.back || trail) && (
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            {chrome?.back}
-                            {trail && <p className="text-[13px] text-ink-3">{trail}</p>}
-                        </div>
-                    )}
-                    <div className={cx("flex flex-wrap items-center gap-3", chrome?.back ? "mt-3" : trail && "mt-1.5")}>
-                        <h1 className="text-[24px] font-bold leading-8 tracking-[-0.025em] text-ink sm:text-[30px] sm:leading-9">{title}</h1>
+                    {trail && <p className="text-[13px] text-ink-3">{trail}</p>}
+                    <div className={cx("flex flex-wrap items-center gap-3", trail && "mt-1.5")}>
+                        {chrome?.back}
+                        <h1 className="min-w-0 max-w-[calc(100%-44px)] text-[24px] font-bold leading-8 tracking-[-0.025em] text-ink sm:text-[30px] sm:leading-9">{title}</h1>
                         {aside}
                     </div>
                     {subtitle && <p className="mt-1 max-w-[680px] text-[14px] leading-5 text-ink-2">{subtitle}</p>}

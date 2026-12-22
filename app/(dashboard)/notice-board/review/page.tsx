@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import api from "@/lib/api";
-import { ArrowLeft, Check, Ban, Loader2, Search, Pin, FileText, Users, ShieldCheck } from "lucide-react";
+import { Check, Ban, Loader2, Search, Pin, FileText, Users, ShieldCheck } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 import { useNoticeBoardAccess } from "@/hooks/use-notice-board-access";
 import { type Post, type NoticePostStatus, buildNameMaps, audienceBadges } from "../notice-shared";
@@ -140,9 +140,6 @@ export default function NoticeReviewPage() {
         <div className="space-y-4 max-w-4xl">
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-3">
-                    <Link href="/notice-board" className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors" title="Back to Notice Board">
-                        <ArrowLeft className="h-4 w-4" />
-                    </Link>
                     <div>
                         <h1 className="text-lg font-bold text-zinc-800 dark:text-zinc-100">Review Notices</h1>
                         <p className="text-xs text-zinc-500">Posts by staff other than superadmins go live only once approved here.</p>

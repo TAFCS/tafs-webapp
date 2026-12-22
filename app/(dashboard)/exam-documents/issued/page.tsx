@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Building2, FileArchive, FileStack, GraduationCap, History, Layers, ListChecks, Loader2, Printer, RotateCcw, ScrollText, Search, Smartphone, X, Zap } from "lucide-react";
+import { Building2, FileArchive, FileStack, GraduationCap, History, Layers, ListChecks, Loader2, Printer, RotateCcw, ScrollText, Search, Smartphone, X, Zap } from "lucide-react";
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
@@ -296,9 +296,6 @@ function IssuedDocuments() {
         <div className="space-y-6 pb-12">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <Link href="/exam-documents" className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
-                        <ArrowLeft className="h-4 w-4" /> Exam Documents
-                    </Link>
                     <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center gap-2 mt-2">
                         <FileStack className="h-6 w-6 text-blue-500" /> Issued documents
                     </h1>

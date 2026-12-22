@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { buttonCls } from "@/components/ui";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Plus } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import { ExamStaffButton } from "@/components/exams/ExamStaffButton";
@@ -59,9 +59,6 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
     const showMarks = access.isSuperAdmin || data?.runs.some(r => access.canEnter(r.is_checker));
     return (
         <div className="space-y-6 p-6">
-            <Link href="/exams" className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline">
-                <ArrowLeft className="h-4 w-4" /> All classes
-            </Link>
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">{data?.tree.class.description ?? "…"} exams</h1>

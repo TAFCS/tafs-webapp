@@ -616,6 +616,13 @@ export function canOpenPath(
     );
 }
 
+export function hrefToName(modules: NavModule[]): Record<string, string> {
+    const map: Record<string, string> = {};
+    modules.forEach((m) => m.items.forEach((item) => { map[item.href] ??= item.name; }));
+    NAV_FOLDERS.forEach((f) => { map[f.href] = f.name; });
+    return map;
+}
+
 export function hrefToModuleId(modules: NavModule[]): Record<string, string> {
     const map: Record<string, string> = {};
     modules.forEach((m) => m.items.forEach((item) => { map[item.href] = m.id; }));

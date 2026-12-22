@@ -1,8 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Loader2, Printer } from "lucide-react";
+import { Loader2, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 import { examErrMsg, examRunsService, fmtDate, fmtMarks, fmtTime, type Timetable } from "@/lib/exam-runs.service";
 
@@ -28,10 +27,7 @@ export default function ExamTimetablePage({ params }: { params: Promise<{ id: st
     return (
         <div className="space-y-5 p-6 print:space-y-0 print:p-0">
             <style>{`@media print { @page { size: A4; margin: 14mm; } .exam-tt-block { break-after: page; } .exam-tt-block:last-child { break-after: auto; } }`}</style>
-            <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-                <Link href={`/exams/runs/${t.run.id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline">
-                    <ArrowLeft className="h-4 w-4" /> Back to the exam
-                </Link>
+            <div className="flex flex-wrap items-center justify-end gap-3 print:hidden">
                 <button onClick={() => window.print()} className="inline-flex h-9 items-center gap-2 rounded-xl bg-indigo-600 px-3 text-sm font-semibold text-white hover:bg-indigo-700">
                     <Printer className="h-4 w-4" /> Print
                 </button>

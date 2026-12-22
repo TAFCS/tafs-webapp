@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Package, Save, Loader2, RefreshCw, AlertCircle, CheckCircle, Plus, Trash2, ChevronLeft } from "lucide-react";
-import Link from "next/link";
+import { Package, Save, Loader2, RefreshCw, AlertCircle, CheckCircle, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 
@@ -94,12 +93,6 @@ export default function BundleNamesPage() {
         <div className="space-y-6 relative max-w-5xl mx-auto">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <div className="flex items-center gap-2 mb-2">
-                        <Link href="/fee-types" className="text-zinc-500 hover:text-primary transition-colors flex items-center gap-1 text-sm font-medium">
-                            <ChevronLeft className="h-4 w-4" />
-                            Back to Fee Types
-                        </Link>
-                    </div>
                     <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Bundle Fee Names</h1>
                     <p className="text-zinc-500 dark:text-zinc-400 mt-1 font-medium">Manage the options available for fee bundling.</p>
                 </div>

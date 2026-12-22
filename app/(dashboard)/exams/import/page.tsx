@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import {
@@ -106,9 +106,6 @@ function SoeImport() {
     return (
         <div className="space-y-5 p-6">
             <div>
-                <Link href="/exams" className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-indigo-600">
-                    <ArrowLeft className="h-4 w-4" /> Exams
-                </Link>
                 <h1 className="mt-2 text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Import from SOE schedules · {preview.academic_year}</h1>
                 <p className="mt-1 max-w-3xl text-sm text-zinc-500">
                     Each schedule becomes a <b>Draft</b> exam for each of its classes, with the papers ticked and dated on the class&apos;s subjects. No marks are set and nothing is

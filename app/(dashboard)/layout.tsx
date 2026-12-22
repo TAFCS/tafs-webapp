@@ -7,6 +7,7 @@ import Link from "next/link";
 import LogoImage from "@/public/logo.png";
 import { ChevronLeft, ChevronRight, LogOut, Home, Loader2, Menu, X, type LucideIcon } from "lucide-react";
 import { BackButton } from "@/components/layout/back-button";
+import { isMainTab, pageHeading } from "@/lib/page-back";
 import { NotificationBell, useNotificationFeed } from "@/components/layout/notification-bell";
 import { PageChromeContext, SideSlotContext } from "@/components/ui";
 import { ImpersonationBanner } from "@/components/layout/impersonation-banner";
@@ -14,7 +15,7 @@ import { useAuth, useAuthState } from "@/context/AuthContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import { useNavigation } from "@/context/NavigationContext";
 import { SocketProvider, useSocket } from "@/context/SocketContext";
-import { canOpenPath, hrefToModuleId, visibleModulesForUser, type NavModule } from "@/lib/nav-config";
+import { canOpenPath, hrefToModuleId, hrefToName, visibleModulesForUser, type NavModule } from "@/lib/nav-config";
 import toast from "react-hot-toast";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
 import { useSelector, useDispatch } from "react-redux";
@@ -242,10 +243,15 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     const visibleModules = visibleModulesForUser(user, modules);
     const URL_TO_MODULE = urlToModule(modules);
 
-    // Back is on every page (TAFSD-823). Like the bell, it sits in PageHeader
-    // or, without one, in the panel's slim bar. It only offers menu pages this
-    // person can open.
-    const back = useMemo(() => <BackButton moduleOfHref={urlToModule(visibleModulesForUser(user, modules))} />, [user, modules]);
+    // Back is on every page but the sidebar's own (TAFSD-823), beside the
+    // heading: in PageHeader or, without one, in the panel's slim bar. It only
+    // offers menu pages this person can open.
+    const onMainTab = isMainTab(pathname);
+    const back = useMemo(
+        () => (onMainTab ? null : <BackButton moduleOfHref={urlToModule(visibleModulesForUser(user, modules))} />),
+        [onMainTab, user, modules],
+    );
+    const heading = pageHeading(pathname, hrefToName(modules)) || activeModuleName;
     const chrome = useMemo(() => ({ back, bell, claim }), [back, bell, claim]);
 
     // Determine which module to highlight:
@@ -392,7 +398,7 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                     {user && pathAllowed && claims === 0 && (
                         <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4 md:px-6">
                             {back}
-                            <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{activeModuleName}</span>
+                            <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{heading}</span>
                             <div className="ml-auto">{bell}</div>
                         </div>
                     )}

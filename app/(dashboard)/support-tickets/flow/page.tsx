@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { useBackGuard } from "@/hooks/use-back-guard";
 import toast from "react-hot-toast";
 import {
-  ArrowLeft,
   CheckCircle2,
   GitBranch,
   History,
@@ -52,6 +51,7 @@ import { card, dangerBtn, ghostBtn, primaryBtn } from "@/features/support-ticket
 
 type SaveState = "saved" | "dirty" | "saving" | "conflict" | "error";
 const AUTOSAVE_MS = 1200;
+const confirmUnsaved = () => window.confirm("Your last change is still saving. Leave anyway?");
 const HISTORY_LIMIT = 60;
 
 export default function TicketFlowPage() {
@@ -154,6 +154,7 @@ export default function TicketFlowPage() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [saveState]);
+  useBackGuard(saveState === "dirty" || saveState === "saving" ? confirmUnsaved : null);
 
   const apply = useCallback(
     (next: FlowTree | null) => {
@@ -262,9 +263,6 @@ export default function TicketFlowPage() {
     <div className="max-w-[1600px] mx-auto space-y-4 pb-20">
       <div className={`${card} p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4`}>
         <div className="space-y-1">
-          <Link href="/support-tickets" className="inline-flex items-center gap-1 text-xs font-bold text-zinc-500 hover:text-zinc-900">
-            <ArrowLeft className="h-3.5 w-3.5" /> Support Tickets
-          </Link>
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-zinc-950 text-white rounded-2xl">
               <GitBranch className="h-6 w-6" />

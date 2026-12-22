@@ -110,10 +110,13 @@ input, and make the empty state say whether it found nothing or is still typing.
 
 ## Rule 3 — every page has a Back button
 
-Every page under `app/(dashboard)` shows the shell's Back button, which returns
-to the previous page. It comes for free: from `PageHeader`, or from the shell's
-slim bar on pages without one. Never hide both, and never add a second
-`router.back()` button in a page's header. Details: DESIGN.md §5.
+Every page under `app/(dashboard)` except the sidebar's own (Home and each
+module's tiles) shows the shell's Back arrow beside its heading, with no "Back"
+text. It returns to the previous page and comes for free: from `PageHeader`, or
+from the shell's slim bar on pages without one. Never hide both, and never add
+another back button or "Back to…" link to a page. A page without `PageHeader`
+that the menu doesn't name gets its heading in `src/lib/page-back.ts`. A page
+with unsaved work calls `useBackGuard`. Details: DESIGN.md §5.
 
 ---
 

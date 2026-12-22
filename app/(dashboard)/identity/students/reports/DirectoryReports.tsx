@@ -1,10 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { StudentNav } from "@/app/(dashboard)/student-reports/student-nav";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -15,7 +14,7 @@ import { ReportToolbar, choices, fieldFilter } from "@/components/reports/report
 import { Segmented } from "@/app/(dashboard)/financial-reports/_components/report-filter-bar";
 import { StudentExports } from "./_components/StudentExports";
 import { FunnelReport } from "./_components/FunnelReport";
-import { PageHeader, Select, FieldLabel, buttonCls } from "@/components/ui";
+import { PageHeader, Select, FieldLabel } from "@/components/ui";
 import { useStudentCategories } from "@/lib/student-benefits";
 import { useStudentAccess } from "@/hooks/use-student-access";
 import { downloadReportFile, reportExportErrorMessage } from "@/app/(dashboard)/financial-reports/_components/download-report";
@@ -78,8 +77,7 @@ const DEFAULTS: Record<StudentReport, StrengthFilters> = {
 
 function StudentHeader({ subtitle }: { subtitle: ReactNode }) {
     return (
-        <PageHeader eyebrow="Student & Profiling" title="Student reports" subtitle={subtitle}
-            actions={<Link href="/identity/students" className={buttonCls()}><ArrowLeft size={16} />Student directory</Link>} />
+        <PageHeader eyebrow="Student & Profiling" title="Student reports" subtitle={subtitle} />
     );
 }
 

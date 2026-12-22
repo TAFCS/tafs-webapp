@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import {
-    AlertCircle, ArrowLeft, CalendarCheck, CalendarPlus, CheckCircle2,
+    AlertCircle, CalendarCheck, CalendarPlus, CheckCircle2,
     Clock, Loader2, ShieldAlert, TrendingUp, UserX, X,
 } from "lucide-react";
 import { attendanceService, StaffAttendanceStatus, StaffTimeline, TimelineSegmentType } from "@/lib/attendance.service";
@@ -136,7 +136,6 @@ function computeLateMinutes(day: { status: StaffAttendanceStatus | null; segment
 
 export default function StaffAttendanceTimelinePage() {
     const params = useParams<{ employeeId: string }>();
-    const router = useRouter();
     const employeeId = Number(params.employeeId);
     const { user } = useAuthState();
     const access = useEmployeeAttendanceCycleAccess();
@@ -256,12 +255,6 @@ export default function StaffAttendanceTimelinePage() {
                 {/* Header */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
-                        <button
-                            onClick={() => router.push("/hr/attendance-dashboard")}
-                            className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 mb-2"
-                        >
-                            <ArrowLeft className="h-4 w-4" /> Back to Attendance Dashboard
-                        </button>
                         <h1 className="text-3xl font-black tracking-tight text-zinc-900 dark:text-zinc-50 font-outfit flex items-center gap-2">
                             <CalendarCheck className="h-7 w-7 text-primary" />
                             {timeline?.employee.full_name ?? "Attendance Timeline"}

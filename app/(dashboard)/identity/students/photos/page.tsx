@@ -12,11 +12,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import toast from "react-hot-toast";
 import {
     AlertCircle,
-    ArrowLeft,
     ArrowRight,
     CheckCircle2,
     Download,
@@ -246,9 +244,6 @@ export default function BulkStudentPhotosPage() {
     if (!canUpload) {
         return (
             <div className="p-8 max-w-xl">
-                <Link href="/identity/students" className="inline-flex items-center gap-1.5 text-[12px] font-bold text-zinc-500 hover:text-zinc-800">
-                    <ArrowLeft className="h-3.5 w-3.5" /> Student Directory
-                </Link>
                 <p className="mt-6 text-[14px] text-zinc-600">
                     You need the Student Directory&apos;s Bulk photo upload permission. Ask a super admin to grant it in People &amp; Access.
                 </p>
@@ -260,9 +255,6 @@ export default function BulkStudentPhotosPage() {
         <div className="space-y-5">
             <div className="flex items-start justify-between gap-4 flex-wrap">
                 <div>
-                    <Link href="/identity/students" className="inline-flex items-center gap-1.5 text-[12px] font-bold text-zinc-500 hover:text-zinc-800">
-                        <ArrowLeft className="h-3.5 w-3.5" /> Student Directory
-                    </Link>
                     <h1 className="text-[22px] font-black tracking-tight text-zinc-900 mt-1">Bulk photo upload</h1>
                     <p className="text-[13px] text-zinc-500 mt-0.5 max-w-2xl">
                         Name each photo by the student&apos;s C.C. #, for example <code className="font-mono text-zinc-700">1234.jpg</code> or{" "}

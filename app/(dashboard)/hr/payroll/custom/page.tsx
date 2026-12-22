@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle, ArrowLeft, Building2, CalendarRange, CheckCircle2, Info, Loader2, Users, X,
+  AlertCircle, Building2, CalendarRange, CheckCircle2, Info, Loader2, Users, X,
 } from "lucide-react";
 import { hrService, EmployeeProfile, GenerateCustomPayrollRunResult } from "@/lib/hr.service";
 import { formatEmployeeCodeDisplay } from "@/lib/employee-code";
@@ -139,9 +139,6 @@ export default function CustomPayrollPage() {
     <div className="space-y-6 max-w-6xl mx-auto pb-28">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Link href="/hr/payroll" className="p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500" aria-label="Back to payroll">
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
         <div className="p-2.5 bg-sky-50 dark:bg-sky-950/30 rounded-2xl">
           <CalendarRange className="h-6 w-6 text-sky-600 dark:text-sky-400" />
         </div>

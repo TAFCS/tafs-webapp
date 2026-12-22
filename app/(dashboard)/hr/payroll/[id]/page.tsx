@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
-  Wallet, Loader2, AlertCircle, CheckCircle2, ArrowLeft, Lock,
+  Wallet, Loader2, AlertCircle, CheckCircle2, Lock,
   Trash2, AlertTriangle, Building2, Calendar, LayoutGrid, List, Download,
   FlaskConical, FileText, HandCoins, RefreshCw, UserMinus, UserPlus, CalendarRange, LockOpen, Smartphone, EyeOff, PlusCircle,
   Search, X,
@@ -883,12 +883,6 @@ function PayrollRunDetail() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <button
-            onClick={() => router.push("/hr/payroll")}
-            className="inline-flex items-center gap-1.5 text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 mb-3"
-          >
-            <ArrowLeft className="h-4 w-4" /> Back to Payroll
-          </button>
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-primary/10 rounded-2xl">
               <Wallet className="h-6 w-6 text-primary" />
