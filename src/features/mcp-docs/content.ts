@@ -106,6 +106,81 @@ export const TOOL_NOTES: Record<string, ToolNote> = {
         scope: "Only staff in the campuses and departments you can see.",
         example: "Find staff members named Ali at Gulistan-e-Johar.",
     },
+    report_options: {
+        returns: "Campuses, classes, sections, segments, student statuses, payment methods, banks and fee statuses you can filter by, by name.",
+        scope: "Only options in your scope.",
+        example: "What campuses and classes can I filter Financial Reports by?",
+    },
+    list_quick_reports: {
+        returns: "Ready-made quick reports grouped by tab, with their name, description and preset filters.",
+        scope: "Available to anyone with Financial Reports access.",
+        example: "Show me the available quick reports.",
+    },
+    explain_report: {
+        returns: "Plain-language explanation of what a report means and how its numbers add up.",
+        scope: "Available to anyone with Financial Reports access.",
+        example: "How does the Defaulters report count months behind?",
+    },
+    fee_heads_report: {
+        returns: "Billed, still-to-bill, waived, paid and outstanding amounts for fee months in a range, plus totals and first 25 rows.",
+        scope: "Scoped to your campuses, classes and sections; requires Fee Heads view permission.",
+        example: "Show Fee Heads for Gulistan-e-Johar IX this month.",
+    },
+    fee_position_report: {
+        returns: "Consolidated Fee Position link and filter summary (use export_report for the Excel or PDF).",
+        scope: "Scoped to your campuses, classes and sections; requires Fee Position export permission.",
+        example: "Export Consolidated Fee Position summary by class.",
+    },
+    deposits_report: {
+        returns: "Cash and bank deposits recorded in a date range, with late fee and surcharge, plus totals and first 25 rows.",
+        scope: "Scoped to your campuses, classes and sections; requires Deposits view permission.",
+        example: "Show bank transfer deposits for last month.",
+    },
+    recoveries_report: {
+        returns: "Consolidated Recoveries: what each student paid in a date range, under which fee month.",
+        scope: "Scoped to your campuses, classes and sections; requires Deposits view permission.",
+        example: "Last month's recoveries for Kaneez Fatima grouped by family.",
+    },
+    collections_summary: {
+        returns: "Money received split into current month, old dues (defaulters) and advance.",
+        scope: "Scoped to your campuses, classes and sections; requires Collections view permission.",
+        example: "Show today's collections summary.",
+    },
+    fee_matrix: {
+        returns: "One row per student, one column per month across the selected fee months.",
+        scope: "Scoped to your campuses, classes and sections; requires Fee Matrix view permission.",
+        example: "Show the fee matrix for O Levels this month.",
+    },
+    defaulters_report: {
+        returns: "Who owes money and how far behind they are (enrolled students only by default), with totals and first 25 rows.",
+        scope: "Scoped to your campuses, classes and sections; requires Defaulters view permission.",
+        example: "Who in Gulistan-e-Johar IX owes 3 months or more? Leave out Left students.",
+    },
+    defaulters_compare: {
+        returns: "Comparison link and summary between two dates or saved times.",
+        scope: "Scoped to your campuses, classes and sections; requires Defaulters view permission.",
+        example: "Who joined the defaulters list between 1 and 15 November?",
+    },
+    defaulters_saved_times: {
+        returns: "The saved snapshot times for a day (12:00 AM, 4:00 PM, 11:30 PM).",
+        scope: "Requires Defaulters view permission.",
+        example: "What defaulters snapshots were saved on 15 November?",
+    },
+    ubl_reconciliation: {
+        returns: "UBL payments matched against UBL settlement statements.",
+        scope: "Requires UBL view permission.",
+        example: "Show unmatched UBL payments.",
+    },
+    run_quick_report: {
+        returns: "Runs a ready-made quick report by name or id, with any filter overridden.",
+        scope: "Scoped to your permissions and campuses.",
+        example: "Run the Secondary Defaulters Sheet, but for North Nazimabad.",
+    },
+    export_report: {
+        returns: "A 24-hour signed download link for the Excel, PDF or CSV of any Financial Report.",
+        scope: "Requires export permission on the report; scoped to your campuses.",
+        example: "Export last month's recoveries for Kaneez Fatima grouped by family as a PDF on A3.",
+    },
 };
 
 export const MCP_DOCS_INTRO =
