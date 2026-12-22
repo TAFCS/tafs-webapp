@@ -479,10 +479,6 @@ export function catalogTileToNavItem(tile: AccessCatalogTile): NavItem {
     };
 }
 
-/**
- * The catalog as the grant pickers (People & Access, Access Packs) should show
- * it: without super-admin-only tiles, which the backend refuses to grant.
- */
 function withAcademics(catalog: AccessCatalog) {
     // Keep the original grant IDs and support both the old catalog and new grouping.
     const moved = new Set([SUBJECTS_TILE, EXAMS_TILE, "attendance.teaching_groups"]);
@@ -499,6 +495,10 @@ function withAcademics(catalog: AccessCatalog) {
     return modules;
 }
 
+/**
+ * The catalog as the grant pickers (People & Access, Access Packs) should show
+ * it: without super-admin-only tiles, which the backend refuses to grant.
+ */
 export function grantableCatalogModules(catalog: AccessCatalog | null | undefined): AccessCatalog["modules"] {
     return (catalog ? withAcademics(catalog) : []).map((m) => ({ ...m, tiles: m.tiles.filter((t) => !t.super_admin_only) }));
 }

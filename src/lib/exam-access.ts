@@ -20,7 +20,18 @@ export function examAccess(user: Viewer | null | undefined, partialClass: boolea
         return hasTile && holdsAction(user, EXAMS_TILE, action);
     };
     return {
-        can, isSuperAdmin, hasTile, partialClass,
+        can,
+        isSuperAdmin,
+        hasTile,
+        partialClass,
+        canOpen(path: string) {
+            const route = path.replace(/\/+$/, "");
+            if (!hasTile) return false;
+            if (route === "/exams/import") return can("runs.manage");
+            if (route.endsWith("/results")) return can("results.view");
+            if (route.endsWith("/marks")) return can("marks.check");
+            return true;
+        },
         canEnter: (isChecker: boolean) => isChecker === true && can("marks.check"),
         canFillSubjects: can("runs.manage") && holdsAction(user, SUBJECTS_TILE, "trees.manage"),
         canViewSubjects: holdsAction(user, SUBJECTS_TILE, "view"),

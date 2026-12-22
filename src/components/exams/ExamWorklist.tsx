@@ -18,7 +18,11 @@ const assignments = [
 ];
 
 export function ExamWorklist(props: Props) {
-    return <Suspense><RunList {...props} /></Suspense>;
+    return (
+        <Suspense>
+            <RunList {...props} />
+        </Suspense>
+    );
 }
 
 function RunList({ mode }: Props) {
@@ -26,9 +30,16 @@ function RunList({ mode }: Props) {
     const results = mode === "results";
     const admin = access.isSuperAdmin && !results;
     const params = useSearchParams();
-    const [years, setYears] = useState(() => (params.get("year") ?? "").split(",").filter(s => /^\d{4}-\d{4}$/.test(s)));
+    const [years, setYears] = useState(() => (params.get("year") ?? "").split(",").filter((s) => /^\d{4}-\d{4}$/.test(s)));
     const [classes, setClasses] = useState(() => parseIds(params.get("class")));
-    const [assigned, setAssigned] = useState(() => admin ? parseList(params.get("staff"), assignments.map(a => a.id)) : []);
+    const [assigned, setAssigned] = useState(() =>
+        admin
+            ? parseList(
+                  params.get("staff"),
+                  assignments.map((a) => a.id),
+              )
+            : [],
+    );
     const [runs, setRuns] = useState<AcademicRun[]>();
     const [error, setError] = useState("");
     const [reload, setReload] = useState(0);
@@ -36,63 +47,141 @@ function RunList({ mode }: Props) {
 
     useEffect(() => {
         let live = true;
-        examRunsService.worklist(mode).then(data => {
-            if (live) setRuns(data);
-        }).catch(err => {
-            if (live) setError(examErrMsg(err, "Could not load exams."));
-        });
-        return () => { live = false; };
+        examRunsService
+            .worklist(mode)
+            .then((data) => {
+                if (live) setRuns(data);
+            })
+            .catch((err) => {
+                if (live) setError(examErrMsg(err, "Could not load exams."));
+            });
+        return () => {
+            live = false;
+        };
     }, [mode, reload]);
 
-    const refresh = () => { setError(""); setRuns(undefined); setReload(n => n + 1); };
-    const options = new Map(runs?.map(r => [r.classId, r.className]));
-    const visible = runs?.filter(r =>
-        (!classes.length || classes.includes(r.classId)) &&
-        (!years.length || years.includes(r.year)) &&
-        (!admin || !assigned.length || assigned.includes(r.is_checker ? "mine" : r.checker ? "other" : "open"))
+    const refresh = () => {
+        setError("");
+        setRuns(undefined);
+        setReload((n) => n + 1);
+    };
+    const options = new Map(runs?.map((r) => [r.classId, r.className]));
+    const visible = runs?.filter(
+        (r) =>
+            (!classes.length || classes.includes(r.classId)) &&
+            (!years.length || years.includes(r.year)) &&
+            (!admin || !assigned.length || assigned.includes(r.is_checker ? "mine" : r.checker ? "other" : "open")),
     );
     return (
         <div className="space-y-5">
-            <PageHeader eyebrow="Academics" title={results ? "Results" : "Marks"}
-                subtitle={results ? "Choose an exam to see finalized marks by student and paper."
-                    : admin ? "Assign staff to each exam. Only the assigned checker can enter and finalize marks."
-                    : "Exams assigned to you for marks entry. Enter marks here or upload your completed Excel template."}
-                actions={<Link href="/exams" className={buttonCls()}>All exams</Link>} />
-            {error ? <p role="alert">{error} <Button onClick={refresh}>Try again</Button></p>
-                : !runs ? <p role="status">Loading exams…</p>
-                : !runs.length ? <p className="text-sm text-ink-2">{results || admin ? "No exams in your scope." : "You have no assigned exams in your scope."}</p>
-                : <>
-                    <ReportToolbar page={"exam-" + mode} filters={[
-                        choices("Academic year", years, [...new Set(runs.map(r => r.year))].map(id => ({ id, label: id })), setYears, "All years"),
-                        choices("Class", classes, Array.from(options, ([id, label]) => ({ id, label })), setClasses, "All classes"),
-                        ...(admin ? [choices("Assignment", assigned, assignments, setAssigned, "All assignments")] : []),
-                    ]} onClear={() => { setYears([]); setClasses([]); setAssigned([]); }} />
-                    {!visible?.length ? <p className="text-sm text-ink-2">No exams match your filters.</p> :
+            <PageHeader
+                eyebrow="Academics"
+                title={results ? "Results" : "Marks"}
+                subtitle={
+                    results
+                        ? "Choose an exam to see finalized marks by student and paper."
+                        : admin
+                          ? "Assign staff to each exam. Only the assigned checker can enter and finalize marks."
+                          : "Exams assigned to you for marks entry. Enter marks here or upload your completed Excel template."
+                }
+                actions={
+                    <Link href="/exams" className={buttonCls()}>
+                        All exams
+                    </Link>
+                }
+            />
+            {error ? (
+                <p role="alert">
+                    {error} <Button onClick={refresh}>Try again</Button>
+                </p>
+            ) : !runs ? (
+                <p role="status">Loading exams…</p>
+            ) : !runs.length ? (
+                <p className="text-sm text-ink-2">
+                    {results || admin ? "No exams in your scope." : "You have no assigned exams in your scope."}
+                </p>
+            ) : (
+                <>
+                    <ReportToolbar
+                        page={"exam-" + mode}
+                        filters={[
+                            choices(
+                                "Academic year",
+                                years,
+                                [...new Set(runs.map((r) => r.year))].map((id) => ({ id, label: id })),
+                                setYears,
+                                "All years",
+                            ),
+                            choices(
+                                "Class",
+                                classes,
+                                Array.from(options, ([id, label]) => ({ id, label })),
+                                setClasses,
+                                "All classes",
+                            ),
+                            ...(admin ? [choices("Assignment", assigned, assignments, setAssigned, "All assignments")] : []),
+                        ]}
+                        onClear={() => {
+                            setYears([]);
+                            setClasses([]);
+                            setAssigned([]);
+                        }}
+                    />
+                    {!visible?.length ? (
+                        <p className="text-sm text-ink-2">No exams match your filters.</p>
+                    ) : (
                         <Panel className="divide-y divide-line">
-                            {visible.map(r => (
+                            {visible.map((r) => (
                                 <div key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
                                     <div className="min-w-0 flex-1 basis-56 space-y-1">
-                                        <p className="text-xs font-medium text-ink-3">{r.className} · {r.year} · {r.status === "PUBLISHED" ? "Published" : "Draft"}</p>
-                                        <Link href={`/exams/runs/${r.id}`} className="block break-words text-sm font-semibold text-ink hover:underline">{r.name}</Link>
+                                        <p className="text-xs font-medium text-ink-3">
+                                            {r.className} · {r.year} · {r.status === "PUBLISHED" ? "Published" : "Draft"}
+                                        </p>
+                                        <Link
+                                            href={`/exams/runs/${r.id}`}
+                                            className="block break-words text-sm font-semibold text-ink hover:underline"
+                                        >
+                                            {r.name}
+                                        </Link>
                                     </div>
-                                    {admin && <dl className="grid min-w-0 flex-1 basis-64 grid-cols-2 gap-3 text-sm">
-                                        {(["maker", "checker"] as const).map(role => <div key={role} className="min-w-0">
-                                            <dt className="text-xs font-medium text-ink-3">{role === "maker" ? "Maker" : "Checker"}</dt>
-                                            <dd className={"break-words " + (r[role] ? "text-ink" : role === "checker" ? "text-warn" : "text-ink-3")}>
-                                                {r[role]?.full_name || r[role]?.username || "Unassigned"}
-                                            </dd>
-                                        </div>)}
-                                    </dl>}
+                                    {admin && (
+                                        <dl className="grid min-w-0 flex-1 basis-64 grid-cols-2 gap-3 text-sm">
+                                            {(["maker", "checker"] as const).map((role) => (
+                                                <div key={role} className="min-w-0">
+                                                    <dt className="text-xs font-medium text-ink-3">
+                                                        {role === "maker" ? "Maker" : "Checker"}
+                                                    </dt>
+                                                    <dd
+                                                        className={
+                                                            "break-words " +
+                                                            (r[role] ? "text-ink" : role === "checker" ? "text-warn" : "text-ink-3")
+                                                        }
+                                                    >
+                                                        {r[role]?.full_name || r[role]?.username || "Unassigned"}
+                                                    </dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    )}
                                     <div className="flex flex-wrap gap-2">
                                         {admin && <ExamStaffButton id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
-                                        {!results && access.canEnter(r.is_checker) && <Link className={buttonCls("primary")} href={`/exams/runs/${r.id}/marks`}>Enter marks</Link>}
-                                        {results && <Link className={buttonCls()} href={`/exams/runs/${r.id}/results`}>View results</Link>}
+                                        {!results && access.canEnter(r.is_checker) && (
+                                            <Link className={buttonCls("primary")} href={`/exams/runs/${r.id}/marks`}>
+                                                Enter marks
+                                            </Link>
+                                        )}
+                                        {results && (
+                                            <Link className={buttonCls()} href={`/exams/runs/${r.id}/results`}>
+                                                View results
+                                            </Link>
+                                        )}
                                     </div>
                                 </div>
                             ))}
                         </Panel>
-                    }
-                </>}
+                    )}
+                </>
+            )}
         </div>
     );
 }

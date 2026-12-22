@@ -195,6 +195,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                 <div className="flex flex-wrap items-center gap-2">
                     <ExamStaffButton id={id} label={detail.tree.class.description + " · " + detail.run.name} onSaved={() => void load(campusId)} />
                     {access.canEnter(detail.run.is_checker) && <Link href={`/exams/runs/${id}/marks`} className={btnGhost}>Enter marks</Link>}
+                    {access.can("results.view") && <Link href={`/exams/runs/${id}/results`} className={btnGhost}>View results</Link>}
                     <Link href={`/exams/runs/${id}/timetable`} className={btnGhost}>
                         <CalendarDays className="h-4 w-4" /> Timetable
                     </Link>

@@ -38,3 +38,25 @@ test("Filling subject rows requires both setup grants", () => {
     assert.equal(examAccess(user, false).canFillSubjects, true);
     assert.equal(examAccess(user, true).canFillSubjects, false);
 });
+
+test("Results access does not unlock edits or roster requests, including direct links", () => {
+    const results = examAccess(viewer("view", "results.view"), false);
+    const checker = examAccess(viewer("view", "marks.check"), false);
+    for (const route of ["/exams/results", "/exams/runs/8/results/"]) {
+        assert.equal(results.canOpen(route), true);
+        assert.equal(checker.canOpen(route), false);
+    }
+    for (const route of ["/exams/marks/", "/exams/runs/8/marks"]) {
+        assert.equal(results.canOpen(route), false);
+        assert.equal(checker.canOpen(route), true);
+    }
+    assert.equal(results.canEnter(true), false);
+});
+
+test("Opening an import directly requires run setup across the whole class", () => {
+    const manager = viewer("view", "runs.manage");
+    assert.equal(examAccess(manager, true).canOpen("/exams/import/"), false);
+    assert.equal(examAccess(manager, false).canOpen("/exams/import"), true);
+    assert.equal(examAccess(viewer("view"), false).canOpen("/exams/import"), false);
+    assert.equal(examAccess(null, false).canOpen("/exams"), false);
+});

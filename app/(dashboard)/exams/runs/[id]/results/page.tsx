@@ -10,10 +10,15 @@ import { examErrMsg, examRunsService, type FinalMarks } from "@/lib/exam-runs.se
 
 export default function ResultsPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
-    return <Suspense><Results key={id} id={Number(id)} /></Suspense>;
+    return (
+        <Suspense>
+            <Results key={id} id={Number(id)} />
+        </Suspense>
+    );
 }
 
-const labels = (values: string[]) => [...new Set(values)].sort().map(id => ({ id, label: id }));
+const cell = td + " max-sm:block max-sm:h-auto max-sm:min-w-0 max-sm:border-0 max-sm:px-0";
+const labels = (values: string[]) => [...new Set(values)].sort().map((id) => ({ id, label: id }));
 const names = (value: string | null) => (value ?? "").split(",").filter(Boolean);
 
 function Results({ id }: { id: number }) {
@@ -28,50 +33,147 @@ function Results({ id }: { id: number }) {
     useUrlSync({ q, campus, section, papers });
     useEffect(() => {
         let live = true;
-        examRunsService.results(id, q)
-            .then(data => { if (live) setLoaded({ q, data }); })
-            .catch(err => { if (live) setLoaded({ q, error: examErrMsg(err, "Could not load results.") }); });
-        return () => { live = false; };
+        examRunsService
+            .results(id, q)
+            .then((data) => {
+                if (live) setLoaded({ q, data });
+            })
+            .catch((err) => {
+                if (live) setLoaded({ q, error: examErrMsg(err, "Could not load results.") });
+            });
+        return () => {
+            live = false;
+        };
     }, [id, q, reload]);
 
     const current = loaded?.q === q ? loaded : undefined;
     const data = current?.data;
     const rows = data?.rows ?? [];
-    const shown = rows.filter(r => (!campus.length || campus.includes(r.campus)) && (!section.length || section.includes(r.section))
-        && (!papers.length || papers.includes(r.paperId)));
-    const paperOptions = new Map(rows.map(r => [r.paperId, r.paper]));
+    const shown = rows.filter(
+        (r) =>
+            (!campus.length || campus.includes(r.campus)) &&
+            (!section.length || section.includes(r.section)) &&
+            (!papers.length || papers.includes(r.paperId)),
+    );
+    const paperOptions = new Map(rows.map((r) => [r.paperId, r.paper]));
     return (
         <div className="space-y-5">
-            <PageHeader eyebrow="Academics / Results" title={data?.name ?? "Final results"}
+            <PageHeader
+                eyebrow="Academics / Results"
+                title={data?.name ?? "Final results"}
                 subtitle={data ? data.className + " · " + data.year + " · Finalized paper marks only" : "Finalized paper marks only"}
-                actions={<Link href="/exams/results" className={buttonCls()}>All results</Link>} />
-            <ReportToolbar page="exam-results-detail"
-                search={<SearchPill label="Search students" placeholder="Student name or C.C. #" value={search} onChange={setSearch} busy={!current || q !== search.trim()} />}
+                actions={
+                    <Link href="/exams/results" className={buttonCls()}>
+                        All results
+                    </Link>
+                }
+            />
+            <ReportToolbar
+                page="exam-results-detail"
+                search={
+                    <SearchPill
+                        label="Search students"
+                        placeholder="Student name or C.C. #"
+                        value={search}
+                        onChange={setSearch}
+                        busy={!current || q !== search.trim()}
+                    />
+                }
                 filters={[
-                    choices("Campus", campus, labels(rows.map(r => r.campus)), setCampus, "All campuses", !current),
-                    choices("Section", section, labels(rows.map(r => r.section).filter(Boolean)), setSection, "All sections", !current),
-                    choices("Paper", papers, Array.from(paperOptions, ([id, label]) => ({ id, label })), setPapers, "All papers", !current),
+                    choices("Campus", campus, labels(rows.map((r) => r.campus)), setCampus, "All campuses", !current),
+                    choices(
+                        "Section",
+                        section,
+                        labels(rows.map((r) => r.section).filter(Boolean)),
+                        setSection,
+                        "All sections",
+                        !current,
+                    ),
+                    choices(
+                        "Paper",
+                        papers,
+                        Array.from(paperOptions, ([id, label]) => ({ id, label })),
+                        setPapers,
+                        "All papers",
+                        !current,
+                    ),
                     fieldFilter("Search", search, () => setSearch("")),
                 ]}
-                onClear={() => { setSearch(""); setCampus([]); setSection([]); setPapers([]); }}
+                onClear={() => {
+                    setSearch("");
+                    setCampus([]);
+                    setSection([]);
+                    setPapers([]);
+                }}
             />
-            {current?.error ? <p role="alert">{current.error} <Button onClick={() => { setLoaded(undefined); setReload(n => n + 1); }}>Try again</Button></p>
-                : !data ? <p role="status">Loading results…</p>
-                : !shown.length ? <p className="text-sm text-ink-2">No finalized marks match this view.</p>
-                : <Panel className="overflow-x-auto">
-                    <table className="w-full text-left">
-                        <thead><tr>{["Student", "Campus", "Section", "Paper", "Mark", "Maximum", "Percentage"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
-                        <tbody>{shown.map(r => (
-                            <tr key={r.cc + "-" + r.paperId} className={rowCls}>
-                                <td className={td}>{r.name}<div className="text-xs text-ink-3">C.C. # {r.cc}</div></td>
-                                <td className={td}>{r.campus}</td><td className={td}>{r.section || "—"}</td>
-                                <td className={td}>{r.paper}</td><td className={td}>{r.mark === "AB" ? "Absent" : r.mark}</td>
-                                <td className={td}>{r.max}</td>
-                                <td className={td}>{r.mark === "AB" ? "0%" : (Number(r.mark) * 100 / r.max).toLocaleString("en", {maximumFractionDigits: 2}) + "%"}</td>
+            {current?.error ? (
+                <p role="alert">
+                    {current.error}{" "}
+                    <Button
+                        onClick={() => {
+                            setLoaded(undefined);
+                            setReload((n) => n + 1);
+                        }}
+                    >
+                        Try again
+                    </Button>
+                </p>
+            ) : !data ? (
+                <p role="status">Loading results…</p>
+            ) : !shown.length ? (
+                <p className="text-sm text-ink-2">No finalized marks match this view.</p>
+            ) : (
+                <Panel className="overflow-x-auto">
+                    <table className="w-full text-left max-sm:block">
+                        <thead className="max-sm:sr-only">
+                            <tr>
+                                {["Student", "Campus", "Section", "Paper", "Mark", "Maximum", "Percentage"].map((h) => (
+                                    <th key={h} className={th}>
+                                        {h}
+                                    </th>
+                                ))}
                             </tr>
-                        ))}</tbody>
+                        </thead>
+                        <tbody className="max-sm:block">
+                            {shown.map((r) => (
+                                <tr
+                                    key={r.cc + "-" + r.paperId}
+                                    className={
+                                        rowCls +
+                                        " max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1 max-sm:border-b max-sm:border-line max-sm:p-3"
+                                    }
+                                >
+                                    <td className={cell + " max-sm:col-span-2 max-sm:font-semibold"}>
+                                        {r.name}
+                                        <span className="block text-xs font-normal text-ink-3">
+                                            C.C. # {r.cc}
+                                            <span className="sm:hidden">
+                                                {" "}
+                                                · {r.campus}
+                                                {r.section && " · Section " + r.section}
+                                            </span>
+                                        </span>
+                                    </td>
+                                    <td className={td + " max-sm:hidden"}>{r.campus}</td>
+                                    <td className={td + " max-sm:hidden"}>{r.section || "—"}</td>
+                                    <td className={cell + " max-sm:row-span-2 max-sm:break-words"}>{r.paper}</td>
+                                    <td className={cell + " max-sm:text-right max-sm:font-semibold"}>
+                                        {r.mark === "AB" ? "Absent" : r.mark}
+                                        <span className="sm:hidden"> / {r.max}</span>
+                                    </td>
+                                    <td className={td + " max-sm:hidden"}>{r.max}</td>
+                                    <td className={cell + " max-sm:text-right max-sm:text-ink-2"}>
+                                        {r.mark === "AB"
+                                            ? "0%"
+                                            : ((Number(r.mark) * 100) / r.max).toLocaleString("en", { maximumFractionDigits: 2 }) +
+                                              "%"}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
                     </table>
-                </Panel>}
+                </Panel>
+            )}
         </div>
     );
 }
