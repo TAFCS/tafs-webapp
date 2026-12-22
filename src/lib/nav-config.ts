@@ -1,5 +1,5 @@
 import {
-    Award, ChartNoAxesCombined, GraduationCap, BookOpenCheck,
+    Award, Camera, ChartNoAxesCombined, GraduationCap, BookOpenCheck,
     Users, UserPlus, ArrowLeftRight, UserCircle, Banknote, BadgePercent,
     Settings, Landmark, UserCog, ShieldCheck, LandPlot, BookOpen,
     LayoutGrid, TrendingUp, UserCheck, Contact, Tags, CalendarDays,
@@ -236,13 +236,19 @@ const studentReports: NavItem = {
     description: "Strength, admissions, withdrawals, special categories, attendance and documents",
 };
 
+const bulkPhotos: NavItem = {
+    id: "student.bulk_photos", name: "Bulk Photos", href: "/identity/students/photos", icon: Camera,
+    description: "Upload many student photos at once, named by C.C. #",
+};
+
 // Navigation shortcuts inherit their existing tile and action. They are never
 // separately grantable, so moving a page cannot silently grant new rights.
-const academicOwners: Record<string, { tile: string; action: string }> = {
+const shortcutOwners: Record<string, { tile: string; action: string }> = {
     "academics.student_subjects": { tile: SUBJECTS_TILE, action: "view" },
     "academics.teacher_subjects": { tile: SUBJECTS_TILE, action: "view" },
     "academics.marks": { tile: EXAMS_TILE, action: "marks.check" },
     "academics.results": { tile: EXAMS_TILE, action: "results.view" },
+    "student.bulk_photos": { tile: "student.directory", action: "photos.bulk" },
 };
 
 const academics: NavModule = {
@@ -282,6 +288,7 @@ export const NAV_MODULES: NavModule[] = [
             { id: "student.enrollments", name: "Enrollments", description: "Class and section assignment", href: "/enrollments", icon: UserCheck, permission: "students.enrollment.view" },
             { id: "student.directory", name: "Student Directory", description: "Search all students", href: "/identity/students", icon: Users, permission: "students.directory.view" },
             studentReports,
+            bulkPhotos,
             { id: "student.documents", name: "Student Documents", description: "Every document on a student, with old versions kept", href: "/identity/documents", icon: FolderOpen, permission: "students.directory.view" },
             { id: "student.families", name: "Families", description: "Guardian and contact info", href: "/families", icon: Contact, permission: "students.families.view" },
             { id: "student.parent_change_requests", name: "Parent Change Requests", description: "Profile update approvals", href: "/parent-change-requests", icon: ShieldCheck, permission: "students.families.view" },
@@ -511,13 +518,14 @@ export function mergeNavModules(catalog: AccessCatalog | null | undefined): NavM
         const tiles = tilesByModule.get(mod.id);
         if (mod.id === academics.id) {
             const present = new Set(tiles?.map(t => t.id));
-            return { ...mod, items: mod.items.filter(item => present.has(academicOwners[item.id!]?.tile ?? item.id!)) };
+            return { ...mod, items: mod.items.filter(item => present.has(shortcutOwners[item.id!]?.tile ?? item.id!)) };
         }
         const items = (tiles ?? []).map(catalogTileToNavItem);
         // The catalog contains grants. Like a folder, the reports tile groups
-        // those grants for navigation only, never for the grant pickers.
+        // those grants for navigation only, never for the grant pickers. Bulk
+        // Photos is one action of the directory's grant, so it is added here too.
         if (mod.id === "student" && !items.some((i) => i.id === studentReports.id)) {
-            items.splice(items.findIndex((i) => i.id === "student.directory") + 1, 0, studentReports);
+            items.splice(items.findIndex((i) => i.id === "student.directory") + 1, 0, studentReports, bulkPhotos);
         }
         return { ...mod, items };
     });
@@ -529,7 +537,7 @@ export function isTileVisible(
     tileIdSet?: Set<string>,
 ): boolean {
     if (!user) return false;
-    const owner = item.id && academicOwners[item.id];
+    const owner = item.id && shortcutOwners[item.id];
     if (owner) return holdsAction(user, owner.tile, "view") && holdsAction(user, owner.tile, owner.action);
     if (item.id === EXAMS_TILE) return holdsAction(user, EXAMS_TILE, "view");
     if (item.id === studentReports.id) return studentReportTabs(user).length > 0;
