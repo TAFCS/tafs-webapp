@@ -10,7 +10,6 @@ export function JuniorReport({ id, rows }: { id: number; rows: FinalMarks["rows"
     const [runs, setRuns] = useState<AcademicRun[]>();
     const [cc, setCc] = useState("");
     const [unit, setUnit] = useState("");
-    const [ce, setCe] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const pupils = candidates(rows);
@@ -35,7 +34,7 @@ export function JuniorReport({ id, rows }: { id: number; rows: FinalMarks["rows"
         setBusy(true);
         try {
             const file = await examRunsService.juniorDraft(id, {
-                cc: student.cc, unitId: unit ? Number(unit) : undefined, ceId: ce ? Number(ce) : undefined,
+                cc: student.cc, unitId: unit ? Number(unit) : undefined,
             });
             if (file.type !== "application/pdf") throw new Error();
             const url = URL.createObjectURL(file);
@@ -76,15 +75,12 @@ export function JuniorReport({ id, rows }: { id: number; rows: FinalMarks["rows"
                             <label className="text-sm font-medium" htmlFor="jr-unit">Unit Assessment</label>
                             <Select id="jr-unit" value={unit} onChange={setUnit} disabled={busy}>
                                 <option value="">Leave pending</option>
-                                {runs.filter(r => r.id !== id).map(r => <option key={r.id} disabled={String(r.id) === ce} value={r.id}>{r.name} · #{r.id}</option>)}
+                                {runs.filter(r => r.id !== id).map(r => <option key={r.id} value={r.id}>{r.name} · #{r.id}</option>)}
                             </Select>
                         </div>
                         <div className="min-w-0 space-y-1">
-                            <label className="text-sm font-medium" htmlFor="jr-ce">Conceptual Evaluation</label>
-                            <Select id="jr-ce" value={ce} onChange={setCe} disabled={busy}>
-                                <option value="">Leave pending</option>
-                                {runs.map(r => <option key={r.id} disabled={String(r.id) === unit} value={r.id}>{r.id === id ? "This semester's Social Studies and Islamiyat" : r.name} · #{r.id}</option>)}
-                            </Select>
+                            <p className="text-sm font-medium">Conceptual Evaluation</p>
+                            <p className="text-sm text-ink-2">Social Studies and Islamiyat · 20 marks each, from this semester.</p>
                         </div>
                     </div>
                     <p className="text-sm text-ink-2">The PDF includes all seven subjects for this pupil. Only finalized subject totals are used. Missing scores and uncombined papers stay pending. Percentages use the five semester subjects only.</p>
