@@ -3,9 +3,9 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Button, buttonCls, PageHeader, Panel } from "@/components/ui";
+import { Button, buttonCls, inputCls, PageHeader, Panel } from "@/components/ui";
 import { choices, ReportToolbar } from "@/components/reports/report-toolbar";
-import { parseIds, parseList, useUrlSync } from "@/features/extracurricular/url-state";
+import { parseIds, parseList, useDebounced, useUrlSync } from "@/features/extracurricular/url-state";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import { examErrMsg, examRunsService, type AcademicRun } from "@/lib/exam-runs.service";
 import { ExamStaffButton } from "./ExamStaffButton";
@@ -30,6 +30,7 @@ function RunList({ mode }: Props) {
     const results = mode === "results";
     const admin = access.isSuperAdmin && !results;
     const params = useSearchParams();
+    const [query, setQuery] = useState(() => params.get("q") ?? "");
     const [years, setYears] = useState(() => (params.get("year") ?? "").split(",").filter((s) => /^\d{4}-\d{4}$/.test(s)));
     const [classes, setClasses] = useState(() => parseIds(params.get("class")));
     const [assigned, setAssigned] = useState(() =>
@@ -43,7 +44,7 @@ function RunList({ mode }: Props) {
     const [runs, setRuns] = useState<AcademicRun[]>();
     const [error, setError] = useState("");
     const [reload, setReload] = useState(0);
-    useUrlSync({ year: years, class: classes, staff: assigned });
+    useUrlSync({ q: useDebounced(query.trim()), year: years, class: classes, staff: assigned });
 
     useEffect(() => {
         let live = true;
@@ -68,6 +69,7 @@ function RunList({ mode }: Props) {
     const options = new Map(runs?.map((r) => [r.classId, r.className]));
     const visible = runs?.filter(
         (r) =>
+            (r.name + " " + r.className).toLowerCase().includes(query.trim().toLowerCase()) &&
             (!classes.length || classes.includes(r.classId)) &&
             (!years.length || years.includes(r.year)) &&
             (!admin || !assigned.length || assigned.includes(r.is_checker ? "mine" : r.checker ? "other" : "open")),
@@ -104,6 +106,16 @@ function RunList({ mode }: Props) {
                 <>
                     <ReportToolbar
                         page={"exam-" + mode}
+                        search={
+                            <input
+                                type="search"
+                                aria-label="Search exams"
+                                placeholder="Exam name or class"
+                                className={inputCls}
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                            />
+                        }
                         filters={[
                             choices(
                                 "Academic year",
@@ -122,6 +134,7 @@ function RunList({ mode }: Props) {
                             ...(admin ? [choices("Assignment", assigned, assignments, setAssigned, "All assignments")] : []),
                         ]}
                         onClear={() => {
+                            setQuery("");
                             setYears([]);
                             setClasses([]);
                             setAssigned([]);

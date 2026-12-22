@@ -49,7 +49,7 @@ export type FinalMarks = {
 export type StaffAssignment = { makerId: string | null; checkerId: string | null; revision: number };
 export type StaffChoices = {
     assignment: StaffAssignment;
-    options: { id: string; name: string; username: string; canCheck: boolean }[];
+    options: { id: string; name: string; username: string; canCheck: boolean; canGrant?: boolean }[];
 };
 
 export interface RunSummary {
@@ -200,7 +200,7 @@ export const examRunsService = {
     worklist: (mode: "marking" | "results") => data<AcademicRun[]>(api.get("/v1/exam-runs/" + mode)),
     results: (id: number, q: string) => data<FinalMarks>(api.get(`/v1/exam-runs/${id}/results`, { params: { q: q || undefined } })),
     staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
-    setStaff: (id: number, assignment: StaffAssignment) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
+    setStaff: (id: number, assignment: StaffAssignment & { grantCheckerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
     marks: (id: number, node?: number) => data<Roster>(api.get(`/v1/exam-runs/${id}/marks`, { params: { node } })),
     saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; backfill?: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
         data<{ saved: number }>(api.put(`/v1/exam-runs/${id}/marks`, body)),

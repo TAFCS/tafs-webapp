@@ -48,20 +48,22 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
         };
     }, [id, reload]);
 
-    const checkers = data?.options.filter((u) => u.canCheck) ?? [];
+    const checker = data?.options.find((u) => u.id === draft?.checkerId);
+    const grant = checker?.canGrant === true && !checker.canCheck;
     const unavailable =
         draft &&
         data &&
         ((draft.makerId && !data.options.some((u) => u.id === draft.makerId)) ||
-            (draft.checkerId && !checkers.some((u) => u.id === draft.checkerId)));
+            (draft.checkerId && !checker?.canCheck && !grant));
     const changed = draft && data && (draft.makerId !== data.assignment.makerId || draft.checkerId !== data.assignment.checkerId);
-    const canSave = changed && !busy && !unavailable && !(draft.makerId && draft.makerId === draft.checkerId);
+    const canSave = draft && (changed || grant) && !busy && !unavailable && !(draft.makerId && draft.makerId === draft.checkerId);
 
     async function save() {
         if (!canSave || !draft) return;
         setBusy(true);
         try {
-            await examRunsService.setStaff(id, draft);
+            const { makerId, checkerId, revision } = draft;
+            await examRunsService.setStaff(id, { makerId, checkerId, revision, ...(grant && { grantCheckerAccess: true }) });
             toast.success("Exam staff saved.");
             onSaved();
             close();
@@ -86,7 +88,7 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
                         Cancel
                     </Button>
                     <Button variant="primary" disabled={!canSave || !!error} onClick={save}>
-                        {busy ? "Saving…" : "Save assignment"}
+                        {busy ? "Saving…" : grant ? "Grant access and assign" : "Save assignment"}
                     </Button>
                 </>
             }
@@ -111,17 +113,23 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
                 {draft && data && (
                     <>
                         <p>
-                            Only the named checker can enter, upload and finalize marks within their student scope. A maker is optional
-                            and cannot enter marks yet.
+                            Only the named checker can enter, upload and finalize marks within their student scope. A maker is
+                            optional and cannot enter marks yet.
                         </p>
                         <StaffPicker
                             role="Checker"
-                            options={checkers}
+                            options={data.options}
                             selected={draft.checkerId}
                             other={draft.makerId}
                             disabled={busy}
                             change={(checkerId) => setDraft({ ...draft, checkerId })}
                         />
+                        {grant && (
+                            <p role="status" className="rounded-lg bg-brand-tint p-3 text-ink">
+                                {checker.name} will get Exams view and checker access. They can enter marks only for assigned
+                                exams within their scope. Manage these permissions in People &amp; Access.
+                            </p>
+                        )}
                         <StaffPicker
                             role="Maker"
                             options={data.options}
@@ -165,44 +173,70 @@ function StaffPicker({
 }) {
     const [query, setQuery] = useState("");
     const search = query.trim().toLowerCase();
-    const matches = options.filter((u) => u.id === selected || (u.name + " " + u.username).toLowerCase().includes(search));
+    const matches = options.filter((u) => (u.name + " " + u.username).toLowerCase().includes(search));
+    type Person = StaffChoices["options"][number];
+    const restricted = (u: Person) => role === "Checker" && !u.canCheck && !u.canGrant;
+    const note = (u: Person) =>
+        u.id === other
+            ? " · Already assigned"
+            : restricted(u)
+              ? " · Review in People & Access"
+              : role === "Checker" && !u.canCheck
+                ? " · Needs access"
+                : "";
+    const choose = (v: string) => {
+        change(v || null);
+        setQuery("");
+    };
     return (
         <div>
             <FieldLabel htmlFor={"exam-" + role}>{role}</FieldLabel>
-            {options.length > 8 && (
-                <input
-                    className={inputCls + " mb-2"}
-                    type="search"
-                    aria-label={"Search " + role.toLowerCase() + "s"}
-                    placeholder="Find by name or username"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    disabled={disabled}
-                />
-            )}
-            <Select
-                id={"exam-" + role}
+            <input
+                className={inputCls + " mb-2"}
+                type="search"
+                aria-label={"Search " + role.toLowerCase() + "s"}
+                placeholder={"Search " + role.toLowerCase() + " by name or username"}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
                 disabled={disabled}
-                value={selected ?? ""}
-                onChange={(v) => {
-                    change(v || null);
-                    setQuery("");
-                }}
-            >
+            />
+            {search && (
+                <div className="mb-2 max-h-40 overflow-y-auto rounded-lg border border-line">
+                    {!matches.length && (
+                        <p role="status" className="p-2 text-ink-3">
+                            No active staff match in this class scope.
+                        </p>
+                    )}
+                    {matches.map((u) => (
+                        <button
+                            key={u.id}
+                            type="button"
+                            disabled={disabled || u.id === other || restricted(u)}
+                            onClick={() => choose(u.id)}
+                            className="block w-full px-3 py-2 text-left hover:bg-brand-tint focus:bg-brand-tint disabled:opacity-60"
+                        >
+                            {u.name} ({u.username}){note(u)}
+                        </button>
+                    ))}
+                </div>
+            )}
+            <Select id={"exam-" + role} disabled={disabled} value={selected ?? ""} onChange={choose}>
                 <option value="">Unassigned</option>
                 {selected && !options.some((u) => u.id === selected) && (
                     <option value={selected} disabled>
                         Previously assigned · unavailable
                     </option>
                 )}
-                {matches.map((u) => (
-                    <option key={u.id} value={u.id} disabled={u.id === other}>
-                        {u.name} ({u.username})
+                {options.map((u) => (
+                    <option key={u.id} value={u.id} disabled={u.id === other || restricted(u)}>
+                        {u.name} ({u.username}){note(u)}
                     </option>
                 ))}
             </Select>
             {role === "Checker" && (
-                <p className="mt-1 text-xs text-ink-3">Only active staff with checker access for this class are listed.</p>
+                <p className="mt-1 text-xs text-ink-3">
+                    Showing active staff in scope for this class.
+                </p>
             )}
         </div>
     );
