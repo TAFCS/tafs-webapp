@@ -82,7 +82,7 @@ function RunList({ mode }: Props) {
                         ? "Choose an exam to see finalized marks by student and paper."
                         : admin
                           ? "Assign staff to each exam. Only the assigned checker can enter and finalize marks."
-                          : "Exams assigned to you for marks entry. Enter marks here or upload your completed Excel template."
+                          : "Choose an assigned run. Use Backfill for missing scores from earlier assessments."
                 }
                 actions={
                     <Link href="/exams" className={buttonCls()}>
@@ -168,6 +168,11 @@ function RunList({ mode }: Props) {
                                         {!results && access.canEnter(r.is_checker) && (
                                             <Link className={buttonCls("primary")} href={`/exams/runs/${r.id}/marks`}>
                                                 Enter marks
+                                            </Link>
+                                        )}
+                                        {!results && access.canEnter(r.is_checker) && (
+                                            <Link className={buttonCls()} href={`/exams/runs/${r.id}/marks?backfill=1`}>
+                                                Backfill
                                             </Link>
                                         )}
                                         {results && (

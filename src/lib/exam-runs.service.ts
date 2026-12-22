@@ -202,7 +202,7 @@ export const examRunsService = {
     staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
     setStaff: (id: number, assignment: StaffAssignment) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
     marks: (id: number, node?: number) => data<Roster>(api.get(`/v1/exam-runs/${id}/marks`, { params: { node } })),
-    saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
+    saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; backfill?: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
         data<{ saved: number }>(api.put(`/v1/exam-runs/${id}/marks`, body)),
     overview: (year?: string) => data<ExamOverview>(api.get("/v1/exam-runs/overview", { params: year ? { year } : {} })),
     treeRuns: (treeId: number) => data<TreeRuns>(api.get(`/v1/exam-runs/trees/${treeId}`)),

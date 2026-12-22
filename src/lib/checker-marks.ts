@@ -19,6 +19,15 @@ export type Roster = {
     rows: MarkRow[];
 };
 
+/** A previous draft (including 0 or AB) must never enter a missing-only template or save. */
+export function missingMarks(rows: MarkRow[]) {
+    return rows.filter(row => !row.finalized && row.revision === 0 && row.mark === "");
+}
+
+export function conceptualPapers(papers: Paper[]) {
+    return papers.filter(p => /^(SOCIAL STUDIES|ISLAMIYAT)$/i.test(p.name.trim()));
+}
+
 export function validMark(value: string, max: number) {
     return value === "AB" || (/^\d{1,5}(?:\.\d{1,2})?$/.test(value) && Number(value) <= max);
 }
