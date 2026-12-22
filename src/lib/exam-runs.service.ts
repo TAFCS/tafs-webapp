@@ -28,7 +28,14 @@ export interface ExamOverview {
     unsegmented_classes: ExamOverviewClass[];
 }
 
+export type StaffAssignment = { makerId: string | null; checkerId: string | null; revision: number };
+export type StaffChoices = {
+    assignment: StaffAssignment;
+    options: { id: string; name: string; username: string; canCheck: boolean }[];
+};
+
 export interface RunSummary {
+    is_checker: boolean;
     id: number;
     name: string;
     status: RunStatus;
@@ -82,7 +89,7 @@ export interface RunCampus {
 }
 
 export interface RunDetail {
-    run: { id: number; name: string; status: RunStatus; notes: string | null; copied_from_run_id: number | null; published_at: string | null; published_by: string | null; updated_at: string; updated_by: string | null };
+    run: { id: number; name: string; is_checker: boolean; status: RunStatus; notes: string | null; copied_from_run_id: number | null; published_at: string | null; published_by: string | null; updated_at: string; updated_by: string | null };
     tree: { id: number; academic_year: string; class: ExamClass };
     campuses: RunCampus[];
     campus_id: number | null;
@@ -170,6 +177,8 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.dat
 const campusParam = (campusId?: number | null) => (campusId ? { campus_id: campusId } : {});
 
 export const examRunsService = {
+    staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
+    setStaff: (id: number, assignment: StaffAssignment) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
     marks: (id: number, node?: number) => data<Roster>(api.get(`/v1/exam-runs/${id}/marks`, { params: { node } })),
     saveMarks: (id: number, body: { nodeId: number; max: number; finalize: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
         data<{ saved: number }>(api.put(`/v1/exam-runs/${id}/marks`, body)),
