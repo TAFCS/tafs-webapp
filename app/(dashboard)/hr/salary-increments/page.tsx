@@ -1,13 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
-import { BadgePercent, CalendarClock, ChevronDown, Loader2, Search, Settings2, TrendingUp, Users, Wallet, X } from "lucide-react";
+import { ChevronDown, TrendingUp, X } from "lucide-react";
+import {
+  AllFiltersButton, Banner, Button, CheckList, Checkbox, cx, EmptyState, Field, FilterChips, FilterGroup, FilterLayout, FilterPill, FiltersPanel,
+  IconButton, inputCls, Modal, MultiSelect, num, PageHeader, Panel, rowCls, SearchPill, Select, StatCard, Tabs, td, th, thNum, toggleIn, useFiltersPanel,
+  type FilterChip, type FilterOption,
+} from "@/components/ui";
+import { serializeIds } from "@/components/filters/filter-params";
 import { useAuthState } from "@/context/AuthContext";
 import { Department, hrService, SalaryIncrementAnalytics, SalaryIncrementDueRow, SalaryIncrementMode, SalaryIncrementPreview, SalaryIncrementSettings, ScheduledSalaryIncrement, Segment } from "@/lib/hr.service";
 import { segmentsForCampuses } from "@/lib/segments";
 import { Campus, campusesService } from "@/lib/campuses.service";
-import { MultiSelect } from "./_components/MultiSelect";
 import { IncrementStart } from "./_components/IncrementStart";
 import { ScheduledIncrements } from "./_components/ScheduledIncrements";
 import { fmtDate } from "@/lib/pay-months";
@@ -16,17 +22,26 @@ import { useSalaryIncrementsAccess } from "@/hooks/use-salary-increments-access"
 import { useLockedCampusId } from "@/hooks/use-tile-access";
 import { todayPk } from "@/lib/report-url-params";
 
-const input = "h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 const money = (n: number | null | undefined) => `Rs. ${Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const today = () => todayPk();
-const EMPLOYMENT_TYPES = ["Full-time", "Part-time", "Contract", "Temporary"];
+const EMPLOYMENT_TYPES: FilterOption<string>[] = ["Full-time", "Part-time", "Contract", "Temporary"].map((t) => ({ id: t, label: t }));
+type DueStatus = "due" | "upcoming";
+const STATUSES: FilterOption<DueStatus>[] = [
+  { id: "due", label: "Due / overdue" },
+  { id: "upcoming", label: "Upcoming" },
+];
+const VIEWS = ["workspace", "scheduled", "history"] as const;
+type View = (typeof VIEWS)[number];
+const idsIn = (value: string | null) => (value ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
 
-export default function SalaryIncrementsPage() {
+function SalaryIncrements() {
   const { user } = useAuthState();
   const lockedCampusId = useLockedCampusId();
   const canView = user?.permissions?.includes("hr.employees.view") || user?.role === "SUPER_ADMIN";
   const access = useSalaryIncrementsAccess();
   const campusScoped = lockedCampusId != null;
+  const params = useSearchParams();
+  const pathname = usePathname();
 
   const [rows, setRows] = useState<SalaryIncrementDueRow[]>([]);
   const [campuses, setCampuses] = useState<Campus[]>([]);
@@ -35,15 +50,19 @@ export default function SalaryIncrementsPage() {
   const [settings, setSettings] = useState<SalaryIncrementSettings | null>(null);
   const [analytics, setAnalytics] = useState<SalaryIncrementAnalytics | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<"workspace" | "scheduled" | "history">("workspace");
+  const [activeView, setActiveView] = useState<View>(() => VIEWS.find((v) => v === params.get("view")) ?? "workspace");
   const [scheduled, setScheduled] = useState<ScheduledSalaryIncrement[] | null>(null);
   const [scheduledError, setScheduledError] = useState<string | null>(null);
   const [showPolicy, setShowPolicy] = useState(false);
 
-  const [status, setStatus] = useState<"due" | "upcoming" | "all">("due");
-  const [campusIds, setCampusIds] = useState<number[]>([]);
-  const [deptIds, setDeptIds] = useState<number[]>([]);
-  const [segIds, setSegIds] = useState<number[]>([]);
+  const [status, setStatus] = useState<DueStatus[]>(() => {
+    // The page opens on who is due; "all" in the link means the filter was cleared.
+    const asked = params.get("status");
+    return asked == null ? ["due"] : STATUSES.map((s) => s.id).filter((s) => asked.split(",").includes(s));
+  });
+  const [campusIds, setCampusIds] = useState<number[]>(() => idsIn(params.get("campus")));
+  const [deptIds, setDeptIds] = useState<number[]>(() => idsIn(params.get("department")));
+  const [segIds, setSegIds] = useState<number[]>(() => idsIn(params.get("segment")));
 
   // Segments differ by campus (campus_segments), so the Segment filter only
   // offers what the campuses in play actually run. A campus-scoped user is
@@ -60,14 +79,31 @@ export default function SalaryIncrementsPage() {
   // Narrowing the campus must narrow what is actually applied too, or the
   // query keeps filtering on a segment the user can no longer see selected.
   useEffect(() => {
+    if (!segments.length) return; // not loaded yet: keep what the link asked for
     setSegIds((prev) => {
       const next = prev.filter((id) => segmentOptions.some((s) => s.id === id));
       return next.length === prev.length ? prev : next;
     });
-  }, [segmentOptions]);
-  const [catIds, setCatIds] = useState<number[]>([]);
-  const [empTypes, setEmpTypes] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
+  }, [segments, segmentOptions]);
+  const [catIds, setCatIds] = useState<number[]>(() => idsIn(params.get("category")));
+  const [empTypes, setEmpTypes] = useState<string[]>(() => (params.get("type") ?? "").split(",").filter((t) => EMPLOYMENT_TYPES.some((o) => o.id === t)));
+  const [search, setSearch] = useState(() => params.get("q") ?? "");
+  const [panelOpen, setPanelOpen] = useFiltersPanel("salary-increments");
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    const put = (key: string, value: string | undefined) => { if (value) next.set(key, value); };
+    put("view", activeView === "workspace" ? undefined : activeView);
+    put("status", status.length === 1 && status[0] === "due" ? undefined : status.length ? status.join(",") : "all");
+    put("campus", serializeIds(campusIds));
+    put("department", serializeIds(deptIds));
+    put("category", serializeIds(catIds));
+    put("segment", serializeIds(segIds));
+    put("type", serializeIds(empTypes));
+    put("q", search.trim());
+    const qs = next.toString();
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+  }, [pathname, activeView, status, campusIds, deptIds, catIds, segIds, empTypes, search]);
 
   const [selected, setSelected] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,7 +120,8 @@ export default function SalaryIncrementsPage() {
     setLoadError(null);
     const [queue, prefs, campusData, depts, segmentData, analyticsData, scheduledData] = await Promise.allSettled([
       hrService.listSalaryIncrementDue({
-        status,
+        // The API takes one status; both together are narrowed from the full list below.
+        status: status.length === 1 ? status[0] : "all",
         campus_ids: campusIds,
         department_ids: deptIds,
         segment_ids: segIds,
@@ -99,7 +136,7 @@ export default function SalaryIncrementsPage() {
       hrService.getSalaryIncrementAnalytics(),
       hrService.listScheduledIncrements(),
     ]);
-    if (queue.status === "fulfilled") setRows(queue.value);
+    if (queue.status === "fulfilled") setRows(status.length === 2 ? queue.value.filter((r) => r.status === "DUE" || r.status === "UPCOMING") : queue.value);
     if (prefs.status === "fulfilled") setSettings(prefs.value);
     if (campusData.status === "fulfilled") setCampuses(campusData.value);
     if (depts.status === "fulfilled") setDepartments(depts.value);
@@ -108,7 +145,7 @@ export default function SalaryIncrementsPage() {
     if (scheduledData.status === "fulfilled") setScheduled(scheduledData.value);
     setScheduledError(scheduledData.status === "rejected" ? extractApiErrorMessage(scheduledData.reason, "Could not load the scheduled increments.") : null);
     if ([queue, prefs, analyticsData].some((r) => r.status === "rejected"))
-      setLoadError("The Salary Increments API is not available yet. Deploy the matching backend release and run its database migration, then refresh this page.");
+      setLoadError("Could not load everything on this page. Refresh to try again; if it keeps happening, the matching backend release may not be live yet.");
     if ([campusData, depts, segmentData].some((r) => r.status === "rejected"))
       toast.error("Some employee filters could not be loaded.");
     setLoading(false);
@@ -123,12 +160,25 @@ export default function SalaryIncrementsPage() {
     const scoped = deptIds.length ? departments.filter((d) => deptIds.includes(d.id)) : departments;
     const seen = new Map<number, string>();
     scoped.forEach((d) => (d.staff_categories ?? []).forEach((c) => seen.set(c.id, c.name)));
-    return [...seen].map(([value, label]) => ({ value, label }));
+    return [...seen].map(([id, label]) => ({ id, label }));
   }, [departments, deptIds]);
 
-  const activeFilterCount =
-    campusIds.length + deptIds.length + segIds.length + catIds.length + empTypes.length + (search ? 1 : 0);
+  const campusOptions = campuses.map((c) => ({ id: c.id, label: c.campus_name }));
+  const deptOptions = departments.map((d) => ({ id: d.id, label: d.name }));
+  const segOptions = segmentOptions.map((s) => ({ id: s.id, label: s.name }));
+  const chipsFor = <T extends string | number>(name: string, value: T[], options: FilterOption<T>[], set: (fn: (prev: T[]) => T[]) => void): FilterChip[] =>
+    value.map((id) => ({ key: `${name}-${id}`, label: options.find((o) => o.id === id)?.label ?? `${name} ${id}`, onRemove: () => set((prev) => prev.filter((x) => x !== id)) }));
+  const chips = [
+    ...chipsFor("Status", status, STATUSES, setStatus),
+    ...(campusScoped ? [] : chipsFor("Campus", campusIds, campusOptions, setCampusIds)),
+    ...chipsFor("Department", deptIds, deptOptions, setDeptIds),
+    ...chipsFor("Category", catIds, categoryOptions, setCatIds),
+    ...chipsFor("Segment", segIds, segOptions, setSegIds),
+    ...chipsFor("Type", empTypes, EMPLOYMENT_TYPES, setEmpTypes),
+  ];
+  const setGroups = [status, campusScoped ? [] : campusIds, deptIds, catIds, segIds, empTypes].filter((v) => v.length > 0).length;
   const clearFilters = () => {
+    setStatus([]);
     setCampusIds([]);
     setDeptIds([]);
     setSegIds([]);
@@ -145,6 +195,9 @@ export default function SalaryIncrementsPage() {
     notes: notes || undefined,
   });
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const canApply = access.can("apply");
+  const selectable = canApply ? rows.filter((r) => r.status !== "MISSING_ANCHOR").map((r) => r.employee_id) : [];
+  const allSelected = selectable.length > 0 && selectable.every((id) => selected.includes(id));
   const startsLater = effective > today();
   const previewTotal = useMemo(() => preview?.reduce((sum, r) => sum + (r.increment_amount ?? 0), 0) ?? 0, [preview]);
 
@@ -153,8 +206,8 @@ export default function SalaryIncrementsPage() {
     setSaving(true);
     try {
       setPreview(await hrService.previewSalaryIncrement(payload()));
-    } catch {
-      toast.error("Preview failed.");
+    } catch (err) {
+      toast.error(extractApiErrorMessage(err, "Preview failed."));
     } finally {
       setSaving(false);
     }
@@ -170,8 +223,8 @@ export default function SalaryIncrementsPage() {
       setPreview(null);
       setSelected([]);
       await load();
-    } catch {
-      toast.error("Could not save the increments.");
+    } catch (err) {
+      toast.error(extractApiErrorMessage(err, "Could not save the increments."));
     } finally {
       setSaving(false);
     }
@@ -191,214 +244,277 @@ export default function SalaryIncrementsPage() {
     }
   }
 
-  if (!canView) return <div className="p-8 text-sm text-zinc-500">You do not have access to salary increments.</div>;
+  if (!canView) return <p className="text-[13px] text-ink-2">You do not have access to salary increments.</p>;
 
-  const summaryCards = analytics
-    ? [
-        { label: "Increments recorded", value: analytics.summary.total_increments.toLocaleString(), icon: Users, hint: "All-time confirmed changes" },
-        { label: "Average increment", value: `${analytics.summary.average_increment_percent}%`, icon: TrendingUp, hint: `${money(analytics.summary.average_increment_amount)} per month` },
-        { label: "Monthly payroll impact", value: money(analytics.summary.monthly_payroll_increase), icon: Wallet, hint: `${money(analytics.summary.annual_payroll_impact)} annualised` },
-        { label: "Awaiting review", value: analytics.summary.due_count.toLocaleString(), icon: CalendarClock, hint: "Employees due or overdue" },
-      ]
-    : [];
+  const summary = analytics?.summary;
+  const failedInPreview = preview?.filter((r) => r.error) ?? [];
+  const fine = preview?.filter((r) => !r.error) ?? [];
+  const statusFilter = <CheckList options={STATUSES} value={status} onToggle={(id) => setStatus((p) => toggleIn(p, id))} />;
 
   return (
-    <main className="p-5 md:p-8 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="rounded-2xl bg-amber-100 p-3 text-amber-700"><BadgePercent /></div>
-          <div>
-            <h1 className="text-2xl font-bold">Salary Increments</h1>
-            <p className="text-sm text-zinc-500">Build a targeted increment, inspect its 12-month impact, then explicitly confirm it.</p>
-          </div>
-        </div>
-        <div className="flex rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
-          <button onClick={() => setActiveView("workspace")} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${activeView === "workspace" ? "bg-white shadow dark:bg-zinc-700" : "text-zinc-500"}`}>Bulk workspace</button>
-          <button onClick={() => setActiveView("scheduled")} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${activeView === "scheduled" ? "bg-white shadow dark:bg-zinc-700" : "text-zinc-500"}`}>Scheduled{scheduled?.length ? ` (${scheduled.length})` : ""}</button>
-          <button onClick={() => setActiveView("history")} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${activeView === "history" ? "bg-white shadow dark:bg-zinc-700" : "text-zinc-500"}`}>History &amp; insights</button>
-        </div>
-      </div>
+    <div className="space-y-6 pb-10">
+      <PageHeader
+        title="Salary Increments"
+        subtitle="Choose staff, check the 12-month cost, then confirm."
+        tiles={summary && (
+          <>
+            <StatCard tone="peach" label="Awaiting review" value={summary.due_count.toLocaleString()} sub="employees due or overdue" />
+            <StatCard tone="blue" label="Monthly payroll impact" value={money(summary.monthly_payroll_increase)} sub={`${money(summary.annual_payroll_impact)} annualised`} />
+            <StatCard label="Average increment" value={`${summary.average_increment_percent}%`} sub={`${money(summary.average_increment_amount)} per month`} />
+            <StatCard label="Increments recorded" value={summary.total_increments.toLocaleString()} sub="all-time confirmed changes" />
+          </>
+        )}
+      />
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {summaryCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div key={card.label} className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
-              <div className="flex items-start justify-between">
-                <p className="text-xs font-semibold text-zinc-500">{card.label}</p>
-                <Icon className="h-4 w-4 text-amber-600" />
-              </div>
-              <p className="mt-2 text-xl font-bold">{card.value}</p>
-              <p className="mt-1 text-xs text-zinc-500">{card.hint}</p>
-            </div>
-          );
-        })}
-      </section>
+      <Tabs<View>
+        value={activeView}
+        onChange={setActiveView}
+        tabs={[
+          { id: "workspace", label: "Bulk workspace" },
+          { id: "scheduled", label: "Scheduled", count: scheduled?.length || undefined },
+          { id: "history", label: "History & insights" },
+        ]}
+      />
+
+      {loadError && <Banner tone="warn" title={loadError} />}
 
       {activeView === "scheduled" ? (
-        <ScheduledIncrements rows={scheduled} error={scheduledError} canManage={access.can("apply")} onChanged={load} />
+        <ScheduledIncrements rows={scheduled} error={scheduledError} canManage={canApply} onChanged={load} />
       ) : activeView === "history" ? (
-        <section className="overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800">
-          <div className="border-b border-zinc-200 p-4 dark:border-zinc-800">
-            <h2 className="font-bold">Past salary increments</h2>
-            <p className="text-sm text-zinc-500">Latest 100 confirmed changes, including the monthly and annual impact.</p>
+        <Panel>
+          <div className="px-4 py-3">
+            <h2 className="text-[15px] font-semibold text-ink">Past salary increments</h2>
+            <p className="text-[12px] text-ink-3">Latest 100 confirmed changes, including the monthly and annual impact.</p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-900">
-                <tr><th className="p-3">Effective</th><th>Employee</th><th>Department</th><th>Method</th><th>Monthly change</th><th>Salary after</th><th>12-month impact</th><th>Applied by</th></tr>
+          <div className="overflow-x-auto border-t border-line">
+            <table className="w-full min-w-[980px]">
+              <thead>
+                <tr>
+                  <th className={th}>Effective</th><th className={th}>Employee</th><th className={th}>Department</th><th className={th}>Method</th>
+                  <th className={thNum}>Monthly change</th><th className={thNum}>Salary after</th><th className={thNum}>12-month impact</th><th className={th}>Applied by</th>
+                </tr>
               </thead>
               <tbody>
                 {analytics?.records.map((row) => (
-                  <tr key={row.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="p-3">{row.effective_from}</td>
-                    <td className="font-medium">{row.employee_name ?? "Unnamed"}<span className="block text-xs font-normal text-zinc-500">{row.employee_code}</span></td>
-                    <td>{row.department ?? "—"}</td>
-                    <td>{row.mode === "PERCENTAGE" ? `${row.percentage}%` : money(row.fixed_amount)}<span className="block text-xs text-zinc-500">{row.notes ?? "No note"}</span></td>
-                    <td className="font-semibold text-emerald-600">+{money(row.increment_amount)} ({row.increment_percent}%)</td>
-                    <td>{money(row.new_pay)}</td>
-                    <td>{money(row.annual_impact)}</td>
-                    <td>{row.applied_by ?? "System"}</td>
+                  <tr key={row.id} className={rowCls}>
+                    <td className={cx(td, "whitespace-nowrap tabular-nums")}>{row.effective_from ? fmtDate(row.effective_from) : "—"}</td>
+                    <td className={td}>{row.employee_name ?? "Unnamed"}<span className="block text-[12px] text-ink-3">{row.employee_code}</span></td>
+                    <td className={td}>{row.department ?? "—"}</td>
+                    <td className={td}>{row.mode === "PERCENTAGE" ? `${row.percentage}%` : money(row.fixed_amount)}<span className="block text-[12px] text-ink-3">{row.notes ?? "No note"}</span></td>
+                    <td className={cx(td, num)}>+{money(row.increment_amount)}<span className="block text-[12px] text-ink-3">{row.increment_percent}%</span></td>
+                    <td className={cx(td, num)}>{money(row.new_pay)}</td>
+                    <td className={cx(td, num)}>{money(row.annual_impact)}</td>
+                    <td className={td}>{row.applied_by ?? "System"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {analytics && !analytics.records.length && <p className="p-10 text-center text-sm text-zinc-500">No salary increments have been recorded yet.</p>}
+            {analytics && !analytics.records.length && <EmptyState icon={TrendingUp} title="No salary increments have been recorded yet." />}
           </div>
-        </section>
+        </Panel>
       ) : (
-        <>
-          {loadError && <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{loadError}</div>}
+        <FilterLayout
+          open={panelOpen}
+          onClose={() => setPanelOpen(false)}
+          panel={
+            <FiltersPanel id="increment-filters" setCount={setGroups} onClear={clearFilters} onClose={() => setPanelOpen(false)}>
+              <FilterGroup label="Status" empty="All eligible" set={status.length > 0}>{statusFilter}</FilterGroup>
+              {!campusScoped && (
+                <FilterGroup label="Campus">
+                  <MultiSelect label="Campus" placeholder="Any campus" value={campusIds} options={campusOptions} onToggle={(id) => setCampusIds((p) => toggleIn(p, id))} onClear={() => setCampusIds([])} />
+                </FilterGroup>
+              )}
+              <FilterGroup label="Department">
+                <MultiSelect label="Department" placeholder="Any department" value={deptIds} options={deptOptions} onToggle={(id) => setDeptIds((p) => toggleIn(p, id))} onClear={() => setDeptIds([])} />
+              </FilterGroup>
+              <FilterGroup label="Category">
+                <MultiSelect label="Category" placeholder="Any category" value={catIds} options={categoryOptions} onToggle={(id) => setCatIds((p) => toggleIn(p, id))} onClear={() => setCatIds([])} />
+              </FilterGroup>
+              <FilterGroup label="Segment">
+                <MultiSelect label="Segment" placeholder="Any segment" value={segIds} options={segOptions} onToggle={(id) => setSegIds((p) => toggleIn(p, id))} onClear={() => setSegIds([])} />
+              </FilterGroup>
+              <FilterGroup label="Employment type" empty="Any type" set={empTypes.length > 0}>
+                <CheckList options={EMPLOYMENT_TYPES} value={empTypes} onToggle={(id) => setEmpTypes((p) => toggleIn(p, id))} />
+              </FilterGroup>
+            </FiltersPanel>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchPill label="Search employee" placeholder="Search employee" value={search} onChange={setSearch} />
+            <FilterPill label="Status" placeholder="All eligible" value={status} options={STATUSES} onToggle={(id) => setStatus((p) => toggleIn(p, id))} onClear={() => setStatus([])} />
+            {!campusScoped && <FilterPill label="Campus" placeholder="All campuses" value={campusIds} options={campusOptions} onToggle={(id) => setCampusIds((p) => toggleIn(p, id))} onClear={() => setCampusIds([])} />}
+            <FilterPill label="Department" placeholder="All departments" value={deptIds} options={deptOptions} onToggle={(id) => setDeptIds((p) => toggleIn(p, id))} onClear={() => setDeptIds([])} />
+            <AllFiltersButton open={panelOpen} count={setGroups} controls="increment-filters" onClick={() => setPanelOpen(!panelOpen)} />
+          </div>
+          <FilterChips chips={chips} onClearAll={clearFilters} />
 
-          <section className="flex flex-wrap items-center gap-2">
-            <select className={input} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-              <option value="due">Due / overdue</option>
-              <option value="upcoming">Upcoming</option>
-              <option value="all">All eligible</option>
-            </select>
-            {!campusScoped && <MultiSelect label="Campus" options={campuses.map((c) => ({ value: c.id, label: c.campus_name }))} selected={campusIds} onChange={(v) => setCampusIds(v as number[])} />}
-            <MultiSelect label="Department" options={departments.map((d) => ({ value: d.id, label: d.name }))} selected={deptIds} onChange={(v) => setDeptIds(v as number[])} />
-            <MultiSelect label="Category" options={categoryOptions} selected={catIds} onChange={(v) => setCatIds(v as number[])} />
-            <MultiSelect label="Segment" options={segmentOptions.map((s) => ({ value: s.id, label: s.name }))} selected={segIds} onChange={(v) => setSegIds(v as number[])} />
-            <MultiSelect label="Employment type" options={EMPLOYMENT_TYPES.map((t) => ({ value: t, label: t }))} selected={empTypes} onChange={(v) => setEmpTypes(v as string[])} />
-            <label className="relative">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-zinc-400" />
-              <input className={`${input} pl-9`} placeholder="Search employee" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </label>
-            {activeFilterCount > 0 && (
-              <button onClick={clearFilters} className="h-10 rounded-xl px-3 text-sm font-semibold text-amber-600 hover:underline">Clear {activeFilterCount}</button>
-            )}
-          </section>
-
-          <section className="overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-900">
-                <tr>
-                  <th className="p-3"><input type="checkbox" checked={rows.length > 0 && selected.length === rows.length} onChange={() => setSelected(selected.length === rows.length ? [] : rows.map((r) => r.employee_id))} /></th>
-                  <th>Employee</th><th>Campus</th><th>Department / category</th><th>Current pay</th><th>Next due</th><th>Remaining</th><th>Cycle</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr><td colSpan={8} className="p-10 text-center"><Loader2 className="mx-auto animate-spin" /></td></tr>
-                ) : (
-                  rows.map((r) => (
-                    <tr key={r.employee_id} className="border-t border-zinc-100 dark:border-zinc-800">
-                      <td className="p-3"><input type="checkbox" checked={selected.includes(r.employee_id)} onChange={() => toggle(r.employee_id)} disabled={!access.can("apply") || r.status === "MISSING_ANCHOR"} /></td>
-                      <td className="p-3 font-medium">{r.name ?? "Unnamed"}<span className="block text-xs font-normal text-zinc-500">{r.employee_code}</span></td>
-                      <td className="p-3 text-zinc-500">{r.campus ?? "—"}</td>
-                      <td className="p-3 text-zinc-500">{r.department ?? "—"}<span className="block text-xs">{[r.segment, r.staff_category].filter(Boolean).join(" · ")}</span></td>
-                      <td>{money(r.monthly_pay)}</td>
-                      <td>{r.next_due_date ?? "Missing join date"}{r.scheduled_from && <span className="block text-xs font-semibold text-emerald-600">Increase scheduled from {fmtDate(r.scheduled_from)}</span>}</td>
-                      <td className={`font-semibold ${r.months_remaining != null && r.months_remaining <= 0 ? "text-rose-600" : "text-zinc-600"}`}>{r.months_remaining == null ? "—" : r.months_remaining <= 0 ? `${Math.abs(r.months_remaining)} mo overdue` : `${r.months_remaining} mo`}</td>
-                      <td>{r.cycle_months} mo</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-            {!loading && !rows.length && <p className="p-8 text-center text-sm text-zinc-500">No employees match these filters.</p>}
-          </section>
+          <Panel>
+            <div className="overflow-x-auto rounded-xl">
+              <table className="w-full min-w-[920px]">
+                <thead>
+                  <tr>
+                    <th className={cx(th, "w-10")}>
+                      <Checkbox
+                        label="Select everyone listed"
+                        checked={allSelected}
+                        disabled={!selectable.length}
+                        title={canApply ? undefined : "You do not have permission to apply increments"}
+                        onChange={() => setSelected((prev) => (allSelected ? prev.filter((id) => !selectable.includes(id)) : [...new Set([...prev, ...selectable])]))}
+                      />
+                    </th>
+                    <th className={th}>Employee</th><th className={th}>Campus</th><th className={th}>Department / category</th>
+                    <th className={thNum}>Current pay</th><th className={th}>Next due</th><th className={thNum}>Remaining</th><th className={thNum}>Cycle</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!loading && rows.map((r) => {
+                    const on = selected.includes(r.employee_id);
+                    const missing = r.status === "MISSING_ANCHOR";
+                    return (
+                      <tr key={r.employee_id} className={on ? "bg-brand-tint" : rowCls}>
+                        <td className={td}>
+                          <Checkbox
+                            label={`Select ${r.name ?? "unnamed employee"}`}
+                            checked={on}
+                            onChange={() => toggle(r.employee_id)}
+                            disabled={!canApply || missing}
+                            title={!canApply ? "You do not have permission to apply increments" : missing ? "Add a join date first" : undefined}
+                          />
+                        </td>
+                        <td className={td}>{r.name ?? "Unnamed"}<span className="block text-[12px] text-ink-3">{r.employee_code}</span></td>
+                        <td className={td}>{r.campus ?? "—"}</td>
+                        <td className={td}>{r.department ?? "—"}<span className="block text-[12px] text-ink-3">{[r.segment, r.staff_category].filter(Boolean).join(" · ")}</span></td>
+                        <td className={cx(td, num)}>{money(r.monthly_pay)}</td>
+                        <td className={cx(td, "whitespace-nowrap")}>
+                          {r.next_due_date ? fmtDate(r.next_due_date) : "Missing join date"}
+                          {r.scheduled_from && <span className="block text-[12px] font-medium text-ok">Increase scheduled from {fmtDate(r.scheduled_from)}</span>}
+                        </td>
+                        <td className={cx(td, num, "whitespace-nowrap")}>
+                          {r.months_remaining == null ? "—" : r.months_remaining <= 0 ? <span className="font-medium text-bad">{Math.abs(r.months_remaining)} mo overdue</span> : `${r.months_remaining} mo`}
+                        </td>
+                        <td className={cx(td, num, "whitespace-nowrap")}>{r.cycle_months} mo</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {loading && <p role="status" className="px-4 py-10 text-center text-[13px] text-ink-3">Loading employees…</p>}
+              {!loading && !rows.length && (
+                <EmptyState title="No employees match these filters." action={(chips.length > 0 || search) && <Button onClick={clearFilters}>Clear filters</Button>} />
+              )}
+            </div>
+          </Panel>
 
           {settings && access.can("settings.edit") && (
-            <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800">
-              <button onClick={() => setShowPolicy((v) => !v)} className="flex w-full items-center justify-between p-3 text-sm font-semibold text-zinc-500">
-                <span className="flex items-center gap-2"><Settings2 className="h-4 w-4" /> Cycle policy</span>
-                <ChevronDown className={`h-4 w-4 transition-transform ${showPolicy ? "rotate-180" : ""}`} />
+            <Panel>
+              <button type="button" aria-expanded={showPolicy} onClick={() => setShowPolicy((v) => !v)} className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-[13px] font-semibold text-ink-2 hover:text-ink">
+                Cycle policy
+                <ChevronDown className={cx("h-4 w-4 text-ink-3", showPolicy && "rotate-180")} aria-hidden />
               </button>
               {showPolicy && (
-                <div className="flex flex-wrap items-end gap-3 border-t border-zinc-200 p-4 dark:border-zinc-800">
-                  <label className="text-xs font-semibold">Default cycle (months)
-                    <input className={`${input} mt-1 block w-36`} type="number" min="1" max="120" value={settings.default_cycle_months} onChange={(e) => setSettings({ ...settings, default_cycle_months: Number(e.target.value) })} />
-                  </label>
-                  <label className="text-xs font-semibold">Upcoming window (days)
-                    <input className={`${input} mt-1 block w-36`} type="number" min="1" max="365" value={settings.upcoming_window_days} onChange={(e) => setSettings({ ...settings, upcoming_window_days: Number(e.target.value) })} />
-                  </label>
-                  <button disabled={saving} onClick={saveSettings} className="h-10 rounded-xl bg-zinc-900 px-4 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Save policy</button>
-                  <span className="text-xs text-zinc-500">Any whole-month cycle from 1–120 (for example 12 or 14).</span>
+                <div className="border-t border-line p-4">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="w-full sm:w-44">
+                      <Field label="Default cycle (months)" htmlFor="policy-cycle">
+                        <input id="policy-cycle" className={inputCls} type="number" min="1" max="120" value={settings.default_cycle_months} onChange={(e) => setSettings({ ...settings, default_cycle_months: Number(e.target.value) })} />
+                      </Field>
+                    </div>
+                    <div className="w-full sm:w-44">
+                      <Field label="Upcoming window (days)" htmlFor="policy-window">
+                        <input id="policy-window" className={inputCls} type="number" min="1" max="365" value={settings.upcoming_window_days} onChange={(e) => setSettings({ ...settings, upcoming_window_days: Number(e.target.value) })} />
+                      </Field>
+                    </div>
+                    <Button variant="primary" disabled={saving} onClick={saveSettings}>Save policy</Button>
+                  </div>
+                  <p className="mt-2 text-[12px] text-ink-3">Any whole-month cycle from 1–120 (for example 12 or 14).</p>
                 </div>
               )}
-            </section>
+            </Panel>
           )}
 
-          {access.can("apply") && selected.length > 0 && (
-            <section className="sticky bottom-4 rounded-2xl bg-zinc-900 p-4 text-white shadow-xl">
-              <div className="flex flex-wrap items-end gap-3">
-                <strong>{selected.length} selected</strong>
-                <label className="text-xs font-semibold">Method
-                <select className={`${input} mt-1 block text-zinc-900`} value={mode} onChange={(e) => setMode(e.target.value as SalaryIncrementMode)}>
-                  <option value="PERCENTAGE">Percentage (%)</option>
-                  <option value="FIXED_AMOUNT">Fixed PKR amount</option>
-                </select></label>
-                <label className="text-xs font-semibold">{mode === "PERCENTAGE" ? "Increase (%)" : "Increase (PKR per month)"}
-                <input className={`${input} mt-1 block w-32 text-zinc-900`} type="number" min="0.01" placeholder={mode === "PERCENTAGE" ? "e.g. 10" : "e.g. 5000"} value={value} onChange={(e) => setValue(e.target.value)} /></label>
-                <IncrementStart id="bulk-start" value={effective} onChange={setEffective} inputClass={`${input} text-zinc-900`} noteClass="text-xs text-zinc-300" />
-                <label className="text-xs font-semibold">Notes (optional)
-                <input className={`${input} mt-1 block w-48 text-zinc-900`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-                <button onClick={showPreview} disabled={saving} className="h-10 rounded-xl bg-amber-400 px-4 text-sm font-bold text-zinc-900">Preview increase</button>
-                <button onClick={() => setSelected([])} className="p-2"><X /></button>
+          {canApply && selected.length > 0 && (
+            <section aria-label="New increment" className="z-20 rounded-xl border border-line-strong bg-canvas p-4 shadow-float sm:sticky sm:bottom-4">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="text-[15px] font-semibold text-ink">{selected.length} selected</h2>
+                <IconButton icon={X} label="Clear selection" onClick={() => setSelected([])} />
+              </div>
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="w-full sm:w-44">
+                  <Field label="Method" htmlFor="bulk-mode">
+                    <Select id="bulk-mode" value={mode} onChange={(v) => setMode(v as SalaryIncrementMode)}>
+                      <option value="PERCENTAGE">Percentage (%)</option>
+                      <option value="FIXED_AMOUNT">Fixed PKR amount</option>
+                    </Select>
+                  </Field>
+                </div>
+                <div className="w-full sm:w-44">
+                  <Field label={mode === "PERCENTAGE" ? "Increase (%)" : "Increase (PKR per month)"} htmlFor="bulk-value">
+                    <input id="bulk-value" className={inputCls} type="number" min="0.01" step="0.01" placeholder={mode === "PERCENTAGE" ? "e.g. 10" : "e.g. 5000"} value={value} onChange={(e) => setValue(e.target.value)} />
+                  </Field>
+                </div>
+                <IncrementStart id="bulk-start" value={effective} onChange={setEffective} inputClass={inputCls} labelClass="w-full text-[12px] font-medium text-ink-2 sm:w-auto" noteClass="text-[12px] text-ink-3" />
+                <div className="w-full sm:w-52">
+                  <Field label="Notes (optional)" htmlFor="bulk-notes">
+                    <input id="bulk-notes" maxLength={500} className={inputCls} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                  </Field>
+                </div>
+                <Button variant="cta" className="sm:mt-[22px]" onClick={showPreview} disabled={saving}>Preview increase</Button>
               </div>
             </section>
           )}
-        </>
+        </FilterLayout>
       )}
 
       {preview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <section className="max-h-[85vh] w-full max-w-3xl overflow-auto rounded-2xl bg-white p-5 dark:bg-zinc-900">
-            <div className="flex justify-between">
-              <div>
-                <h2 className="text-lg font-bold">Confirm salary increments</h2>
-                <p className="text-sm text-zinc-500">New monthly and full 12-month salary are shown before payroll is changed.</p>
-                <p className="mt-1 text-sm font-semibold">{startsLater ? `Starts on ${fmtDate(effective)}. Salaries stay as they are until then.` : "Starts now. Salaries change as soon as you confirm."}</p>
-              </div>
-              <button onClick={() => setPreview(null)}><X /></button>
+        <Modal
+          title="Confirm salary increments"
+          subtitle={startsLater ? `Starts on ${fmtDate(effective)}. Salaries stay as they are until then.` : "Starts now. Salaries change as soon as you confirm."}
+          onClose={() => { if (!saving) setPreview(null); }}
+          closeOnBackdrop={false}
+          width={820}
+          footer={
+            <>
+              <span className="mr-auto self-center text-[13px] text-ink-2">Total monthly increase: <strong className="tabular-nums text-ink">{money(previewTotal)}</strong></span>
+              <Button onClick={() => setPreview(null)} disabled={saving}>Go back</Button>
+              {canApply && <Button variant="primary" onClick={apply} disabled={saving || !fine.length} title={fine.length ? undefined : "None of these can be increased"}>{saving ? "Saving…" : startsLater ? "Confirm and schedule" : "Confirm and apply"}</Button>}
+            </>
+          }
+        >
+          {failedInPreview.length > 0 && (
+            <div className="mb-4">
+              <Banner tone="bad" title={`${failedInPreview.length} will be skipped`}>
+                {failedInPreview.map((r) => <p key={r.employee_id}>{r.employee_name ?? rows.find((x) => x.employee_id === r.employee_id)?.name ?? `Employee #${r.employee_id}`}: {r.error}</p>)}
+              </Banner>
             </div>
-            <div className="mt-4 space-y-2">
-              {preview.map((r) => (
-                <div key={r.employee_id} className="grid grid-cols-4 gap-2 rounded-xl bg-zinc-50 p-3 text-sm dark:bg-zinc-800">
-                  <span className="font-medium">{r.employee_name ?? `Employee #${r.employee_id}`}</span>
-                  {r.error ? (
-                    <span className="col-span-3 text-rose-600">{r.error}</span>
-                  ) : (
-                    <>
-                      <span>{money(r.previous_pay)} → {money(r.new_pay)}</span>
-                      <span>12 mo: {money(r.annual_pay_after)}</span>
-                      <span className="text-emerald-600">+{money(r.increment_amount)}/mo</span>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="mt-4 flex items-center justify-between">
-              <span className="text-sm text-zinc-500">Total monthly increase: {money(previewTotal)}</span>
-              {access.can("apply") && (
-                <button onClick={apply} disabled={saving || preview.every((r) => r.error)} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">{saving ? "Saving…" : startsLater ? "Confirm and schedule" : "Confirm and apply"}</button>
-              )}
-            </div>
-          </section>
-        </div>
+          )}
+          {fine.length > 0 && (
+            <Panel className="max-h-[50vh] overflow-auto">
+              <table className="w-full min-w-[620px]">
+                <thead><tr><th className={th}>Employee</th><th className={thNum}>Salary now</th><th className={thNum}>New salary</th><th className={thNum}>Increase per month</th><th className={thNum}>12 months after</th></tr></thead>
+                <tbody>
+                  {fine.map((r) => (
+                    <tr key={r.employee_id} className={rowCls}>
+                      <td className={td}>{r.employee_name ?? `Employee #${r.employee_id}`}</td>
+                      <td className={cx(td, num)}>{money(r.previous_pay)}</td>
+                      <td className={cx(td, num)}><strong className="font-semibold">{money(r.new_pay)}</strong></td>
+                      <td className={cx(td, num)}>+{money(r.increment_amount)}</td>
+                      <td className={cx(td, num)}>{money(r.annual_pay_after)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Panel>
+          )}
+        </Modal>
       )}
-    </main>
+    </div>
+  );
+}
+
+export default function SalaryIncrementsPage() {
+  return (
+    <Suspense fallback={null}>
+      <SalaryIncrements />
+    </Suspense>
   );
 }
