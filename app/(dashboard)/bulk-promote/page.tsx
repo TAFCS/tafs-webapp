@@ -226,6 +226,23 @@ export default function BulkPromotePage() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewExpanded, setPreviewExpanded] = useState(true);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  // TAFSD-819: students unticked in the preview. They are skipped, so a class that
+  // leads to two classes can be sent in two runs. Empty means everyone goes.
+  const [excludedCcs, setExcludedCcs] = useState<Set<number>>(new Set());
+  const selectedStudents = useMemo(
+    () => previewStudents?.filter((s) => !excludedCcs.has(s.cc)) ?? null,
+    [previewStudents, excludedCcs],
+  );
+  // The unticked students are only visible in the preview, so they go when it does.
+  useEffect(() => {
+    setExcludedCcs(new Set());
+  }, [previewStudents]);
+  const toggleStudent = (cc: number) =>
+    setExcludedCcs((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(cc)) next.add(cc);
+      return next;
+    });
 
   // ── Data loading ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -394,9 +411,13 @@ export default function BulkPromotePage() {
     setShowGrOverrides(true);
   }, [needsAutoGr, toClassId, toCampusId]);
 
+  // G.R. #s typed by hand survive a re-suggest; only the newest suggest may fill the column.
+  const typedGrs = useRef<Record<number, string>>({});
+  const grSuggestSeq = useRef(0);
   const fetchGrSuggestions = useCallback(
     async (students: PreviewStudent[], opts: { aLevel: boolean; targetCampusId?: number; targetClassId?: number }) => {
       if (!students.length) return;
+      const seq = ++grSuggestSeq.current;
       setGrSuggestionsLoading(true);
       try {
         const body: Record<string, unknown> = {
@@ -407,44 +428,53 @@ export default function BulkPromotePage() {
         if (opts.targetClassId) body.target_class_id = opts.targetClassId;
         const { data } = await api.post("/v1/students/gr-numbers/suggest-for-promotion", body);
         const assignments = (data?.data?.assignments ?? {}) as Record<string, string>;
+        if (seq !== grSuggestSeq.current) return;
         const next: Record<number, string> = {};
         for (const s of students) {
-          const gr = assignments[String(s.cc)];
+          const gr = typedGrs.current[s.cc] ?? assignments[String(s.cc)];
           if (gr) next[s.cc] = gr;
         }
         setGrOverrides(next);
       } catch {
+        if (seq !== grSuggestSeq.current) return;
         toast.error(
           opts.aLevel
             ? "Could not load suggested A-Level G.R. #s."
             : "Could not load suggested G.R. #s for the destination campus.",
         );
       } finally {
-        setGrSuggestionsLoading(false);
+        if (seq === grSuggestSeq.current) setGrSuggestionsLoading(false);
       }
     },
     [],
   );
 
+  // A new preview or destination starts a fresh G.R. column.
   useEffect(() => {
-    if (!previewStudents?.length) return;
-    if (isPromotingToALevel) {
-      fetchGrSuggestions(previewStudents, {
-        aLevel: true,
-        targetCampusId: toCampusId ? Number(toCampusId) : undefined,
-        targetClassId: targetClassIdNum,
-      });
-      return;
-    }
-    if (needsDestSeriesGr && toCampusId) {
-      fetchGrSuggestions(previewStudents, {
-        aLevel: false,
-        targetCampusId: Number(toCampusId),
-        targetClassId: targetClassIdNum,
-      });
-    }
+    typedGrs.current = {};
+  }, [previewStudents, toClassId, toCampusId]);
+
+  // Suggested for the ticked students only, so a skipped student uses up no G.R. #.
+  useEffect(() => {
+    if (!selectedStudents?.length) return;
+    const timer = setTimeout(() => {
+      if (isPromotingToALevel) {
+        fetchGrSuggestions(selectedStudents, {
+          aLevel: true,
+          targetCampusId: toCampusId ? Number(toCampusId) : undefined,
+          targetClassId: targetClassIdNum,
+        });
+      } else if (needsDestSeriesGr && toCampusId) {
+        fetchGrSuggestions(selectedStudents, {
+          aLevel: false,
+          targetCampusId: Number(toCampusId),
+          targetClassId: targetClassIdNum,
+        });
+      }
+    }, 300);
+    return () => clearTimeout(timer);
   }, [
-    previewStudents,
+    selectedStudents,
     isPromotingToALevel,
     needsDestSeriesGr,
     toCampusId,
@@ -586,6 +616,7 @@ export default function BulkPromotePage() {
     if (!toClassId) { toast.error("Select a To Class or choose Graduate."); return false; }
     if (!isGraduating && fromClassId === toClassId) { toast.error("From and To Class must differ."); return false; }
     if (invalidStudentIdTokens.length > 0) { toast.error(`Invalid tokens: ${invalidStudentIdTokens.join(", ")}`); return false; }
+    if (previewStudents?.length && !selectedStudents?.length) { toast.error("Tick at least one student."); return false; }
     // Warn if any entered IDs were not found but don't block
     const notFound = parsedStudentIds.filter((id) => resolvedIds.get(id) === "not_found");
     if (notFound.length > 0 && parsedStudentIds.length > 0) {
@@ -626,13 +657,14 @@ export default function BulkPromotePage() {
     if (sectionId) payload.section_id = Number(sectionId);
     if (!isGraduating && toSectionId) payload.to_section_id = Number(toSectionId);
     if (parsedStudentIds.length > 0) payload.student_ids = parsedStudentIds;
+    if (excludedCcs.size > 0) payload.exclude_student_ids = [...excludedCcs];
     if (reason.trim()) payload.reason = reason.trim();
     if (sourceAcademicYear) payload.academic_year = sourceAcademicYear;   // source filter
     if (targetAcademicYear) payload.target_academic_year = targetAcademicYear; // destination override
     if (isGraduating && graduatedAcademicYear) payload.graduated_academic_year = graduatedAcademicYear; // recorded graduation year
 
     const activeOverrides = Object.entries(grOverrides)
-      .filter(([, v]) => v.trim())
+      .filter(([k, v]) => v.trim() && !excludedCcs.has(Number(k)))
       .map(([k, v]) => ({ student_cc: Number(k), new_gr: v.trim() }));
     if (activeOverrides.length > 0) payload.gr_overrides = activeOverrides;
 
@@ -647,6 +679,12 @@ export default function BulkPromotePage() {
       else if (total_expelled > 0) toast.success(`${total_expelled} student(s) expelled.`);
       else if (total_left > 0) toast.success(`${total_left} student(s) marked as left.`);
       else toast.success(`${total_promoted} student(s) promoted.`);
+      // Some were held back: show who is left, and make the next class a fresh choice.
+      if (!isDry && excludedCcs.size > 0) {
+        setToClassId("");
+        setToSectionId("");
+        void loadPreview();
+      }
     } catch (err: unknown) {
       const e = err as { response?: { data?: unknown }; message?: string };
       const details = e?.response?.data || e?.message || "Unknown error";
@@ -667,7 +705,7 @@ export default function BulkPromotePage() {
   const toClassName = isGraduating ? "Graduate" : isExpelling ? "Expel" : isLeaving ? "Left" : (sortedClasses.find((c) => String(c.id) === toClassId)?.description ?? "");
 
   // How many students will be targeted (for confirmation modal)
-  const targetCount = previewStudents?.length ?? parsedStudentIds.length;
+  const targetCount = selectedStudents?.length ?? parsedStudentIds.length;
 
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
@@ -972,7 +1010,9 @@ export default function BulkPromotePage() {
               </span>
               {previewStudents !== null && (
                 <span className="ml-2 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-                  {previewStudents.length}
+                  {excludedCcs.size > 0
+                    ? `${selectedStudents?.length ?? 0} of ${previewStudents.length} selected`
+                    : previewStudents.length}
                 </span>
               )}
             </div>
@@ -1017,17 +1057,18 @@ export default function BulkPromotePage() {
                         {needsAutoGr ? (
                           <button
                             type="button"
-                            disabled={grSuggestionsLoading || !previewStudents?.length || !access.can("promote")}
+                            disabled={grSuggestionsLoading || !selectedStudents?.length || !access.can("promote")}
                             onClick={() => {
                               if (!previewStudents) return;
+                              typedGrs.current = {};
                               if (isPromotingToALevel) {
-                                fetchGrSuggestions(previewStudents, {
+                                fetchGrSuggestions(selectedStudents ?? [], {
                                   aLevel: true,
                                   targetCampusId: toCampusId ? Number(toCampusId) : undefined,
                                   targetClassId: targetClassIdNum,
                                 });
                               } else if (toCampusId) {
-                                fetchGrSuggestions(previewStudents, {
+                                fetchGrSuggestions(selectedStudents ?? [], {
                                   aLevel: false,
                                   targetCampusId: Number(toCampusId),
                                   targetClassId: targetClassIdNum,
@@ -1053,7 +1094,7 @@ export default function BulkPromotePage() {
                                 if (!grPrefix.trim() || !previewStudents) return;
                                 setGrOverrides((prev) => {
                                   const updated = { ...prev };
-                                  for (const s of previewStudents) {
+                                  for (const s of selectedStudents ?? []) {
                                     if (!updated[s.cc]?.trim()) {
                                       const numMatch = (s.gr_number ?? "").match(/(\d+)$/);
                                       if (numMatch) updated[s.cc] = `${grPrefix.trim()}${numMatch[1]}`;
@@ -1079,6 +1120,21 @@ export default function BulkPromotePage() {
                     <table className="w-full text-sm">
                       <thead className="bg-zinc-50 dark:bg-zinc-900/60 text-xs text-zinc-500 dark:text-zinc-400 sticky top-0">
                         <tr>
+                          <th className="w-10 px-4 py-3">
+                            <input
+                              type="checkbox"
+                              aria-label="Select all students"
+                              title="Select all or none"
+                              checked={excludedCcs.size === 0}
+                              ref={(el) => {
+                                if (el) el.indeterminate = excludedCcs.size > 0 && !!selectedStudents?.length;
+                              }}
+                              onChange={() =>
+                                setExcludedCcs(excludedCcs.size === 0 ? new Set(previewStudents.map((s) => s.cc)) : new Set())
+                              }
+                              className="h-4 w-4 rounded border-zinc-300 accent-primary align-middle"
+                            />
+                          </th>
                           <th className="text-left px-4 py-3 font-medium">C.C. # / ID</th>
                           <th className="text-left px-4 py-3 font-medium">Full Name</th>
                           <th className="text-left px-4 py-3 font-medium">G.R. #</th>
@@ -1091,7 +1147,16 @@ export default function BulkPromotePage() {
                       </thead>
                       <tbody>
                         {previewStudents.map((s) => (
-                          <tr key={s.cc} className="border-t border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50/50 dark:hover:bg-zinc-900/30 transition-colors">
+                          <tr key={s.cc} className={`border-t border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50/50 dark:hover:bg-zinc-900/30 transition-colors ${excludedCcs.has(s.cc) ? "opacity-50" : ""}`}>
+                            <td className="px-4 py-3">
+                              <input
+                                type="checkbox"
+                                aria-label={`Include ${s.student_full_name ?? `C.C. # ${s.cc}`}`}
+                                checked={!excludedCcs.has(s.cc)}
+                                onChange={() => toggleStudent(s.cc)}
+                                className="h-4 w-4 rounded border-zinc-300 accent-primary align-middle"
+                              />
+                            </td>
                             <td className="px-4 py-3 font-mono font-semibold text-zinc-800 dark:text-zinc-200">{s.cc}</td>
                             <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{s.student_full_name ?? "—"}</td>
                             <td className="px-4 py-3 text-zinc-500 font-mono text-xs">{s.gr_number ?? "—"}</td>
@@ -1099,7 +1164,10 @@ export default function BulkPromotePage() {
                               <td className="px-4 py-3">
                                 <input
                                   value={grOverrides[s.cc] ?? ""}
-                                  onChange={(e) => setGrOverrides((prev) => ({ ...prev, [s.cc]: e.target.value }))}
+                                  onChange={(e) => {
+                                    typedGrs.current[s.cc] = e.target.value;
+                                    setGrOverrides((prev) => ({ ...prev, [s.cc]: e.target.value }));
+                                  }}
                                   placeholder="leave blank to keep"
                                   className="w-28 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-400/40"
                                 />
@@ -1111,7 +1179,9 @@ export default function BulkPromotePage() {
                             <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">{s.core?.section_description ?? "—"}</td>
                             <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">{s.core?.campus_name ?? s.campus ?? "—"}</td>
                             <td className="px-4 py-3">
-                              {isGraduating ? (
+                              {excludedCcs.has(s.cc) ? (
+                                <span className="text-xs font-semibold text-zinc-500">Skipped, stays in class</span>
+                              ) : isGraduating ? (
                                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-600 dark:text-violet-400">
                                   <GraduationCap className="h-3.5 w-3.5" />Graduate
                                 </span>
@@ -1205,7 +1275,8 @@ export default function BulkPromotePage() {
           isLeaving={isLeaving}
           fromClassName={fromClassName}
           toClassName={toClassName}
-          previewStudents={previewStudents}
+          previewStudents={selectedStudents}
+          skippedCount={excludedCcs.size}
           specificIds={parsedStudentIds}
           targetCount={targetCount}
           onConfirm={executeSubmit}
@@ -1326,6 +1397,7 @@ function ConfirmationModal({
   fromClassName,
   toClassName,
   previewStudents,
+  skippedCount,
   specificIds,
   targetCount,
   onConfirm,
@@ -1337,6 +1409,7 @@ function ConfirmationModal({
   fromClassName: string;
   toClassName: string;
   previewStudents: PreviewStudent[] | null;
+  skippedCount: number;
   specificIds: number[];
   targetCount: number;
   onConfirm: () => void;
@@ -1385,7 +1458,7 @@ function ConfirmationModal({
             <div className="flex justify-between">
               <span className="text-zinc-500">Scope</span>
               <span className="font-medium">
-                {specificIds.length > 0 ? `${specificIds.length} specific C.C. #s` : `All in class (${targetCount || "unknown"} found)`}
+                {skippedCount > 0 ? `${targetCount} selected, ${skippedCount} skipped` : specificIds.length > 0 ? `${specificIds.length} specific C.C. #s` : `All in class (${targetCount || "unknown"} found)`}
               </span>
             </div>
           </div>
