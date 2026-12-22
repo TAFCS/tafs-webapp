@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import LogoImage from "@/public/logo.png";
 import { ChevronLeft, ChevronRight, LogOut, Home, Loader2, Menu, X, type LucideIcon } from "lucide-react";
+import { BackButton } from "@/components/layout/back-button";
 import { NotificationBell, useNotificationFeed } from "@/components/layout/notification-bell";
 import { PageChromeContext, SideSlotContext } from "@/components/ui";
 import { ImpersonationBanner } from "@/components/layout/impersonation-banner";
@@ -156,7 +157,6 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
         setClaims((c) => c + 1);
         return () => setClaims((c) => c - 1);
     }, []);
-    const chrome = useMemo(() => ({ bell, claim }), [bell, claim]);
 
     useEffect(() => {
         const canReview = user?.role === "SUPER_ADMIN" || user?.permissions?.includes("hr.objections.review");
@@ -241,6 +241,12 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     // instantly without blocking on background token refresh.
     const visibleModules = visibleModulesForUser(user, modules);
     const URL_TO_MODULE = urlToModule(modules);
+
+    // Back is on every page (TAFSD-823). Like the bell, it sits in PageHeader
+    // or, without one, in the panel's slim bar. It only offers menu pages this
+    // person can open.
+    const back = useMemo(() => <BackButton moduleOfHref={urlToModule(visibleModulesForUser(user, modules))} />, [user, modules]);
+    const chrome = useMemo(() => ({ back, bell, claim }), [back, bell, claim]);
 
     // Determine which module to highlight:
     // - on /dashboard: use context state
@@ -381,10 +387,11 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
 
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-2xl border border-b-0 border-line bg-canvas md:my-3 md:mr-3 md:rounded-2xl md:border-b">
                     <ImpersonationBanner />
-                    {/* Pages on the kit put the bell in their own header (PageHeader
-                        claims it). Older pages get this slim bar for it instead. */}
+                    {/* Pages on the kit put Back and the bell in their own header
+                        (PageHeader claims them). Older pages get this slim bar instead. */}
                     {user && pathAllowed && claims === 0 && (
                         <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4 md:px-6">
+                            {back}
                             <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{activeModuleName}</span>
                             <div className="ml-auto">{bell}</div>
                         </div>

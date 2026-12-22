@@ -219,7 +219,7 @@ Every page in the app has the same skeleton, in this order:
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ Breadcrumb (13px, ink-3)                                  │
+│ [← Back] Breadcrumb (13px, ink-3)                         │
 │ Page title (30/700)          [Secondary] [Primary] (bell) │
 │ One sentence: what this page is for (ink-2)               │
 ├──────────────────────────────────────────────────────────┤
@@ -238,16 +238,22 @@ Every page in the app has the same skeleton, in this order:
   user, modules with the open module's pages, sign out) and one white panel,
   16px radius, inset 12px, that the page scrolls in, with a right sidebar
   slot a page's filters panel docks into. No top bar: the page header carries
-  the breadcrumb, the actions and the notifications bell. The portfolio and
+  Back, the breadcrumb, the actions and the notifications bell. The portfolio and
   the working app (`app/(dashboard)/layout.tsx`) both run in this frame.
   - The app's sidebar never lists a module's pages: it is Home and one item
     per module, and picking a module opens its tiles page. The portfolio's
     opens the module's pages under it.
-  - The bell belongs to the shell and reaches the page through
-    `PageChromeContext`. `PageHeader` puts it last in the actions row. A page
+  - **Every page of the app has Back**, to the page the person came from; with
+    none (a link opened in a new tab) it goes to the page above, and on Home
+    it is disabled. It belongs to the shell (`BackButton`), so a page never
+    adds its own. A link to one named place ("Back to Campuses") is a
+    different thing and may stay.
+  - Back and the bell belong to the shell and reach the page through
+    `PageChromeContext`. `PageHeader` puts Back before the breadcrumb and
+    the bell last in the actions row. A page
     that renders its header only once data is in calls `useClaimPageChrome()`
     at the top. Pages not yet on the kit get a slim bar at the top of the
-    panel instead, with the module name and the bell; it goes away by itself
+    panel instead, with Back, the module name and the bell; it goes away by itself
     when a page moves onto `PageHeader`.
   - The docking slot (`SideSlotContext`) takes no room until a page's filters
     panel opens in it.
@@ -507,7 +513,7 @@ page, so the next page gets it too.
 
 | Need | Use |
 |---|---|
-| Page opening: breadcrumb, title, one sentence, actions, tiles | `PageHeader` (`tiles` prop), breadcrumb from the nav by path (`crumbForPath`) |
+| Page opening: Back, breadcrumb, title, one sentence, actions, tiles | `PageHeader` (`tiles` prop), breadcrumb from the nav by path (`crumbForPath`) |
 | A headline figure | `StatCard` (`size="lg"` on Home and module tiles pages, small by default elsewhere; tones `peach`, `blue`, `neutral`, `green`; `progress`, `valueTone="bad"`, `onClick` + `active` to filter) |
 | Any action | `Button` (`cta` once per page, `primary` in sheets, `secondary`, `ghost`, `ink`, `onInk`, `danger`); `buttonCls()` for a `Link`; `IconButton` for icon-only |
 | Text, number, date fields | `inputCls`, `FieldLabel`, `Field`, `Select`, `Checkbox`, `Switch`, `Segmented` |

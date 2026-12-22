@@ -108,6 +108,15 @@ input, and make the empty state say whether it found nothing or is still typing.
 
 ---
 
+## Rule 3 — every page has a Back button
+
+Every page under `app/(dashboard)` shows the shell's Back button, which returns
+to the previous page. It comes for free: from `PageHeader`, or from the shell's
+slim bar on pages without one. Never hide both, and never add a second
+`router.back()` button in a page's header. Details: DESIGN.md §5.
+
+---
+
 ## Where these bite
 
 Today the Employee Directory and People & Access both filter in memory over a

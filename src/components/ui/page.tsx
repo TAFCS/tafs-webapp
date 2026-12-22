@@ -17,14 +17,14 @@ export function crumbForPath(pathname: string): string {
 }
 
 /**
- * What the app shell lends a page header: its notifications bell, and
- * `claim`, which tells the shell a header is showing the bell so the shell
- * drops its own fallback bar (pages not yet on the kit keep that bar).
+ * What the app shell lends a page header: its Back button, its notifications
+ * bell, and `claim`, which tells the shell a header is showing them so the
+ * shell drops its own fallback bar (pages not yet on the kit keep that bar).
  */
-export const PageChromeContext = createContext<{ bell: ReactNode; claim: () => () => void } | null>(null);
+export const PageChromeContext = createContext<{ back: ReactNode; bell: ReactNode; claim: () => () => void } | null>(null);
 
 /**
- * Tells the shell this page shows the bell in its own header. PageHeader
+ * Tells the shell this page shows Back and the bell in its own header. PageHeader
  * calls it; a page that renders its header only once data is in (Home, the
  * module tiles) calls it too, so the shell's fallback bar never flashes.
  */
@@ -62,8 +62,13 @@ export function PageHeader({
         <div className="space-y-6">
             <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
                 <div className="min-w-0">
-                    {trail && <p className="text-[13px] text-ink-3">{trail}</p>}
-                    <div className={cx("flex flex-wrap items-center gap-3", trail && "mt-1.5")}>
+                    {(chrome?.back || trail) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {chrome?.back}
+                            {trail && <p className="text-[13px] text-ink-3">{trail}</p>}
+                        </div>
+                    )}
+                    <div className={cx("flex flex-wrap items-center gap-3", chrome?.back ? "mt-3" : trail && "mt-1.5")}>
                         <h1 className="text-[24px] font-bold leading-8 tracking-[-0.025em] text-ink sm:text-[30px] sm:leading-9">{title}</h1>
                         {aside}
                     </div>
