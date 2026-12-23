@@ -11,7 +11,8 @@ test("Even full Exams access or a retired assignment grant cannot assign staff",
     const admin = examAccess({ role: "SUPER_ADMIN" }, false);
     assert.equal(admin.can("marks.assign"), true);
     assert.equal(admin.canOpen("/exams/marks"), true);
-    assert.equal(admin.canOpen("/exams/runs/8/marks"), false);
+    assert.equal(admin.canOpen("/exams/runs/8/marks"), true);
+    assert.equal(admin.entryRole(8), "admin");
 });
 
 const assigned = (user, maker = [], checker = []) => ({ ...user, examAssignments: { maker, checker } });

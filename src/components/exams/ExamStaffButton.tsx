@@ -123,7 +123,7 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
                 {draft && data && (
                     <>
                         <p>
-                            Makers save private drafts. Checkers enter marks separately and can finalize them.
+                            With both roles assigned, the checker enters marks independently. Matches finalize automatically and the checker resolves differences.
                             Each person sees only students within their scope.
                         </p>
                         <StaffPicker

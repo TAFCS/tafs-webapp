@@ -83,7 +83,7 @@ function RunList({ mode }: Props) {
                     results
                         ? "Choose an exam to see finalized marks by student and paper."
                         : admin
-                          ? "Assign staff to each exam. Makers save private drafts. Checkers enter and finalize marks."
+                          ? "Assign staff or open Review marks to inspect both entries, manage checker visibility and correct final marks."
                           : "Choose an assigned exam. Use Backfill to enter missing marks."
                 }
                 actions={
@@ -148,7 +148,7 @@ function RunList({ mode }: Props) {
                                 <div key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
                                     <div className="min-w-0 flex-1 basis-56 space-y-1">
                                         <p className="text-xs font-medium text-ink-3">
-                                            {!results && (r.is_maker || r.is_checker) && <span className="mr-2 font-semibold text-ink">{r.is_maker ? "Maker · Drafts only" : "Checker"}</span>}
+                                            {!results && (r.is_maker || r.is_checker) && <span className="mr-2 font-semibold text-ink">{r.is_maker ? "Maker" : "Checker"}</span>}
                                             {r.className} · {r.year} · {r.status === "PUBLISHED" ? "Published" : "Draft"}
                                         </p>
                                         <Link
@@ -178,10 +178,11 @@ function RunList({ mode }: Props) {
                                         </dl>
                                     )}
                                     <div className="flex flex-wrap gap-2">
+                                        {admin && <Link className={buttonCls()} href={`/exams/runs/${r.id}/marks?admin=1`}>Review marks</Link>}
                                         {admin && <ExamStaffButton id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
                                         {!results && access.entryRole(r.id) && (r.is_maker || r.is_checker) && (
                                             <Link className={buttonCls("primary")} href={`/exams/runs/${r.id}/marks`}>
-                                                {r.is_maker ? "Enter drafts" : "Enter marks"}
+                                                {r.is_maker ? "Maker entry" : "Enter marks"}
                                             </Link>
                                         )}
                                         {!results && access.entryRole(r.id) && (r.is_maker || r.is_checker) && (
