@@ -569,6 +569,8 @@ export interface BulkCalendarCreateResult {
 /** TAFSD-761: result of one student holiday save across campuses, classes and sections. */
 export interface ScopedCalendarCreateResult {
   targets_total: number;
+  /** Counts below are entries: targets × days. */
+  days_total: number;
   created: number;
   skipped: number;
   failed: number;
@@ -1872,6 +1874,8 @@ export const hrService = {
     class_ids?: number[];
     section_ids?: number[];
     date: string;
+    /** TAFSD-832: last day of a holiday, included. Left out = one day. */
+    end_date?: string;
     day_type: "HOLIDAY" | "WORKDAY";
     description?: string;
   }): Promise<ScopedCalendarCreateResult> {

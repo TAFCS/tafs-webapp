@@ -23,12 +23,15 @@ import { useAppSelector } from "@/store/hooks";
 import type { CampusClass } from "@/store/slices/campusesSlice";
 import { useAcademicCalendarAccess } from "@/hooks/use-academic-calendar-access";
 import { todayPk } from "@/lib/report-url-params";
+import { holidayRangeDays, holidayRangeLabel, holidayRangeProblem } from "@/lib/holiday-range";
 import { ChipMultiSelect, type ChipOption } from "@/components/inputs/ChipMultiSelect";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 type FormState = {
   date: string;
+  /** Last day of a new student holiday (TAFSD-832); the same as `date` for one day. */
+  end_date: string;
   day_type: "HOLIDAY" | "WORKDAY";
   description: string;
   class_id: string;
@@ -40,6 +43,7 @@ type FormState = {
 
 const emptyForm = (): FormState => ({
   date: todayPk(),
+  end_date: todayPk(),
   day_type: "HOLIDAY",
   description: "",
   class_id: "",
@@ -212,6 +216,10 @@ export default function CalendarPage() {
     return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label));
   })();
   const usesScopedPick = isStudentTab && !editingDay;
+  // TAFSD-832: a new student holiday can run over several days. Opening a
+  // weekend and editing an entry stay one day.
+  const usesDateRange = usesScopedPick && formData.day_type === "HOLIDAY";
+  const rangeProblem = usesDateRange ? holidayRangeProblem(formData.date, formData.end_date) : null;
 
   // Narrowing campuses or classes drops picks that no longer apply.
   useEffect(() => {
@@ -320,6 +328,7 @@ export default function CalendarPage() {
     setShowEmployeeDropdown(false);
     setFormData({
       date: day.date.slice(0, 10),
+      end_date: day.date.slice(0, 10),
       day_type: day.day_type === "WORKDAY" ? "WORKDAY" : "HOLIDAY",
       description: day.description ?? "",
       class_id: day.class_id ? String(day.class_id) : "",
@@ -339,6 +348,10 @@ export default function CalendarPage() {
         return;
       }
     } else if (!applyToAllCampuses && selectedCampusId === null) return;
+    if (rangeProblem) {
+      setError(rangeProblem);
+      return;
+    }
 
     const isWeekendOpen =
       formData.day_type === "WORKDAY" && (modalMode === "weekend-open" || isStudentTab);
@@ -378,17 +391,26 @@ export default function CalendarPage() {
           class_ids: pickClassIds,
           section_ids: pickSectionIds,
           date: formData.date,
+          ...(usesDateRange && formData.end_date !== formData.date ? { end_date: formData.end_date } : {}),
           day_type: formData.day_type,
           description: formData.description.trim() || undefined,
         });
+        const isRange = usesDateRange && holidayRangeDays(formData.date, formData.end_date) > 1;
         const what = modalMode === "weekend-open" ? "Weekend opened" : "Holiday added";
         applyCalendarSaveFeedback(
           setSuccess,
           setWarning,
-          `${what} for ${result.created} of ${result.targets_total} campus/class/section picks` +
-            (result.skipped > 0 ? ` (${result.skipped} already had an entry)` : "") +
-            (result.failed > 0 ? `; ${result.failed} failed` : "") +
-            ". Attendance is re-synced per campus in the background.",
+          isRange
+            ? `Holiday added for ${holidayRangeLabel(formData.date, formData.end_date)}` +
+                (result.targets_total > 1 ? `, for ${result.targets_total} campus/class/section picks` : "") +
+                `: ${result.created} calendar ${result.created === 1 ? "entry" : "entries"} saved` +
+                (result.skipped > 0 ? ` (${result.skipped} already had an entry, left unchanged)` : "") +
+                (result.failed > 0 ? `; ${result.failed} failed` : "") +
+                ". Attendance is updated now for days up to today, and on the day itself for later days."
+            : `${what} for ${result.created} of ${result.targets_total} campus/class/section picks` +
+                (result.skipped > 0 ? ` (${result.skipped} already had an entry)` : "") +
+                (result.failed > 0 ? `; ${result.failed} failed` : "") +
+                ". Attendance is re-synced per campus in the background.",
           {
             conflict_warning:
               result.not_offered.length > 0
@@ -1002,13 +1024,20 @@ export default function CalendarPage() {
                 )}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-zinc-400 uppercase">Date</label>
+                    <label htmlFor="calendar-date" className="text-xs font-bold text-zinc-400 uppercase">
+                      {usesDateRange ? "From" : "Date"}
+                    </label>
                     <input
+                      id="calendar-date"
                       type="date"
                       required
                       className="w-full h-10 px-3 mt-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-sm"
                       value={formData.date}
-                      onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                      onChange={(e) => {
+                        const date = e.target.value;
+                        // Moving the first day past the last one takes the last day along.
+                        setFormData({ ...formData, date, end_date: date > formData.end_date ? date : formData.end_date });
+                      }}
                     />
                     {modalMode === "weekend-open" && formData.date && !isWeekendDate(formData.date) && (
                       <p className="text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">
@@ -1016,7 +1045,33 @@ export default function CalendarPage() {
                       </p>
                     )}
                   </div>
-                  <div>
+                  {usesDateRange && (
+                    <div>
+                      <label htmlFor="calendar-end-date" className="text-xs font-bold text-zinc-400 uppercase">To</label>
+                      <input
+                        id="calendar-end-date"
+                        type="date"
+                        required
+                        min={formData.date || undefined}
+                        className="w-full h-10 px-3 mt-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-sm"
+                        value={formData.end_date}
+                        onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+                      />
+                    </div>
+                  )}
+                  {usesDateRange && (
+                    <p
+                      className={`col-span-2 text-xs font-medium ${
+                        rangeProblem ? "text-amber-600 dark:text-amber-400" : "text-zinc-500 dark:text-zinc-400"
+                      }`}
+                    >
+                      {rangeProblem ??
+                        (formData.end_date === formData.date
+                          ? "One day. Change To for a longer holiday."
+                          : `${holidayRangeLabel(formData.date, formData.end_date)}. Every day in between is marked, weekends included. Families get one alert.`)}
+                    </p>
+                  )}
+                  <div className={usesDateRange ? "col-span-2" : undefined}>
                     <label className="text-xs font-bold text-zinc-400 uppercase">Type</label>
                     <select
                       className="w-full h-10 px-3 mt-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-sm disabled:opacity-60"
@@ -1225,6 +1280,7 @@ export default function CalendarPage() {
                   type="submit"
                   disabled={
                     saving ||
+                    rangeProblem !== null ||
                     (modalMode === "weekend-open" && formData.date !== "" && !isWeekendDate(formData.date))
                   }
                   className="px-6 h-10 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-semibold disabled:opacity-50"
