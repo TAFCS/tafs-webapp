@@ -21,6 +21,7 @@ import { campusesService, type Campus } from "@/lib/campuses.service";
 import { confirmDeactivationRoutingImpact } from "@/lib/ticket-routing.service";
 import { useAuth } from "@/context/AuthContext";
 import {
+  AmountInput,
   AllFiltersButton, Avatar, Banner, Button, CheckList, Checkbox, Drawer, MultiSelect, EmptyState,
   FieldLabel, FilterChips, FilterGroup, FilterLayout, FilterPill, FiltersPanel, IconButton, Modal,
   PageHeader, Panel, SearchPill, Select, Status, Tabs, Tag, ToggleTiles, buttonCls, cx, fieldCls,
@@ -1210,9 +1211,8 @@ function PeopleAccess() {
                   <fieldset disabled={!canEditPay} className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2">
                     <div>
                       <FieldLabel htmlFor="pa-monthly-pay">Monthly pay (PKR)</FieldLabel>
-                      <input
+                      <AmountInput
                         id="pa-monthly-pay"
-                        type="number"
                         value={job.monthly_pay}
                         onChange={(e) => setJob({ ...job, monthly_pay: e.target.value, payroll_enabled: e.target.value ? job.payroll_enabled : false })}
                         className={cx(inputCls, "tabular-nums")}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CalendarClock, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Banner, Button, EmptyState, Field, Modal, Panel, Select, cx, inputCls, num, rowCls, td, th, thNum } from "@/components/ui";
+import { AmountInput, Banner, Button, EmptyState, Field, Modal, Panel, Select, cx, inputCls, num, rowCls, td, th, thNum } from "@/components/ui";
 import { hrService, type SalaryIncrementMode, type ScheduledSalaryIncrement } from "@/lib/hr.service";
 import { fmtDate, payMonthName } from "@/lib/pay-months";
 import { todayPk } from "@/lib/report-url-params";
@@ -151,7 +151,7 @@ function ChangeModal({ row, onClose, onChanged }: { row: ScheduledSalaryIncremen
                     </Select>
                 </Field>
                 <Field label={mode === "PERCENTAGE" ? "Increase (%)" : "Increase (PKR per month)"} htmlFor="change-value">
-                    <input id="change-value" type="number" min="0.01" step="0.01" className={inputCls} value={value} onChange={(e) => setValue(e.target.value)} />
+                    <AmountInput id="change-value" min="0.01" step="0.01" className={inputCls} value={value} onChange={(e) => setValue(e.target.value)} />
                 </Field>
                 <IncrementStart id="change-start" value={start} onChange={setStart} inputClass={inputCls} labelClass="text-[12px] font-medium text-ink-2" noteClass="text-[12px] text-ink-3" />
                 <Field label="Notes (optional)" htmlFor="change-notes">

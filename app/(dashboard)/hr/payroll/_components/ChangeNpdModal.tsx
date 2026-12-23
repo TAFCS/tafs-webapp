@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AmountInput } from "@/components/ui";
 import { X, Loader2, AlertCircle, CheckCircle2, PiggyBank } from "lucide-react";
 import { hrService, NpdChangePreview, NpdExcessChoice, PaidOutside, PayrollRun } from "@/lib/hr.service";
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
@@ -225,9 +226,8 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
                 <label htmlFor="npd-new" className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">
                   New monthly NPD {mode === "amount" ? "(₨)" : "(% of salary)"}
                 </label>
-                <input
+                <AmountInput
                   id="npd-new"
-                  type="number"
                   min={0}
                   step={mode === "amount" ? "0.01" : "0.5"}
                   value={value}
@@ -364,9 +364,8 @@ export function ChangeNpdModal({ employeeId, employeeName, runId, onDone, onClos
                     <label htmlFor="npd-return-amount" className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">
                       Amount given back (₨)
                     </label>
-                    <input
+                    <AmountInput
                       id="npd-return-amount"
-                      type="number"
                       min={0}
                       max={over}
                       step="0.01"

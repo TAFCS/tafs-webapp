@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { AmountInput } from "@/components/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Loader2, AlertCircle, CheckCircle2, User, Briefcase, Clock, BookOpen, Lock,
@@ -1784,8 +1785,7 @@ export function EmployeeForm({ employeeId }: EmployeeFormProps) {
                 {/* Monthly Pay */}
                 <div className="space-y-1.5">
                   <FieldLabel required>Monthly Pay (PKR)</FieldLabel>
-                  <input
-                    type="number"
+                  <AmountInput
                     min="0"
                     step="0.01"
                     required
@@ -1856,8 +1856,7 @@ export function EmployeeForm({ employeeId }: EmployeeFormProps) {
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div className="space-y-1.5">
                             <FieldLabel required>Total amount (PKR)</FieldLabel>
-                            <input
-                              type="number"
+                            <AmountInput
                               min="0"
                               step="0.01"
                               placeholder={formData.monthly_pay ? `${formData.monthly_pay} (one month's pay)` : "One month's pay"}

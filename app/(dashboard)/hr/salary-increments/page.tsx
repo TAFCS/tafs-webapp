@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { ChevronDown, TrendingUp, X } from "lucide-react";
 import {
+  AmountInput,
   AllFiltersButton, Banner, Button, CheckList, Checkbox, cx, EmptyState, Field, FilterChips, FilterGroup, FilterLayout, FilterPill, FiltersPanel,
   IconButton, inputCls, Modal, MultiSelect, num, PageHeader, Panel, rowCls, SearchPill, Select, StatCard, Tabs, td, th, thNum, toggleIn, useFiltersPanel,
   type FilterChip, type FilterOption,
@@ -449,7 +450,7 @@ function SalaryIncrements() {
                 </div>
                 <div className="w-full sm:w-44">
                   <Field label={mode === "PERCENTAGE" ? "Increase (%)" : "Increase (PKR per month)"} htmlFor="bulk-value">
-                    <input id="bulk-value" className={inputCls} type="number" min="0.01" step="0.01" placeholder={mode === "PERCENTAGE" ? "e.g. 10" : "e.g. 5000"} value={value} onChange={(e) => setValue(e.target.value)} />
+                    <AmountInput id="bulk-value" className={inputCls} min="0.01" step="0.01" placeholder={mode === "PERCENTAGE" ? "e.g. 10" : "e.g. 5000"} value={value} onChange={(e) => setValue(e.target.value)} />
                   </Field>
                 </div>
                 <IncrementStart id="bulk-start" value={effective} onChange={setEffective} inputClass={inputCls} labelClass="w-full text-[12px] font-medium text-ink-2 sm:w-auto" noteClass="text-[12px] text-ink-3" />

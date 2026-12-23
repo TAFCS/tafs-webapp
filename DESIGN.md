@@ -517,6 +517,7 @@ page, so the next page gets it too.
 | A headline figure | `StatCard` (`size="lg"` on Home and module tiles pages, small by default elsewhere; tones `peach`, `blue`, `neutral`, `green`; `progress`, `valueTone="bad"`, `onClick` + `active` to filter) |
 | Any action | `Button` (`cta` once per page, `primary` in sheets, `secondary`, `ghost`, `ink`, `onInk`, `danger`); `buttonCls()` for a `Link`; `IconButton` for icon-only |
 | Text, number, date fields | `inputCls`, `FieldLabel`, `Field`, `Select`, `Checkbox`, `Switch`, `Segmented` |
+| An amount of money | `AmountInput` (scroll, arrow keys and spinners cannot change it) |
 | A card | `Panel` (tables, lists), `Block` (titled card with icon tile), `SettingRow` (one rule) |
 | The thing a page is about (a student, a run) | `InkBand` with `InkChip` facts and `onInk` buttons |
 | Where things stand | `StatusPill` in a line; `Banner` only for a must-act warning |

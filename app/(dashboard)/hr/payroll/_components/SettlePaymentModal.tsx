@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X, Loader2, AlertCircle, CheckCircle2, Clock, Banknote, FileText, ExternalLink, History, Undo2 } from "lucide-react";
-import { Field, inputCls, Select } from "@/components/ui";
+import { AmountInput, Field, inputCls, Select } from "@/components/ui";
 import { hrService, OvertimeRateType, PayrollLineHistoryEntry, PayrollRun, PayrollRunLine, SALARY_PAYMENT_METHODS, SalaryPaymentMethod } from "@/lib/hr.service";
 import { adjustmentsDue, adjustmentsPaid } from "./LineAdjustmentsModal";
 import { SalaryTransactionsPanel } from "./SalaryTransactionsPanel";
@@ -485,8 +485,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                         <label className="text-[10px] font-bold text-amber-700/80 dark:text-amber-400/80 uppercase tracking-wide">
                           Rate Amount (₨)
                         </label>
-                        <input
-                          type="number"
+                        <AmountInput
                           min={0}
                           step="0.01"
                           value={rateAmount}
@@ -523,8 +522,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                   Paid by hand, off the books — recorded only for internal bookkeeping. Never appears on the payslip or to the employee.
                 </p>
                 {addBonus && (
-                  <input
-                    type="number"
+                  <AmountInput
                     min={0}
                     step="0.01"
                     value={cashBonus}
@@ -582,10 +580,8 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                     htmlFor="settle-paying-now"
                     hint={canUndo ? "Paying only part of it? Change this amount." : "Only a super admin can pay part of a salary."}
                   >
-                    <input
+                    <AmountInput
                       id="settle-paying-now"
-                      type="number"
-                      inputMode="decimal"
                       min={0.01}
                       max={totalToPay}
                       step="0.01"

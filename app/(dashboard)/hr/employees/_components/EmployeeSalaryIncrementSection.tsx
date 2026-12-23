@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AmountInput } from "@/components/ui";
 import toast from "react-hot-toast";
 import { BadgePercent, CalendarClock, Loader2, X } from "lucide-react";
 import {
@@ -360,8 +361,7 @@ export function EmployeeSalaryIncrementSection({
                 <label className="text-xs font-semibold">
                   {mode === "PERCENTAGE" ? "Percentage" : "Amount (PKR)"}
                 </label>
-                <input
-                  type="number"
+                <AmountInput
                   min={0.01}
                   step="0.01"
                   className={inputCls}

@@ -4,7 +4,7 @@
 // from the design tokens, hairline borders, pill buttons, 8px fields and 12px
 // containers. No blur, no gradients, no glows, no dark: variants (the app is
 // forced light). Import from "@/components/ui".
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { ChevronsUpDown, X, type LucideIcon } from "lucide-react";
 
 export function cx(...parts: Array<string | false | null | undefined>) {
@@ -83,6 +83,36 @@ export const searchCls =
 export const inputBox = `${fieldCls} border-line bg-canvas text-ink hover:border-line-strong`;
 /** The standard input: 36px, full width, white with a hairline. */
 export const inputCls = `h-9 w-full px-3 ${inputBox}`;
+
+/**
+ * An amount of money (TAFSD-835). Only typing changes it: a plain number box
+ * also moves by 0.01 when it is scrolled over, on the up and down keys, and from
+ * its own small arrows, which once saved salaries of 45,000 as 44,999.97.
+ */
+export function AmountInput({ className, onWheel, onKeyDown, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+    return (
+        <input
+            min={0}
+            step="0.01"
+            inputMode="decimal"
+            {...rest}
+            type="number"
+            // Out of focus, a number box ignores the wheel and the page scrolls as usual.
+            onWheel={(e) => {
+                e.currentTarget.blur();
+                onWheel?.(e);
+            }}
+            onKeyDown={(e) => {
+                if (e.key === "ArrowUp" || e.key === "ArrowDown") e.preventDefault();
+                onKeyDown?.(e);
+            }}
+            className={cx(
+                className,
+                "[appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none",
+            )}
+        />
+    );
+}
 
 /** A visible label over a field. Every input has one (DESIGN.md §6). */
 export function FieldLabel({ children, htmlFor, icon: Icon }: { children: ReactNode; htmlFor?: string; icon?: LucideIcon }) {

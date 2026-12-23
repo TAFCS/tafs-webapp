@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AmountInput } from "@/components/ui";
 import { X, Loader2, AlertCircle, Plus, Minus, CheckCircle2, Undo2, Pencil, Ban, ArrowRightCircle, PiggyBank, Calculator } from "lucide-react";
 import { hrService, PaidOutside, PayrollAdjustment, PayrollAdjustmentKind, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { PaidOutsideFields, emptyPaidOutside, paidOutsidePayload, paidOutsideReady } from "./PaidOutsideFields";
@@ -248,9 +249,8 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                 <label htmlFor={`adj-amt-${a.id}`} className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">
                   Amount (₨, {a.amount < 0 ? "recover" : "pay"})
                 </label>
-                <input
+                <AmountInput
                   id={`adj-amt-${a.id}`}
-                  type="number"
                   min={0}
                   step="0.01"
                   value={editAmount}
@@ -547,9 +547,8 @@ export function LineAdjustmentsModal({ run, line, canAdjust, canPay, isSuperAdmi
                   <label htmlFor="new-adj-amount" className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">
                     Amount (₨)
                   </label>
-                  <input
+                  <AmountInput
                     id="new-adj-amount"
-                    type="number"
                     min={0}
                     step="0.01"
                     value={amount}

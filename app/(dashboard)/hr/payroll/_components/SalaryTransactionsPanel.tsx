@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, Loader2, Plus, Trash2, Wallet } from "lucide-react";
-import { Banner, Button, Field, IconButton, Select, cx, inputCls, num, td, th, thNum } from "@/components/ui";
+import { AmountInput, Banner, Button, Field, IconButton, Select, cx, inputCls, num, td, th, thNum } from "@/components/ui";
 import { hrService, SALARY_PAYMENT_METHODS, SalaryPaymentMethod, SalaryPayments } from "@/lib/hr.service";
 import { todayPk } from "@/lib/report-url-params";
 
@@ -250,10 +250,8 @@ export function SalaryTransactionsPanel({ runId, employeeId, canManage, onChange
               <input id="salary-paid-on" type="date" className={inputCls} value={paidOn} max={todayPk()} onChange={(e) => setPaidOn(e.target.value)} />
             </Field>
             <Field label="Amount (₨)" htmlFor="salary-amount" hint={`Balance: ${formatPkr(data.balance)}`}>
-              <input
+              <AmountInput
                 id="salary-amount"
-                type="number"
-                inputMode="decimal"
                 min={0.01}
                 step="0.01"
                 className={inputCls}
