@@ -5,15 +5,36 @@ export type MarkRow = {
     name: string;
     campus: string;
     section: string;
+    sectionKey: string;
+    makerEntered: boolean;
+    submitted: boolean;
+    pending: boolean;
+    canReveal: boolean;
+    difference?: string;
+    makerMark?: string;
+    history?: MarkRevision[];
+    makerHistory?: MarkRevision[];
     mark: string;
     revision: number;
     finalized: boolean;
 };
 
 export type Paper = { id: number; name: string; max: number };
-export type EntryRole = "maker" | "checker";
+export type MarkRevision = {
+    revision: number;
+    actor: string;
+    mark: string;
+    recordedAt: string;
+    reason?: string | null;
+    finalized?: boolean;
+    submitted?: boolean;
+};
+export type EntryRole = "maker" | "checker" | "admin";
 export type Roster = {
     role: EntryRole;
+    assignmentRevision: number;
+    hasMaker: boolean;
+    allowReveal: boolean;
     name: string;
     className: string;
     year: string;
@@ -25,7 +46,7 @@ export type Roster = {
 
 /** A previous draft (including 0 or AB) must never enter a missing-only template or save. */
 export function missingMarks(rows: MarkRow[]) {
-    return rows.filter(row => !row.finalized && row.revision === 0 && row.mark === "");
+    return rows.filter(row => !row.finalized && !row.pending && row.revision === 0 && row.mark === "");
 }
 
 export type MarkSort = "cc" | "gr";
@@ -46,8 +67,12 @@ export function conceptualPapers(papers: Paper[]) {
     return papers.filter(p => /^(SOCIAL STUDIES|ISLAMIYAT)$/i.test(p.name.trim()));
 }
 
-export function validMark(value: string, max: number) {
-    return value === "AB" || (/^\d{1,5}(?:\.\d{1,2})?$/.test(value) && Number(value) <= max);
+// AB is the stored absence code. Only the separate Absent control sets it on the grid.
+export const markInputPattern = /^(?:\d{1,5}(?:\.\d{0,2})?)?$/;
+
+export function validMark(value: unknown, max: number) {
+    return typeof value === "string" && (value === "AB" ||
+        (/^\d{1,5}(?:\.\d{1,2})?$/.test(value) && Number(value) <= max));
 }
 
 const columns = ["C.C. #", "G.R. #", "Student", "Campus", "Section", "Mark", "Revision"];
@@ -78,7 +103,7 @@ export async function workbook(id: number, roster: Roster, rows: MarkRow[]) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF223755" } };
     });
     for (const row of rows) {
-        if (row.finalized) continue;
+        if (row.finalized || row.pending) continue;
         const line = sheet.addRow([row.cc, row.gr ?? "", row.name, row.campus, row.section, row.mark, row.revision]);
         line.height = 20;
         line.getCell(6).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE1F3FB" } };
@@ -103,7 +128,7 @@ export async function importMarks(file: ArrayBuffer, id: number, paper: Paper, r
         if (n <= 4) return;
         const cc = line.getCell(1).value;
         const row = typeof cc === "number" ? roster.get(cc) : undefined;
-        if (!row || row.finalized || seen.has(row.cc) || row.name !== line.getCell(at("Student")).value
+        if (!row || row.finalized || row.pending || seen.has(row.cc) || row.name !== line.getCell(at("Student")).value
             || row.campus !== line.getCell(at("Campus")).value || row.section !== (line.getCell(at("Section")).value ?? "")) {
             throw new Error(`Row ${n} has a duplicate, locked or unmatched student. Check the C.C. # and roster.`);
         }
@@ -111,6 +136,7 @@ export async function importMarks(file: ArrayBuffer, id: number, paper: Paper, r
         const value = line.getCell(at("Mark")).value;
         if (value == null || value === "") return;
         if (row.revision !== line.getCell(at("Revision")).value) throw new Error(`Row ${n} is out of date. Download a fresh template.`);
+        if (typeof value !== "number" && typeof value !== "string") throw new Error(`Row ${n} needs a number or AB. Use values without formulas.`);
         const mark = String(value).trim().toUpperCase();
         if (!validMark(mark, paper.max)) throw new Error(`Row ${n} needs 0 to ${paper.max} or AB. Use values without formulas.`);
         updates[row.cc] = mark;

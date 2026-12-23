@@ -20,10 +20,11 @@ export function examAccess(user: Viewer | null | undefined, partialClass: boolea
         return hasTile && holdsAction(user, EXAMS_TILE, action);
     };
     const assignments = user?.examAssignments;
-    const entryRole = (id: number): "maker" | "checker" | null => {
-        if (!hasTile || !assignments) return null;
+    const entryRole = (id: number): "maker" | "checker" | "admin" | null => {
+        if (!hasTile) return null;
+        if (!assignments) return isSuperAdmin ? "admin" : null;
         if (assignments.maker.includes(id)) return "maker";
-        return can("marks.check") && assignments.checker.includes(id) ? "checker" : null;
+        return can("marks.check") && assignments.checker.includes(id) ? "checker" : isSuperAdmin ? "admin" : null;
     };
     return {
         can,

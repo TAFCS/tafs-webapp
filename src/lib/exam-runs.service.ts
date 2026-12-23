@@ -195,7 +195,7 @@ export interface SoeImportResult {
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 const campusParam = (campusId?: number | null) => (campusId ? { campus_id: campusId } : {});
 
-const sheetPath = (id: number, role: EntryRole) => `/v1/exam-runs/${id}/${role === "maker" ? "maker-drafts" : "marks"}`;
+const sheetPath = (id: number, role: EntryRole) => `/v1/exam-runs/${id}/${role === "maker" ? "maker-drafts" : role === "admin" ? "admin-marks" : "marks"}`;
 
 export const examRunsService = {
     juniorDraft: async (id: number, body: { cc: number; unitId?: number }) =>
@@ -205,8 +205,16 @@ export const examRunsService = {
     staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
     setStaff: (id: number, assignment: StaffAssignment & { grantCheckerAccess?: boolean; grantMakerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
     marks: (id: number, role: EntryRole, node?: number) => data<Roster>(api.get(sheetPath(id, role), { params: { node } })),
-    saveMarks: (id: number, role: EntryRole, body: { nodeId: number; max: number; finalize: boolean; backfill?: boolean; rows: { cc: number; revision: number; mark: string }[] }) =>
-        data<{ saved: number }>(api.put(sheetPath(id, role), body)),
+    setReveal: (id: number, enabled: boolean) =>
+        data<{ enabled: boolean }>(api.put(`/v1/exam-runs/${id}/reveal-setting`, { enabled })),
+    reveal: (id: number, nodeId: number, cc: number, assignmentRevision: number) =>
+        data<{ mark: string }>(api.post(`/v1/exam-runs/${id}/marks/reveal`, { nodeId, cc, assignmentRevision })),
+    saveMarks: (id: number, role: EntryRole, body: {
+        nodeId: number; max: number; assignmentRevision: number; finalize: boolean; backfill?: boolean;
+        sectionKey?: string; submitMaker?: boolean; resolve?: boolean; reason?: string;
+        rows: { cc: number; revision: number; mark: string }[];
+    }) =>
+        data<{ saved: number; finalized: number; differences: number }>(api.put(sheetPath(id, role), body)),
     overview: (year?: string) => data<ExamOverview>(api.get("/v1/exam-runs/overview", { params: year ? { year } : {} })),
     treeRuns: (treeId: number) => data<TreeRuns>(api.get(`/v1/exam-runs/trees/${treeId}`)),
     create: (tree_id: number, name: string) => data<RunDetail>(api.post("/v1/exam-runs", { tree_id, name })),

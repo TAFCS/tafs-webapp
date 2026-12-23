@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { validMark, workbook, importMarks, sortMarks } from "./checker-marks.ts";
+import { markInputPattern, validMark, workbook, importMarks, sortMarks } from "./checker-marks.ts";
 
 const paper = { id: 7, max: 25, name: "English" };
 const roster = { name: "Unit test", year: "2026", className: "VI", paper };
@@ -9,7 +9,7 @@ const rows = [1, 2, 3, 4].map(cc => ({ cc, gr: cc === 2 ? null : "GR-" + (12 - c
 
 test("accepts absences, zero and hundredths only within the paper maximum", () => {
     for (const value of ["AB", "0", "25", "24.75"]) assert.ok(validMark(value, 25));
-    for (const value of ["", " ", "-1", "1e1", "1.999", "25.01", "NaN"]) assert.ok(!validMark(value, 25));
+    for (const value of [null, undefined, false, ["7"], "null", "12a", "1.", "", " ", "-1", "1e1", "1.999", "25.01", "NaN"]) assert.ok(!validMark(value, 25));
 });
 
 test("Excel round trip skips blanks and final marks and rejects wrong, stale or invalid rows", async () => {
@@ -23,7 +23,7 @@ test("Excel round trip skips blanks and final marks and rejects wrong, stale or 
     assert.deepEqual(await importMarks(file, 6, paper, rows), { 1: "0", 2: "AB" });
     await assert.rejects(importMarks(file, 5, paper, rows), /template/);
     await assert.rejects(importMarks(file, 6, paper, [{ ...rows[0], revision: 1 }, ...rows.slice(1)]), /out of date/);
-    for (const bad of [26, { formula: "2+2", result: 4 }]) {
+    for (const bad of ["A", "5.222", "null", true, 26, { formula: "2+2", result: 4 }]) {
         sheet.getCell("F7").value = bad;
         await assert.rejects(importMarks(await book.xlsx.writeBuffer(), 6, paper, rows), /Row 7/);
     }
@@ -83,4 +83,9 @@ test("maker and checker templates cannot be loaded into one another's sheets", a
         assert.deepEqual(await importMarks(file, 6, paper, rows, role), { 1: "19" });
         await assert.rejects(importMarks(file, 6, paper, rows, role === "maker" ? "checker" : "maker"), /template/);
     }
+});
+
+test("the numeric editor refuses letters, exponents, negative signs and excess precision", () => {
+    for (const value of ["", "0", "1.", "0.2", "14.75"]) assert.ok(markInputPattern.test(value));
+    for (const value of ["AB", "N", "2a", "-1", "3e1", "1.999", " ", "2.5.3"]) assert.ok(!markInputPattern.test(value));
 });
