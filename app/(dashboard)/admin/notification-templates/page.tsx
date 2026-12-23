@@ -188,6 +188,8 @@ const TEMPLATE_GROUPS: TemplateGroup[] = [
       { key: "notif_staff_payroll_finalized_body", label: "Payroll Finalized", audience: "Staff", field: "body", defaultValue: "Your payroll for {period} has been finalized.", variables: ["period"] },
       { key: "notif_staff_payroll_settled_title", label: "Salary Settled", audience: "Staff", field: "title", defaultValue: "Salary settled", variables: [] },
       { key: "notif_staff_payroll_settled_body", label: "Salary Settled", audience: "Staff", field: "body", defaultValue: "Your salary for {period} has been settled. Please check your bank account.", variables: ["period"] },
+      { key: "notif_staff_payroll_part_paid_title", label: "Salary Partly Paid", audience: "Staff", field: "title", defaultValue: "Salary partly paid", variables: [] },
+      { key: "notif_staff_payroll_part_paid_body", label: "Salary Partly Paid", audience: "Staff", field: "body", defaultValue: "Part of your salary for {period} has been paid. Your payslip shows the balance.", variables: ["period"] },
     ],
   },
   {

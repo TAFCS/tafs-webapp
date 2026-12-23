@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X, Loader2, AlertCircle, CheckCircle2, Clock, Banknote, FileText, ExternalLink, History, Undo2 } from "lucide-react";
-import { hrService, OvertimeRateType, PayrollLineHistoryEntry, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
+import { Field, inputCls, Select } from "@/components/ui";
+import { hrService, OvertimeRateType, PayrollLineHistoryEntry, PayrollRun, PayrollRunLine, SALARY_PAYMENT_METHODS, SalaryPaymentMethod } from "@/lib/hr.service";
 import { adjustmentsDue, adjustmentsPaid } from "./LineAdjustmentsModal";
 import { SalaryTransactionsPanel } from "./SalaryTransactionsPanel";
 
@@ -100,6 +101,10 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
   const [cashBonus, setCashBonus] = useState<string>(
     line.payroll_settlements && line.payroll_settlements.cash_bonus_amount > 0 ? String(line.payroll_settlements.cash_bonus_amount) : "",
   );
+  // TAFSD-829: null until changed, so it follows the total as overtime is added.
+  const [payingNow, setPayingNow] = useState<string | null>(null);
+  const [method, setMethod] = useState<SalaryPaymentMethod>("CASH");
+  const [reference, setReference] = useState("");
   const [notes, setNotes] = useState(line.disbursement_notes ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +125,18 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
   const previewNetPaid = Number(line.net_pay) + previewReward;
   // TAFSD-726: adjustments on the line are paid with the salary on a first payment.
   const dueAdjustments = paidOn ? 0 : adjustmentsDue(line);
+  const totalToPay = Math.round((previewNetPaid + dueAdjustments) * 100) / 100;
+  const payingAmount = payingNow === null ? totalToPay : Number(payingNow);
+  const leftToPay = Math.round((totalToPay - payingAmount) * 100) / 100;
+  const amountProblem =
+    paidOn || payingNow === null
+      ? null
+      : !(payingAmount > 0)
+        ? "Enter the amount being paid now."
+        : leftToPay < 0
+          ? `That is more than the ${formatPkr(totalToPay)} to pay.`
+          : null;
+  const isPart = !paidOn && payingNow !== null && !amountProblem && leftToPay > 0;
   // The settle response carries no adjustments: on a first payment the line's
   // unpaid ones were paid with it.
   const paidAdjustments = adjustmentsPaid(line) + (result && !paidOn ? adjustmentsDue(line) : 0);
@@ -135,6 +152,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
             ? { rate_type: rateType, rate_amount: Number(rateAmount) }
             : undefined,
         cash_bonus_amount: addBonus && cashBonus ? Number(cashBonus) : undefined,
+        first_payment: isPart ? { amount: payingAmount, method, reference: reference.trim() || undefined } : undefined,
         edit_reason: isCorrection ? editReason.trim() : undefined,
       });
       setResult(updated);
@@ -162,6 +180,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
   };
 
   const correctionCount = history?.filter((h) => h.action === "SETTLEMENT_EDITED").length ?? 0;
+  const partPaid = result?.salary_payments?.partly_paid ? result.salary_payments : null;
   const settlement = result?.payroll_settlements ?? line.payroll_settlements;
   const totalPaid = Number(settlement?.net_paid ?? line.net_pay) + paidAdjustments;
 
@@ -192,7 +211,9 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                     ? `Settlement corrected. The payslip was regenerated and marked Revised. Still paid on ${formatDate(paidOn!)}.`
                     : paidOn
                       ? `Details added and payslip generated. Still paid on ${formatDate(paidOn)}.`
-                      : "Payment settled and payslip generated."}
+                      : partPaid
+                        ? `${formatPkr(partPaid.total_paid)} paid and payslip generated. When you pay the rest, tap “partly paid” on this employee's row to record it.`
+                        : "Payment settled and payslip generated."}
                 </p>
               </div>
               <div className="rounded-2xl border border-zinc-100 dark:border-zinc-800 p-4 space-y-2">
@@ -207,11 +228,23 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                   </div>
                 )}
                 <div className="flex justify-between text-sm pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                  <span className="font-bold text-zinc-700 dark:text-zinc-300">Total paid</span>
+                  <span className="font-bold text-zinc-700 dark:text-zinc-300">{partPaid ? "Total due" : "Total paid"}</span>
                   <span className="font-black text-zinc-900 dark:text-white">
                     {formatPkr(Number(settlement?.net_paid ?? previewNetPaid) + paidAdjustments)}
                   </span>
                 </div>
+                {partPaid && (
+                  <>
+                    <div className="flex justify-between text-[13px]">
+                      <span className="text-ink-2">Paid now</span>
+                      <span className="tabular-nums text-ink">{formatPkr(partPaid.total_paid)}</span>
+                    </div>
+                    <div className="flex justify-between text-[13px] font-semibold">
+                      <span className="text-ink">Left to pay</span>
+                      <span className="tabular-nums text-bad">{formatPkr(partPaid.balance)}</span>
+                    </div>
+                  </>
+                )}
                 {settlement && settlement.cash_bonus_amount > 0 && (
                   <p className="text-[11px] text-violet-600 dark:text-violet-400 pt-1">
                     Cash bonus of {formatPkr(settlement.cash_bonus_amount)} recorded internally — not shown on the payslip.
@@ -542,6 +575,58 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                 <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">{paidOn ? "Total paid" : "Total to pay"}</span>
                 <span className="text-lg font-black text-zinc-900 dark:text-white">{formatPkr(previewNetPaid + dueAdjustments)}</span>
               </div>
+              {!paidOn && totalToPay > 0 && (
+                <div className="space-y-3 rounded-xl border border-line-strong bg-canvas p-3.5">
+                  <Field
+                    label="Paying now (₨)"
+                    htmlFor="settle-paying-now"
+                    hint={canUndo ? "Paying only part of it? Change this amount." : "Only a super admin can pay part of a salary."}
+                  >
+                    <input
+                      id="settle-paying-now"
+                      type="number"
+                      inputMode="decimal"
+                      min={0.01}
+                      max={totalToPay}
+                      step="0.01"
+                      className={inputCls}
+                      value={payingNow ?? String(totalToPay)}
+                      onChange={(e) => setPayingNow(e.target.value)}
+                      disabled={!canUndo}
+                      title={canUndo ? undefined : "Only a super admin can pay part of a salary"}
+                      aria-invalid={!!amountProblem}
+                    />
+                  </Field>
+                  {amountProblem && <p className="text-[12px] text-bad">{amountProblem}</p>}
+                  {isPart && (
+                    <>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <Field label="Method" htmlFor="settle-method">
+                          <Select id="settle-method" value={method} onChange={(v) => setMethod(v as SalaryPaymentMethod)}>
+                            {SALARY_PAYMENT_METHODS.map((m) => (
+                              <option key={m.value} value={m.value}>{m.label}</option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="Reference (optional)" htmlFor="settle-reference">
+                          <input
+                            id="settle-reference"
+                            className={inputCls}
+                            value={reference}
+                            onChange={(e) => setReference(e.target.value)}
+                            placeholder="Cheque or transfer no."
+                            maxLength={120}
+                          />
+                        </Field>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-line pt-3 text-[13px] font-semibold">
+                        <span className="text-ink">Left to pay</span>
+                        <span className="tabular-nums text-bad">{formatPkr(leftToPay)}</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -617,7 +702,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={saving || (isCorrection && !editReason.trim())}
+              disabled={saving || !!amountProblem || (isCorrection && !editReason.trim())}
               className="px-6 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm flex items-center gap-2 disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}

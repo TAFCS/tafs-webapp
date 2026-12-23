@@ -800,7 +800,13 @@ function PayrollRunDetail() {
   };
 
   const handleSettled = (updatedLine: PayrollRunLine) => {
-    setSuccess(`${updatedLine.employee_profiles?.full_name ?? "Employee"} settled — payslip generated.`);
+    const who = updatedLine.employee_profiles?.full_name ?? "Employee";
+    const parts = updatedLine.salary_payments;
+    setSuccess(
+      parts?.partly_paid
+        ? `${who}: ${formatPkr(parts.total_paid)} paid, ${formatPkr(parts.balance)} left to pay. Payslip generated.`
+        : `${who} settled — payslip generated.`,
+    );
     // Merge the single updated line in place rather than refetching the
     // whole run — a full refetch would flip initialLoading and unmount the
     // still-open settle modal underneath the user.

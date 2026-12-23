@@ -1301,6 +1301,8 @@ export interface SettlePayrollLinePayload {
   notes?: string;
   overtime?: OvertimeRewardPayload;
   cash_bonus_amount?: number;
+  /** TAFSD-829: only part of the salary is paid now. Left out, it is paid in one go. Super admin only. */
+  first_payment?: { amount: number; method: SalaryPaymentMethod; reference?: string };
   /** TAFSD-722: required when correcting a settlement that was already recorded. */
   edit_reason?: string;
 }
