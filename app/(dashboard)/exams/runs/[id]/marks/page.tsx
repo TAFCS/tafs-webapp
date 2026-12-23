@@ -1,24 +1,28 @@
 "use client";
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
+import { useExamsAccess } from "@/hooks/use-exams-access";
 import { useBackGuard } from "@/hooks/use-back-guard";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { Button, buttonCls, inputCls, Modal, PageHeader, Panel, rowCls, Select, td, th } from "@/components/ui";
 import { examRunsService, examErrMsg } from "@/lib/exam-runs.service";
 import { juniorSemester } from "@/lib/junior-report";
-import { conceptualPapers, missingMarks, importMarks, sortMarks, validMark, workbook, type MarkSort, type Roster } from "@/lib/checker-marks";
+import { conceptualPapers, missingMarks, importMarks, sortMarks, validMark, workbook, type EntryRole, type MarkSort, type Roster } from "@/lib/checker-marks";
 
 export default function MarksPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ backfill?: string }> }) {
     const id = Number(use(params).id);
     const backfill = use(searchParams).backfill === "1";
-    return <Marks key={id + "-" + backfill} id={id} initialBackfill={backfill} />;
+    const role = useExamsAccess().entryRole(id);
+    if (!role) return null;
+    return <Marks key={id + "-" + role + "-" + backfill} id={id} role={role} initialBackfill={backfill} />;
 }
 
 const groupOf = (r: Roster["rows"][number]) => [r.campus, r.section].filter(Boolean).join(" / ");
 const cell = td + " max-sm:block max-sm:h-auto max-sm:min-w-0 max-sm:border-0 max-sm:px-0";
 
-function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: boolean }) {
+function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryRole; initialBackfill?: boolean }) {
+    const maker = role === "maker";
     const [backfill, setBackfill] = useState(initialBackfill);
     const [node, setNode] = useState<number>();
     const [reload, setReload] = useState(0);
@@ -33,16 +37,17 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
 
     useEffect(() => {
         let live = true;
-        examRunsService.marks(id, node).then(data => {
+        examRunsService.marks(id, role, node).then(data => {
+            if (data.role !== role) throw new Error("Assignment changed.");
             if (live) {
                 setRoster(data);
                 setGroup(previous => data.rows.some(r => groupOf(r) === previous) ? previous : "");
             }
         }).catch(err => {
-            if (live) setError(examErrMsg(err, "Could not load marks. Check your checker access."));
+            if (live) setError(examErrMsg(err, "Could not load marks. Refresh the page and check your assignment."));
         });
         return () => { live = false; };
-    }, [id, node, reload]);
+    }, [id, role, node, reload]);
 
     const paper = roster?.paper;
     const groups = [...new Set(roster?.rows.map(groupOf))];
@@ -84,7 +89,7 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
             const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
             const link = document.createElement("a");
             link.href = url;
-            link.download = `TAFS-${backfill ? "Backfill-" : ""}${roster.className}-${paper.name}-${group || "all"}-marks.xlsx`.replace(/[\\/:*?"<>|]/g, "-");
+            link.download = `TAFS-${maker ? "Maker-" : ""}${backfill ? "Backfill-" : ""}${roster.className}-${paper.name}-${group || "all"}-marks.xlsx`.replace(/[\\/:*?"<>|]/g, "-");
             link.click();
             setTimeout(() => URL.revokeObjectURL(url), 30000);
         } catch { toast.error("Could not create the Excel file."); }
@@ -96,7 +101,7 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
         if (file.size > 2_000_000 || !/\.xlsx$/i.test(file.name)) return toast.error("Choose an Excel template under 2 MB.");
         setBusy(true);
         try {
-            const values = await importMarks(await file.arrayBuffer(), id, paper, open);
+            const values = await importMarks(await file.arrayBuffer(), id, paper, open, role);
             setEdits(values);
             toast.success("Sheet loaded. Check the marks below before saving.");
         } catch (err) {
@@ -105,10 +110,10 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
     }
 
     async function save(finalize: boolean) {
-        if (!paper || busy || invalid) return;
+        if (!paper || busy || invalid || (maker && finalize)) return;
         setBusy(true);
         try {
-            const result = await examRunsService.saveMarks(id, {
+            const result = await examRunsService.saveMarks(id, role, {
                 nodeId: paper.id, max: paper.max, finalize, backfill,
                 rows: (finalize ? filled : changes).map(({ cc, mark, revision }) => ({ cc, mark, revision })),
             });
@@ -126,8 +131,9 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
     }}>All assigned exams</Link>;
 
     return <div className="space-y-5">
-        <PageHeader eyebrow="Academics / Marks" title={backfill ? "Backfill missing marks" : "Enter marks"} actions={back}
+        <PageHeader eyebrow={maker ? "Academics / Marks / Maker" : "Academics / Marks / Checker"} title={backfill ? "Backfill missing marks" : maker ? "Enter draft marks" : "Enter marks"} actions={back}
             subtitle={roster ? `${roster.name} · ${roster.className} · ${roster.year}` : "Student marks"} />
+        {maker && <p className="text-sm text-ink-2">Only you can see your drafts. The checker enters marks separately and finalizes them. Locked rows can no longer be edited.</p>}
         {!!roster?.incompleteSubjects?.length && <p role="alert" className="text-sm text-warn">
             Marks entry is blocked for {roster.incompleteSubjects.join(", ")}. In exam setup, set a maximum for every examined part or use one subject total.
         </p>}
@@ -138,7 +144,7 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
                 <Panel className="space-y-4 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0 flex-1 basis-60 text-sm">
-                            <p className="font-semibold">{missing.length} missing · {students.filter(r => r.finalized).length} final · {students.filter(r => !r.finalized && r.revision > 0).length} saved drafts</p>
+                            <p className="font-semibold">{missing.length} missing · {students.filter(r => r.finalized).length} {maker ? "locked" : "final"} · {students.filter(r => !r.finalized && r.revision > 0).length} saved drafts</p>
                             {backfill && <p className="mt-1 text-ink-2">Only blank records appear here and in Excel. Switch to all marks to review saved drafts.</p>}
                         </div>
                         <Button disabled={busy || dirty} onClick={() => { setEdits({}); setBackfill(!backfill); }}>
@@ -181,8 +187,8 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
                         <p className="text-sm font-medium" aria-live="polite">{filled.length} entered · {open.length - filled.length} blank</p>
                         <div className="flex flex-wrap gap-2">
                             {dirty && <Button disabled={busy} onClick={() => { if (window.confirm("Discard all unsaved changes?")) setEdits({}); }}>Discard edits</Button>}
-                            <Button disabled={!dirty || busy || invalid} onClick={() => save(false)}>Save draft</Button>
-                            <Button variant="cta" disabled={!filled.length || invalid || busy} onClick={() => setPreview(true)}>Review and finalize</Button>
+                            <Button variant={maker ? "cta" : "secondary"} disabled={!dirty || busy || invalid} onClick={() => save(false)}>Save draft</Button>
+                            {!maker && <Button variant="cta" disabled={!filled.length || invalid || busy} onClick={() => setPreview(true)}>Review and finalize</Button>}
                         </div>
                     </div>
                     {invalid && <p role="alert">Use 0 to {paper.max} with up to two decimal places, or AB. Saved marks cannot be cleared by leaving them blank.</p>}
@@ -208,13 +214,13 @@ function Marks({ id, initialBackfill = false }: { id: number; initialBackfill?: 
                                             value={value} aria-invalid={bad} maxLength={8} autoComplete="off"
                                             onChange={event => setEdits({ ...edits, [r.cc]: event.target.value.trim().toUpperCase() })} />
                                     </div>}</td>
-                                    <td className={cell + " max-sm:text-right max-sm:text-xs"}>{bad ? "Invalid" : r.finalized ? "Final" : r.mark !== value ? "Unsaved" : r.mark ? "Draft" : "Blank"}</td>
+                                    <td className={cell + " max-sm:text-right max-sm:text-xs"}>{bad ? "Invalid" : r.finalized ? (maker ? "Locked" : "Final") : r.mark !== value ? "Unsaved" : r.mark ? "Draft" : "Blank"}</td>
                                 </tr>;
                             })}</tbody>
                         </table>
                     </Panel>
                 </>}
-                {preview && <Modal title={`Finalize ${filled.length} marks?`} subtitle={`${roster.name} · ${roster.className} · ${paper.name} · ${group || "All eligible students"}`}
+                {!maker && preview && <Modal title={`Finalize ${filled.length} marks?`} subtitle={`${roster.name} · ${roster.className} · ${paper.name} · ${group || "All eligible students"}`}
                     onClose={() => { if (!busy) setPreview(false); }}
                     footer={<><Button disabled={busy} onClick={() => setPreview(false)}>Go back</Button>
                         <Button variant="primary" disabled={busy} onClick={() => save(true)}>Lock final marks</Button></>}>

@@ -73,3 +73,14 @@ test("sorts by number, with missing G.R. #s last", () => {
     assert.deepEqual(sortMarks(list, "cc").map(r => r.cc), [9, 10, 11]);
     assert.deepEqual(sortMarks(list, "gr").map(r => r.cc), [11, 10, 9]);
 });
+
+test("maker and checker templates cannot be loaded into one another's sheets", async () => {
+    for (const role of ["maker", "checker"]) {
+        const book = new ExcelJS.Workbook();
+        await book.xlsx.load(await workbook(6, { ...roster, role }, rows));
+        book.worksheets[0].getCell("F5").value = 19;
+        const file = await book.xlsx.writeBuffer();
+        assert.deepEqual(await importMarks(file, 6, paper, rows, role), { 1: "19" });
+        await assert.rejects(importMarks(file, 6, paper, rows, role === "maker" ? "checker" : "maker"), /template/);
+    }
+});

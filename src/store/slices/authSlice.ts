@@ -40,6 +40,8 @@ export interface StaffUser {
   effectiveTileIds?: string[];
   /** Tile sub-permissions held, as `tileId#actionId`. */
   effectiveActions?: string[];
+  /** Scoped run ids returned with the current staff session. */
+  examAssignments?: { maker: number[]; checker: number[] };
   /** Absent on sessions issued before scope shipped — treated as unrestricted. */
   scope?: UserScope;
   payrollEnabled?: boolean;
@@ -85,6 +87,17 @@ export const authSlice = createSlice({
       state.isLoading = false;
       state.isVerified = action.payload.verified ?? true;
     },
+    updateOwnExamAssignment(state, action: PayloadAction<{ id: number; makerId: string | null; checkerId: string | null }>) {
+      const user = state.user;
+      if (!user) return;
+      const { id, makerId, checkerId } = action.payload;
+      const ids = (role: "maker" | "checker", assignee: string | null) => {
+        const runs = user.examAssignments?.[role].filter(run => run !== id) ?? [];
+        if (assignee === user.id) runs.push(id);
+        return runs;
+      };
+      user.examAssignments = { maker: ids("maker", makerId), checker: ids("checker", checkerId) };
+    },
     setLoading(state, action: PayloadAction<boolean>) {
       state.isLoading = action.payload;
     },
@@ -97,5 +110,5 @@ export const authSlice = createSlice({
   },
 });
 
-export const { setCredentials, setLoading, clearCredentials } = authSlice.actions;
+export const { setCredentials, setLoading, clearCredentials, updateOwnExamAssignment } = authSlice.actions;
 export default authSlice.reducer;

@@ -56,7 +56,7 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
         }
     };
 
-    const showMarks = access.isSuperAdmin || data?.runs.some(r => access.canEnter(r.is_checker));
+    const showMarks = access.isSuperAdmin || data?.runs.some(r => access.entryRole(r.id));
     return (
         <div className="space-y-6 p-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -142,7 +142,7 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
                                     {showMarks && <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                                         <div className="flex flex-wrap gap-2">
                                             <ExamStaffButton id={r.id} label={data.tree.class.description + " · " + r.name} onSaved={() => void load()} />
-                                            {access.canEnter(r.is_checker) && <Link className={buttonCls("secondary", "sm")} href={`/exams/runs/${r.id}/marks`}>Enter marks</Link>}
+                                            {access.entryRole(r.id) && <Link className={buttonCls("secondary", "sm")} href={`/exams/runs/${r.id}/marks`}>{access.entryRole(r.id) === "maker" ? "Enter drafts" : "Enter marks"}</Link>}
                                         </div>
                                     </td>}
                                 </tr>
