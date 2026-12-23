@@ -3,10 +3,8 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
-  Wallet, Loader2, AlertCircle, CheckCircle2, Lock,
-  Trash2, AlertTriangle, Building2, Calendar, LayoutGrid, List, Download,
-  FlaskConical, FileText, HandCoins, RefreshCw, UserMinus, UserPlus, CalendarRange, LockOpen, Smartphone, EyeOff, PlusCircle,
-  Search, X,
+  AlertCircle, AlertTriangle, CheckCircle2, Download, EyeOff, FileText, HandCoins, Loader2, Lock, LockOpen,
+  PlusCircle, RefreshCw, Search, Smartphone, Trash2, UserMinus, Wallet,
 } from "lucide-react";
 import { hrService, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { StatutoryKey, StatutoryWaiverToggles, STATUTORY_LABELS } from "../_components/StatutoryWaiverToggles";
@@ -14,8 +12,12 @@ import { StatutoryBulkPanel } from "../_components/StatutoryBulkPanel";
 import { ExcludeEmployeeModal } from "../_components/ExcludeEmployeeModal";
 import { RunNameEditor } from "../_components/RunNameEditor";
 import { PaymentBar, PaymentStatusBadge } from "../_components/PaymentProgress";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { serializeIds, toggleId } from "@/components/filters/filter-params";
+import { dayOf, salaryPaidDates } from "@/lib/payroll-paid-dates";
+import {
+  ActionMenu, Avatar, Banner, Button, Checkbox, cx, EmptyState, FilterChips, FilterPill, FoldPanel, PageHeader, Panel,
+  SearchPill, StatCard, Tabs, Tag, type MenuAction,
+} from "@/components/ui";
 
 /** TAFSD-723: where a line stands on being paid; the run page filters by it. */
 type PaymentState = "paid" | "partly_paid" | "adjustment_due" | "to_pay" | "pending";
@@ -55,7 +57,7 @@ function adjustmentPaidDates(line: PayrollRunLine): { date: string; items: strin
   for (const a of line.adjustments ?? []) {
     if (a.status !== "PAID" || a.paid_with_line || !a.paid_at) continue;
     const at = new Date(a.paid_at);
-    const date = at.toLocaleDateString();
+    const date = dayOf(at);
     const amount = `${a.amount < 0 ? "−" : "+"}Rs ${Math.abs(a.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const entry = byDate.get(date) ?? { at: at.getTime(), items: [] };
     entry.items.push(`${a.kind_label} ${amount}${a.paid_via ? ` (${a.paid_via === "IBFT" ? "IBFT" : a.paid_via.toLowerCase()})` : ""}`);
@@ -89,91 +91,21 @@ function formatPkr(value: number | null | undefined): string {
 /**
  * TAFSD-716: the checkbox and Employee cells stay pinned while the table
  * scrolls sideways. A pinned cell needs its own opaque background, or the
- * columns sliding under it show through.
+ * columns sliding under it show through. TAFSD-831: from `lg` the Payment
+ * column is pinned to the right the same way.
  */
-const STICKY_SELECT = "sticky left-0 z-10 w-10 min-w-[2.5rem] pl-4 pr-1 py-3";
-const STICKY_EMPLOYEE = "sticky left-0 z-10 border-r border-zinc-200 dark:border-zinc-800";
-const STICKY_EMPLOYEE_AFTER_SELECT = "sticky left-10 z-10 border-r border-zinc-200 dark:border-zinc-800";
+const STICKY_SELECT = "sm:sticky sm:left-0 z-10 w-10 min-w-[2.5rem] pl-4 pr-1 align-middle";
+const STICKY_EMPLOYEE = "sticky left-0 z-10 border-r border-line";
+const STICKY_EMPLOYEE_AFTER_SELECT = "sticky left-0 sm:left-10 z-10 border-r border-line";
+const STICKY_BG = "bg-canvas group-hover:bg-sunken";
 /** The top-left header cells sit above both the sticky header row and the sticky column. */
 const CORNER_Z: React.CSSProperties = { zIndex: 30 };
-
-function stickyCellBg(line: PayrollRunLine): string {
-  return line.unresolved_days > 0
-    ? "bg-amber-50 dark:bg-zinc-950"
-    : "bg-white dark:bg-zinc-950 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-900";
-}
-
-function initials(name: string) {
-  return name.split(" ").filter(Boolean).map((n) => n[0]).slice(0, 2).join("").toUpperCase();
-}
+const CRUMB = "HR / Payroll";
 
 // A line stops being regenerate-able the moment it's finalized — SETTLED
 // implies FINALIZED (settle can only happen on an already-finalized line).
 function isLineFinal(line: PayrollRunLine): boolean {
   return line.line_status !== "PENDING";
-}
-
-function PaymentStat({
-  dot,
-  label,
-  count,
-  of,
-  amount,
-  hint,
-  amountLabel = "net",
-}: {
-  dot: string;
-  label: string;
-  count: number;
-  of: number;
-  amount: number;
-  hint?: string;
-  amountLabel?: string;
-}) {
-  return (
-    <div className={`rounded-xl px-3 py-2.5 ${count > 0 ? "bg-zinc-50 dark:bg-zinc-900/60" : "opacity-50"}`}>
-      <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-        <span className={`h-2 w-2 rounded-full ${dot}`} /> {label}
-      </p>
-      <p className="mt-1 text-lg font-black text-zinc-900 dark:text-white tabular-nums">
-        {count}
-        <span className="text-xs font-semibold text-zinc-400"> / {of} employees</span>
-      </p>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">{formatPkr(amount)} {amountLabel}</p>
-      {hint && count > 0 && <p className="mt-0.5 text-[11px] text-zinc-400">{hint}</p>}
-    </div>
-  );
-}
-
-function SummaryCard({
-  label,
-  value,
-  accent,
-  sub,
-  title,
-}: {
-  label: string;
-  value: string;
-  accent?: "amber" | "rose" | "emerald";
-  /** A short line under the value, e.g. what an amount includes. */
-  sub?: string;
-  title?: string;
-}) {
-  const color =
-    accent === "amber"
-      ? "text-amber-600"
-      : accent === "rose"
-        ? "text-rose-600"
-        : accent === "emerald"
-          ? "text-emerald-600"
-          : "text-zinc-900 dark:text-white";
-  return (
-    <div title={title} className="bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4">
-      <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">{label}</p>
-      <p className={`text-xl font-black mt-1 whitespace-nowrap ${color}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-[11px] text-zinc-400">{sub}</p>}
-    </div>
-  );
 }
 
 function ExcludedEmployeesPanel({
@@ -187,43 +119,35 @@ function ExcludedEmployeesPanel({
   onInclude: (employeeId: number) => void;
   canInclude: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-sm">
-      <div className="flex items-center gap-3 px-5 py-4 bg-zinc-50 dark:bg-zinc-900/50 border-b border-zinc-100 dark:border-zinc-800">
-        <UserMinus className="h-5 w-5 text-zinc-400 shrink-0" />
-        <div className="flex-1">
-          <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Excluded Employees</p>
-          <p className="text-xs text-zinc-400">Left out of this cycle for now — not computed, not paid, until re-included.</p>
-        </div>
-      </div>
-      <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-        {exclusions.map((ex) => {
-          const name = ex.employee_profiles?.full_name ?? `Employee #${ex.employee_id}`;
-          const including = includingId === ex.employee_id;
-          return (
-            <div key={ex.id} className="flex items-center justify-between gap-3 px-5 py-3">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-zinc-900 dark:text-white truncate">{name}</p>
-                <p className="text-[11px] text-zinc-400">
-                  {ex.employee_profiles?.employee_code ?? "—"}
-                  {` · excluded ${new Date(ex.excluded_at).toLocaleDateString()}`}
-                  {ex.reason ? ` · ${ex.reason}` : " · no reason given"}
-                </p>
-              </div>
-              {canInclude && (
-                <button
-                  onClick={() => onInclude(ex.employee_id)}
-                  disabled={including}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all disabled:opacity-50 shrink-0"
-                >
-                  {including ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />} Include
-                </button>
-              )}
+    <FoldPanel
+      icon={UserMinus}
+      title="Excluded employees"
+      summary={`${exclusions.length} · not computed and not paid this cycle until re-included`}
+      open={open}
+      onToggle={() => setOpen((o) => !o)}
+    >
+      <ul className="divide-y divide-line">
+        {exclusions.map((ex) => (
+          <li key={ex.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold text-ink">{ex.employee_profiles?.full_name ?? `Employee #${ex.employee_id}`}</p>
+              <p className="text-[12px] text-ink-3">
+                {ex.employee_profiles?.employee_code ?? "—"}
+                {` · excluded ${dayOf(ex.excluded_at)}`}
+                {ex.reason ? ` · ${ex.reason}` : " · no reason given"}
+              </p>
             </div>
-          );
-        })}
-      </div>
-    </div>
+            {canInclude && (
+              <Button size="sm" onClick={() => onInclude(ex.employee_id)} disabled={includingId === ex.employee_id}>
+                {includingId === ex.employee_id && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />} Include
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </FoldPanel>
   );
 }
 
@@ -232,7 +156,7 @@ export default function PayrollRunDetailPage() {
     <Suspense
       fallback={
         <div className="p-12 flex justify-center">
-          <Loader2 className="h-8 w-8 text-primary animate-spin" />
+          <Loader2 className="h-8 w-8 animate-spin text-ink-3" />
         </div>
       }
     >
@@ -450,7 +374,7 @@ function PayrollRunDetail() {
     () =>
       PAYMENT_STATES.map((o) => ({
         ...o,
-        label: `${o.label} (${lines.filter((l) => paymentStateOf(l) === o.id).length})`,
+        count: lines.filter((l) => paymentStateOf(l) === o.id).length,
       })),
     [lines],
   );
@@ -666,7 +590,7 @@ function PayrollRunDetail() {
       const updated = await hrService.excludePayrollLine(run.id, employeeId, reason);
       setRun(updated);
       setExcludeTarget(null);
-      setSuccess(`${name} excluded from this payroll run. They're listed under Excluded Employees.`);
+      setSuccess(`${name} excluded from this payroll run. They're listed under Excluded employees.`);
     } catch (err: any) {
       console.error(err);
       setError(err.response?.data?.message || "Failed to exclude this employee.");
@@ -863,18 +787,23 @@ function PayrollRunDetail() {
 
   if (initialLoading) {
     return (
-      <div className="max-w-[1800px] mx-auto flex flex-col items-center justify-center py-32 space-y-4">
-        <Loader2 className="h-10 w-10 text-primary animate-spin" />
-        <p className="text-zinc-500 dark:text-zinc-400 text-sm">Loading payroll run…</p>
+      <div className="mx-auto max-w-[1800px] space-y-6" aria-busy>
+        <PageHeader title="Payroll run" eyebrow={CRUMB} subtitle="Loading payroll run…" />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="h-[68px] rounded-xl bg-sunken" />)}
+        </div>
+        <div className="h-96 rounded-xl bg-sunken" />
       </div>
     );
   }
 
   if (!run) {
     return (
-      <div className="max-w-[1800px] mx-auto text-center py-32">
-        <p className="text-zinc-500">{error || "Payroll run not found."}</p>
-        <button onClick={() => router.push("/hr/payroll")} className="mt-4 text-primary font-semibold text-sm">← Back to Payroll</button>
+      <div className="mx-auto max-w-[1800px] space-y-6">
+        <PageHeader title="Payroll run" eyebrow={CRUMB} />
+        <Panel>
+          <EmptyState icon={Wallet} title={error || "Payroll run not found."} />
+        </Panel>
       </div>
     );
   }
@@ -884,548 +813,448 @@ function PayrollRunDetail() {
   // switch — see recomputeRunStatus on the backend.
   const cycleComplete = run.status === "FINALIZED";
 
+  const canFinalizeAll = access.can("finalize") && pendingCount > 0;
+  const toDisburse = undisbursedCount + adjustmentDueLines;
+  const canDisburseAll = access.can("disburse") && toDisburse > 0;
+  const canRelease = access.can("finalize") && !run.is_test && (!!run.released_to_staff_at || lockedCount > 0);
+  // One orange button: the run's next step.
+  const next = canFinalizeAll ? "finalize" : canDisburseAll ? "disburse" : "release";
+
+  const runMenu: MenuAction[] = [];
+  if (access.can("line_manage")) {
+    runMenu.push({
+      key: "regen",
+      label: "Regenerate all",
+      hint: pendingCount === 0 ? "Every employee is already finalized, nothing pending to regenerate" : "Recompute every pending employee from current attendance",
+      icon: RefreshCw,
+      onSelect: handleRegenerateAll,
+      disabled: regeneratingAll || pendingCount === 0,
+    });
+  }
+  if (access.can("unfinalize") && undisbursedCount > 0) {
+    runMenu.push({
+      key: "unfinalize",
+      label: "Un-finalize all",
+      hint: "Put finalized, unpaid employees back to pending so the run can be edited or deleted",
+      icon: LockOpen,
+      onSelect: handleUnfinalizeAll,
+      disabled: unfinalizingAll,
+    });
+  }
+  if (canRelease && run.released_to_staff_at) {
+    runMenu.push({ key: "hide", label: "Hide from staff app", hint: "Hide this run from the staff app", icon: EyeOff, onSelect: () => handleRelease(false), disabled: releasing });
+  }
+  if (access.can("delete") && (lockedCount === 0 || run.is_test)) {
+    runMenu.push({
+      key: "delete",
+      label: "Delete run",
+      hint: lockedCount > 0 && run.is_test ? "Test runs can be deleted even after finalizing" : undefined,
+      icon: Trash2,
+      onSelect: handleDelete,
+      disabled: deleting,
+      tone: "bad",
+    });
+  }
+
+  const legend: { tone: string; label: string; count: number; amount: string; hint?: string }[] = [
+    { tone: "bg-ok", label: "Paid", count: payment.counts.paid, amount: `${formatPkr(payment.paidOut)} paid` },
+    ...(partlyPaidCount > 0
+      ? [{ tone: "bg-highlight", label: "Partly paid", count: partlyPaidCount, amount: `${formatPkr(partlyPaidOwed)} still owed`, hint: "Record the rest on each line's payment" }]
+      : []),
+    {
+      tone: "bg-brand",
+      label: "Finalized, to pay",
+      count: payment.counts.finalized - payment.counts.paid - partlyPaidCount,
+      amount: `${formatPkr(payment.toPayNet)} net`,
+      hint: "Settle payment on each line, or Disburse all",
+    },
+    { tone: "bg-line-strong", label: "Not finalized", count: lines.length - payment.counts.finalized, amount: `${formatPkr(payment.pendingNet)} net`, hint: "Finalize before paying" },
+  ];
+
+  // Two-line labels keep the attendance columns narrow, so the money and the payment stay in view.
+  const headTh = "sticky top-0 z-20 h-12 whitespace-nowrap border-b border-line bg-canvas px-2.5 text-left text-[12px] font-medium leading-4 text-ink-3";
+  const headNum = "sticky top-0 z-20 h-12 border-b border-line bg-canvas px-2.5 text-right text-[12px] font-medium leading-4 text-ink-3";
+
   return (
-    <div className="space-y-6 max-w-[1800px] mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-primary/10 rounded-2xl">
-              <Wallet className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2">
-                <Calendar className="h-5 w-5 text-zinc-400" />
-                {formatPeriod(run.period_start, run.period_end)}
-              </h1>
-              <RunNameEditor
-                run={run}
-                canRename={access.can("generate")}
-                onRenamed={(updated) => {
-                  setRun(updated);
-                  setSuccess(updated.group_name ? `Run renamed to "${updated.group_name}".` : "This is now the campus's unnamed run.");
-                }}
-                onError={setError}
-              />
-              <div className="flex items-center gap-2 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                <Building2 className="h-3.5 w-3.5" />
-                {run.campuses?.campus_name ?? `Campus #${run.campus_id}`}
-                {run.is_test && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400">
-                    <FlaskConical className="h-3 w-3" /> Test
-                  </span>
-                )}
-                {run.kind === "CUSTOM" && (
-                  <span
-                    title="Custom run: picked employees over their own dates, paid for the days in the range (a whole month or 26th–25th cycle pays the full month)"
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400"
-                  >
-                    <CalendarRange className="h-3 w-3" /> Custom dates
-                  </span>
-                )}
-                {run.is_test ? (
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 ${
-                      cycleComplete
-                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-                        : "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
-                    }`}
-                  >
-                    {cycleComplete ? "Complete" : "Incomplete"}
-                  </span>
-                ) : (
-                  <span className="ml-2">
-                    <PaymentStatusBadge counts={payment.counts} />
-                  </span>
-                )}
-                {!run.is_test && (
-                  <span
-                    title={
-                      run.released_to_staff_at
-                        ? `Released${run.released_by ? ` by ${run.released_by}` : ""} on ${new Date(run.released_to_staff_at).toLocaleString()}`
-                        : "Employees can't see this run in the staff app until it's released"
-                    }
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 ${
-                      run.released_to_staff_at
-                        ? "bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400"
-                        : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-                    }`}
-                  >
-                    {run.released_to_staff_at ? <Smartphone className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                    {run.released_to_staff_at ? "In staff app" : "Not in staff app"}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {access.can("export") && (
-            <button
-              onClick={handleExport}
-              disabled={exporting}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 text-sm font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all disabled:opacity-50"
-            >
-              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Excel
-            </button>
-          )}
-          {access.can("delete") && (lockedCount === 0 || run.is_test) && (
-            <button
-              onClick={handleDelete}
-              disabled={deleting}
-              title={lockedCount > 0 && run.is_test ? "Test runs can be deleted even after finalizing" : undefined}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-rose-200 dark:border-rose-900/30 text-rose-600 text-sm font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-all disabled:opacity-50"
-            >
-              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete
-            </button>
-          )}
-          {access.can("line_manage") && (
-            <button
-              onClick={handleRegenerateAll}
-              disabled={regeneratingAll || pendingCount === 0}
-              title={pendingCount === 0 ? "Every employee is already finalized — nothing pending to regenerate" : undefined}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 text-sm font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {regeneratingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Regen All
-            </button>
-          )}
-          {access.can("finalize") && pendingCount > 0 && (
-            <button
-              onClick={handleFinalizeAll}
-              disabled={finalizingAll}
-              className="inline-flex items-center gap-1.5 h-10 px-5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {finalizingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Finalize All
-            </button>
-          )}
-          {access.can("unfinalize") && undisbursedCount > 0 && (
-            <button
-              onClick={handleUnfinalizeAll}
-              disabled={unfinalizingAll}
-              title="Put finalized, unpaid employees back to pending so the run can be edited or deleted"
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-amber-300 dark:border-amber-900/50 text-amber-700 dark:text-amber-400 text-sm font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/20 transition-all disabled:opacity-50"
-            >
-              {unfinalizingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockOpen className="h-4 w-4" />} Un-finalize All
-            </button>
-          )}
-          {access.can("finalize") && !run.is_test && (run.released_to_staff_at || lockedCount > 0) && (
-            <button
-              onClick={() => handleRelease(!run.released_to_staff_at)}
-              disabled={releasing}
-              title={
-                run.released_to_staff_at
-                  ? "Hide this run from the staff app"
-                  : "Show this run in the staff app. Finalizing alone doesn't."
-              }
-              className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold transition-all disabled:opacity-50 ${
-                run.released_to_staff_at
-                  ? "border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900"
-                  : "bg-sky-600 text-white hover:bg-sky-700"
-              }`}
-            >
-              {releasing ? <Loader2 className="h-4 w-4 animate-spin" /> : run.released_to_staff_at ? <EyeOff className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
-              {run.released_to_staff_at ? "Hide from staff app" : "Release to staff app"}
-            </button>
-          )}
-          {access.can("disburse") && undisbursedCount + adjustmentDueLines > 0 && (
-            <button
-              onClick={handleDisburseAll}
-              disabled={disbursingAll}
-              title={adjustmentDueLines > 0 ? `Includes adjustments still to pay on ${adjustmentDueLines} paid line(s)` : undefined}
-              className="inline-flex items-center gap-1.5 h-10 px-5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-all disabled:opacity-50"
-            >
-              {disbursingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Disburse All ({undisbursedCount + adjustmentDueLines})
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Notifications */}
-      {error && (
-        <div className="flex items-center gap-3 bg-rose-50 border border-rose-100 text-rose-800 rounded-2xl p-4 text-sm dark:bg-rose-950/20 dark:border-rose-900/30 dark:text-rose-400">
-          <AlertCircle className="h-5 w-5 text-rose-500 flex-shrink-0" />
-          <p className="flex-1">{error}</p>
-        </div>
-      )}
-      {success && (
-        <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-100 text-emerald-800 rounded-2xl p-4 text-sm dark:bg-emerald-950/20 dark:border-emerald-900/30 dark:text-emerald-400">
-          <CheckCircle2 className="h-5 w-5 text-emerald-500 flex-shrink-0" />
-          <p className="flex-1">{success}</p>
-        </div>
-      )}
-      {totalUnresolved > 0 && (
-        <div className="flex items-center gap-3 bg-amber-50 border border-amber-100 text-amber-800 rounded-2xl p-4 text-sm dark:bg-amber-950/20 dark:border-amber-900/30 dark:text-amber-400">
-          <AlertTriangle className="h-5 w-5 text-amber-500 flex-shrink-0" />
-          <p className="flex-1">
-            <strong>{totalUnresolved}</strong> working day(s) across employees have no attendance record at all — neither present nor explicitly absent.
-            Resolve them in the Staff Attendance register, then regenerate that employee's line (or use Regen All) before finalizing them.
-          </p>
-        </div>
-      )}
-
-      {/* TAFSD-445: someone without the working Saturdays their segment works is paid as if those were days off. */}
-      {run.kind !== "CUSTOM" && !run.is_test && (
-        <SaturdayGapsPanel
-          month={run.period_end.slice(0, 7)}
-          campusId={String(run.campus_id)}
-          canWrite={saturdayAccess.can("manage")}
-          title="Staff missing working Saturdays this cycle"
-          defaultOpen={false}
-          onAdded={() => setSuccess("Working Saturdays added. Regenerate those employees' lines (or Regen All) so payroll counts them.")}
-        />
-      )}
-
-      <FlagReviewPanel
-        run={run}
-        lines={lines}
-        onDecided={handleFlagsDecided}
-        onOpenDay={(line, date) => { setSelectedLine(line); setSelectedDate(date); }}
+    <div className="mx-auto max-w-[1800px] space-y-6">
+      <div className="space-y-2">
+      <PageHeader
+        eyebrow={CRUMB}
+        title={formatPeriod(run.period_start, run.period_end)}
+        aside={
+          run.is_test ? (
+            <Tag tone={cycleComplete ? "ok" : "warn"}>{cycleComplete ? "Complete" : "Incomplete"}</Tag>
+          ) : (
+            <PaymentStatusBadge counts={payment.counts} />
+          )
+        }
+        actions={
+          <>
+            {access.can("export") && (
+              <Button onClick={handleExport} disabled={exporting}>
+                {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} Excel
+              </Button>
+            )}
+            <ActionMenu label="More actions for this run" text="More" items={runMenu} busy={regeneratingAll || unfinalizingAll || deleting || (releasing && !!run.released_to_staff_at)} />
+            {canRelease && !run.released_to_staff_at && (
+              <Button
+                variant={next === "release" ? "cta" : "secondary"}
+                onClick={() => handleRelease(true)}
+                disabled={releasing}
+                title="Show this run in the staff app. Finalizing alone doesn't."
+              >
+                {releasing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Smartphone className="h-4 w-4" aria-hidden />} Release to staff app
+              </Button>
+            )}
+            {canDisburseAll && (
+              <Button
+                variant={next === "disburse" ? "cta" : "secondary"}
+                onClick={handleDisburseAll}
+                disabled={disbursingAll}
+                title={adjustmentDueLines > 0 ? `Includes adjustments still to pay on ${adjustmentDueLines} paid line(s)` : undefined}
+              >
+                {disbursingAll ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />} Disburse all ({toDisburse})
+              </Button>
+            )}
+            {canFinalizeAll && (
+              <Button variant="cta" onClick={handleFinalizeAll} disabled={finalizingAll}>
+                {finalizingAll ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />} Finalize all
+              </Button>
+            )}
+          </>
+        }
       />
 
-      {run.payroll_run_exclusions && run.payroll_run_exclusions.length > 0 && (
-        <ExcludedEmployeesPanel
-          exclusions={run.payroll_run_exclusions}
-          includingId={includingLineId}
-          onInclude={handleIncludeLine}
-          canInclude={access.can("line_manage")}
+      {/* Where the run is and what kind it is, in one line. */}
+      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5 text-[14px] text-ink-2">
+        <span>{run.campuses?.campus_name ?? `Campus #${run.campus_id}`}</span>
+        <RunNameEditor
+          run={run}
+          canRename={access.can("generate")}
+          onRenamed={(updated) => {
+            setRun(updated);
+            setSuccess(updated.group_name ? `Run renamed to "${updated.group_name}".` : "This is now the campus's unnamed run.");
+          }}
+          onError={setError}
         />
-      )}
-
-      {/* Summary cards */}
-      <div className={`grid grid-cols-2 gap-3 ${run.is_test ? "sm:grid-cols-4" : "sm:grid-cols-3 xl:grid-cols-6"}`}>
-        <SummaryCard label="Employees" value={String(lines.length)} />
-        <SummaryCard label="Total Gross" value={formatPkr(totalGross)} />
-        <SummaryCard label="Total Deductions" value={formatPkr(totalDeductions)} accent={totalDeductions > 0 ? "rose" : undefined} />
-        <SummaryCard label="Total Net Pay" value={formatPkr(totalNet)} />
-        {/* TAFSD-720: paid out so far, and what's still owed */}
+        {run.is_test && <Tag tone="highlight">Test</Tag>}
+        {run.kind === "CUSTOM" && (
+          <Tag tone="brand" title="Custom run: picked employees over their own dates, paid for the days in the range (a whole month or 26th–25th cycle pays the full month)">
+            Custom dates
+          </Tag>
+        )}
         {!run.is_test && (
-          <>
-            <SummaryCard
-              label="Paid"
-              value={formatPkr(payment.paidOut)}
-              accent={payment.paidOut > 0 ? "emerald" : undefined}
-              sub={
-                partlyPaidCount > 0
-                  ? `${payment.counts.paid} paid in full, ${partlyPaidCount} partly paid`
-                  : Math.abs(payment.paidOut - payment.paidNet) >= 0.01
-                    ? `incl. ${formatPkr(payment.paidOut - payment.paidNet)} overtime / bonus / adjustments`
-                    : `${payment.counts.paid} of ${lines.length} employees`
-              }
-              title="What has been paid out on settled lines, including any overtime or bonus added at settlement"
-            />
-            <SummaryCard
-              label="Balance"
-              value={formatPkr(payment.balance)}
-              accent={payment.balance > 0 ? "amber" : "emerald"}
-              sub={
-                partlyPaidOwed > 0
-                  ? `incl. ${formatPkr(partlyPaidOwed)} owed on ${partlyPaidCount} partly paid`
-                  : adjustmentsDueTotal !== 0
-                    ? `incl. ${formatPkr(adjustmentsDueTotal)} adjustments`
-                    : `${lines.length - payment.counts.paid} employee${lines.length - payment.counts.paid === 1 ? "" : "s"} not paid yet`
-              }
-              title="Net pay of every employee not paid yet, finalized or not, plus adjustments still to pay and the balance on salaries paid in part"
-            />
-          </>
+          <Tag
+            tone={run.released_to_staff_at ? "brand" : "neutral"}
+            title={
+              run.released_to_staff_at
+                ? `Released${run.released_by ? ` by ${run.released_by}` : ""} on ${new Date(run.released_to_staff_at).toLocaleString()}`
+                : "Employees can't see this run in the staff app until it's released"
+            }
+          >
+            {run.released_to_staff_at ? "In staff app" : "Not in staff app"}
+          </Tag>
+        )}
+      </div>
+      </div>
+
+      {error && <Banner tone="bad" icon={AlertCircle}>{error}</Banner>}
+      {success && <Banner tone="ok" icon={CheckCircle2}>{success}</Banner>}
+
+      {/* What is paid, what is left, and out of how much. */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {!run.is_test && (
+            <>
+              <StatCard
+                label="Balance"
+                tone={payment.balance > 0 ? "peach" : "green"}
+                value={formatPkr(payment.balance)}
+                sub={
+                  partlyPaidOwed > 0
+                    ? `incl. ${formatPkr(partlyPaidOwed)} owed on ${partlyPaidCount} partly paid`
+                    : adjustmentsDueTotal !== 0
+                      ? `incl. ${formatPkr(adjustmentsDueTotal)} adjustments`
+                      : `${lines.length - payment.counts.paid} employee${lines.length - payment.counts.paid === 1 ? "" : "s"} not paid yet`
+                }
+                title="Net pay of every employee not paid yet, finalized or not, plus adjustments still to pay and the balance on salaries paid in part"
+              />
+              <StatCard
+                label="Paid"
+                tone="blue"
+                value={formatPkr(payment.paidOut)}
+                sub={
+                  partlyPaidCount > 0
+                    ? `${payment.counts.paid} paid in full, ${partlyPaidCount} partly paid`
+                    : Math.abs(payment.paidOut - payment.paidNet) >= 0.01
+                      ? `incl. ${formatPkr(payment.paidOut - payment.paidNet)} overtime / bonus / adjustments`
+                      : `${payment.counts.paid} of ${lines.length} employees`
+                }
+                title="What has been paid out on settled lines, including any overtime or bonus added at settlement"
+              />
+            </>
+          )}
+          <StatCard
+            label="Total net pay"
+            value={formatPkr(totalNet)}
+            sub={<>{formatPkr(totalGross)} gross − <span className={totalDeductions > 0 ? "text-bad" : undefined}>{formatPkr(totalDeductions)} deductions</span></>}
+          />
+          <StatCard label="Employees" value={lines.length} />
+        </div>
+
+        {/* TAFSD-720: who has been paid and who is still waiting */}
+        {!run.is_test && lines.length > 0 && (
+          <div>
+            <PaymentBar counts={payment.counts} showCounts={false} />
+            <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[13px] tabular-nums text-ink-2">
+              {legend.map((s) => (
+                <li key={s.label} title={s.hint} className="inline-flex items-center gap-1.5">
+                  <span className={cx("h-2 w-2 shrink-0 rounded-full", s.tone)} aria-hidden />
+                  <span>
+                    {s.label} <span className="font-semibold text-ink">{s.count}</span>
+                    {s.count > 0 && <span className="text-ink-3"> · {s.amount}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {(adjustmentDueLines > 0 || carriedCount > 0 || partlyPaidCount > 0) && (
+              <p className="mt-1.5 text-[13px] text-ink-3">
+                {[
+                  partlyPaidCount > 0 && "Disburse all does not pay the rest of a partly paid salary: record it on the employee's row.",
+                  adjustmentDueLines > 0 && `${adjustmentDueLines} paid employee${adjustmentDueLines === 1 ? " has" : "s have"} an adjustment still to pay.`,
+                  carriedCount > 0 && `${carriedCount} adjustment${carriedCount === 1 ? "" : "s"} carried to next month's payroll.`,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </p>
+            )}
+          </div>
         )}
       </div>
 
-      {/* TAFSD-720: who has been paid and who is still waiting */}
-      {!run.is_test && lines.length > 0 && (
-        <div className="bg-white dark:bg-zinc-900/30 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Payments</p>
-            <PaymentStatusBadge counts={payment.counts} />
-          </div>
-          <PaymentBar counts={payment.counts} showCounts={false} />
-          {(adjustmentDueLines > 0 || carriedCount > 0 || partlyPaidCount > 0) && (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {partlyPaidCount > 0 && (
-                <span className="text-orange-700 dark:text-orange-400 font-semibold">
-                  {partlyPaidCount} employee{partlyPaidCount === 1 ? " was" : "s were"} paid in part, {formatPkr(partlyPaidOwed)} still owed.
-                  Disburse All does not pay it: record the rest as a salary transaction.{" "}
-                </span>
-              )}
-              {adjustmentDueLines > 0 && (
-                <span className="text-amber-700 dark:text-amber-400 font-semibold">
-                  {adjustmentDueLines} paid employee{adjustmentDueLines === 1 ? " has" : "s have"} an adjustment still to pay.{" "}
-                </span>
-              )}
-              {carriedCount > 0 && (
-                <span>
-                  {carriedCount} adjustment{carriedCount === 1 ? "" : "s"} carried to next month&apos;s payroll.
-                </span>
-              )}
-            </p>
-          )}
-          <div className={`grid grid-cols-1 gap-3 ${partlyPaidCount > 0 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
-            <PaymentStat
-              dot="bg-emerald-500"
-              label="Paid"
-              count={payment.counts.paid}
-              of={lines.length}
-              amount={payment.paidOut}
-              amountLabel="paid"
-            />
-            {partlyPaidCount > 0 && (
-              <PaymentStat
-                dot="bg-orange-400"
-                label="Partly paid"
-                count={partlyPaidCount}
-                of={lines.length}
-                amount={partlyPaidOwed}
-                amountLabel="still owed"
-                hint="Record the rest on each line's payment"
-              />
-            )}
-            <PaymentStat
-              dot="bg-sky-400"
-              label="Finalized, to pay"
-              count={payment.counts.finalized - payment.counts.paid - partlyPaidCount}
-              of={lines.length}
-              amount={payment.toPayNet}
-              hint="Settle Payment on each line, or Disburse All"
-            />
-            <PaymentStat
-              dot="bg-amber-400"
-              label="Not finalized"
-              count={lines.length - payment.counts.finalized}
-              of={lines.length}
-              amount={payment.pendingNet}
-              hint="Finalize before paying"
-            />
-          </div>
-        </div>
-      )}
+      {/* What needs a look before finalizing: one line each until opened. */}
+      <div className="space-y-2 empty:hidden">
+        {totalUnresolved > 0 && (
+          <Banner tone="warn" icon={AlertTriangle}>
+            <strong className="text-ink">{totalUnresolved}</strong> working day(s) have no attendance record, neither present nor absent. Resolve them in
+            Staff Attendance, then regenerate those employees before finalizing.
+          </Banner>
+        )}
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        {/* Tab switcher */}
-        <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-2xl w-fit">
-          <button
-            onClick={() => setTab("lines")}
-            className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
-              tab === "lines"
-                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
-                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
-            }`}
-          >
-            <List className="h-3.5 w-3.5" /> Employee Lines
-          </button>
-          <button
-            onClick={() => setTab("matrix")}
-            className={`flex items-center gap-1.5 h-8 px-4 rounded-xl text-sm font-semibold transition-all ${
-              tab === "matrix"
-                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-sm"
-                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
-            }`}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" /> Punch Card Matrix
-          </button>
-        </div>
+        {/* TAFSD-445: someone without the working Saturdays their segment works is paid as if those were days off. */}
+        {run.kind !== "CUSTOM" && !run.is_test && (
+          <SaturdayGapsPanel
+            month={run.period_end.slice(0, 7)}
+            campusId={String(run.campus_id)}
+            canWrite={saturdayAccess.can("manage")}
+            title="Staff missing working Saturdays this cycle"
+            defaultOpen={false}
+            onAdded={() => setSuccess("Working Saturdays added. Regenerate those employees' lines (or Regenerate all) so payroll counts them.")}
+          />
+        )}
 
-        {/* TAFSD-738: employee search; TAFSD-723: payment filter */}
-        <div className="flex flex-wrap items-end gap-3">
-          {narrowing && (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 pb-3">
-              {stillTyping && searchActive ? "Searching…" : `Showing ${visibleLines.length} of ${lines.length}`}
-            </p>
-          )}
-          <div className="w-[300px]">
-            <label htmlFor="payroll-line-search" className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
-              Search employees on this run
-            </label>
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-              <input
-                id="payroll-line-search"
-                type="text"
-                placeholder="Name, code, CNIC or device PIN"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="w-full h-11 pl-10 pr-9 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all"
-              />
-              {query && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="w-[260px]">
-            <FilterDropdown<PaymentState>
-              label="Payment"
-              icon={Wallet}
-              value={paymentFilter}
-              options={paymentOptions}
-              placeholder="All employees"
-              onToggle={(v) => setPaymentFilter(toggleId(paymentFilter, v))}
-              onClear={() => setPaymentFilter([])}
-              onSetValue={setPaymentFilter}
-            />
-          </div>
-          {narrowing && (
-            <button
-              type="button"
-              onClick={clearAll}
-              className="h-11 px-4 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-colors"
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
+        <FlagReviewPanel
+          run={run}
+          lines={lines}
+          onDecided={handleFlagsDecided}
+          onOpenDay={(line, date) => { setSelectedLine(line); setSelectedDate(date); }}
+        />
+
+        {run.payroll_run_exclusions && run.payroll_run_exclusions.length > 0 && (
+          <ExcludedEmployeesPanel
+            exclusions={run.payroll_run_exclusions}
+            includingId={includingLineId}
+            onInclude={handleIncludeLine}
+            canInclude={access.can("line_manage")}
+          />
+        )}
       </div>
 
-      {narrowing && visibleLines.length === 0 && (
-        <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-sm text-zinc-500">
-          {stillTyping && searchActive ? (
-            "Searching this run…"
-          ) : (
-            <>
-              {searchActive && filtering
-                ? `No employees on this run match "${query.trim()}" with this payment filter.`
-                : searchActive
-                  ? `No employees on this run match "${query.trim()}".`
-                  : "No employees on this run match the payment filter."}{" "}
-              <button type="button" onClick={clearAll} className="font-semibold text-primary hover:underline">
-                Clear filters
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      {tab === "matrix" && run && (
-        <PayrollMatrixView
-          periodStart={run.period_start}
-          periodEnd={run.period_end}
-          lines={visibleLines}
-          onOpenLine={(line, date) => {
-            setSelectedLine(line as PayrollRunLine);
-            setSelectedDate(date);
-          }}
-        />
-      )}
-
-      {/* Employee lines table */}
-      {tab === "lines" && (
-        <div className="bg-white dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-sm">
-          {/* TAFSD-470: same bulk action as before, shown with counts and the current state. */}
-          <StatutoryBulkPanel
-            targets={visibleLines.filter((l) => (pickedOpen.length > 0 ? pickedOpen : openIds).includes(l.employee_id))}
-            selectedCount={pickedOpen.length}
-            canAct={canBulkWaive && openIds.length > 0}
-            busy={bulkBusy}
-            onBulk={handleBulkWaiver}
-            onClearSelection={() => setPicked(new Set())}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tabs<"lines" | "matrix">
+            tabs={[{ id: "lines", label: "Employee lines" }, { id: "matrix", label: "Punch card matrix" }]}
+            value={tab}
+            onChange={setTab}
+            className="mr-auto"
           />
-          {/* TAFSD-716: the table scrolls on its own, so the header row and the
-              Employee column (with its checkbox) stay put while scrolling. */}
-          <div className="overflow-auto max-h-[calc(100vh-8rem)]">
-            <table className="min-w-full text-left border-separate border-spacing-0 [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:bg-zinc-50 dark:[&_th]:bg-zinc-900 [&_th]:border-b [&_th]:border-zinc-200 dark:[&_th]:border-zinc-800 [&>tbody>tr>td]:border-b [&>tbody>tr>td]:border-zinc-100 dark:[&>tbody>tr>td]:border-zinc-800">
-              <thead>
-                <tr>
-                  {canBulkWaive && (
-                    <th className={STICKY_SELECT} style={CORNER_Z}>
-                      <input
-                        type="checkbox"
-                        aria-label="Select every unfinalized employee"
-                        checked={allOpenPicked}
-                        disabled={openIds.length === 0}
-                        onChange={() => setPicked(allOpenPicked ? new Set() : new Set(openIds))}
-                      />
-                    </th>
-                  )}
-                  <th className={`${canBulkWaive ? STICKY_EMPLOYEE_AFTER_SELECT : STICKY_EMPLOYEE} px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest`} style={CORNER_Z}>Employee</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Present</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Absent / Unpaid</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Unresolved</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Late (min)</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-center">Break (min)</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Daily Rate</th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Total Pay</th>
-                  <th
-                    className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-center whitespace-nowrap"
-                    title="EOBI, SESSI and income tax for this cycle. Click one to waive it for that employee in this cycle only."
-                  >
-                    Statutory · this cycle
-                  </th>
-                  <th className="px-4 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest whitespace-nowrap text-right">Deductions</th>
-                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right whitespace-nowrap">Net Pay</th>
-                  <th className="px-5 py-3 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest text-right whitespace-nowrap">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleLines.map((line) => (
-                  <PayrollLineRow
-                    key={line.id}
-                    line={line}
-                    access={access}
-                    regenerating={regeneratingLineId === line.employee_id}
-                    finalizing={finalizingLineId === line.employee_id}
-                    excluding={excludingLineId === line.employee_id}
-                    togglingFullPay={fullPayLineId === line.employee_id}
-                    onToggleFullPay={() => handleToggleFullPay(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`, !line.full_pay_override)}
-                    onSettle={() => setSettlingLine(line)}
-                    onAdjust={!run?.is_test && (access.can("adjust") || (line.adjustments?.length ?? 0) > 0) ? () => setAdjustingEmployeeId(line.employee_id) : undefined}
-                    onRegenerate={() => handleRegenerateLine(line.employee_id)}
-                    onUnfinalizeAndRegenerate={() => handleUnfinalizeAndRegenerate(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`)}
-                    onFinalize={() => handleFinalizeLine(line.employee_id)}
-                    onUnfinalize={() => handleUnfinalizeLine(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`)}
-                    unfinalizing={unfinalizingLineId === line.employee_id}
-                    onExclude={() =>
-                      setExcludeTarget({
-                        employeeId: line.employee_id,
-                        name: line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`,
-                        code: line.employee_profiles?.employee_code ?? null,
-                      })
-                    }
-                    waivers={
-                      <StatutoryWaiverToggles
-                        line={line}
-                        editable={access.can("line_manage") && line.line_status === "PENDING" && !run?.is_test}
-                        lockedReason={
-                          run?.is_test
-                            ? "Test runs don't support per-employee changes."
-                            : line.line_status !== "PENDING"
-                              ? "This line is finalized, so its statutory deductions are locked."
-                              : "You don't have permission to change payroll lines."
-                        }
-                        busyKey={waiverBusy?.employeeId === line.employee_id ? waiverBusy.key : null}
-                        onToggle={(key, waive) =>
-                          handleToggleWaiver(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`, key, waive)
-                        }
-                      />
-                    }
-                    onClick={() => { setSelectedLine(line); setSelectedDate(undefined); }}
-                    stickyEmployee={canBulkWaive ? STICKY_EMPLOYEE_AFTER_SELECT : STICKY_EMPLOYEE}
-                    select={
-                      canBulkWaive ? (
-                        <td className={`${STICKY_SELECT} ${stickyCellBg(line)}`} onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${line.employee_profiles?.full_name ?? `employee #${line.employee_id}`}`}
-                            checked={picked.has(line.employee_id)}
-                            disabled={line.line_status !== "PENDING"}
-                            title={line.line_status !== "PENDING" ? "Finalized lines can't be changed" : undefined}
-                            onChange={() => togglePicked(line.employee_id)}
-                          />
-                        </td>
-                      ) : null
-                    }
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {/* TAFSD-738: employee search; TAFSD-723: payment filter */}
+          <SearchPill
+            value={query}
+            onChange={setQuery}
+            label="Search employees on this run"
+            placeholder="Name, code, CNIC or device PIN"
+            busy={stillTyping && searchActive}
+          />
+          <FilterPill<PaymentState>
+            label="Payment"
+            value={paymentFilter}
+            options={paymentOptions}
+            placeholder="All employees"
+            onToggle={(v) => setPaymentFilter(toggleId(paymentFilter, v))}
+            onClear={() => setPaymentFilter([])}
+          />
         </div>
-      )}
+        {narrowing && (
+          <FilterChips
+            chips={[
+              ...(searchActive ? [{ key: "q", label: `Search: ${query.trim()}`, onRemove: () => setQuery("") }] : []),
+              ...paymentFilter.map((v) => ({
+                key: v,
+                label: PAYMENT_STATES.find((o) => o.id === v)!.label,
+                onRemove: () => setPaymentFilter(toggleId(paymentFilter, v)),
+              })),
+            ]}
+            onClearAll={clearAll}
+            trailing={stillTyping && searchActive ? "Searching…" : `Showing ${visibleLines.length} of ${lines.length}`}
+          />
+        )}
+
+        {narrowing && visibleLines.length === 0 && (
+          <Panel>
+            {stillTyping && searchActive ? (
+              <EmptyState title="Searching this run…" />
+            ) : (
+              <EmptyState
+                icon={Search}
+                title={
+                  searchActive && filtering
+                    ? `No employees on this run match "${query.trim()}" with this payment filter.`
+                    : searchActive
+                      ? `No employees on this run match "${query.trim()}".`
+                      : "No employees on this run match the payment filter."
+                }
+                action={<Button onClick={clearAll}>Clear filters</Button>}
+              />
+            )}
+          </Panel>
+        )}
+
+        {tab === "matrix" && (
+          <PayrollMatrixView
+            periodStart={run.period_start}
+            periodEnd={run.period_end}
+            lines={visibleLines}
+            onOpenLine={(line, date) => {
+              setSelectedLine(line as PayrollRunLine);
+              setSelectedDate(date);
+            }}
+          />
+        )}
+
+        {tab === "lines" && (
+          <>
+            {/* TAFSD-470: same bulk action as before, shown with counts and the current state. */}
+            <StatutoryBulkPanel
+              targets={visibleLines.filter((l) => (pickedOpen.length > 0 ? pickedOpen : openIds).includes(l.employee_id))}
+              selectedCount={pickedOpen.length}
+              canAct={canBulkWaive && openIds.length > 0}
+              busy={bulkBusy}
+              onBulk={handleBulkWaiver}
+              onClearSelection={() => setPicked(new Set())}
+            />
+            {visibleLines.length > 0 && (
+            <Panel className="overflow-hidden">
+              {/* TAFSD-716: the table scrolls on its own, so the header row and the
+                  Employee column (with its checkbox) stay put while scrolling. */}
+              <div className="max-h-[calc(100vh-8rem)] overflow-auto">
+                <table className="min-w-full border-separate border-spacing-0 text-left [&>tbody>tr:not(:last-child)>td]:border-b [&>tbody>tr>td]:border-line">
+                  <thead>
+                    <tr>
+                      {canBulkWaive && (
+                        <th className={cx(STICKY_SELECT, "sticky top-0 border-b border-line bg-canvas")} style={CORNER_Z}>
+                          <Checkbox
+                            label="Select every unfinalized employee"
+                            checked={allOpenPicked}
+                            disabled={openIds.length === 0}
+                            title={openIds.length === 0 ? "Every employee shown is finalized" : undefined}
+                            onChange={() => setPicked(allOpenPicked ? new Set() : new Set(openIds))}
+                          />
+                        </th>
+                      )}
+                      <th className={cx("top-0 h-12 border-b border-line bg-canvas pl-3 text-left text-[12px] font-medium text-ink-3", canBulkWaive ? STICKY_EMPLOYEE_AFTER_SELECT : STICKY_EMPLOYEE)} style={CORNER_Z}>Employee</th>
+                      <th className={headNum}>Total pay (₨)</th>
+                      <th className={headNum}>Deductions (₨)</th>
+                      <th className={headNum}>Net pay (₨)</th>
+                      <th className={headNum}>Present</th>
+                      <th className={headNum}>Absent / unpaid</th>
+                      <th className={headNum}>Unresolved</th>
+                      <th className={headNum}>Late (min)</th>
+                      <th className={headNum}>Break (min)</th>
+                      <th className={headNum}>Daily rate (₨)</th>
+                      <th className={headTh} title="EOBI, SESSI and income tax for this cycle. Click one to waive it for that employee in this cycle only.">
+                        Statutory, this cycle
+                      </th>
+                      <th className="sticky top-0 z-20 h-12 whitespace-nowrap border-b border-line bg-canvas px-3 text-right text-[12px] font-medium text-ink-3 lg:right-0 lg:z-30 lg:border-l">Payment and actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleLines.map((line) => (
+                      <PayrollLineRow
+                        key={line.id}
+                        line={line}
+                        access={access}
+                        regenerating={regeneratingLineId === line.employee_id}
+                        finalizing={finalizingLineId === line.employee_id}
+                        excluding={excludingLineId === line.employee_id}
+                        togglingFullPay={fullPayLineId === line.employee_id}
+                        onToggleFullPay={() => handleToggleFullPay(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`, !line.full_pay_override)}
+                        onSettle={() => setSettlingLine(line)}
+                        onAdjust={!run?.is_test && (access.can("adjust") || (line.adjustments?.length ?? 0) > 0) ? () => setAdjustingEmployeeId(line.employee_id) : undefined}
+                        onRegenerate={() => handleRegenerateLine(line.employee_id)}
+                        onUnfinalizeAndRegenerate={() => handleUnfinalizeAndRegenerate(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`)}
+                        onFinalize={() => handleFinalizeLine(line.employee_id)}
+                        onUnfinalize={() => handleUnfinalizeLine(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`)}
+                        unfinalizing={unfinalizingLineId === line.employee_id}
+                        onExclude={() =>
+                          setExcludeTarget({
+                            employeeId: line.employee_id,
+                            name: line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`,
+                            code: line.employee_profiles?.employee_code ?? null,
+                          })
+                        }
+                        waivers={
+                          <StatutoryWaiverToggles
+                            line={line}
+                            editable={access.can("line_manage") && line.line_status === "PENDING" && !run?.is_test}
+                            lockedReason={
+                              run?.is_test
+                                ? "Test runs don't support per-employee changes."
+                                : line.line_status !== "PENDING"
+                                  ? "This line is finalized, so its statutory deductions are locked."
+                                  : "You don't have permission to change payroll lines."
+                            }
+                            busyKey={waiverBusy?.employeeId === line.employee_id ? waiverBusy.key : null}
+                            onToggle={(key, waive) =>
+                              handleToggleWaiver(line.employee_id, line.employee_profiles?.full_name ?? `Employee #${line.employee_id}`, key, waive)
+                            }
+                          />
+                        }
+                        onClick={() => { setSelectedLine(line); setSelectedDate(undefined); }}
+                        stickyEmployee={canBulkWaive ? STICKY_EMPLOYEE_AFTER_SELECT : STICKY_EMPLOYEE}
+                        select={
+                          canBulkWaive ? (
+                            <td className={cx(STICKY_SELECT, STICKY_BG)} onClick={(e) => e.stopPropagation()}>
+                              <Checkbox
+                                label={`Select ${line.employee_profiles?.full_name ?? `employee #${line.employee_id}`}`}
+                                checked={picked.has(line.employee_id)}
+                                disabled={line.line_status !== "PENDING"}
+                                title={line.line_status !== "PENDING" ? "Finalized lines can't be changed" : undefined}
+                                onChange={() => togglePicked(line.employee_id)}
+                              />
+                            </td>
+                          ) : null
+                        }
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+            )}
+          </>
+        )}
+      </div>
 
       {selectedLine && run && (
         <PayrollLineDetailModal
@@ -1572,262 +1401,222 @@ function PayrollLineRow({
   const name = emp?.full_name ?? `Employee #${line.employee_id}`;
   const hasIssue = line.unresolved_days > 0;
   const pendingFlagCount = line.payroll_flags?.filter((f) => f.status === "PENDING").length ?? 0;
+  const unpaidDays = line.absent_days + (line.unpaid_leave_days ?? 0);
+  const canManage = access.can("line_manage");
+  const pending = line.line_status === "PENDING";
+  const finalized = line.line_status === "FINALIZED";
+  const settled = line.line_status === "SETTLED";
+  const adjDue = adjustmentsDue(line);
+  const adjPaid = adjustmentsPaid(line);
+  const adjTotal = adjDue + adjPaid;
+
+  // TAFSD-831: the row keeps its next step; everything else is in the "…" menu.
+  const more: MenuAction[] = [];
+  if (onAdjust) {
+    more.push({ key: "adjust", label: "Adjustments", hint: "Pay or recover a difference, this payroll or next. Change NPD.", icon: PlusCircle, onSelect: onAdjust });
+  }
+  if (pending && canManage) {
+    more.push(
+      { key: "regen", label: "Regenerate", hint: "Recompute from current attendance", icon: RefreshCw, onSelect: onRegenerate, disabled: regenerating },
+      line.full_pay_override
+        ? { key: "fullpay", label: "Stop paying full salary", hint: "Go back to attendance-based deductions", icon: HandCoins, onSelect: onToggleFullPay, disabled: togglingFullPay }
+        : { key: "fullpay", label: "Pay full salary", hint: "Skip attendance deductions", icon: HandCoins, onSelect: onToggleFullPay, disabled: togglingFullPay },
+      { key: "exclude", label: "Exclude", hint: "Leave them out of this cycle, e.g. attendance wasn't tracked or they're on a custom run", icon: UserMinus, onSelect: onExclude, disabled: excluding, tone: "bad" },
+    );
+  }
+  if (finalized && access.can("unfinalize")) {
+    more.push({ key: "unfinalize", label: "Un-finalize", hint: "Back to pending; reverses this cycle's loan / security deposit installment", icon: LockOpen, onSelect: onUnfinalize, disabled: unfinalizing });
+    if (canManage) {
+      more.push({ key: "regen", label: "Regenerate", hint: "Un-finalize, then recompute from current attendance", icon: RefreshCw, onSelect: onUnfinalizeAndRegenerate, disabled: regenerating || unfinalizing });
+    }
+  }
 
   return (
-    <tr
-      onClick={onClick}
-      className={`group cursor-pointer transition-colors ${hasIssue ? "bg-amber-50 dark:bg-amber-950/10" : "hover:bg-zinc-50 dark:hover:bg-zinc-900/40"}`}
-    >
+    <tr onClick={onClick} className="group cursor-pointer hover:bg-sunken">
       {select}
-      <td className={`${stickyEmployee} ${stickyCellBg(line)} px-5 py-3 min-w-[240px] max-w-[300px]`}>
-        <div className="flex items-center gap-3 min-w-0">
+      <td className={cx(stickyEmployee, STICKY_BG, "w-[132px] min-w-[132px] max-w-[132px] py-2 pl-3 pr-3 sm:w-auto sm:min-w-[220px] sm:max-w-[260px]")}>
+        <div className="flex min-w-0 items-center gap-3">
           {emp?.photo_url ? (
-            <img src={emp.photo_url.replace(/([^:])\/\//g, "$1/")} alt={name} className="h-8 w-8 rounded-lg object-cover bg-zinc-100 flex-shrink-0" />
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={emp.photo_url.replace(/([^:])\/\//g, "$1/")} alt="" className="hidden h-8 w-8 shrink-0 rounded-full bg-fill object-cover sm:block" />
           ) : (
-            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-xs font-bold flex-shrink-0">
-              {initials(name)}
-            </div>
+            <span className="hidden sm:inline-flex"><Avatar name={name} /></span>
           )}
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-zinc-900 dark:text-white leading-tight truncate" title={name}>{name}</p>
-            <p className="text-[11px] text-zinc-400 font-mono">{emp?.employee_code ?? "—"}</p>
-            <AttendanceTagBadges line={line} className="mt-1" />
-            {line.full_pay_override && (
-              <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 text-[10px] font-bold uppercase tracking-tight">
-                Full salary
-              </span>
-            )}
-            {line.always_full_pay && !line.full_pay_override && (
-              <span
-                title="Always full pay is on in this employee's profile: no attendance deductions in any cycle."
-                className="inline-block mt-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 text-[10px] font-bold uppercase tracking-tight"
-              >
-                Always full pay
-              </span>
-            )}
-            {/* TAFSD-476: the tenure badges above say Joined / Left / Rejoined. This only shows if the line came without tenure. */}
-            {!line.tenure && Number(line.after_leaving_deduction ?? 0) > 0 && (
-              <span className="inline-block mt-1 ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 text-[10px] font-bold uppercase tracking-tight">
-                Not on staff part of cycle
-              </span>
-            )}
+            <p className="truncate text-[13px] font-semibold leading-5 text-ink" title={name}>{name}</p>
+            <p className="text-[12px] leading-4 text-ink-3">{emp?.employee_code ?? "—"}</p>
+            <div className="mt-1 flex flex-wrap gap-1 empty:hidden">
+              <AttendanceTagBadges line={line} />
+              {line.full_pay_override && <Tag tone="ok">Full salary</Tag>}
+              {line.always_full_pay && !line.full_pay_override && (
+                <Tag tone="ok" title="Always full pay is on in this employee's profile: no attendance deductions in any cycle.">
+                  Always full pay
+                </Tag>
+              )}
+              {/* TAFSD-476: the tenure badges above say Joined / Left / Rejoined. This only shows if the line came without tenure. */}
+              {!line.tenure && Number(line.after_leaving_deduction ?? 0) > 0 && <Tag tone="warn">Not on staff part of cycle</Tag>}
+            </div>
           </div>
         </div>
       </td>
-      <td className="whitespace-nowrap px-4 py-3 text-center text-sm text-zinc-600 dark:text-zinc-300">{line.present_days}/{line.scheduled_working_days}</td>
-      <td className="px-4 py-3 text-center text-sm">
-        {(line.absent_days + (line.unpaid_leave_days ?? 0)) > 0 ? (
-          <span className="font-semibold text-rose-600 whitespace-nowrap">
-            {line.absent_days + (line.unpaid_leave_days ?? 0)}
-            {(line.unpaid_leave_days ?? 0) > 0 && (
-              <span className="text-[10px] font-normal text-zinc-400 ml-1">
-                ({line.unpaid_leave_days} unpaid)
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="text-zinc-300 dark:text-zinc-600">0</span>
-        )}
+      <td className={cell}><Money value={line.monthly_pay} /></td>
+      <td className={cell}>
+        {Number(line.total_deductions) > 0 ? <span className="text-bad">−<Money value={line.total_deductions} /></span> : <Zero />}
       </td>
-      <td className="px-4 py-3 text-center text-sm">
-        {hasIssue ? (
-          <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
-            <AlertTriangle className="h-3 w-3" /> {line.unresolved_days}
-          </span>
-        ) : (
-          <span className="text-zinc-300 dark:text-zinc-600">0</span>
-        )}
-      </td>
-      <td className="px-4 py-3 text-center text-sm">
-        {line.total_late_minutes > 0 ? <span className="font-semibold text-amber-600">{line.total_late_minutes}</span> : <span className="text-zinc-300 dark:text-zinc-600">0</span>}
-      </td>
-      <td className="px-4 py-3 text-center text-sm text-zinc-600 dark:text-zinc-300">{line.total_break_minutes}</td>
-      <td
-        className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300"
-        title={`Monthly pay ÷ ${line.total_calendar_days} calendar days in the period (weekends/holidays included). A custom range shorter than a pay month uses the days in its starting month instead.`}
-      >
-        {formatPkr(line.daily_rate)}
-      </td>
-      <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-zinc-600 dark:text-zinc-300">{formatPkr(line.monthly_pay)}</td>
-      <td className="px-4 py-3">{waivers}</td>
-      <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-mono text-rose-600">
-        {Number(line.total_deductions) > 0 ? `-${formatPkr(line.total_deductions)}` : formatPkr(0)}
-      </td>
-      <td className="whitespace-nowrap px-5 py-3 text-right text-sm font-bold text-zinc-900 dark:text-white">
-        {formatPkr(line.net_pay)}
-        {(() => {
-          const due = adjustmentsDue(line);
-          const paidAdj = adjustmentsPaid(line);
-          if (due === 0 && paidAdj === 0) return null;
-          const total = due + paidAdj;
-          return (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onAdjust?.();
-              }}
-              title={due !== 0 ? `${formatPkr(due)} still to ${due < 0 ? "recover" : "pay"}` : "Adjustments paid"}
-              className={`block ml-auto mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-                due !== 0
-                  ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
-                  : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-              }`}
-            >
-              adj {total < 0 ? "−" : "+"}
-              {formatPkr(Math.abs(total))}
-            </button>
-          );
-        })()}
-      </td>
-      <td className="px-5 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-end gap-3">
-        {onAdjust && (
+      <td className={cx(cell, "font-semibold text-ink")}>
+        <Money value={line.net_pay} />
+        {(adjDue !== 0 || adjPaid !== 0) && (
           <button
-            onClick={onAdjust}
-            title="Adjustments: pay or recover a difference, this payroll or next. Change NPD."
-            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-primary hover:underline"
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAdjust?.();
+            }}
+            title={adjDue !== 0 ? `${formatPkr(adjDue)} still to ${adjDue < 0 ? "recover" : "pay"}` : "Adjustments paid"}
+            className={cx("ml-auto block text-[12px] font-medium hover:underline", adjDue !== 0 ? "text-warn" : "text-ok")}
           >
-            <PlusCircle className="h-3.5 w-3.5" /> Adjust
+            adj {adjTotal < 0 ? "−" : "+"}
+            {formatPkr(Math.abs(adjTotal))}
           </button>
         )}
-        {line.line_status === "SETTLED" ? (
-          <div className="flex items-center justify-end gap-2">
-            {line.payroll_settlements?.payslip_pdf_url && (
-              <a
-                href={line.payroll_settlements.payslip_pdf_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="View payslip"
-                className="text-zinc-400 hover:text-primary"
-              >
-                <FileText className="h-3.5 w-3.5" />
-              </a>
-            )}
-            <button
-              onClick={onSettle}
-              title="Salary paid on this date"
-              className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 hover:opacity-80"
-            >
-              {new Date(line.disbursed_at!).toLocaleDateString()}
-            </button>
-            {/* TAFSD-814: paid in part, a balance still owed. */}
-            {line.salary_payments?.partly_paid && (
-              <button
-                onClick={onSettle}
-                title={`Partly paid: ${formatPkr(line.salary_payments.total_paid)} of ${formatPkr(line.salary_payments.due)} in ${line.salary_payments.count} transaction${line.salary_payments.count === 1 ? "" : "s"}`}
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400 hover:opacity-80"
-              >
-                partly paid · {formatPkr(line.salary_payments.balance)} owed
-              </button>
-            )}
-            {/* TAFSD-747: adjustments paid on their own, after the salary, each on its own date. */}
-            {adjustmentPaidDates(line).map((d) => (
-              <button
-                key={d.date}
-                onClick={onAdjust}
-                title={`Adjustments paid on ${d.date}: ${d.items.join(", ")}`}
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400 hover:opacity-80"
-              >
-                adj {d.date}
-              </button>
-            ))}
-            {adjustmentsDue(line) !== 0 && (
-              <button
-                onClick={onAdjust}
-                title="Adjustments on this line are still to be paid"
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 hover:opacity-80"
-              >
-                adj due
-              </button>
-            )}
-          </div>
-        ) : line.line_status === "FINALIZED" ? (
-          <div className="flex items-center justify-end gap-3">
-            {access.can("unfinalize") && (
-              <button
-                onClick={onUnfinalize}
-                disabled={unfinalizing}
-                title="Back to pending: reverses this cycle's loan / security deposit installment"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline disabled:opacity-50"
-              >
-                {unfinalizing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LockOpen className="h-3.5 w-3.5" />} Un-finalize
-              </button>
-            )}
-            {access.can("unfinalize") && access.can("line_manage") && (
-              <button
-                onClick={onUnfinalizeAndRegenerate}
-                disabled={regenerating || unfinalizing}
-                title="Un-finalize this employee and recompute their line from current attendance"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:text-primary hover:underline disabled:opacity-50"
-              >
-                {regenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Regenerate
-              </button>
-            )}
-            {access.can("line_manage") && (
-              <button
-                onClick={onSettle}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-              >
-                <HandCoins className="h-3.5 w-3.5" /> Settle Payment
-              </button>
-            )}
-          </div>
+      </td>
+      <td className={cell}>{line.present_days}/{line.scheduled_working_days}</td>
+      <td className={cell}>
+        {unpaidDays > 0 ? (
+          <span className="font-semibold text-bad">
+            {unpaidDays}
+            {(line.unpaid_leave_days ?? 0) > 0 && <span className="ml-1 text-[12px] font-normal text-ink-3">({line.unpaid_leave_days} unpaid)</span>}
+          </span>
         ) : (
-          <div className="flex items-center justify-end gap-2">
-            {access.can("line_manage") && (
-              <button
-                onClick={onRegenerate}
-                disabled={regenerating}
-                title="Recompute this employee's line from current attendance"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:text-primary hover:underline disabled:opacity-50"
-              >
-                {regenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Regenerate
-              </button>
-            )}
-            {access.can("finalize") && (
-              <button
-                onClick={onFinalize}
-                disabled={finalizing || hasIssue || pendingFlagCount > 0}
-                title={
-                  hasIssue
-                    ? `Resolve ${line.unresolved_days} unresolved attendance day(s) first`
-                    : pendingFlagCount > 0
-                      ? `Decide ${pendingFlagCount} pending flag(s) first`
-                      : undefined
-                }
-                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline disabled:text-zinc-400"
-              >
-                {finalizing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />} Finalize
-              </button>
-            )}
-            {access.can("line_manage") && (
-              <button
-                onClick={onToggleFullPay}
-                disabled={togglingFullPay}
-                title={
-                  line.full_pay_override
-                    ? "Paying full salary — click to go back to attendance-based deductions"
-                    : "Pay this employee their full salary (skip attendance deductions)"
-                }
-                className={`inline-flex items-center disabled:opacity-50 ${line.full_pay_override ? "text-emerald-600" : "text-zinc-400 hover:text-emerald-600"}`}
-              >
-                {togglingFullPay ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <HandCoins className="h-3.5 w-3.5" />}
-              </button>
-            )}
-            {access.can("line_manage") && (
-              <button
-                onClick={onExclude}
-                disabled={excluding}
-                title="Leave this employee out of this payroll cycle (e.g. attendance wasn't tracked, or they're paid on a custom run)"
-                className="inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-rose-200 dark:border-rose-900/50 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-50"
-              >
-                {excluding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserMinus className="h-3.5 w-3.5" />} Exclude
-              </button>
-            )}
-          </div>
+          <Zero />
         )}
+      </td>
+      <td className={cell}>
+        {hasIssue ? (
+          <span className="inline-flex items-center gap-1 font-semibold text-warn">
+            <AlertTriangle className="h-3 w-3" aria-hidden /> {line.unresolved_days}
+          </span>
+        ) : (
+          <Zero />
+        )}
+      </td>
+      <td className={cell}>{line.total_late_minutes > 0 ? <span className="font-semibold text-warn">{line.total_late_minutes}</span> : <Zero />}</td>
+      <td className={cell}>{line.total_break_minutes > 0 ? line.total_break_minutes : <Zero />}</td>
+      <td
+        className={cell}
+        title={`Monthly pay ÷ ${line.total_calendar_days} calendar days in the period (weekends/holidays included). A custom range shorter than a pay month uses the days in its starting month instead.`}
+      >
+        <Money value={line.daily_rate} />
+      </td>
+      <td className="px-2.5 py-2">{waivers}</td>
+      <td className={cx(STICKY_BG, "whitespace-nowrap px-3 py-2 lg:sticky lg:right-0 lg:z-10 lg:border-l")} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-1.5">
+          {settled && (
+            <>
+              <div className="flex flex-col items-end gap-1">
+                {salaryPaidDates(line).map((d) => (
+                  <PaidChip
+                    key={d.key}
+                    tone="ok"
+                    onClick={onSettle}
+                    title={d.amount == null ? "Salary paid on this date" : `${formatPkr(d.amount)} paid by ${(d.method ?? "").toLowerCase()}${d.partly ? ", part of the salary" : ", which cleared the salary"}`}
+                  >
+                    {d.date}
+                    {d.partly && " · partly paid"}
+                  </PaidChip>
+                ))}
+                {/* TAFSD-814: paid in part, a balance still owed. */}
+                {line.salary_payments?.partly_paid && (
+                  <PaidChip
+                    tone="highlight"
+                    onClick={onSettle}
+                    title={`Partly paid: ${formatPkr(line.salary_payments.total_paid)} of ${formatPkr(line.salary_payments.due)} in ${line.salary_payments.count} transaction${line.salary_payments.count === 1 ? "" : "s"}`}
+                  >
+                    {formatPkr(line.salary_payments.balance)} owed
+                  </PaidChip>
+                )}
+                {/* TAFSD-747: adjustments paid on their own, after the salary, each on its own date. */}
+                {adjustmentPaidDates(line).map((d) => (
+                  <PaidChip key={d.date} tone="brand" onClick={onAdjust} title={`Adjustments paid on ${d.date}: ${d.items.join(", ")}`}>
+                    adj {d.date}
+                  </PaidChip>
+                ))}
+                {adjDue !== 0 && (
+                  <PaidChip tone="warn" onClick={onAdjust} title="Adjustments on this line are still to be paid">
+                    adj due
+                  </PaidChip>
+                )}
+              </div>
+              {line.payroll_settlements?.payslip_pdf_url && (
+                <a
+                  href={line.payroll_settlements.payslip_pdf_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="View payslip"
+                  aria-label="View payslip"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-fill hover:text-ink"
+                >
+                  <FileText className="h-4 w-4" aria-hidden />
+                </a>
+              )}
+            </>
+          )}
+          {finalized && canManage && (
+            <Button size="sm" onClick={onSettle}>Settle payment</Button>
+          )}
+          {pending && access.can("finalize") && (
+            <Button
+              size="sm"
+              onClick={onFinalize}
+              disabled={finalizing || hasIssue || pendingFlagCount > 0}
+              title={
+                hasIssue
+                  ? `Resolve ${line.unresolved_days} unresolved attendance day(s) first`
+                  : pendingFlagCount > 0
+                    ? `Decide ${pendingFlagCount} pending flag(s) first`
+                    : undefined
+              }
+            >
+              {finalizing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />} Finalize
+            </Button>
+          )}
+          <ActionMenu label={`More for ${name}`} items={more} busy={regenerating || unfinalizing || excluding || togglingFullPay} />
         </div>
       </td>
     </tr>
+  );
+}
+
+const cell = "whitespace-nowrap px-2.5 py-2 text-right text-[13px] tabular-nums text-ink-2";
+
+/** Nothing to report: grey, so the figures that matter stand out. */
+function Zero() {
+  return <span className="text-ink-3">0</span>;
+}
+
+/** An amount in the table: the unit is in the header and the paisa are quiet. */
+function Money({ value }: { value: number }) {
+  const [whole, paisa] = Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split(".");
+  return <>{whole}<span className="text-[11px] font-normal opacity-60">.{paisa}</span></>;
+}
+
+const CHIP_TONES = {
+  ok: "bg-ok-tint text-ok",
+  highlight: "bg-highlight-tint text-highlight-ink",
+  brand: "bg-brand-tint text-brand",
+  warn: "bg-warn-tint text-warn",
+} as const;
+
+/** A date or amount in the Payment column that opens its details. */
+function PaidChip({ tone, onClick, title, children }: { tone: keyof typeof CHIP_TONES; onClick?: () => void; title: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={cx("inline-flex h-6 items-center whitespace-pre rounded-full px-2.5 text-[12px] font-medium tabular-nums hover:ring-1 hover:ring-inset hover:ring-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand", CHIP_TONES[tone])}
+    >
+      {children}
+    </button>
   );
 }

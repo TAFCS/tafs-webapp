@@ -40,7 +40,7 @@ export function StatutoryWaiverToggles({
   onToggle: (key: StatutoryKey, waive: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
+    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
       {ITEMS.map(({ key, label, full }) => {
         const state = stateOf(line, key);
         const busy = busyKey === key;
@@ -49,9 +49,9 @@ export function StatutoryWaiverToggles({
             <span
               key={key}
               title={`${full}: exempt on the employee's profile. Change it on the profile, not here.`}
-              className="inline-flex items-center h-6 px-2 rounded-md text-[10px] font-bold uppercase tracking-tight bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500 cursor-default"
+              className="inline-flex h-6 cursor-default items-center whitespace-nowrap px-1.5 text-[12px] text-ink-3"
             >
-              {label} · Exempt
+              {label} exempt
             </span>
           );
         }
@@ -72,16 +72,16 @@ export function StatutoryWaiverToggles({
                   ? `${full} is charged this cycle. Click to waive it for this employee in this cycle only.`
                   : `${full} is WAIVED this cycle. Click to charge it again.`
             }
-            className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[10px] font-bold uppercase tracking-tight border transition-colors disabled:cursor-not-allowed ${
+            className={`inline-flex h-6 items-center gap-1.5 rounded-md px-1.5 text-[12px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed ${
               applied
-                ? "bg-white text-zinc-700 border-zinc-200 hover:border-amber-300 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-700"
-                : "bg-amber-50 text-amber-700 border-amber-300 line-through decoration-2 hover:border-amber-400 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800"
-            } ${!editable ? "opacity-60" : ""}`}
+                ? "text-ink-2 enabled:hover:bg-fill"
+                : "bg-warn-tint text-warn line-through"
+            }`}
           >
             {busy ? (
               <Loader2 className="h-3 w-3 animate-spin" />
             ) : (
-              <span className={`h-1.5 w-1.5 rounded-full ${applied ? "bg-emerald-500" : "bg-amber-500"}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${applied ? "bg-ok" : "bg-warn"}`} />
             )}
             {label}
           </button>

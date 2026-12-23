@@ -152,43 +152,45 @@ export function SalaryTransactionsPanel({ runId, employeeId, canManage, onChange
           payslip will list them with the balance.
         </p>
       ) : (
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>
-              <th className={th}>Date</th>
-              <th className={th}>Method</th>
-              <th className={th}>Reference</th>
-              <th className={thNum}>Amount</th>
-              {canManage && <th className={th}><span className="sr-only">Remove</span></th>}
-            </tr>
-          </thead>
-          <tbody>
-            {data.payments.map((p) => (
-              <tr key={p.id}>
-                <td className={td}>{formatDate(p.paid_on)}</td>
-                <td className={td}>{p.method_label}</td>
-                <td className={cx(td, "max-w-[140px] truncate")} title={p.notes ?? undefined}>
-                  {p.reference ?? "—"}
-                </td>
-                <td className={cx(td, num)}>{formatPkr(p.amount)}</td>
-                {canManage && (
-                  <td className={cx(td, "w-10 px-1")}>
-                    <IconButton
-                      icon={Trash2}
-                      label={`Remove the ${formatPkr(p.amount)} transaction of ${formatDate(p.paid_on)}`}
-                      onClick={() => {
-                        setRemovingId(p.id);
-                        setRemoveReason("");
-                        setError(null);
-                      }}
-                      disabled={saving}
-                    />
-                  </td>
-                )}
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                <th className={th}>Date</th>
+                <th className={th}>Method</th>
+                <th className={th}>Reference</th>
+                <th className={thNum}>Amount</th>
+                {canManage && <th className={th}><span className="sr-only">Remove</span></th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.payments.map((p) => (
+                <tr key={p.id}>
+                  <td className={td}>{formatDate(p.paid_on)}</td>
+                  <td className={td}>{p.method_label}</td>
+                  <td className={cx(td, "max-w-[140px] truncate")} title={p.notes ?? undefined}>
+                    {p.reference ?? "—"}
+                  </td>
+                  <td className={cx(td, num)}>{formatPkr(p.amount)}</td>
+                  {canManage && (
+                    <td className={cx(td, "w-10 px-1")}>
+                      <IconButton
+                        icon={Trash2}
+                        label={`Remove the ${formatPkr(p.amount)} transaction of ${formatDate(p.paid_on)}`}
+                        onClick={() => {
+                          setRemovingId(p.id);
+                          setRemoveReason("");
+                          setError(null);
+                        }}
+                        disabled={saving}
+                      />
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <dl className="mt-3 space-y-1 text-[13px]">

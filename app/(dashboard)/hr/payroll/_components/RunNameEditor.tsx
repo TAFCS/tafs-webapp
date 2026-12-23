@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Loader2, Pencil, Tag, X } from "lucide-react";
+import { Loader2, Pencil } from "lucide-react";
+import { Button, cx, FieldLabel, IconButton, inputBox } from "@/components/ui";
 import { hrService, PayrollRun } from "@/lib/hr.service";
 
 /**
@@ -54,12 +55,13 @@ export function RunNameEditor({
 
   if (editing) {
     return (
-      <div className="mt-2 space-y-1.5">
+      <div className="space-y-1.5">
         <form
           onSubmit={(e) => { e.preventDefault(); void save(); }}
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-end gap-2"
         >
-          <label htmlFor="run-name" className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Run name</label>
+          <div>
+          <FieldLabel htmlFor="run-name">Run name</FieldLabel>
           <input
             id="run-name"
             autoFocus
@@ -68,25 +70,15 @@ export function RunNameEditor({
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") setEditing(false); }}
             placeholder="e.g. Pre Primary"
-            className="h-9 w-64 px-3 text-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none focus:border-primary focus:ring-2 focus:ring-primary/10"
+            className={cx(inputBox, "h-9 w-64 px-3")}
           />
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Save
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditing(false)}
-            disabled={saving}
-            className="inline-flex items-center gap-1 h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-zinc-600 dark:text-zinc-300"
-          >
-            <X className="h-3.5 w-3.5" /> Cancel
-          </button>
+          </div>
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />} Save
+          </Button>
+          <Button onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>
         </form>
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 max-w-xl">
+        <p className="max-w-xl text-[12px] text-ink-3">
           {current
             ? "Leave it empty to make this the campus's unnamed run again (only if the campus doesn't already have one this cycle)."
             : "Naming this run makes it a separate run. A later Generate for the whole campus then starts a new unnamed run instead of adding everyone to this one."}
@@ -96,26 +88,19 @@ export function RunNameEditor({
   }
 
   return (
-    <div className="mt-1 flex items-center gap-2 min-w-0">
-      <Tag className={`h-4 w-4 flex-shrink-0 ${current ? "text-primary" : "text-zinc-300 dark:text-zinc-600"}`} />
+    <div className="flex min-w-0 items-center gap-1">
       {current ? (
-        <span className="text-base font-bold text-primary truncate">{current}</span>
+        <span className="truncate text-[14px] font-semibold text-ink">{current}</span>
       ) : (
         <span
-          className="text-base italic text-zinc-400"
+          className="text-[14px] text-ink-3"
           title="This run has no name. It holds whoever was generated without one: the whole campus, or employees picked without a name."
         >
           Unnamed run
         </span>
       )}
       {renamable && (
-        <button
-          type="button"
-          onClick={start}
-          className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-xs font-semibold text-zinc-500 hover:text-primary hover:bg-zinc-100 dark:hover:bg-zinc-800"
-        >
-          <Pencil className="h-3.5 w-3.5" /> {current ? "Rename" : "Name this run"}
-        </button>
+        <IconButton icon={Pencil} label={current ? "Rename this run" : "Name this run"} onClick={start} />
       )}
     </div>
   );

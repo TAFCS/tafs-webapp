@@ -212,7 +212,7 @@ export function SettlePaymentModal({ runId, line, onClose, onSettled, canEdit, c
                     : paidOn
                       ? `Details added and payslip generated. Still paid on ${formatDate(paidOn)}.`
                       : partPaid
-                        ? `${formatPkr(partPaid.total_paid)} paid and payslip generated. When you pay the rest, tap “partly paid” on this employee's row to record it.`
+                        ? `${formatPkr(partPaid.total_paid)} paid and payslip generated. When you pay the rest, tap the green date on this employee's row to record it.`
                         : "Payment settled and payslip generated."}
                 </p>
               </div>

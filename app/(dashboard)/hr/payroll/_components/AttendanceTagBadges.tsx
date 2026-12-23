@@ -19,14 +19,14 @@ interface Props {
 }
 
 const TONE_CLASSES: Record<Tone, string> = {
-  muted: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
+  muted: "bg-fill text-ink-3",
   // Not mapped to a schedule at all — amber, distinct from the red "no punches" case.
-  notMapped: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400",
+  notMapped: "bg-warn-tint text-warn",
   // Mapped but nothing recorded — rose, since this is the more actionable/urgent gap.
-  noPunches: "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400",
+  noPunches: "bg-bad-tint text-bad",
   // Mid-cycle joiner / leaver — informational, not a problem to fix.
-  joined: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:ring-emerald-900",
-  left: "bg-zinc-100 text-zinc-600 ring-1 ring-inset ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700",
+  joined: "bg-ok-tint text-ok",
+  left: "bg-fill text-ink-2",
 };
 
 /**
@@ -51,9 +51,9 @@ export function AttendanceTagBadges({ line, className }: Props) {
     }
     if (tenure.left_on) badges.push({ label: `Left ${shortDate(tenure.left_on)}`, icon: UserMinus, tone: "left", title });
   }
-  if (!has_salary) badges.push({ label: "No Salary", icon: Wallet, tone: "muted" });
-  if (!is_mapped) badges.push({ label: "Not Mapped", icon: WifiOff, tone: has_salary ? "notMapped" : "muted" });
-  else if (!has_punches) badges.push({ label: "No Punches", icon: AlertTriangle, tone: has_salary ? "noPunches" : "muted" });
+  if (!has_salary) badges.push({ label: "No salary", icon: Wallet, tone: "muted" });
+  if (!is_mapped) badges.push({ label: "Not mapped", icon: WifiOff, tone: has_salary ? "notMapped" : "muted" });
+  else if (!has_punches) badges.push({ label: "No punches", icon: AlertTriangle, tone: has_salary ? "noPunches" : "muted" });
 
   if (badges.length === 0) return null;
 
@@ -63,7 +63,7 @@ export function AttendanceTagBadges({ line, className }: Props) {
         <span
           key={b.label}
           title={b.title}
-          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide whitespace-nowrap ${TONE_CLASSES[b.tone]}`}
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap ${TONE_CLASSES[b.tone]}`}
         >
           <b.icon className="h-2.5 w-2.5 shrink-0" />
           {b.label}

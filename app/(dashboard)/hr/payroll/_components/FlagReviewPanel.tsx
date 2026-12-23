@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, ExternalLink, X, Loader2, Sandwich, TimerReset } from "lucide-react";
 import { hrService, DayBreakdownEntry, PayrollFlag, PayrollRun, PayrollRunLine } from "@/lib/hr.service";
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
+import { Button, FoldPanel, Tabs, Tag } from "@/components/ui";
 
 interface Props {
   run: PayrollRun;
@@ -126,15 +127,15 @@ function DayCard({
 }) {
   const toneClass =
     tone === "missed"
-      ? "border-rose-200 bg-rose-50/60 dark:border-rose-900/40 dark:bg-rose-950/10"
-      : "border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/10";
-  const statusClass = tone === "missed" ? "text-rose-700 dark:text-rose-400" : "text-amber-700 dark:text-amber-400";
+      ? "bg-bad-tint"
+      : "bg-warn-tint";
+  const statusClass = tone === "missed" ? "text-bad" : "text-warn";
   const body = (
     <>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{title}</p>
-      <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 mt-0.5">{day}</p>
-      <p className={`text-[11px] font-bold uppercase mt-1 ${statusClass}`}>{status}</p>
-      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">{detail}</p>
+      <p className="text-[12px] text-ink-3">{title}</p>
+      <p className="mt-0.5 text-[13px] font-semibold text-ink">{day}</p>
+      <p className={`mt-1 text-[12px] font-medium ${statusClass}`}>{status}</p>
+      <p className="mt-0.5 text-[12px] text-ink-2">{detail}</p>
     </>
   );
   return onOpen ? (
@@ -142,26 +143,20 @@ function DayCard({
       type="button"
       onClick={onOpen}
       title="Open this day's attendance"
-      className={`flex-1 min-w-[8rem] text-left rounded-xl border px-3 py-2 hover:ring-2 hover:ring-primary/30 transition ${toneClass}`}
+      className={`flex-1 min-w-[8rem] text-left rounded-lg px-3 py-2 hover:ring-1 hover:ring-inset hover:ring-line-strong ${toneClass}`}
     >
       {body}
     </button>
   ) : (
-    <div className={`flex-1 min-w-[8rem] rounded-xl border px-3 py-2 ${toneClass}`}>{body}</div>
+    <div className={`flex-1 min-w-[8rem] rounded-lg px-3 py-2 ${toneClass}`}>{body}</div>
   );
 }
 
 function StatusChip({ status }: { status: PayrollFlag["status"] }) {
-  const cls =
-    status === "APPLIED"
-      ? "bg-rose-100 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400"
-      : status === "EXEMPTED"
-        ? "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-        : "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400";
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${cls}`}>
+    <Tag tone={status === "APPLIED" ? "bad" : status === "EXEMPTED" ? "neutral" : "warn"}>
       {status === "APPLIED" ? "Applied" : status === "EXEMPTED" ? "Exempted" : "Pending"}
-    </span>
+    </Tag>
   );
 }
 
@@ -176,26 +171,15 @@ function DecisionButtons({
   onDecide: (d: Decision) => void;
   allLabel?: boolean;
 }) {
-  const base = "inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold transition-all disabled:opacity-40";
   return (
-    <div className="flex items-center gap-2 shrink-0">
-      {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />}
-      <button
-        type="button"
-        disabled={busy || status === "EXEMPTED"}
-        onClick={() => onDecide("EXEMPTED")}
-        className={`${base} border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900`}
-      >
-        <X className="h-3.5 w-3.5" /> {allLabel ? "Exempt all" : "Exempt"}
-      </button>
-      <button
-        type="button"
-        disabled={busy || status === "APPLIED"}
-        onClick={() => onDecide("APPLIED")}
-        className={`${base} border border-rose-200 dark:border-rose-900/40 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20`}
-      >
-        <Check className="h-3.5 w-3.5" /> {allLabel ? "Apply all" : "Apply"}
-      </button>
+    <div className="flex shrink-0 items-center gap-2">
+      {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-3" aria-hidden />}
+      <Button size="sm" variant="ghost" disabled={busy || status === "EXEMPTED"} onClick={() => onDecide("EXEMPTED")}>
+        <X className="h-3.5 w-3.5" aria-hidden /> {allLabel ? "Exempt all" : "Exempt"}
+      </Button>
+      <Button size="sm" disabled={busy || status === "APPLIED"} onClick={() => onDecide("APPLIED")}>
+        <Check className="h-3.5 w-3.5" aria-hidden /> {allLabel ? "Apply all" : "Apply"}
+      </Button>
     </div>
   );
 }
@@ -208,6 +192,8 @@ function DecisionButtons({
 export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
   const access = usePayrollAccess();
   const canDecide = access.can("flag_review");
+  // TAFSD-831: one line until opened; the line says how many still wait.
+  const [panelOpen, setPanelOpen] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A handful of flags open straight away so the reasons are visible; a long list starts collapsed.
@@ -276,53 +262,52 @@ export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
     });
 
   return (
-    <div className="bg-white dark:bg-zinc-900/30 border border-amber-200 dark:border-amber-900/40 rounded-3xl overflow-hidden shadow-sm">
-      <div className="flex flex-wrap items-center gap-3 px-5 py-4 bg-amber-50/60 dark:bg-amber-950/10 border-b border-amber-100 dark:border-amber-900/30">
-        <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
-        <div className="flex-1 min-w-[14rem]">
-          <p className="text-sm font-bold text-amber-900 dark:text-amber-300">Review Flags</p>
-          <p className="text-xs text-amber-700/80 dark:text-amber-400/80">
-            {pendingCount > 0 ? <span className="font-semibold">{pendingCount} pending</span> : "Nothing pending"}
-            {" · "}
-            {groups.length} staff · {formatPkr(ifAllApplied)} if all applied. Nothing is deducted until you decide.
-          </p>
-        </div>
-        <div className="flex items-center gap-1 rounded-xl bg-white/70 dark:bg-zinc-900/60 p-1 border border-amber-100 dark:border-amber-900/30">
-          {(["PENDING", "APPLIED", "EXEMPTED", "ALL"] as Filter[]).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFilter(f)}
-              className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold transition ${
-                filter === f
-                  ? "bg-amber-500 text-white"
-                  : "text-amber-800/80 dark:text-amber-300/80 hover:bg-amber-100/60 dark:hover:bg-amber-900/30"
-              }`}
-            >
-              {f === "ALL" ? "All" : f.charAt(0) + f.slice(1).toLowerCase()} {counts[f]}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
+    <FoldPanel
+      icon={AlertTriangle}
+      tone={pendingCount > 0 ? "warn" : "neutral"}
+      title="Review flags"
+      summary={
+        <>
+          {pendingCount > 0 ? <span className="font-semibold text-warn">{pendingCount} pending</span> : "Nothing pending"}
+          {" · "}
+          {groups.length} staff · {formatPkr(ifAllApplied)} if all applied
+        </>
+      }
+      open={panelOpen}
+      onToggle={() => setPanelOpen((o) => !o)}
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3">
+        <Tabs<Filter>
+          tabs={(["PENDING", "APPLIED", "EXEMPTED", "ALL"] as Filter[]).map((f) => ({
+            id: f,
+            label: f === "ALL" ? "All" : f.charAt(0) + f.slice(1).toLowerCase(),
+            count: counts[f],
+          }))}
+          value={filter}
+          onChange={setFilter}
+        />
+        <p className="text-[12px] text-ink-3">Nothing is deducted until you decide.</p>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
           onClick={() => setOpen(allOpen ? new Set() : new Set(visible.map((g) => g.line.employee_id)))}
-          className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:underline"
         >
           {allOpen ? "Collapse all" : "Expand all"}
-        </button>
+        </Button>
       </div>
 
       {error && (
-        <div className="px-5 py-3 bg-rose-50 border-b border-rose-100 text-rose-700 text-xs dark:bg-rose-950/20 dark:border-rose-900/30 dark:text-rose-400">
+        <div className="border-b border-line bg-bad-tint px-4 py-3 text-[13px] text-bad">
           {error}
         </div>
       )}
 
       {visible.length === 0 && (
-        <p className="px-5 py-6 text-xs text-zinc-400 text-center">No flags match this filter.</p>
+        <p className="px-4 py-6 text-center text-[13px] text-ink-3">No flags match this filter.</p>
       )}
 
-      <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+      <div className="divide-y divide-line">
         {visible.map(({ line, shown }) => {
           const id = line.employee_id;
           const isOpen = open.has(id);
@@ -334,12 +319,12 @@ export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
           const groupKey = `g-${id}`;
           return (
             <div key={id}>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-2.5">
                 <button type="button" onClick={() => toggle(id)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
-                  {isOpen ? <ChevronDown className="h-4 w-4 text-zinc-400 shrink-0" /> : <ChevronRight className="h-4 w-4 text-zinc-400 shrink-0" />}
-                  <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate min-w-[6rem]">{name}</span>
-                  <span className="text-[11px] font-mono text-zinc-400 whitespace-nowrap hidden md:inline">{line.employee_profiles?.employee_code}</span>
-                  <span className="text-xs text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                  {isOpen ? <ChevronDown className="h-4 w-4 text-ink-3 shrink-0" /> : <ChevronRight className="h-4 w-4 text-ink-3 shrink-0" />}
+                  <span className="truncate text-[13px] font-semibold text-ink min-w-[6rem]">{name}</span>
+                  <span className="whitespace-nowrap text-[12px] text-ink-3 hidden md:inline">{line.employee_profiles?.employee_code}</span>
+                  <span className="whitespace-nowrap text-[13px] text-ink-2">
                     {shown.length} flag{shown.length === 1 ? "" : "s"} · {formatPkr(total)}
                     {pending > 0 && pending < shown.length ? ` · ${pending} pending` : ""}
                   </span>
@@ -356,7 +341,7 @@ export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
               </div>
 
               {isOpen && (
-                <div className="px-5 pb-4 space-y-3">
+                <div className="space-y-3 px-4 pb-4">
                   {shown.map((flag) => {
                     const meta = FLAG_META[flag.flag_type];
                     const Icon = meta.icon;
@@ -368,14 +353,14 @@ export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
                         : [];
                     const openDay = onOpenDay ? (date: string) => () => onOpenDay(line, date) : undefined;
                     return (
-                      <div key={key} className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3">
+                      <div key={key} className="rounded-lg bg-sunken p-3">
                         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                           <div className="flex items-center gap-2 flex-wrap flex-1">
-                            <Icon className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                            <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                            <Icon className="h-3.5 w-3.5 text-warn shrink-0" />
+                            <span className="text-[13px] font-semibold text-ink">
                               {meta.label} · {flag.dates.map((d) => dayLabel(d)).join(", ")} · {formatPkr(flag.deduction_amount)}
                             </span>
-                            <span className="text-[11px] text-zinc-400">
+                            <span className="text-[12px] text-ink-3">
                               ({flag.deduction_days} day{Number(flag.deduction_days) === 1 ? "" : "s"})
                             </span>
                             <StatusChip status={flag.status} />
@@ -416,7 +401,7 @@ export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
                                 />
                               )}
                             </div>
-                            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-2">{sandwichSentence(flag, ev)}</p>
+                            <p className="text-[13px] text-ink-2 mt-2">{sandwichSentence(flag, ev)}</p>
                           </>
                         )}
 
@@ -435,14 +420,14 @@ export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
                                 />
                               ))}
                             </div>
-                            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-2">
+                            <p className="text-[13px] text-ink-2 mt-2">
                               Late {flag.dates.length} working days in a row, so {flag.deduction_days} day{Number(flag.deduction_days) === 1 ? "'s" : "s'"} pay would be deducted: {formatPkr(flag.deduction_amount)}.
                             </p>
                           </>
                         )}
 
                         {!ev && flag.flag_type === "SANDWICH" && (
-                          <p className="text-xs text-zinc-500 mt-2">
+                          <p className="text-[13px] text-ink-2 mt-2">
                             Not worked on the working day before and after {joinDates(flag.dates)}. Regenerate this line to see the days.
                           </p>
                         )}
@@ -451,7 +436,7 @@ export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
                           <button
                             type="button"
                             onClick={() => onOpenDay(line, flag.dates[0])}
-                            className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+                            className="mt-2 inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
                           >
                             View attendance <ExternalLink className="h-3 w-3" />
                           </button>
@@ -465,6 +450,6 @@ export function FlagReviewPanel({ run, lines, onDecided, onOpenDay }: Props) {
           );
         })}
       </div>
-    </div>
+    </FoldPanel>
   );
 }

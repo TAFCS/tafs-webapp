@@ -526,6 +526,8 @@ page, so the next page gets it too.
 | Tables | `th` (`thNum` for money and counts), `td`, `num`, `rowCls` class constants inside a `Panel` |
 | Toolbar | `SearchPill`, `FilterPill`, `AllFiltersButton`, `FilterChips` |
 | Every filter | `FilterLayout`, `FiltersPanel`, `FilterGroup`, `CheckList`, `CheckGrid`, `MultiSelect`, `ToggleTiles`, `DateField`, `useFiltersPanel`, `toggleIn` (`ChoicePills` only outside the panel) |
+| More actions than fit | `ActionMenu` (a "…" menu, on a row or in a header): the row keeps one button, the rest go in it |
+| A list or controls needed now and then | `FoldPanel` (one line until opened) |
 | Tabs | `Tabs` (pills, with counts) |
 | Sheets | `Modal` (confirmations, short forms), `Drawer` (details, long forms), `CloseButton` |
 

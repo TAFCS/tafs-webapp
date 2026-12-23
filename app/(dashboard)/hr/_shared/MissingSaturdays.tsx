@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarPlus, ChevronDown, Loader2 } from "lucide-react";
+import { CalendarPlus, Loader2 } from "lucide-react";
+import { Button, FoldPanel } from "@/components/ui";
 import { saturdaySchedulesService, SaturdayGap } from "@/lib/leaves.service";
 
 /**
@@ -138,65 +139,43 @@ export function SaturdayGapsPanel({
   };
 
   return (
-    <div className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/20 p-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          className="flex flex-1 items-center gap-2 text-left min-w-0"
-        >
-          <CalendarPlus className="h-4 w-4 text-amber-600 flex-shrink-0" />
-          <h2 className="font-semibold text-sm text-amber-900 dark:text-amber-200">
-            {title} ({gaps.length})
-          </h2>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
-            <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
-            {open ? "Hide" : "Show"}
-          </span>
-        </button>
-        {canWrite && gaps.length > 1 && (
-          <button
-            type="button"
-            onClick={() => add(gaps, "all")}
-            disabled={busyId !== null}
-            className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 disabled:opacity-50"
-          >
-            {busyId === "all" && <Loader2 className="h-3 w-3 animate-spin" />} Add all
-          </button>
-        )}
-      </div>
-      {error && <p className="text-xs text-rose-600">{error}</p>}
-      {open && (
-        <>
-          <p className="text-xs text-amber-800/80 dark:text-amber-300/80">
-            No working Saturday is marked for them this cycle, though most of their campus and segment works the dates shown
-            (from their joining date). Usually someone who joined, rejoined or moved after the Saturdays were marked.
-          </p>
-          <ul className="divide-y divide-amber-200/60 dark:divide-amber-900/40">
-            {gaps.map((g) => (
-              <li key={g.employee_id} className="flex flex-wrap items-center gap-2 py-2 text-xs">
-                <span className="flex-1 min-w-[12rem]">
-                  <span className="font-semibold text-zinc-800 dark:text-zinc-100">{g.full_name ?? `#${g.employee_id}`}</span>
-                  <span className="text-zinc-500"> · {[g.employee_code, g.segment, g.campus].filter(Boolean).join(" · ")}</span>
-                  {g.join_date && <span className="text-zinc-500"> · joined {fmtSat(g.join_date)}</span>}
-                </span>
-                <span className="text-amber-800 dark:text-amber-300">{g.dates.map(fmtSat).join(", ")}</span>
-                {canWrite && (
-                  <button
-                    type="button"
-                    onClick={() => add([g], g.employee_id)}
-                    disabled={busyId !== null}
-                    className="inline-flex items-center gap-1 h-6 px-2.5 rounded-md border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/30 disabled:opacity-50"
-                  >
-                    {busyId === g.employee_id && <Loader2 className="h-3 w-3 animate-spin" />} Add
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
+    <FoldPanel
+      icon={CalendarPlus}
+      tone="warn"
+      title={title}
+      summary={gaps.length}
+      open={open}
+      onToggle={() => setOpen((o) => !o)}
+      aside={
+        canWrite && gaps.length > 1 ? (
+          <Button size="sm" onClick={() => add(gaps, "all")} disabled={busyId !== null}>
+            {busyId === "all" && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />} Add all
+          </Button>
+        ) : undefined
+      }
+    >
+      <p className="px-4 pt-3 text-[12px] text-ink-3">
+        No working Saturday is marked for them this cycle, though most of their campus and segment works the dates shown
+        (from their joining date). Usually someone who joined, rejoined or moved after the Saturdays were marked.
+      </p>
+      {error && <p className="px-4 pt-2 text-[12px] text-bad">{error}</p>}
+      <ul className="divide-y divide-line px-4 py-1">
+        {gaps.map((g) => (
+          <li key={g.employee_id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
+            <span className="min-w-[12rem] flex-1">
+              <span className="font-medium text-ink">{g.full_name ?? `#${g.employee_id}`}</span>
+              <span className="text-ink-3"> · {[g.employee_code, g.segment, g.campus].filter(Boolean).join(" · ")}</span>
+              {g.join_date && <span className="text-ink-3"> · joined {fmtSat(g.join_date)}</span>}
+            </span>
+            <span className="text-ink-2">{g.dates.map(fmtSat).join(", ")}</span>
+            {canWrite && (
+              <Button size="sm" onClick={() => add([g], g.employee_id)} disabled={busyId !== null}>
+                {busyId === g.employee_id && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />} Add
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </FoldPanel>
   );
 }

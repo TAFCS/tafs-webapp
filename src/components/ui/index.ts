@@ -4,3 +4,4 @@ export * from "./primitives";
 export * from "./page";
 export * from "./filters";
 export * from "./overlay";
+export * from "./disclosure";

@@ -27,14 +27,14 @@ export function PaymentStatusBadge({ counts }: { counts: PaymentCounts }) {
   const { paid, partlyPaid, toPay, pending, lines } = splitCounts(counts);
   const [label, tone, dot] =
     lines === 0
-      ? ["No employees", "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400", "bg-zinc-400"]
+      ? ["No employees", "bg-fill text-ink-2", "bg-line-strong"]
       : pending > 0
-        ? ["Incomplete", "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400", "bg-amber-500"]
+        ? ["Incomplete", "bg-warn-tint text-warn", "bg-warn"]
         : toPay > 0
-          ? [`${toPay} to pay`, "bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400", "bg-sky-500"]
+          ? [`${toPay} to pay`, "bg-brand-tint text-brand", "bg-brand"]
           : partlyPaid > 0
-            ? [`${partlyPaid} partly paid`, "bg-orange-50 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400", "bg-orange-500"]
-            : ["All paid", "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400", "bg-emerald-500"];
+            ? [`${partlyPaid} partly paid`, "bg-highlight-tint text-highlight-ink", "bg-highlight"]
+            : ["All paid", "bg-ok-tint text-ok", "bg-ok"];
   const title =
     lines === 0
       ? undefined
@@ -66,18 +66,18 @@ export function PaymentBar({
   const pct = (n: number) => `${(n / lines) * 100}%`;
   return (
     <span className={`block ${className}`}>
-      <span className="flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800" aria-hidden>
-        <span className="bg-emerald-500" style={{ width: pct(paid) }} />
-        <span className="bg-orange-400" style={{ width: pct(partlyPaid) }} />
-        <span className="bg-sky-400" style={{ width: pct(toPay) }} />
-        <span className="bg-amber-400" style={{ width: pct(pending) }} />
+      <span className="flex h-1.5 w-full overflow-hidden rounded-full bg-fill" aria-hidden>
+        <span className="bg-ok" style={{ width: pct(paid) }} />
+        <span className="bg-highlight" style={{ width: pct(partlyPaid) }} />
+        <span className="bg-brand" style={{ width: pct(toPay) }} />
+        <span className="bg-line-strong" style={{ width: pct(pending) }} />
       </span>
       {showCounts && (
         <span className="mt-1 flex flex-wrap gap-x-2 text-[11px] leading-tight whitespace-nowrap">
-          <span className="text-emerald-700 dark:text-emerald-400">{paid}/{lines} paid</span>
-          {partlyPaid > 0 && <span className="text-orange-700 dark:text-orange-400">{partlyPaid} partly paid</span>}
-          {toPay > 0 && <span className="text-sky-700 dark:text-sky-400">{toPay} to pay</span>}
-          {pending > 0 && <span className="text-amber-700 dark:text-amber-400">{pending} not finalized</span>}
+          <span className="text-ok">{paid}/{lines} paid</span>
+          {partlyPaid > 0 && <span className="text-highlight-ink">{partlyPaid} partly paid</span>}
+          {toPay > 0 && <span className="text-brand">{toPay} to pay</span>}
+          {pending > 0 && <span className="text-ink-2">{pending} not finalized</span>}
         </span>
       )}
     </span>

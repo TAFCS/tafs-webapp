@@ -847,6 +847,8 @@ export interface SalaryPaymentsSummary {
   balance: number;
   /** A balance is still owed. */
   partly_paid: boolean;
+  /** TAFSD-830: each transaction, oldest first. Missing from an older API. */
+  payments?: { id: number; paid_on: string; amount: number; method_label: string }[];
 }
 
 export type PayrollAdjustmentKind = 'NPD_RETURN' | 'OVERTIME' | 'DEDUCTION_CORRECTION' | 'OTHER';
