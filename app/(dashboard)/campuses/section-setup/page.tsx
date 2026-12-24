@@ -19,6 +19,7 @@ import {
 import toast from "react-hot-toast";
 import { campusesService, Campus, SectionInfo } from "@/lib/campuses.service";
 import { useCanMoveBetweenSections } from "@/hooks/use-section-allocation-access";
+import { Button } from "@/components/ui";
 import { BalanceSectionsModal } from "../allocation-rules/BalanceSectionsModal";
 
 export default function CampusSectionSetupPage() {
@@ -44,10 +45,11 @@ export default function CampusSectionSetupPage() {
     const [deleteError, setDeleteError] = useState<string | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
-    // TAFSD-845: a section added beside sections that already have students
-    // opens the balancing preview, so the new one doesn't stay empty unnoticed.
+    // TAFSD-845: after a section is added beside sections that already have
+    // students, a notice offers balancing. It never opens by itself.
     const canMoveStudents = useCanMoveBetweenSections();
     const [addedSections, setAddedSections] = useState(false);
+    const [canOfferBalance, setCanOfferBalance] = useState(false);
     const [balancing, setBalancing] = useState(false);
 
     /** Reloads after a save has finished, then offers to balance if it added a section. */
@@ -56,9 +58,7 @@ export default function CampusSectionSetupPage() {
         setCampuses(updatedCampuses);
         setAddedSections(false);
         const open = openSections(updatedCampuses);
-        if (added && canMoveStudents && open.length > 1 && open.some((s) => (s.enrolled_count ?? 0) > 0)) {
-            setBalancing(true);
-        }
+        setCanOfferBalance(added && canMoveStudents && open.length > 1 && open.some((s) => (s.enrolled_count ?? 0) > 0));
     };
     const openSections = (from: Campus[]) =>
         (from.find((c) => c.id === Number(selectedCampusId))
@@ -297,6 +297,13 @@ export default function CampusSectionSetupPage() {
                         <button onClick={() => setSuccessMessage(null)} className="text-emerald-400 hover:text-emerald-600"><X className="h-4 w-4" /></button>
                     </div>
                 )}
+                {canOfferBalance && selectedClass && (
+                    <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl bg-fill p-4 text-sm text-ink">
+                        <p className="min-w-0 flex-1">The new section in {selectedClass.description} has been added. You can share students between its sections.</p>
+                        <Button onClick={() => setBalancing(true)}>Balance sections</Button>
+                        <Button variant="quiet" onClick={() => setCanOfferBalance(false)}>Not now</Button>
+                    </div>
+                )}
             </div>
 
             {/* Steps & Main Config Area */}
@@ -316,6 +323,7 @@ export default function CampusSectionSetupPage() {
                             onChange={(e) => {
                                 setSelectedCampusId(e.target.value ? Number(e.target.value) : "");
                                 setSelectedClassId("");
+                                setCanOfferBalance(false);
                             }}
                             disabled={isLoading}
                             className="w-full h-11 px-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:ring-primary/20 text-sm font-semibold transition-all"
@@ -337,7 +345,10 @@ export default function CampusSectionSetupPage() {
                         </label>
                         <select
                             value={selectedClassId}
-                            onChange={(e) => setSelectedClassId(e.target.value ? Number(e.target.value) : "")}
+                            onChange={(e) => {
+                                setSelectedClassId(e.target.value ? Number(e.target.value) : "");
+                                setCanOfferBalance(false);
+                            }}
                             disabled={isLoading || !selectedCampusId || campusClasses.length === 0}
                             className="w-full h-11 px-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:ring-secondary/20 text-sm font-semibold transition-all disabled:opacity-55"
                         >
@@ -447,7 +458,10 @@ export default function CampusSectionSetupPage() {
                     title={`${selectedCampus.campus_name} · ${selectedClass.description}`}
                     sections={openSections(campuses)}
                     onClose={() => setBalancing(false)}
-                    onApplied={async () => setCampuses(await campusesService.list())}
+                    onApplied={async () => {
+                        setCanOfferBalance(false);
+                        setCampuses(await campusesService.list());
+                    }}
                 />
             )}
 
