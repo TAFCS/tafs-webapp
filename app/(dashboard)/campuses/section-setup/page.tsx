@@ -300,8 +300,8 @@ export default function CampusSectionSetupPage() {
                 {canOfferBalance && selectedClass && (
                     <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl bg-fill p-4 text-sm text-ink">
                         <p className="min-w-0 flex-1">The new section in {selectedClass.description} has been added. You can share students between its sections.</p>
-                        <Button onClick={() => setBalancing(true)}>Balance sections</Button>
-                        <Button variant="quiet" onClick={() => setCanOfferBalance(false)}>Not now</Button>
+                        <Button variant="primary" onClick={() => setBalancing(true)}>Balance sections</Button>
+                        <Button variant="ghost" onClick={() => setCanOfferBalance(false)}>Not now</Button>
                     </div>
                 )}
             </div>
