@@ -120,7 +120,7 @@ function RowView({
     const [note, setNote] = useState("");
     /** Set once a locked row is opened for a change: the reason goes with every change. */
     const [overrideReason, setOverrideReason] = useState<string | null>(null);
-    const [asking, setAsking] = useState<null | "unlock" | "absent" | "rebook">(null);
+    const [asking, setAsking] = useState<null | "unlock" | "PASSED" | "FAILED" | "absent" | "rebook">(null);
 
     const locked = (row.status === "PASSED" || row.status === "FAILED") && overrideReason == null;
     const editable = (row.status === "BOOKED" || row.status === "PASSED" || row.status === "FAILED") && !locked;
@@ -165,11 +165,21 @@ function RowView({
         } else setBad((b) => ({ ...b, [subjectId]: true }));
     };
 
-    const decide = (result: "PASSED" | "FAILED") => {
+    /** Pass and Fail ask first: one click must not record a result. */
+    const ask = (result: "PASSED" | "FAILED") => {
+        const missing = row.result_mode === "MARKS" ? (row.score?.missing ?? []) : [];
+        if (missing.length) {
+            toast.error(`Enter every mark first. Missing: ${missing.join(", ")}`);
+            return;
+        }
         if (result === "PASSED" && offeredOther && !note.trim()) {
             toast.error(`Say why ${classes.find((c) => c.id === offeredId)?.code ?? "another class"} is offered`);
             return;
         }
+        setAsking(result);
+    };
+
+    const decide = (result: "PASSED" | "FAILED") =>
         void run(
             () =>
                 admissionTestsService.recordResult(row.id, {
@@ -179,12 +189,12 @@ function RowView({
                     reason,
                 }),
             () => {
+                setAsking(null);
                 setOverrideReason(null);
                 setOffered(null);
                 setNote("");
             },
         );
-    };
 
     const suggestion = row.score?.suggestion;
     return (
@@ -262,13 +272,13 @@ function RowView({
                 {editable ? (
                     <div className="flex min-w-[240px] flex-col gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button size="sm" variant={suggestion === "PASSED" ? "primary" : "secondary"} disabled={busy} onClick={() => decide("PASSED")}>
+                            <Button size="sm" variant={suggestion === "PASSED" ? "primary" : "secondary"} disabled={busy} onClick={() => ask("PASSED")}>
                                 Pass
                             </Button>
-                            <Button size="sm" variant={suggestion === "FAILED" ? "primary" : "secondary"} disabled={busy} onClick={() => decide("FAILED")}>
+                            <Button size="sm" variant={suggestion === "FAILED" ? "primary" : "secondary"} disabled={busy} onClick={() => ask("FAILED")}>
                                 Fail
                             </Button>
-                            <Button size="sm" variant="ghost" disabled={busy} onClick={() => (typedCount ? setAsking("absent") : void run(() => admissionTestsService.markAbsent(row.id, reason)))}>
+                            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking("absent")}>
                                 Absent
                             </Button>
                             {overrideReason != null && (
@@ -330,16 +340,51 @@ function RowView({
                         }}
                     />
                 )}
+                {(asking === "PASSED" || asking === "FAILED") && (
+                    <Modal
+                        title={`${asking === "PASSED" ? "Pass" : "Fail"} ${row.full_name}?`}
+                        subtitle={`${row.app_no} · applied for ${row.class.code}`}
+                        onClose={() => setAsking(null)}
+                        footer={
+                            <>
+                                <Button onClick={() => setAsking(null)}>Cancel</Button>
+                                <Button variant="primary" disabled={busy} onClick={() => decide(asking)}>
+                                    {asking === "PASSED" ? "Record pass" : "Record fail"}
+                                </Button>
+                            </>
+                        }
+                    >
+                        <div className="space-y-2 text-[13px] text-ink-2">
+                            {row.result_mode === "MARKS" && row.score && (
+                                <p>
+                                    Total{" "}
+                                    <span className="font-medium tabular-nums text-ink">
+                                        {fmt(row.score.obtained)}/{fmt(row.score.max)}
+                                        {row.score.percent != null ? ` (${row.score.percent}%)` : ""}
+                                    </span>
+                                </p>
+                            )}
+                            {asking === "PASSED" && (
+                                <p>
+                                    Offered class <span className="font-medium text-ink">{classes.find((c) => c.id === offeredId)?.code ?? row.class.code}</span>
+                                    {offeredOther ? ` · ${note.trim()}` : ""}
+                                </p>
+                            )}
+                            {suggestion && suggestion !== asking && <p className="text-warn">The pass mark suggests {suggestion === "PASSED" ? "pass" : "fail"}.</p>}
+                            <p>Once recorded, changing it needs “Change a recorded result” and a reason.</p>
+                        </div>
+                    </Modal>
+                )}
                 {asking === "absent" && (
                     <Modal
                         title={`Mark ${row.full_name} absent?`}
-                        subtitle={`The ${typedCount} mark${typedCount === 1 ? "" : "s"} typed for ${row.app_no} are cleared.`}
+                        subtitle={typedCount ? `The ${typedCount} mark${typedCount === 1 ? "" : "s"} typed for ${row.app_no} will be cleared.` : `${row.app_no} · applied for ${row.class.code}`}
                         onClose={() => setAsking(null)}
                         footer={
                             <>
                                 <Button onClick={() => setAsking(null)}>Cancel</Button>
                                 <Button
-                                    variant="danger"
+                                    variant={typedCount ? "danger" : "primary"}
                                     disabled={busy}
                                     onClick={() => void run(() => admissionTestsService.markAbsent(row.id, reason), () => {
                                         setAsking(null);
