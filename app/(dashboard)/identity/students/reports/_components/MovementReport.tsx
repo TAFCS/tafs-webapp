@@ -4,17 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Info, Loader2, X } from "lucide-react";
-import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCampuses } from "@/src/store/slices/campusesSlice";
 import { fetchClasses } from "@/src/store/slices/classesSlice";
 import { ReportToolbar, choices } from "@/components/reports/report-toolbar";
 import { DateField, Segmented } from "@/app/(dashboard)/financial-reports/_components/report-filter-bar";
-import { StudentExports } from "./StudentExports";
-import { Select, Checkbox } from "@/components/ui";
+import { OptionChoice, ReportExport } from "@/components/reports/report-export";
+import { useStudentAccess } from "@/hooks/use-student-access";
+import { Checkbox } from "@/components/ui";
 import { toggleId } from "@/components/filters/filter-params";
-import { downloadReportFile, reportExportErrorMessage } from "@/app/(dashboard)/financial-reports/_components/download-report";
-import { savePaper, type PdfPaper } from "@/app/(dashboard)/financial-reports/_components/pdf-paper";
 import {
     movementParams,
     movementService,
@@ -84,7 +82,7 @@ export function MovementReport() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [cell, setCell] = useState<{ row?: string; column?: string; title: string } | null>(null);
-    const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
+    const access = useStudentAccess();
     const [part, setPart] = useState<"summary" | "list">("summary");
 
     useEffect(() => {
@@ -118,25 +116,6 @@ export function MovementReport() {
     };
     const cellQuery = useMemo(() => (cell ? { row: cell.row, column: cell.column } : null), [cell]);
     const loadCell = useCallback(() => movementService.cellStudents(filters, cellQuery ?? {}), [filters, cellQuery]);
-
-    const exportReport = async (format: "xlsx" | "pdf", paper: PdfPaper) => {
-        setExporting(format);
-        try {
-            const params = { ...movementParams(filters), format, part, ...(format === "pdf" ? { paper } : {}) };
-            await downloadReportFile(
-                "/v1/student-reports/movement/export",
-                params,
-                `admissions-withdrawals${part === "list" ? "-list" : ""}-${filters.from}-to-${filters.to}.${format}`,
-            );
-            if (format === "pdf") savePaper(paper);
-            return true;
-        } catch (err) {
-            toast.error(await reportExportErrorMessage(err, "Could not download the report."));
-            return false;
-        } finally {
-            setExporting(null);
-        }
-    };
 
     return (
         <div className="min-w-0 space-y-5">
@@ -172,14 +151,25 @@ export function MovementReport() {
                         </fieldset>
                     )}
                 </>}
-                exportSlot={
-                    <StudentExports busy={exporting} ready={!!grid && !loading && !error} onExport={exportReport}>
-                        <Select aria-label="What to download" value={part} onChange={(v) => setPart(v as "summary" | "list")}>
-                            <option value="summary">Summary (counts)</option>
-                            <option value="list">Student list</option>
-                        </Select>
-                    </StudentExports>
-                }
+                exportSlot={access.can("export") && (
+                    <ReportExport
+                        report={part === "list" ? "movement-list" : "movement"}
+                        name="Admissions & withdrawals"
+                        path="/v1/student-reports/movement/export"
+                        params={{ ...movementParams(filters), part }}
+                        fileName={`admissions-withdrawals${part === "list" ? "-list" : ""}-${filters.from}-to-${filters.to}`}
+                        disabledReason={(!grid || loading || !!error) && "Wait for the report to load"}
+                        options={
+                            <OptionChoice
+                                label="What to download"
+                                value={part}
+                                options={[{ id: "summary", label: "Summary (counts)" }, { id: "list", label: "Student list" }]}
+                                columns={2}
+                                onChange={setPart}
+                            />
+                        }
+                    />
+                )}
             />
             {error && <p className="rounded-xl bg-bad-tint text-bad text-sm px-4 py-3">{error}</p>}
             {!grid && loading && (

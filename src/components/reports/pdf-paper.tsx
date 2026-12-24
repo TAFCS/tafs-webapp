@@ -1,17 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { Printer } from "lucide-react";
-import { Button, Modal } from "@/components/ui";
+import type { PdfPaper } from "@/lib/report-export";
 
 /**
  * TAFSD-417/425: the paper choice for a school-format PDF, the landscape print
- * of a report's Excel sheet. Shared by every financial report that prints one.
+ * of a report's Excel sheet. Shared by every report export.
  * The server has the last word: a sheet too wide for A4 comes out on A3, and
  * one too wide even for A3 is refused with a message saying what to cut.
  */
-
-export type PdfPaper = "A4" | "A3";
 
 const PAPER_KEY = "financial-reports-pdf-paper";
 
@@ -80,33 +76,5 @@ export function PaperPicker({
         </p>
       )}
     </div>
-  );
-}
-
-/** The paper question on its own, for reports whose PDF has no other options. */
-export function PdfPaperDialog({
-  reportName,
-  onCancel,
-  onExport,
-}: {
-  /** "Fee Heads by fee date", shown in the title. */
-  reportName: string;
-  onCancel: () => void;
-  onExport: (paper: PdfPaper) => void;
-}) {
-  const [paper, setPaper] = useState<PdfPaper>(loadSavedPaper);
-  const submit = () => {
-    savePaper(paper);
-    onExport(paper);
-  };
-  return (
-    <Modal title={"Print " + reportName} subtitle="The Excel sheet as a landscape PDF." icon={Printer}
-      onClose={onCancel} width={400}
-      footer={<>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" onClick={submit}>Export PDF</Button>
-      </>}>
-      <PaperPicker paper={paper} onChange={setPaper} />
-    </Modal>
   );
 }

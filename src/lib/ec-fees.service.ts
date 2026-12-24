@@ -278,11 +278,6 @@ export const ecFeesService = {
         return data.data;
     },
 
-    async exportReport(report: "summary" | "outstanding" | "payments", filters: Record<string, unknown>): Promise<Blob> {
-        const { data } = await api.get<Blob>(`/v1/ec-reports/${report}/export`, { params: params(filters), responseType: "blob", timeout: 120_000 });
-        return data;
-    },
-
     /** TAFSD-697: a student's open EC vouchers in UBL order. Super admins only. */
     async ublOrder(cc: number): Promise<EcUblOrder> {
         const { data } = await api.get<Envelope<EcUblOrder>>(`/v1/ec-ubl-order/${cc}`);

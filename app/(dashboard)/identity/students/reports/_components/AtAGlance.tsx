@@ -3,16 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Info, Loader2 } from "lucide-react";
-import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCampuses } from "@/src/store/slices/campusesSlice";
 import { fetchClasses } from "@/src/store/slices/classesSlice";
 import { fetchSections } from "@/src/store/slices/sectionsSlice";
 import { ReportToolbar, choices } from "@/components/reports/report-toolbar";
 import { DateField, Segmented } from "@/app/(dashboard)/financial-reports/_components/report-filter-bar";
-import { StudentExports } from "./StudentExports";
-import { downloadReportFile, reportExportErrorMessage } from "@/app/(dashboard)/financial-reports/_components/download-report";
-import { savePaper, type PdfPaper } from "@/app/(dashboard)/financial-reports/_components/pdf-paper";
+import { ReportExport } from "@/components/reports/report-export";
+import { useStudentAccess } from "@/hooks/use-student-access";
 import {
     GLANCE_ACTIONS,
     glanceParams,
@@ -79,7 +77,7 @@ export function AtAGlance() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [cell, setCell] = useState<{ row?: string; column?: string; title: string } | null>(null);
-    const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
+    const access = useStudentAccess();
 
     useEffect(() => {
         dispatch(fetchCampuses());
@@ -125,24 +123,6 @@ export function AtAGlance() {
     const cellQuery = useMemo(() => (cell ? { row: cell.row, column: cell.column } : null), [cell]);
     const loadCell = useCallback(() => glanceService.cellStudents(filters, cellQuery ?? {}), [filters, cellQuery]);
 
-    const exportReport = async (format: "xlsx" | "pdf", paper: PdfPaper) => {
-        setExporting(format);
-        try {
-            await downloadReportFile(
-                "/v1/student-reports/glance/export",
-                { ...glanceParams(filters), format, ...(format === "pdf" ? { paper } : {}) },
-                `${one === "ADMITTED" ? "admissions" : one ? one.toLowerCase().replace(/_/g, "-") : "students"}-at-a-glance-${filters.from}-to-${filters.to}.${format}`,
-            );
-            if (format === "pdf") savePaper(paper);
-            return true;
-        } catch (err) {
-            toast.error(await reportExportErrorMessage(err, "Could not download the report."));
-            return false;
-        } finally {
-            setExporting(null);
-        }
-    };
-
     return (
         <div className="min-w-0 space-y-5">
             <ReportToolbar
@@ -159,8 +139,17 @@ export function AtAGlance() {
                 ]}
                 onClear={() => setFilters((f) => ({ ...f, campus_id: [], class_id: [], section_id: [], action: [] }))}
                 show={<Segmented label="Columns" value={filters.columns} options={COLUMNS} onChange={(v) => set("columns", v)} />}
-                exportSlot={<StudentExports busy={exporting} ready={!!grid && !loading && !error} onExport={exportReport}
-                    note={filters.columns === "campus" ? "One column per campus fits on A4." : "With every class or section as a column, A3 is usually the better fit."} />}
+                exportSlot={access.can("export") && (
+                    <ReportExport
+                        report="glance"
+                        name="At a glance"
+                        path="/v1/student-reports/glance/export"
+                        params={glanceParams(filters)}
+                        fileName={`${one === "ADMITTED" ? "admissions" : one ? one.toLowerCase().replace(/_/g, "-") : "students"}-at-a-glance-${filters.from}-to-${filters.to}`}
+                        disabledReason={(!grid || loading || !!error) && "Wait for the report to load"}
+                        paperNote={filters.columns === "campus" ? "One column per campus fits on A4." : "With every class or section as a column, A3 is usually the better fit."}
+                    />
+                )}
             />
             {error && <p className="rounded-xl bg-bad-tint text-bad text-sm px-4 py-3">{error}</p>}
             {!grid && loading && (

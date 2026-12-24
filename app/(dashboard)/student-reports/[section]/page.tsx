@@ -64,7 +64,7 @@ function Section() {
             {allowed?.id === "missing" && access.canView && (
                 <Missing params={params} setParams={setParams} onOpenStudent={openStudent} canExport={access.can("export")} />
             )}
-            {allowed?.id === "activity" && access.canView && <Activity onOpenStudent={openStudent} />}
+            {allowed?.id === "activity" && access.canView && <Activity onOpenStudent={openStudent} canExport={access.can("export")} />}
         </div>
     );
 }

@@ -12,17 +12,15 @@ import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateRange, ExportButton } from "../_components/report-filter-bar";
+import { ReportFilterBar, DateRange } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
 import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
-import { groupParam } from "../_components/export-dialog";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
-import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
-import { PdfPaperDialog, type PdfPaper } from "../_components/pdf-paper";
-import { ConsolidatedRecoveriesDialog, type RecoveriesOptions } from "./_components/consolidated-recoveries-dialog";
+import { OptionCheck, OptionChoice, ReportExport } from "@/components/reports/report-export";
+import type { ExportFormat, PdfPaper } from "@/lib/report-export";
 import { DEPOSITS_QUICK_REPORTS, DEPOSITS_SCHEMA, type DepositsValues } from "./_components/deposits-url";
 import { formatRs, type PaginationMeta } from "../_components/report-utils";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
@@ -64,6 +62,11 @@ type DepositTotals = {
   discounts_applied_count: number;
 };
 
+const RECOVERIES_MONTH_BY = [
+  { id: "fee", label: "Fee month paid for", hint: "The month each fee head was billed for, like the receivables sheet." },
+  { id: "deposit", label: "Month received", hint: "The month the money came in." },
+];
+
 export default function DepositsReportPage() {
   return (
     <Suspense fallback={null}>
@@ -94,12 +97,8 @@ function DepositsReport() {
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [totals, setTotals] = useState<DepositTotals | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isExporting, setIsExporting] = useState<"xlsx" | "csv" | "pdf" | null>(null);
-  // TAFSD-425: the PDF asks for its paper first.
-  const [pickingPaper, setPickingPaper] = useState(false);
-  // TAFSD-604: Consolidated Recoveries asks for its options first.
+  // TAFSD-604: a quick report opens the Consolidated Recoveries export.
   const [recoveriesOpen, setRecoveriesOpen] = useState(false);
-  const [recoveriesExporting, setRecoveriesExporting] = useState(false);
 
   useEffect(() => {
     if (banks.length === 0) dispatch(fetchBanks());
@@ -148,71 +147,6 @@ function DepositsReport() {
       cancelled = true;
     };
   }, [buildParams, canViewAnalytics, page, pageSize]);
-
-  const handleExport = async (format: "xlsx" | "csv" | "pdf", paper?: PdfPaper) => {
-    if (!access.can("export")) {
-      toast.error("You do not have permission to export this report.");
-      return;
-    }
-    setIsExporting(format);
-    try {
-      await downloadReportFile(
-        "/v1/financial-reports/deposits/export",
-        { ...buildParams(), format, paper: format === "pdf" ? paper : undefined },
-        `deposits-report.${format}`,
-      );
-    } catch (err) {
-      console.error(err);
-      toast.error(await reportExportErrorMessage(err, "Failed to export deposits report"));
-    } finally {
-      setIsExporting(null);
-    }
-  };
-
-  const recoveriesOptions: RecoveriesOptions = {
-    monthBy: f.rc_month as RecoveriesOptions["monthBy"],
-    breakdownByHead: f.rc_breakdown,
-    groupBy: f.rc_group as RecoveriesOptions["groupBy"],
-    format: f.rc_format as RecoveriesOptions["format"],
-    paper: f.paper as PdfPaper,
-  };
-  const setRecoveriesOptions = (patch: Partial<RecoveriesOptions>) =>
-    set({
-      ...(patch.monthBy !== undefined && { rc_month: patch.monthBy }),
-      ...(patch.breakdownByHead !== undefined && { rc_breakdown: patch.breakdownByHead }),
-      ...(patch.groupBy !== undefined && { rc_group: patch.groupBy }),
-      ...(patch.format !== undefined && { rc_format: patch.format }),
-      ...(patch.paper !== undefined && { paper: patch.paper }),
-    });
-  const handleRecoveriesExport = async () => {
-    if (!access.can("export")) {
-      toast.error("You do not have permission to export this report.");
-      return;
-    }
-    const { format, paper, breakdownByHead, groupBy, monthBy } = recoveriesOptions;
-    setRecoveriesExporting(true);
-    try {
-      await downloadReportFile(
-        "/v1/financial-reports/deposits/export",
-        {
-          ...buildParams(),
-          view: "recoveries",
-          format,
-          paper: format === "pdf" ? paper : undefined,
-          breakdown_by_head: breakdownByHead ? "true" : undefined,
-          group_by: groupParam(groupBy),
-          month_by: monthBy,
-        },
-        `consolidated-recoveries.${format}`,
-      );
-      setRecoveriesOpen(false);
-    } catch (err) {
-      console.error(err);
-      toast.error(await reportExportErrorMessage(err, "Failed to export Consolidated Recoveries"));
-    } finally {
-      setRecoveriesExporting(false);
-    }
-  };
 
   const encodeReport = useCallback(
     (values: Partial<DepositsValues>) => encodeParams(DEPOSITS_SCHEMA, { ...defaultsOf(DEPOSITS_SCHEMA), ...values }),
@@ -280,42 +214,47 @@ function DepositsReport() {
         exportSlot={
           access.can("export") ? (
             <>
-              <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
-              <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
-              <ExportButton
-                label="PDF"
-                title="School-format PDF (up to 2,000 rows)"
-                onClick={() => setPickingPaper(true)}
-                disabled={isExporting !== null}
-                busy={isExporting === "pdf"}
+              <ReportExport
+                report="deposits"
+                name="Deposits"
+                path="/v1/financial-reports/deposits/export"
+                params={buildParams()}
+                fileName="deposits-report"
               />
-              <ExportButton
-                label="Consolidated Recoveries…"
-                icon={Receipt}
-                title="What each student paid in this date range, against which fee head and month, in the defaulters sheet format"
-                onClick={() => setRecoveriesOpen(true)}
-                disabled={recoveriesExporting}
-                busy={recoveriesExporting}
+              <ReportExport
+                report="recoveries"
+                name="Consolidated Recoveries"
+                description="What each student paid in this date range, by fee head, in the defaulters sheet format."
+                path="/v1/financial-reports/deposits/export"
+                params={{ ...buildParams(), view: "recoveries", month_by: f.rc_month, breakdown_by_head: f.rc_breakdown ? "true" : undefined }}
+                fileName="consolidated-recoveries"
+                button={{
+                  label: "Consolidated Recoveries…",
+                  icon: Receipt,
+                  title: "What each student paid in this date range, against which fee head and month, in the defaulters sheet format",
+                }}
+                values={{ group: f.rc_group, format: f.rc_format as ExportFormat, paper: f.paper as PdfPaper }}
+                onChange={({ group, format, paper }) =>
+                  set({
+                    ...(group !== undefined && { rc_group: group }),
+                    ...(format !== undefined && { rc_format: format }),
+                    ...(paper !== undefined && { paper }),
+                  })
+                }
+                open={recoveriesOpen}
+                onOpenChange={setRecoveriesOpen}
+                options={
+                  <>
+                    <OptionChoice label="Month columns" value={f.rc_month} options={RECOVERIES_MONTH_BY} columns={2} onChange={(v) => set({ rc_month: v })} />
+                    <OptionCheck
+                      label="Break down by fee head"
+                      hint="A column per fee head under each month, then the month total."
+                      checked={f.rc_breakdown}
+                      onChange={(v) => set({ rc_breakdown: v })}
+                    />
+                  </>
+                }
               />
-              {pickingPaper && (
-                <PdfPaperDialog
-                  reportName="Deposits"
-                  onCancel={() => setPickingPaper(false)}
-                  onExport={(paper) => {
-                    setPickingPaper(false);
-                    void handleExport("pdf", paper);
-                  }}
-                />
-              )}
-              {recoveriesOpen && (
-                <ConsolidatedRecoveriesDialog
-                  options={recoveriesOptions}
-                  onChange={setRecoveriesOptions}
-                  exporting={recoveriesExporting}
-                  onCancel={() => setRecoveriesOpen(false)}
-                  onExport={() => void handleRecoveriesExport()}
-                />
-              )}
             </>
           ) : undefined
         }

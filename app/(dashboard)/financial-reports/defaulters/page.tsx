@@ -10,13 +10,13 @@ import { choices, fieldFilter } from "@/components/reports/report-toolbar";
 import { SearchPill, inputBox, Checkbox } from "@/components/ui";
 import { FinancialHeader } from "../_components/report-tabs";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateField, ExportButton, Segmented, STUDENT_STATUS_OPTIONS, Toggle } from "../_components/report-filter-bar";
+import { ReportFilterBar, DateField, Segmented, STUDENT_STATUS_OPTIONS } from "../_components/report-filter-bar";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
-import { groupParam } from "../_components/export-dialog";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
-import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
+import { OptionCheck, ReportExport } from "@/components/reports/report-export";
+import type { PdfPaper } from "@/lib/report-export";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
 import { formatRs, type PaginationMeta } from "../_components/report-utils";
 import {
@@ -24,14 +24,7 @@ import {
 } from "../_components/severity";
 import { MonthStrip, StripLegend, type StripCell } from "./_components/month-strip";
 import { SeverityBar, type SeverityDistributionRow } from "./_components/severity-bar";
-import {
-  DEFAULT_EXPORT_KEYS,
-  isDefaultExportColumns,
-  ExportColumnsDialog,
-  type DefaulterExportColumn,
-  type DefaulterExportFormat,
-  type PdfPaper,
-} from "./_components/export-columns-dialog";
+import { MonthsBackField, tooWideForA4 } from "./_components/months-back-field";
 import { NotifyDefaulterDialog, type LastNotified } from "./_components/notify-defaulter-dialog";
 import { DefaulterAsOfPanel, DefaulterComparePanel, formatDay } from "./_components/defaulter-history-panel";
 import { SnapshotPicker, resolveSnapshotId, snapshotsOn } from "./_components/snapshot-picker";
@@ -222,9 +215,8 @@ function DefaultersReport() {
   const [totals, setTotals] = useState<Totals | null>(null);
   const [distribution, setDistribution] = useState<SeverityDistributionRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isExporting, setIsExporting] = useState<DefaulterExportFormat | null>(null);
-  // TAFSD-301: the Students view's export asks which columns to include first.
-  const [pickingColumnsFor, setPickingColumnsFor] = useState<DefaulterExportFormat | null>(null);
+  // A quick report opens the export once its filters are set.
+  const [exportOpen, setExportOpen] = useState(false);
 
   const buildParams = useCallback(() => ({
     ...studentFilterParams(f),
@@ -325,39 +317,6 @@ function DefaultersReport() {
     };
   }, [buildParams, canViewAnalytics, page, pageSize, mode]);
 
-  const handleExport = async (
-    format: DefaulterExportFormat,
-    columns?: DefaulterExportColumn[],
-    monthsBack?: number,
-    paper?: PdfPaper,
-  ) => {
-    if (!access.can("export")) {
-      toast.error("You do not have permission to export this report.");
-      return;
-    }
-    setIsExporting(format);
-    try {
-      await downloadReportFile(
-        "/v1/financial-reports/defaulters/export",
-        {
-          ...buildParams(),
-          format,
-          breakdown_by_head: view === "students" && f.breakdown ? "true" : undefined,
-          group_by: view === "students" ? groupParam(f.group) : undefined,
-          columns: view === "students" && columns ? columns.join(",") : undefined,
-          months_back: view === "students" && monthsBack ? monthsBack : undefined,
-          paper: format === "pdf" ? paper : undefined,
-        },
-        `defaulters-${view}.${format}`,
-      );
-    } catch (err) {
-      console.error(err);
-      toast.error(await reportExportErrorMessage(err, "Failed to export defaulters report"));
-    } finally {
-      setIsExporting(null);
-    }
-  };
-
   // TAFSD-675: filters a saved list can answer, as API params.
   const historyParams = {
     ...studentFilterParams(f),
@@ -374,48 +333,6 @@ function DefaultersReport() {
     : [shownDay, shownSnap, compareDay, compareSnap];
   const historySort = ["months_behind", "arrears_outstanding", "student_name"].includes(sortBy) ? sortBy : "months_behind";
 
-  const handleHistoryExport = async (format: "xlsx" | "csv") => {
-    if (!access.can("export")) {
-      toast.error("You do not have permission to export this report.");
-      return;
-    }
-    setIsExporting(format);
-    try {
-      if (mode === "compare") {
-        await downloadReportFile(
-          "/v1/financial-reports/defaulters/compare/export",
-          {
-            ...historyParams,
-            from: compareFrom,
-            to: compareTo,
-            from_id: compareFromId ?? undefined,
-            to_id: compareToId ?? undefined,
-            format,
-          },
-          `defaulters-${compareFrom}-to-${compareTo}.${format}`,
-        );
-      } else {
-        await downloadReportFile(
-          "/v1/financial-reports/defaulters/as-of/export",
-          {
-            ...historyParams,
-            date: shownDay,
-            snapshot_id: shownSnap ?? undefined,
-            sort_by: historySort,
-            sort_dir: historySort === "student_name" ? "asc" : "desc",
-            format,
-          },
-          `defaulters-as-of-${shownDay}.${format}`,
-        );
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error(await reportExportErrorMessage(err, "Failed to export the defaulters list"));
-    } finally {
-      setIsExporting(null);
-    }
-  };
-
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
@@ -431,7 +348,6 @@ function DefaultersReport() {
   const modeMonths = totals?.months_behind_distribution?.mode ?? [];
   const encodeReport = (values: Partial<DefaultersValues>) =>
     encodeParams(DEFAULTERS_SCHEMA, { ...defaultsOf(DEFAULTERS_SCHEMA), ...values });
-  const pickedColumns: DefaulterExportColumn[] = f.cols.length ? (f.cols as DefaulterExportColumn[]) : DEFAULT_EXPORT_KEYS;
   const monthsBack = Math.min(24, Math.max(1, Number(f.months_back) || stripMonths));
   const numberInput = "h-9 w-24 px-3 " + inputBox;
   const smallLabel = "text-xs font-medium text-ink-2";
@@ -465,37 +381,13 @@ function DefaultersReport() {
         />
       )}
 
-      {pickingColumnsFor && (
-        <ExportColumnsDialog
-          format={pickingColumnsFor}
-          breakdownByHead={f.breakdown}
-          picked={pickedColumns}
-          monthsBack={monthsBack}
-          paper={f.paper as PdfPaper}
-          onChange={({ picked, monthsBack: mb, paper }) =>
-            set({
-              ...(picked !== undefined && { cols: isDefaultExportColumns(picked) ? [] : picked }),
-              ...(mb !== undefined && { months_back: mb === stripMonths ? "" : String(mb) }),
-              ...(paper !== undefined && { paper }),
-            })
-          }
-          asOfDate={asOfDate}
-          onCancel={() => setPickingColumnsFor(null)}
-          onExport={(columns, mb, paper) => {
-            const format = pickingColumnsFor;
-            setPickingColumnsFor(null);
-            void handleExport(format, columns, mb, paper);
-          }}
-        />
-      )}
-
       <QuickReports
         reports={DEFAULTERS_QUICK_REPORTS}
         currentQs={qs}
         encode={encodeReport}
         onApply={(report, values) => {
           replaceAll(values);
-          if (report.opens === "columns" && access.can("export")) setPickingColumnsFor("xlsx");
+          if (report.opens === "columns" && access.can("export")) setExportOpen(true);
         }}
       />
 
@@ -620,68 +512,78 @@ function DefaultersReport() {
           )
         }
         exportSlot={
-          access.can("export") && mode !== "live" ? (
-            <>
-              <ExportButton
-                label="Excel"
-                onClick={() => void handleHistoryExport("xlsx")}
-                disabled={isExporting !== null}
-                busy={isExporting === "xlsx"}
-              />
-              <ExportButton
-                label="CSV"
-                onClick={() => void handleHistoryExport("csv")}
-                disabled={isExporting !== null}
-                busy={isExporting === "csv"}
-              />
-            </>
-          ) : access.can("export") ? (
-            <>
-              {view === "students" && (
-                <>
-                  <Segmented
-                    label="Group by"
-                    value={f.group as "none" | "class" | "section" | "family" | "last_billed"}
-                    options={[
-                      { id: "none", label: "None" },
-                      { id: "class", label: "Class" },
-                      { id: "section", label: "Section" },
-                      { id: "family", label: "Family" },
-                      { id: "last_billed", label: "Last billed" },
-                    ]}
-                    onChange={(v) => set({ group: v })}
-                  />
-                  <Toggle
-                    label="Break down by fee head"
-                    title="In the exported file, list every fee head owed in each month with its own amount"
-                    checked={f.breakdown}
-                    onChange={(v) => set({ breakdown: v })}
-                  />
-                </>
-              )}
-              <ExportButton
-                label="Excel"
-                onClick={() => (view === "students" ? setPickingColumnsFor("xlsx") : handleExport("xlsx"))}
-                disabled={isExporting !== null}
-                busy={isExporting === "xlsx"}
-              />
-              <ExportButton
-                label="CSV"
-                onClick={() => (view === "students" ? setPickingColumnsFor("csv") : handleExport("csv"))}
-                disabled={isExporting !== null}
-                busy={isExporting === "csv"}
-              />
-              {/* TAFSD-417: a landscape print of the Excel sheet, students view only. */}
-              {view === "students" && (
-                <ExportButton
-                  label="PDF"
-                  onClick={() => setPickingColumnsFor("pdf")}
-                  disabled={isExporting !== null}
-                  busy={isExporting === "pdf"}
+          !access.can("export") ? undefined : mode === "compare" ? (
+            <ReportExport
+              report="defaulters-compare"
+              name="Defaulters, two dates compared"
+              path="/v1/financial-reports/defaulters/compare/export"
+              params={{ ...historyParams, from: compareFrom, to: compareTo, from_id: compareFromId, to_id: compareToId }}
+              fileName={`defaulters-${compareFrom}-to-${compareTo}`}
+            />
+          ) : mode === "history" ? (
+            <ReportExport
+              report="defaulters-as-of"
+              name={`Defaulters on ${formatDay(shownDay)}`}
+              path="/v1/financial-reports/defaulters/as-of/export"
+              params={{
+                ...historyParams,
+                date: shownDay,
+                snapshot_id: shownSnap,
+                sort_by: historySort,
+                sort_dir: historySort === "student_name" ? "asc" : "desc",
+              }}
+              fileName={`defaulters-as-of-${shownDay}`}
+            />
+          ) : view === "students" ? (
+            <ReportExport
+              report="defaulters"
+              name="Defaulters"
+              path="/v1/financial-reports/defaulters/export"
+              params={{ ...buildParams(), breakdown_by_head: f.breakdown ? "true" : undefined, months_back: monthsBack }}
+              fileName="defaulters-students"
+              values={{ columns: f.cols, group: f.group, paper: f.paper as PdfPaper }}
+              onChange={({ columns, group, paper }) =>
+                set({
+                  ...(columns !== undefined && { cols: columns }),
+                  ...(group !== undefined && { group }),
+                  ...(paper !== undefined && { paper }),
+                })
+              }
+              open={exportOpen}
+              onOpenChange={setExportOpen}
+              options={
+                <OptionCheck
+                  label="Break down by fee head"
+                  hint="List every fee head owed in each month with its own amount."
+                  checked={f.breakdown}
+                  onChange={(v) => set({ breakdown: v })}
                 />
-              )}
-            </>
-          ) : undefined
+              }
+              columnOptions={{
+                months: (
+                  <MonthsBackField
+                    value={monthsBack}
+                    asOfDate={asOfDate}
+                    onChange={(n) => set({ months_back: n === stripMonths ? "" : String(n) })}
+                  />
+                ),
+              }}
+              tooWideForA4={(columns) => tooWideForA4(columns, monthsBack)}
+              paperNote={
+                f.breakdown
+                  ? "The fee head breakdown adds columns. If they don't fit A4, the file comes out on A3. If they don't fit A3 either, lower months back or export Excel."
+                  : undefined
+              }
+            />
+          ) : (
+            <ReportExport
+              report={view === "by_class" ? "defaulters-by-class" : view === "by_campus" ? "defaulters-by-campus" : "defaulters-aging"}
+              name={`Defaulters, ${VIEWS.find((v) => v.id === view)!.label.toLowerCase()}`}
+              path="/v1/financial-reports/defaulters/export"
+              params={buildParams()}
+              fileName={`defaulters-${view}`}
+            />
+          )
         }
       />
 

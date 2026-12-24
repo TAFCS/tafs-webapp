@@ -1,6 +1,5 @@
 import { STUDENT_FILTER_SCHEMA, STUDENT_STATUS_IDS, type Schema, type ValuesOf } from "@/lib/report-url-params";
 import type { QuickReport } from "../../_components/quick-reports";
-import { DEFAULTER_EXPORT_COLUMNS } from "./export-columns-dialog";
 
 export const VIEWS = [
   { id: "students", label: "Students" },
@@ -52,7 +51,8 @@ export const DEFAULTERS_SCHEMA = {
   // Export options (Students view).
   breakdown: { kind: "flag" },
   group: { kind: "text", default: "none", allowed: ["none", "class", "section", "family", "last_billed"] },
-  cols: { kind: "list", allowed: DEFAULTER_EXPORT_COLUMNS.map((c) => c.key) },
+  // Column keys from the server's report catalog; empty = the standard sheet.
+  cols: { kind: "list" },
   months_back: { kind: "text" },
   paper: { kind: "text", default: "A4", allowed: ["A4", "A3"] },
 } as const satisfies Schema;

@@ -4,7 +4,6 @@ import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } f
 import { StudentNav } from "@/app/(dashboard)/student-reports/student-nav";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCampuses } from "@/src/store/slices/campusesSlice";
@@ -12,12 +11,11 @@ import { fetchClasses } from "@/src/store/slices/classesSlice";
 import { fetchSections } from "@/src/store/slices/sectionsSlice";
 import { ReportToolbar, choices, fieldFilter } from "@/components/reports/report-toolbar";
 import { Segmented } from "@/app/(dashboard)/financial-reports/_components/report-filter-bar";
-import { StudentExports } from "./_components/StudentExports";
+import { OptionChoice, ReportExport } from "@/components/reports/report-export";
 import { FunnelReport } from "./_components/FunnelReport";
 import { PageHeader, Select, FieldLabel } from "@/components/ui";
 import { useStudentCategories } from "@/lib/student-benefits";
 import { useStudentAccess } from "@/hooks/use-student-access";
-import { downloadReportFile, reportExportErrorMessage } from "@/app/(dashboard)/financial-reports/_components/download-report";
 import {
     ALL_SPLITS,
     categoryOptions,
@@ -42,7 +40,6 @@ import {
 import { MovementReport } from "./_components/MovementReport";
 import { AtAGlance } from "./_components/AtAGlance";
 import { StrengthTable } from "./_components/StrengthTable";
-import { savePaper, type PdfPaper } from "@/app/(dashboard)/financial-reports/_components/pdf-paper";
 import { CellStudentsPanel } from "./_components/CellStudentsPanel";
 
 const STATUS_OPTIONS = [
@@ -136,7 +133,7 @@ function StrengthReport() {
     const [grid, setGrid] = useState<StrengthGrid | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
+    const access = useStudentAccess();
     const [cell, setCell] = useState<{ row?: string; column?: string; title: string } | null>(null);
 
     useEffect(() => {
@@ -197,29 +194,9 @@ function StrengthReport() {
     };
     const cellQuery = useMemo(() => (cell ? { row: cell.row, column: cell.column } : null), [cell]);
 
-    // TAFSD-455: Excel, or the same school-format sheet printed to PDF like the defaulters report.
+    // TAFSD-456: Special Categories downloads one part at a time.
     const [part, setPart] = useState<CategoryExportPart>("summary");
-    const exportReport = async (format: "xlsx" | "pdf", paper: PdfPaper) => {
-        setExporting(format);
-        try {
-            const file = REPORT_EXPORTS[report];
-            const partOf = report === "categories" ? CATEGORY_EXPORT_PARTS.find((p) => p.value === part) : undefined;
-            const params = {
-                ...strengthParams(filters),
-                format,
-                ...(format === "pdf" ? { paper } : {}),
-                ...(partOf ? { part: partOf.value } : {}),
-            };
-            await downloadReportFile(file.path, params, `${file.basename}${partOf ? `-${partOf.file}` : ""}.${format}`);
-            if (format === "pdf") savePaper(paper);
-            return true;
-        } catch (err) {
-            toast.error(await reportExportErrorMessage(err, "Could not download the report."));
-            return false;
-        } finally {
-            setExporting(null);
-        }
-    };
+    const partOf = report === "categories" ? CATEGORY_EXPORT_PARTS.find((p) => p.value === part) : undefined;
 
     return (
         <div className="min-w-0 space-y-5">
@@ -270,15 +247,25 @@ function StrengthReport() {
                     )}
                     {filters.split && filters.split2 && <p className="pb-2 text-xs text-ink-3">{splitLabel(filters.split)} × {splitLabel(filters.split2)}</p>}
                 </>}
-                exportSlot={
-                    <StudentExports key={report} busy={exporting} ready={!!grid && !loading && !error} onExport={exportReport}>
-                        {report === "categories" && (
-                            <Select aria-label="What to download" value={part} onChange={(v) => setPart(v as CategoryExportPart)}>
-                                {CATEGORY_EXPORT_PARTS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-                            </Select>
+                exportSlot={access.can("export") && (
+                    <ReportExport
+                        report={partOf?.catalog ?? "strength"}
+                        name={report === "categories" ? "Special categories" : "Student strength"}
+                        path={REPORT_EXPORTS[report].path}
+                        params={{ ...strengthParams(filters), part: partOf?.value }}
+                        fileName={`${REPORT_EXPORTS[report].basename}${partOf ? `-${partOf.file}` : ""}`}
+                        disabledReason={(!grid || loading || !!error) && "Wait for the report to load"}
+                        options={partOf && (
+                            <OptionChoice
+                                label="What to download"
+                                value={part}
+                                options={CATEGORY_EXPORT_PARTS.map((p) => ({ id: p.value, label: p.label }))}
+                                columns={2}
+                                onChange={setPart}
+                            />
                         )}
-                    </StudentExports>
-                }
+                    />
+                )}
             />
             {error && <p className="rounded-xl bg-bad-tint px-4 py-3 text-sm text-bad">{error}</p>}
             {!grid && loading && (

@@ -3,13 +3,16 @@ import toast from "react-hot-toast";
 
 export async function downloadReportFile(
   path: string,
-  params: Record<string, string | number | undefined>,
+  params: Record<string, unknown>,
   fallbackName: string,
 ): Promise<void> {
+  // Lists go comma-joined; an empty one means "all", so it isn't sent.
   const clean = Object.fromEntries(
-    Object.entries(params).filter(([, v]) => v !== undefined && v !== ""),
+    Object.entries(params)
+      .map(([k, v]) => [k, Array.isArray(v) ? v.join(",") : v])
+      .filter(([, v]) => v != null && v !== ""),
   );
-  const response = await api.get(path, { params: clean, responseType: "blob" });
+  const response = await api.get(path, { params: clean, responseType: "blob", timeout: 120_000 });
   const disposition = response.headers?.["content-disposition"] as string | undefined;
   const match = disposition?.match(/filename="([^"]+)"/);
   const filename = match?.[1] ?? fallbackName;

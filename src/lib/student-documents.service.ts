@@ -134,7 +134,6 @@ export interface MissingFilters {
     statuses?: string[];
     page?: number;
     limit?: number;
-    all?: boolean;
 }
 
 /** TAFSD-541: what `deleteVersion` reports back. */
@@ -212,7 +211,6 @@ export const studentDocumentsService = {
                     statuses: csv(f.statuses),
                     page: f.page,
                     limit: f.limit,
-                    all: f.all || undefined,
                 },
                 timeout: 60_000,
             }),

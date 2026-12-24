@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ReadonlyURLSearchParams } from "next/navigation";
-import { Building2, CheckCircle2, ChevronLeft, ChevronRight, Download, FileText, Layers, Loader2, Search, User, UserCheck, Users, X } from "lucide-react";
+import { Building2, CheckCircle2, ChevronLeft, ChevronRight, FileText, Layers, Loader2, Search, User, UserCheck, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { ReportExport } from "@/components/reports/report-export";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
 import { campusesService, type Campus } from "@/lib/campuses.service";
@@ -53,7 +54,6 @@ export function MissingTab({
     const [campuses, setCampuses] = useState<Campus[]>([]);
     const [report, setReport] = useState<MissingReport | null>(null);
     const [loading, setLoading] = useState(true);
-    const [exporting, setExporting] = useState(false);
     const { options: scopedCampuses } = useScopedCampusPicker(campuses);
 
     useEffect(() => {
@@ -103,29 +103,6 @@ export function MissingTab({
     const set = (k: string, v: string | null) => setParams({ [k]: v, page: null });
     const statusIsDefault = !params.has("status");
     const anyFilter = campusIds.length || classIds.length || sectionIds.length || typeIds.length || !statusIsDefault || params.get("mq");
-
-    const exportCsv = async () => {
-        setExporting(true);
-        try {
-            const all = await studentDocumentsService.missing({ q: params.get("mq") ?? undefined, campus_ids: campusIds, class_ids: classIds, section_ids: sectionIds, type_ids: typeIds, statuses, all: true });
-            const head = ["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Status", "On file", "Required", "Missing"];
-            const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-            const lines = [head.map(cell).join(",")].concat(
-                all.items.map((r) => [r.cc, r.gr_number, r.full_name, r.campus_name, r.class_name, r.section_name, r.status, r.on_file, r.required, r.missing.map((m) => m.label).join("; ")].map(cell).join(",")),
-            );
-            const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `missing-documents-${todayPk()}.csv`;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch (err) {
-            toast.error(errMsg(err, "Couldn't export"));
-        } finally {
-            setExporting(false);
-        }
-    };
 
     const meta = report?.meta;
     const checked = meta?.students_checked ?? 0;
@@ -224,9 +201,16 @@ export function MissingTab({
                         {loading && report && <Loader2 className="ml-2 inline h-3.5 w-3.5 animate-spin text-zinc-400" />}
                     </p>
                     {canExport && (
-                        <button onClick={exportCsv} disabled={exporting || !meta?.total} className="flex h-9 items-center gap-1.5 rounded-xl border border-zinc-200 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">
-                            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Export CSV
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <ReportExport
+                                report="missing-documents"
+                                name="Missing documents"
+                                path="/v1/student-documents/missing/export"
+                                params={{ q: params.get("mq"), campus_ids: campusIds, class_ids: classIds, section_ids: sectionIds, type_ids: typeIds, statuses }}
+                                fileName={`missing-documents-${todayPk()}`}
+                                disabledReason={!meta?.total && "No students to export"}
+                            />
+                        </div>
                     )}
                 </div>
 

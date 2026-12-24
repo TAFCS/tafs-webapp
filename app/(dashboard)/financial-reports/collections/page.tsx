@@ -11,15 +11,15 @@ import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateRange, ExportButton } from "../_components/report-filter-bar";
+import { ReportFilterBar, DateRange } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
 import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
-import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
-import { PdfPaperDialog, type PdfPaper } from "../_components/pdf-paper";
+import { ReportExport } from "@/components/reports/report-export";
+import { reportExportErrorMessage } from "@/lib/download-report";
 import { formatRs, type PaginationMeta } from "../_components/report-utils";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
 import {
@@ -124,8 +124,6 @@ function CollectionsSummary() {
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [totals, setTotals] = useState<(Split & { count: number }) | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isExporting, setIsExporting] = useState<"xlsx" | "csv" | "pdf" | null>(null);
-  const [pickingPaper, setPickingPaper] = useState(false);
 
   useEffect(() => {
     if (banks.length === 0) dispatch(fetchBanks());
@@ -177,26 +175,6 @@ function CollectionsSummary() {
       cancelled = true;
     };
   }, [buildParams, canViewAnalytics, page, pageSize]);
-
-  const handleExport = async (format: "xlsx" | "csv" | "pdf", paper?: PdfPaper) => {
-    if (!access.can("export")) {
-      toast.error("You do not have permission to export this report.");
-      return;
-    }
-    setIsExporting(format);
-    try {
-      await downloadReportFile(
-        "/v1/financial-reports/collections/export",
-        { ...buildParams(), view: "payments", format, paper: format === "pdf" ? paper : undefined },
-        `collections-summary.${format}`,
-      );
-    } catch (err) {
-      console.error(err);
-      toast.error(await reportExportErrorMessage(err, "Failed to export the collections summary"));
-    } finally {
-      setIsExporting(null);
-    }
-  };
 
   const encodeReport = useCallback(
     (values: Partial<CollectionsValues>) => encodeParams(COLLECTIONS_SCHEMA, { ...defaultsOf(COLLECTIONS_SCHEMA), ...values }),
@@ -261,27 +239,13 @@ function CollectionsSummary() {
         onClear={() => set({ money: [], method: [], bank: [], student: [], ...NO_DEFAULTER_CRITERIA })}
         exportSlot={
           access.can("export") ? (
-            <>
-              <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
-              <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
-              <ExportButton
-                label="PDF"
-                title="School-format PDF (up to 2,000 rows)"
-                onClick={() => setPickingPaper(true)}
-                disabled={isExporting !== null}
-                busy={isExporting === "pdf"}
-              />
-              {pickingPaper && (
-                <PdfPaperDialog
-                  reportName="Collections Summary"
-                  onCancel={() => setPickingPaper(false)}
-                  onExport={(paper) => {
-                    setPickingPaper(false);
-                    void handleExport("pdf", paper);
-                  }}
-                />
-              )}
-            </>
+            <ReportExport
+              report="collections"
+              name="Collections summary"
+              path="/v1/financial-reports/collections/export"
+              params={{ ...buildParams(), view: "payments" }}
+              fileName="collections-summary"
+            />
           ) : undefined
         }
       />

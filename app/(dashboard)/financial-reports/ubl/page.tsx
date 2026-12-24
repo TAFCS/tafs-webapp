@@ -23,10 +23,10 @@ import {
 } from "@/lib/ubl-reconciliation.service";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
-import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
+import { ReportExport } from "@/components/reports/report-export";
 import { currentMonthRange, formatRs, type PaginationMeta } from "../_components/report-utils";
 import { SettlementUploadDialog } from "./_components/settlement-upload-dialog";
-import { DateRange, ExportButton } from "../_components/report-filter-bar";
+import { DateRange } from "../_components/report-filter-bar";
 
 const TONE: Record<string, string> = {
   emerald: "bg-ok-tint text-ok border-ok/20",
@@ -82,7 +82,6 @@ function UblCollectionsContent() {
   const [imports, setImports] = useState<UblSettlementImport[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [forbidden, setForbidden] = useState<string | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -148,21 +147,6 @@ function UblCollectionsContent() {
     if (!canViewAnalytics) return;
     ublReconciliationService.listSettlements().then(setImports).catch(() => setImports([]));
   }, [canViewAnalytics, reloadKey]);
-
-  const handleExport = async () => {
-    setIsExporting(true);
-    try {
-      await downloadReportFile(
-        "/v1/financial-reports/ubl/reconciliation/export",
-        buildParams(),
-        `ubl-reconciliation-${fromDate}-to-${toDate}.xlsx`,
-      );
-    } catch (err) {
-      toast.error(await reportExportErrorMessage(err, "Failed to export the reconciliation"));
-    } finally {
-      setIsExporting(false);
-    }
-  };
 
   const removeImport = async (imp: UblSettlementImport) => {
     if (!window.confirm(`Remove the upload "${imp.file_name}" (${imp.row_count} lines)? Its lines stop counting as settled.`)) return;
@@ -230,7 +214,15 @@ function UblCollectionsContent() {
           fieldFilter("Search", searchInput, () => { setSearchInput(""); setQ(""); }),
         ]}
         onClear={clearFilters}
-        exportSlot={access.can("export") && <ExportButton label="Excel" onClick={handleExport} disabled={isExporting} busy={isExporting} />}
+        exportSlot={access.can("export") && (
+          <ReportExport
+            report="ubl"
+            name="UBL collections"
+            path="/v1/financial-reports/ubl/reconciliation/export"
+            params={buildParams()}
+            fileName={`ubl-reconciliation-${fromDate}-to-${toDate}`}
+          />
+        )}
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">

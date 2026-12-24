@@ -10,12 +10,12 @@ import { useAuthState } from "@/context/AuthContext";
 import { choices, fieldFilter } from "@/components/reports/report-toolbar";
 import { FinancialHeader } from "../_components/report-tabs";
 import { STUDENT_FILTER_SCHEMA, studentFilterParams, todayPk, type Schema } from "@/lib/report-url-params";
-import { ReportFilterBar, ExportButton, DateRange } from "../_components/report-filter-bar";
+import { ReportFilterBar, DateRange } from "../_components/report-filter-bar";
 import { DEFAULTER_CRITERIA_SCHEMA, NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
-import { downloadReportFile } from "../_components/download-report";
+import { ReportExport } from "@/components/reports/report-export";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
 import { formatRs, type PaginationMeta } from "../_components/report-utils";
 
@@ -171,7 +171,6 @@ function FeeMatrixReport() {
   const [statistics, setStatistics] = useState<MatrixStatistics | null>(null);
   const [showStats, setShowStats] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
-  const [isExporting, setIsExporting] = useState<"xlsx" | "csv" | null>(null);
 
   useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -268,30 +267,6 @@ function FeeMatrixReport() {
       cancelled = true;
     };
   }, [buildParams, canViewAnalytics, page, pageSize, rangeValid]);
-
-  const handleExport = async (format: "xlsx" | "csv") => {
-    if (!rangeValid) {
-      toast.error("From month must be on or before to month");
-      return;
-    }
-    if (!access.can("export")) {
-      toast.error("You do not have permission to export this report.");
-      return;
-    }
-    setIsExporting(format);
-    try {
-      await downloadReportFile(
-        "/v1/financial-reports/fee-matrix/export",
-        { ...buildParams(), format },
-        `fee-matrix-${fromMonth}-to-${toMonth}.${format}`,
-      );
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to export fee matrix report");
-    } finally {
-      setIsExporting(null);
-    }
-  };
 
   if (!canViewAnalytics) {
     return (
@@ -390,10 +365,14 @@ function FeeMatrixReport() {
         }}
         exportSlot={
           access.can("export") ? (
-            <>
-              <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
-              <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
-            </>
+            <ReportExport
+              report="fee-matrix"
+              name="Fee matrix"
+              path="/v1/financial-reports/fee-matrix/export"
+              params={buildParams()}
+              fileName={`fee-matrix-${fromMonth}-to-${toMonth}`}
+              disabledReason={!rangeValid && "From month must be on or before to month"}
+            />
           ) : undefined
         }
       />

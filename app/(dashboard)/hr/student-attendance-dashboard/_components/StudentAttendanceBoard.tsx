@@ -40,6 +40,8 @@ import {
 } from "@/lib/attendance.service";
 import { ScopeBlock, ScopeValue } from "../../../studentwise-fees/components/ScopeBlock";
 import { SimulateScanModal } from "@/components/attendance/simulate-scan-modal";
+import { ReportExport } from "@/components/reports/report-export";
+import { useStudentAttendanceCycleAccess } from "@/hooks/use-student-attendance-cycle-access";
 import { useStudentAttendanceAccess } from "@/hooks/use-student-attendance-access";
 import { useLockedCampusId, useScopedClassIds } from "@/hooks/use-tile-access";
 import { todayPk } from "@/lib/report-url-params";
@@ -256,6 +258,8 @@ export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: 
     const scopedClassIds = useScopedClassIds();
     const isSuperAdmin = user?.role === "SUPER_ADMIN";
     const access = useStudentAttendanceAccess();
+    // The cycle export already gives these rows, so its grant covers the day's file (the API checks the same).
+    const canExport = useStudentAttendanceCycleAccess().can("export");
     // The tile action only ever narrows the legacy capability check.
     const canMark = !readOnly &&
         (isSuperAdmin || !!user?.permissions?.includes("attendance.student.rollcall.mark")) &&
@@ -512,6 +516,18 @@ export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: 
                         />
                     </div>
 
+                    {readOnly && canExport && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <ReportExport
+                                report="attendance-daily"
+                                name="Daily attendance"
+                                path="/v1/attendance/students/dashboard/export"
+                                params={{ date, campus_id: scope.campusId, class_id: scope.classId, section_id: scope.sectionId }}
+                                fileName={`student-attendance-${date}`}
+                                disabledReason={!scope.campusId ? "Pick a campus first" : rows.length === 0 && "No students to export"}
+                            />
+                        </div>
+                    )}
                     {!showHeader && canMark && canMarkDate && (
                         <button
                             type="button"

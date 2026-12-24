@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, LayoutGrid, List, Loader2, Search, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, List, Loader2, Search, X } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
 import { fetchCampuses } from "@/store/slices/campusesSlice";
 import { attendanceService, StudentAttendanceLine } from "@/lib/attendance.service";
+import { ReportExport } from "@/components/reports/report-export";
 import { StudentPunchMatrixView } from "./StudentPunchMatrixView";
 import { StudentLineDetailModal } from "./StudentLineDetailModal";
 import { StudentLineTags } from "./StudentLineTags";
@@ -258,7 +259,6 @@ export function StudentAttendanceCycleWidget() {
     const [tab, setTab] = useState<"lines" | "matrix">("lines");
     const [lines, setLines] = useState<StudentAttendanceLine[]>([]);
     const [loading, setLoading] = useState(false);
-    const [exporting, setExporting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [search, setSearch] = useState("");
     const [selectedLine, setSelectedLine] = useState<StudentAttendanceLine | null>(null);
@@ -334,24 +334,6 @@ export function StudentAttendanceCycleWidget() {
 
     useEffect(() => { load(); }, [load]);
 
-    const handleExport = async () => {
-        if (!cycleAccess.can("export")) return;
-        setExporting(true);
-        try {
-            await attendanceService.exportStudentAttendanceMatrix({
-                campus_id: scope.campusId ? Number(scope.campusId) : undefined,
-                ...(scope.classId ? { class_id: Number(scope.classId) } : {}),
-                ...(scope.sectionId ? { section_id: Number(scope.sectionId) } : {}),
-                period_start: periodStart,
-                period_end: periodEnd,
-            });
-        } catch {
-            setError("Failed to export student attendance data.");
-        } finally {
-            setExporting(false);
-        }
-    };
-
     const openLine = (line: StudentAttendanceLine, date?: string) => {
         setSelectedLine(line);
         setSelectedDate(date);
@@ -399,7 +381,7 @@ export function StudentAttendanceCycleWidget() {
                         />
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
                         <input
@@ -419,14 +401,23 @@ export function StudentAttendanceCycleWidget() {
                             </button>
                         )}
                     </div>
-                    <button
-                        onClick={handleExport}
-                        disabled={exporting || !scope.classId || lines.length === 0 || !cycleAccess.can("export")}
-                        className="h-9 px-3 flex items-center gap-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-sm font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors disabled:opacity-50"
-                    >
-                        {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                        Excel
-                    </button>
+                    {cycleAccess.can("export") && (
+                        <ReportExport
+                            report="attendance-cycle"
+                            name="Attendance by cycle"
+                            path="/v1/attendance/students/matrix/export"
+                            params={{
+                                campus_id: scope.campusId,
+                                class_id: scope.classId,
+                                section_id: scope.sectionId,
+                                period_start: periodStart,
+                                period_end: periodEnd,
+                            }}
+                            fileName={`student-attendance-${periodStart}-to-${periodEnd}`}
+                            disabledReason={!scope.classId ? "Pick a campus and class first" : lines.length === 0 && "No students to export"}
+                            paperNote="The punch matrix has a column per day, so A3 is usually the better fit."
+                        />
+                    )}
                 </div>
             </div>
 

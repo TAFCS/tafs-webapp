@@ -168,12 +168,12 @@ export const REPORT_EXPORTS: Record<StudentReport, { path: string; basename: str
     categories: { path: "/v1/student-reports/categories/export", basename: "special-categories" },
 };
 
-/** TAFSD-456: Report B downloads one part per file. */
+/** TAFSD-456: Report B downloads one part per file. `catalog` is its key in the server's report catalog. */
 export const CATEGORY_EXPORT_PARTS = [
-    { value: "summary", label: "Summary (counts)", file: "summary" },
-    { value: "list", label: "Student list", file: "students" },
-    { value: "linked", label: "Students with siblings", file: "linked-siblings" },
-    { value: "single", label: "Single children", file: "single-children" },
+    { value: "summary", catalog: "strength", label: "Summary (counts)", file: "summary" },
+    { value: "list", catalog: "categories", label: "Student list", file: "students" },
+    { value: "linked", catalog: "categories-linked", label: "Students with siblings", file: "linked-siblings" },
+    { value: "single", catalog: "categories-single", label: "Single children", file: "single-children" },
 ] as const;
 export type CategoryExportPart = (typeof CATEGORY_EXPORT_PARTS)[number]["value"];
 

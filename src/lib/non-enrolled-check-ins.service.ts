@@ -71,12 +71,4 @@ export const nonEnrolledCheckInsService = {
         const { data } = await api.get("/v1/attendance/non-enrolled-check-ins", { params: toParams(query) });
         return data.data;
     },
-
-    async exportExcel(query: NonEnrolledCheckInQuery): Promise<Blob> {
-        const { data } = await api.get("/v1/attendance/non-enrolled-check-ins/export", {
-            params: toParams(query),
-            responseType: "blob",
-        });
-        return data;
-    },
 };

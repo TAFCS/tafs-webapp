@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Archive, FilePlus2, History, Loader2, RefreshCw, RotateCcw, Trash2, Upload } from "lucide-react";
 import toast from "react-hot-toast";
+import { ReportExport } from "@/components/reports/report-export";
 import { errMsg, studentDocumentsService, type VaultActivity } from "@/lib/student-documents.service";
 
 const PAGE = 40;
@@ -27,7 +28,7 @@ const dayLabel = (iso: string) => {
 };
 
 /** What was filed, replaced or archived lately, across the campuses the caller can see. */
-export function ActivityTab({ onOpenStudent }: { onOpenStudent: (cc: number) => void }) {
+export function ActivityTab({ onOpenStudent, canExport }: { onOpenStudent: (cc: number) => void; canExport: boolean }) {
     const [rows, setRows] = useState<VaultActivity[]>([]);
     const [loading, setLoading] = useState(true);
     const [more, setMore] = useState(false);
@@ -75,7 +76,17 @@ export function ActivityTab({ onOpenStudent }: { onOpenStudent: (cc: number) => 
 
     return (
         <div className="mx-auto max-w-3xl space-y-6">
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+                {canExport && (
+                    <ReportExport
+                        report="document-activity"
+                        name="Document activity"
+                        description="Everything filed, replaced or archived, newest first, up to 25,000 entries."
+                        path="/v1/student-documents/activity/export"
+                        params={{}}
+                        fileName="document-activity"
+                    />
+                )}
                 <button onClick={() => load()} className="flex items-center gap-1.5 text-xs font-bold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">
                     <RefreshCw className="h-3.5 w-3.5" /> Refresh
                 </button>

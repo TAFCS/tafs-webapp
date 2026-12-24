@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, History, Loader2, Printer, RotateCcw, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, History, Loader2, Printer, RotateCcw, X, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
+import { ReportExport } from "@/components/reports/report-export";
 import {
     GAP_LABELS,
     SKIP_LABELS,
-    downloadBlob,
     examDocumentsService,
     type IssueRun,
     type IssueRunSummary,
@@ -99,7 +99,6 @@ export function IssueRunReportModal({ scheduleId, runId, onClose, onBack }: { sc
     const [failed, setFailed] = useState<string | null>(null);
     const [outcomes, setOutcomes] = useState<RunOutcome[]>([]);
     const [reasons, setReasons] = useState<SkipCode[]>([]);
-    const [exporting, setExporting] = useState(false);
 
     useEffect(() => {
         let live = true;
@@ -131,18 +130,6 @@ export function IssueRunReportModal({ scheduleId, runId, onClose, onBack }: { sc
         [run, outcomes, reasons],
     );
 
-    const exportXlsx = async () => {
-        setExporting(true);
-        try {
-            const out = await examDocumentsService.exportRun(scheduleId, runId);
-            downloadBlob(out.blob, out.filename);
-        } catch (err) {
-            toast.error(errMsg(err, "Could not export the report"));
-        } finally {
-            setExporting(false);
-        }
-    };
-
     const c = run?.counts;
     return (
         <Shell
@@ -165,14 +152,15 @@ export function IssueRunReportModal({ scheduleId, runId, onClose, onBack }: { sc
                             <Printer className="h-4 w-4" /> Print this run
                         </Link>
                     )}
-                    <button
-                        type="button"
-                        disabled={!run || exporting}
-                        onClick={exportXlsx}
-                        className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-900 disabled:opacity-50"
-                    >
-                        {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />} Download Excel
-                    </button>
+                    <ReportExport
+                        report="exam-issue-run"
+                        name="Issue report"
+                        description="Every student in this run, with the result and the reason."
+                        path={`/v1/exam-documents/schedules/${scheduleId}/runs/${runId}/export`}
+                        params={{}}
+                        fileName={`issue-report-${runId}`}
+                        disabledReason={!run && "Loading the report"}
+                    />
                     <button type="button" onClick={onClose} className="h-10 px-4 rounded-xl text-sm font-semibold bg-primary text-white">
                         Done
                     </button>

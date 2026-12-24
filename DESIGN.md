@@ -526,6 +526,7 @@ page, so the next page gets it too.
 | Nothing to show | `EmptyState` (icon, line, action) |
 | Tables | `th` (`thNum` for money and counts), `td`, `num`, `rowCls` class constants inside a `Panel` |
 | Toolbar | `SearchPill`, `FilterPill`, `AllFiltersButton`, `FilterChips` |
+| Exporting a report | `ReportExport` from `@/components/reports/report-export`: Excel, CSV and PDF, each opening one dialog (columns, group by, A4 / A3). The columns and groups come from the server's report catalog (`tafs-backend/src/modules/report-export/report-catalog.ts`). A report page never builds or downloads a file itself; a unit test checks |
 | Every filter | `FilterLayout`, `FiltersPanel`, `FilterGroup`, `CheckList`, `CheckGrid`, `MultiSelect`, `ToggleTiles`, `DateField`, `useFiltersPanel`, `toggleIn` (`ChoicePills` only outside the panel) |
 | More actions than fit | `ActionMenu` (a "…" menu, on a row or in a header): the row keeps one button, the rest go in it |
 | A list or controls needed now and then | `FoldPanel` (one line until opened) |

@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buttonCls } from "@/components/ui";
+import { ReportExport } from "@/components/reports/report-export";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, Building2, Download, Layers, Loader2, RotateCcw, Search, UserX } from "lucide-react";
+import { AlertTriangle, Building2, Layers, Loader2, RotateCcw, Search, UserX } from "lucide-react";
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
@@ -87,7 +87,6 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
     const [segments, setSegments] = useState<Segment[]>([]);
     const [report, setReport] = useState<NonEnrolledCheckInReport | null>(null);
     const [loading, setLoading] = useState(true);
-    const [exporting, setExporting] = useState(false);
     const reqId = useRef(0);
 
     useEffect(() => {
@@ -140,23 +139,6 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
         setSearch("");
     };
 
-    const doExport = async () => {
-        setExporting(true);
-        try {
-            const blob = await nonEnrolledCheckInsService.exportExcel(query);
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `not-enrolled-check-ins-${from}${to !== from ? `-to-${to}` : ""}.xlsx`;
-            a.click();
-            URL.revokeObjectURL(url);
-        } catch (err) {
-            toast.error(errMsg(err, "Export failed"));
-        } finally {
-            setExporting(false);
-        }
-    };
-
     const rows = report?.rows ?? [];
     const students = new Set(rows.map((r) => r.student_cc)).size;
     const campusOptions = campuses.map((c) => ({ id: c.id, label: c.campus_name }));
@@ -181,14 +163,16 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
                     </p>
                 </div>}
                 {canExport && (
-                    <button
-                        type="button"
-                        onClick={doExport}
-                        disabled={exporting || !rangeOk}
-                        className={buttonCls()}
-                    >
-                        {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Export
-                    </button>
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                        <ReportExport
+                            report="check-ins"
+                            name="Not enrolled check-ins"
+                            path="/v1/attendance/non-enrolled-check-ins/export"
+                            params={{ ...query }}
+                            fileName={`not-enrolled-check-ins-${from}${to !== from ? `-to-${to}` : ""}`}
+                            disabledReason={!rangeOk && "Pick a from date on or before the to date"}
+                        />
+                    </div>
                 )}
             </div>}
 

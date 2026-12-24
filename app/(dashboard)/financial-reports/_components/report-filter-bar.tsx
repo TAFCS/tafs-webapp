@@ -2,7 +2,7 @@
 
 import { useId, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Button, Checkbox, FieldLabel, inputCls, Segmented as SwitchView, Select } from "@/components/ui";
+import { FieldLabel, inputCls, Segmented as SwitchView, Select } from "@/components/ui";
 import { choices, ReportToolbar, type ReportToolbarProps } from "@/components/reports/report-toolbar";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCampuses } from "@/store/slices/campusesSlice";
@@ -80,34 +80,6 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
         : <SwitchView label={label} value={value} options={options.map((o) => ({ value: o.id, label: o.label }))} onChange={onChange} />}
     </div>
   );
-}
-
-export function Toggle({ label, checked, onChange, title }: {
-  label: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  title?: string;
-}) {
-  return (
-    <label title={title} className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-[13px] font-medium text-ink-2">
-      <Checkbox checked={checked} onChange={onChange} />
-      {label}
-    </label>
-  );
-}
-
-export function ExportButton({ label, onClick, disabled, busy, title, icon: Icon }: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  busy?: boolean;
-  title?: string;
-  icon?: React.ElementType;
-}) {
-  return <Button type="button" onClick={onClick} disabled={disabled || busy} title={title ?? (disabled || busy ? "Preparing the report" : undefined)}>
-    {Icon && <Icon className="h-4 w-4" />}
-    {busy ? "Preparing…" : label}
-  </Button>;
 }
 
 type Props = Omit<ReportToolbarProps, "page" | "locked"> & {

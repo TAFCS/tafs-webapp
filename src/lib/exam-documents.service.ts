@@ -666,10 +666,6 @@ export const examDocumentsService = {
         const { data } = await api.get(`/v1/exam-documents/schedules/${id}/runs/${runId}`);
         return data.data;
     },
-    async exportRun(id: number, runId: number): Promise<{ blob: Blob; filename: string }> {
-        const res = await api.get(`/v1/exam-documents/schedules/${id}/runs/${runId}/export`, { responseType: "blob" });
-        return { blob: res.data, filename: filenameFrom(res.headers["content-disposition"], `issue-report-${runId}.xlsx`) };
-    },
     async override(id: number, studentId: number, reason: string): Promise<IssueResult> {
         const res = await api.post(
             `/v1/exam-documents/schedules/${id}/documents/override`,

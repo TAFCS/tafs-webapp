@@ -2,16 +2,17 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Download, Loader2, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, TriangleAlert } from "lucide-react";
 import toast from "react-hot-toast";
 import Link from "next/link";
 import { PageHeader, SearchPill, buttonCls } from "@/components/ui";
+import { ReportExport } from "@/components/reports/report-export";
 import { ReportNav } from "@/components/reports/report-nav";
 import { ReportToolbar, choices, fieldFilter } from "@/components/reports/report-toolbar";
-import { DateRange, ExportButton } from "../../financial-reports/_components/report-filter-bar";
+import { DateRange } from "../../financial-reports/_components/report-filter-bar";
 import { TotalTile } from "../../financial-reports/_components/total-tile";
 import { campusesService, type Campus, type CampusClassInfo, type SectionInfo } from "@/lib/campuses.service";
-import { ecFeesService, ecSaveBlob } from "@/lib/ec-fees.service";
+import { ecFeesService } from "@/lib/ec-fees.service";
 import {
     EC_VOUCHER_STATE_LABEL,
     ecDate,
@@ -100,7 +101,6 @@ function EcReportsInner() {
     const [outstanding, setOutstanding] = useState<EcOutstandingReport | null>(null);
     const [payments, setPayments] = useState<EcPaymentsReport | null>(null);
     const [loading, setLoading] = useState(false);
-    const [exporting, setExporting] = useState(false);
     const [openId, setOpenId] = useState<number | null>(null);
     const reqId = useRef(0);
 
@@ -171,18 +171,6 @@ function EcReportsInner() {
         setSearch("");
     };
 
-    const doExport = async () => {
-        setExporting(true);
-        try {
-            const filters = tab === "summary" ? base : tab === "outstanding" ? outstandingFilters : paymentFilters;
-            ecSaveBlob(await ecFeesService.exportReport(tab, filters as Record<string, unknown>), `extracurricular-${tab}-${todayPk()}.xlsx`);
-        } catch (err) {
-            toast.error(ecErrMsg(err, "Export failed"));
-        } finally {
-            setExporting(false);
-        }
-    };
-
     const campusOptions = userScope.filterOptions("campuses", campuses, (c) => c.id).map((c) => ({ id: c.id, label: c.campus_name }));
     const meta = tab === "outstanding" ? outstanding?.meta : tab === "payments" ? payments?.meta : undefined;
     const typing = search.trim() !== q.trim();
@@ -229,7 +217,15 @@ function EcReportsInner() {
                     ...(tab !== "summary" ? [fieldFilter("Search", search, () => setSearch(""))] : []),
                 ]}
                 onClear={clearFilters}
-                exportSlot={access.can("export") && <ExportButton label="Export Excel" icon={Download} onClick={doExport} busy={exporting} />}
+                exportSlot={access.can("export") && (
+                    <ReportExport
+                        report={"ec-" + tab}
+                        name={TABS.find((t) => t.id === tab)!.label}
+                        path={`/v1/ec-reports/${tab}/export`}
+                        params={{ ...(tab === "summary" ? base : tab === "outstanding" ? outstandingFilters : paymentFilters) }}
+                        fileName={`extracurricular-${tab}-${todayPk()}`}
+                    />
+                )}
             />
 
             {loading && ((tab === "summary" && !summary) || (tab === "outstanding" && !outstanding) || (tab === "payments" && !payments)) ? (

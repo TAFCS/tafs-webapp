@@ -2,16 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Building2, Download, GraduationCap, Loader2, Printer, SlidersHorizontal, X } from "lucide-react";
-import toast from "react-hot-toast";
+import { Building2, GraduationCap, Loader2, SlidersHorizontal, X } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCampuses } from "@/src/store/slices/campusesSlice";
 import { fetchClasses } from "@/src/store/slices/classesSlice";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
 import { useStudentAccess } from "@/hooks/use-student-access";
-import { downloadReportFile, reportExportErrorMessage } from "@/app/(dashboard)/financial-reports/_components/download-report";
-import { PaperPicker, loadSavedPaper, savePaper, type PdfPaper } from "@/app/(dashboard)/financial-reports/_components/pdf-paper";
+import { ReportExport } from "@/components/reports/report-export";
 import { funnelParams, funnelService, type FunnelFilters, type FunnelGrid, type FunnelRow } from "@/lib/student-reports.service";
 import { pktToday, sessionStart } from "./MovementReport";
 
@@ -54,14 +52,10 @@ export function FunnelReport() {
     const [grid, setGrid] = useState<FunnelGrid | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
-    const [paper, setPaper] = useState<PdfPaper>("A4");
-    const [pdfOpen, setPdfOpen] = useState(false);
 
     useEffect(() => {
         dispatch(fetchCampuses());
         dispatch(fetchClasses());
-        setPaper(loadSavedPaper());
     }, [dispatch]);
 
     // Keep the URL in step, so a view can be shared and reloaded.
@@ -89,25 +83,6 @@ export function FunnelReport() {
     const classOptions = classes.map((c: { id: number; description: string }) => ({ id: c.id, label: c.description }));
     const hasFilters = filters.campus_id.length + filters.class_id.length > 0;
     const empty = grid && grid.rows.length === 0;
-
-    const exportReport = async (format: "xlsx" | "pdf") => {
-        setExporting(format);
-        try {
-            await downloadReportFile(
-                "/v1/student-reports/funnel/export",
-                { ...funnelParams(filters), format, ...(format === "pdf" ? { paper } : {}) },
-                `admissions-funnel-${filters.from}-to-${filters.to}.${format}`,
-            );
-            if (format === "pdf") {
-                savePaper(paper);
-                setPdfOpen(false);
-            }
-        } catch (err) {
-            toast.error(await reportExportErrorMessage(err, "Could not download the report."));
-        } finally {
-            setExporting(null);
-        }
-    };
 
     return (
         <div className="space-y-5">
@@ -137,39 +112,16 @@ export function FunnelReport() {
                     </button>
                 )}
                 {access.can("export") && (
-                    <div className="relative ml-auto flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setPdfOpen((o) => !o)}
-                            disabled={!!exporting || !grid}
-                            className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-rose-700 bg-rose-50 rounded-xl hover:bg-rose-100 disabled:opacity-50"
-                        >
-                            {exporting === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
-                            Download PDF
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => exportReport("xlsx")}
-                            disabled={!!exporting || !grid}
-                            className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-xl hover:bg-emerald-100 disabled:opacity-50"
-                        >
-                            {exporting === "xlsx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                            Download Excel
-                        </button>
-                        {pdfOpen && (
-                            <div className="absolute right-0 top-11 z-30 w-72 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 shadow-xl space-y-3">
-                                <PaperPicker paper={paper} onChange={setPaper} note="Fourteen columns: A3 is usually the better fit." />
-                                <button
-                                    type="button"
-                                    onClick={() => exportReport("pdf")}
-                                    disabled={!!exporting}
-                                    className="w-full flex items-center justify-center gap-1.5 h-9 text-[11px] font-bold text-white bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 rounded-xl disabled:opacity-50"
-                                >
-                                    {exporting === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
-                                    Download {paper} PDF
-                                </button>
-                            </div>
-                        )}
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                        <ReportExport
+                            report="funnel"
+                            name="Admissions funnel"
+                            path="/v1/student-reports/funnel/export"
+                            params={funnelParams(filters)}
+                            fileName={`admissions-funnel-${filters.from}-to-${filters.to}`}
+                            disabledReason={!grid && "Wait for the report to load"}
+                            paperNote="Fourteen columns: A3 is usually the better fit."
+                        />
                     </div>
                 )}
             </div>

@@ -9,20 +9,18 @@ import { useAuthState } from "@/context/AuthContext";
 import { choices } from "@/components/reports/report-toolbar";
 import { FinancialHeader } from "../_components/report-tabs";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateRange, ExportButton, Segmented, Toggle } from "../_components/report-filter-bar";
+import { ReportFilterBar, DateRange, Segmented } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
 import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
-import { groupParam } from "../_components/export-dialog";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
 import { ReportSnapshotsPanel } from "../_components/report-snapshots-panel";
-import { downloadReportFile, reportExportErrorMessage } from "../_components/download-report";
-import { PdfPaperDialog, type PdfPaper } from "../_components/pdf-paper";
+import { OptionCheck, OptionChoice, ReportExport } from "@/components/reports/report-export";
+import type { ExportFormat, PdfPaper } from "@/lib/report-export";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
 import { formatRs, type PaginationMeta } from "../_components/report-utils";
-import { FeePositionDialog, type FeePositionOptions } from "./_components/fee-position-dialog";
 import {
   FEE_HEADS_QUICK_REPORTS,
   FEE_HEADS_SCHEMA,
@@ -144,6 +142,22 @@ function statusClass(status: string): string {
   }
 }
 
+/** Each view is its own sheet in the server report catalog. */
+const FEE_HEADS_EXPORT: Record<ReportView, string> = {
+  heads: "fee-heads",
+  student: "fee-heads-student",
+  fee_type: "fee-heads-summary",
+  period: "fee-heads-summary",
+  class: "fee-heads-summary",
+  fee_date: "fee-heads-date",
+};
+
+const FEE_POSITION_LAYOUTS = [
+  { id: "detail", label: "Student detail", hint: "A row per student: billed, discount, waived; cash and credit; on vouchers, not yet billed." },
+  { id: "monthly", label: "Month by month", hint: "A row per student, each group spread over the fee months, so you see which month is behind." },
+  { id: "summary", label: "Summary by class", hint: "No student rows: all campuses, then each campus by class, with % recovered." },
+];
+
 export default function FeeHeadsReportPage() {
   return (
     <Suspense fallback={null}>
@@ -178,9 +192,6 @@ function FeeHeadsReport() {
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [totals, setTotals] = useState<FeeHeadTotals | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isExporting, setIsExporting] = useState<"xlsx" | "csv" | "pdf" | null>(null);
-  // TAFSD-425: the PDF asks for its paper first.
-  const [pickingPaper, setPickingPaper] = useState(false);
 
   // One params builder: the student filters come from the shared codec.
   const filterParams = useMemo(() => ({
@@ -232,81 +243,8 @@ function FeeHeadsReport() {
     };
   }, [buildParams, canViewAnalytics, page, pageSize, view]);
 
-  const handleExport = async (format: "xlsx" | "csv" | "pdf", paper?: PdfPaper) => {
-    if (!access.can("export")) {
-      toast.error("You do not have permission to export this report.");
-      return;
-    }
-    setIsExporting(format);
-    try {
-      await downloadReportFile(
-        "/v1/financial-reports/fee-heads/export",
-        {
-          ...buildParams(),
-          format,
-          // TAFSD-425: the PDF prints the same sheet, so it takes the same options.
-          breakdown_by_head: view === "student" && f.breakdown ? "true" : undefined,
-          group_by: view === "student" ? groupParam(f.group) : undefined,
-          split_by_fee_date: view === "student" && f.split ? "true" : undefined,
-          paper: format === "pdf" ? paper : undefined,
-        },
-        `fee-heads-report.${format}`,
-      );
-    } catch (err) {
-      console.error(err);
-      toast.error(await reportExportErrorMessage(err, "Failed to export fee heads report"));
-    } finally {
-      setIsExporting(null);
-    }
-  };
-
-  // TAFSD-620: Consolidated Fee Position asks for its layout first.
+  // TAFSD-620: a quick report opens the Consolidated Fee Position export.
   const [feePositionOpen, setFeePositionOpen] = useState(false);
-  const [feePositionExporting, setFeePositionExporting] = useState(false);
-  const feePositionOptions: FeePositionOptions = {
-    layout: f.fp_layout as FeePositionOptions["layout"],
-    groupBy: f.fp_group as FeePositionOptions["groupBy"],
-    includeUnbilledAfterLeaving: f.fp_unbilled,
-    format: f.fp_format as FeePositionOptions["format"],
-    paper: f.paper as PdfPaper,
-  };
-  const setFeePositionOptions = (patch: Partial<FeePositionOptions>) =>
-    set({
-      ...(patch.layout !== undefined && { fp_layout: patch.layout }),
-      ...(patch.groupBy !== undefined && { fp_group: patch.groupBy }),
-      ...(patch.includeUnbilledAfterLeaving !== undefined && { fp_unbilled: patch.includeUnbilledAfterLeaving }),
-      ...(patch.format !== undefined && { fp_format: patch.format }),
-      ...(patch.paper !== undefined && { paper: patch.paper }),
-    });
-  const handleFeePositionExport = async () => {
-    if (!access.can("export")) {
-      toast.error("You do not have permission to export this report.");
-      return;
-    }
-    const { layout, groupBy, includeUnbilledAfterLeaving, format, paper } = feePositionOptions;
-    setFeePositionExporting(true);
-    try {
-      // The page's view is how the table is rolled up, not a filter.
-      await downloadReportFile(
-        "/v1/financial-reports/fee-position/export",
-        {
-          ...filterParams,
-          format,
-          layout,
-          paper: format === "pdf" ? paper : undefined,
-          group_by: layout !== "summary" ? groupParam(groupBy) : undefined,
-          include_unbilled_after_leaving: includeUnbilledAfterLeaving ? "true" : undefined,
-        },
-        `consolidated-fee-position.${format}`,
-      );
-      setFeePositionOpen(false);
-    } catch (err) {
-      console.error(err);
-      toast.error(await reportExportErrorMessage(err, "Failed to export Consolidated Fee Position"));
-    } finally {
-      setFeePositionExporting(false);
-    }
-  };
 
   const encodeReport = useCallback(
     (values: Partial<FeeHeadsValues>) => encodeParams(FEE_HEADS_SCHEMA, { ...defaultsOf(FEE_HEADS_SCHEMA), ...values }),
@@ -376,76 +314,77 @@ function FeeHeadsReport() {
         }
         onClear={() => set({ fee_status: [], student: [], ...NO_DEFAULTER_CRITERIA })}
         show={
-          <>
-            <Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={(v) => set({ view: v })} />
-            {view === "student" && (
-              <>
-                <Segmented
-                  label="Group by (export)"
-                  value={f.group as "none" | "class" | "section" | "family"}
-                  options={[
-                    { id: "none", label: "None" },
-                    { id: "class", label: "Class" },
-                    { id: "section", label: "Section" },
-                    { id: "family", label: "Family" },
-                  ]}
-                  onChange={(v) => set({ group: v })}
-                />
-                <Toggle
-                  label="Break down by fee head"
-                  title="In the export, list every fee head billed in each month with its own amount"
-                  checked={f.breakdown}
-                  onChange={(v) => set({ breakdown: v })}
-                />
-                <Toggle
-                  label="Split months by fee date"
-                  title="In the export, a column per date when a month was billed on more than one (with the fee head breakdown, listed in REMARKS instead)"
-                  checked={f.split}
-                  onChange={(v) => set({ split: v })}
-                />
-              </>
-            )}
-          </>
+          <Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={(v) => set({ view: v })} />
         }
         exportSlot={
           access.can("export") ? (
             <>
-              <ExportButton label="Excel" onClick={() => handleExport("xlsx")} disabled={isExporting !== null} busy={isExporting === "xlsx"} />
-              <ExportButton label="CSV" onClick={() => handleExport("csv")} disabled={isExporting !== null} busy={isExporting === "csv"} />
-              <ExportButton
-                label="PDF"
-                title="School-format PDF (up to 2,000 rows)"
-                onClick={() => setPickingPaper(true)}
-                disabled={isExporting !== null}
-                busy={isExporting === "pdf"}
+              <ReportExport
+                report={FEE_HEADS_EXPORT[view]}
+                name={view === "heads" ? "Fee heads" : `Fee heads ${viewLabel}`}
+                path="/v1/financial-reports/fee-heads/export"
+                params={{
+                  ...buildParams(),
+                  breakdown_by_head: view === "student" && f.breakdown ? "true" : undefined,
+                  split_by_fee_date: view === "student" && f.split ? "true" : undefined,
+                }}
+                fileName="fee-heads-report"
+                values={view === "student" ? { group: f.group } : undefined}
+                onChange={({ group }) => view === "student" && group !== undefined && set({ group })}
+                options={
+                  view === "student" && (
+                    <>
+                      <OptionCheck
+                        label="Break down by fee head"
+                        hint="List every fee head billed in each month with its own amount."
+                        checked={f.breakdown}
+                        onChange={(v) => set({ breakdown: v })}
+                      />
+                      <OptionCheck
+                        label="Split months by fee date"
+                        hint="A column per date when a month was billed on more than one. With the fee head breakdown, the dates are listed in REMARKS instead."
+                        checked={f.split}
+                        onChange={(v) => set({ split: v })}
+                      />
+                    </>
+                  )
+                }
               />
-              <ExportButton
-                label="Consolidated Fee Position…"
-                icon={Scale}
-                title="Receivables, recoveries and balance side by side for these fee months and filters, ending in the net balance"
-                onClick={() => setFeePositionOpen(true)}
-                disabled={feePositionExporting}
-                busy={feePositionExporting}
+              <ReportExport
+                report={f.fp_layout === "monthly" ? "fee-position-monthly" : f.fp_layout === "summary" ? "fee-position-summary" : "fee-position"}
+                name="Consolidated Fee Position"
+                description="Receivables, recoveries and balance for these fee months and filters, ending in the net balance."
+                path="/v1/financial-reports/fee-position/export"
+                // The page's view is how the table is rolled up, not a filter.
+                params={{ ...filterParams, layout: f.fp_layout, include_unbilled_after_leaving: f.fp_unbilled ? "true" : undefined }}
+                fileName="consolidated-fee-position"
+                button={{
+                  label: "Consolidated Fee Position…",
+                  icon: Scale,
+                  title: "Receivables, recoveries and balance side by side for these fee months and filters, ending in the net balance",
+                }}
+                values={{ group: f.fp_group, format: f.fp_format as ExportFormat, paper: f.paper as PdfPaper }}
+                onChange={({ group, format, paper }) =>
+                  set({
+                    ...(group !== undefined && { fp_group: group }),
+                    ...(format !== undefined && { fp_format: format }),
+                    ...(paper !== undefined && { paper }),
+                  })
+                }
+                open={feePositionOpen}
+                onOpenChange={setFeePositionOpen}
+                options={
+                  <>
+                    <OptionChoice label="Layout" value={f.fp_layout} options={FEE_POSITION_LAYOUTS} onChange={(v) => set({ fp_layout: v })} />
+                    <OptionCheck
+                      label="Count fees never billed to students who have left"
+                      hint="Off: fee heads of left, graduated or expelled students that were never put on a voucher are left out, since they will never be billed. The sheet says how much was left out."
+                      checked={f.fp_unbilled}
+                      onChange={(v) => set({ fp_unbilled: v })}
+                    />
+                  </>
+                }
               />
-              {pickingPaper && (
-                <PdfPaperDialog
-                  reportName={view === "heads" ? "Fee Heads" : `Fee Heads ${viewLabel}`}
-                  onCancel={() => setPickingPaper(false)}
-                  onExport={(paper) => {
-                    setPickingPaper(false);
-                    void handleExport("pdf", paper);
-                  }}
-                />
-              )}
-              {feePositionOpen && (
-                <FeePositionDialog
-                  options={feePositionOptions}
-                  onChange={setFeePositionOptions}
-                  exporting={feePositionExporting}
-                  onCancel={() => setFeePositionOpen(false)}
-                  onExport={() => void handleFeePositionExport()}
-                />
-              )}
             </>
           ) : undefined
         }

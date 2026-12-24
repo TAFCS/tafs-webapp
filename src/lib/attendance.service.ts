@@ -1,16 +1,5 @@
 import api from './api';
 
-function downloadBlob(data: BlobPart, filename: string): void {
-  const url = window.URL.createObjectURL(new Blob([data]));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(url);
-}
-
 export type RollSessionStatus = 'DRAFT' | 'SUBMITTED' | 'SKIPPED';
 export type RollSessionKind = 'REGULAR' | 'MAKEUP';
 export type RollRecordStatus = 'PRESENT' | 'ABSENT' | 'EXCUSED' | 'LATE';
@@ -639,17 +628,6 @@ export const attendanceService = {
       { params },
     );
     return data.data;
-  },
-
-  async exportStudentAttendanceMatrix(params: {
-    campus_id?: number;
-    class_id?: number;
-    section_id?: number;
-    period_start: string;
-    period_end: string;
-  }): Promise<void> {
-    const { data } = await api.get('/v1/attendance/students/matrix/export', { params, responseType: 'blob' });
-    downloadBlob(data, `student-attendance-${params.period_start}-to-${params.period_end}.xlsx`);
   },
 
   async resolveStudentAttendance(
