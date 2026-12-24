@@ -1,4 +1,5 @@
 import api from "./api";
+import { openPdfInTab, reservePdfTab } from "./open-pdf";
 
 /**
  * TAFSD-733: admission tests. Step 1 (TAFSD-749): each class's test setup and
@@ -448,25 +449,17 @@ export const admissionTestsService = {
 };
 
 /**
- * Opens a PDF in a new tab. The tab is opened before the PDF is fetched, so the
- * browser counts it as the click's own window and does not block it.
+ * Opens a PDF in a new tab under its real name, so saving it there doesn't give
+ * "unknown.pdf". The tab is opened before the PDF is fetched, so the browser
+ * counts it as the click's own window and does not block it.
  */
 export async function openPdf(load: () => Promise<Blob>, filename: string, opened?: Window | null) {
-    // A tab opened later than the click (after an await) is blocked, so a caller that awaits first opens it up front.
-    const win = opened !== undefined ? opened : window.open("", "_blank");
+    // A tab opened later than the click (after an await) is blocked, so a caller that awaits first reserves it up front.
+    const tab = opened !== undefined ? opened : reservePdfTab();
     try {
-        const blob = await load();
-        const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
-        if (win) win.location.href = url;
-        else {
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = filename;
-            a.click();
-        }
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        openPdfInTab(await load(), filename, tab);
     } catch (err) {
-        win?.close();
+        tab?.close();
         throw err;
     }
 }

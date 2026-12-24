@@ -17,6 +17,7 @@ import {
     type DateSuggestion,
     type DuplicateRow,
 } from "@/lib/admission-tests.service";
+import { reservePdfTab } from "@/lib/open-pdf";
 import { PhotoCapture } from "../_components/photo-capture";
 import { ApplicationStatusWord } from "../_components/application-status";
 
@@ -194,7 +195,7 @@ export default function BookAdmissionTestPage() {
         setError(null);
         setSaving(true);
         // Opened inside the click, so the browser lets it through; the slip loads into it after saving.
-        const tab = window.open("", "_blank");
+        const tab = reservePdfTab();
         try {
             const app = await admissionTestsService.createApplication({
                 session,
