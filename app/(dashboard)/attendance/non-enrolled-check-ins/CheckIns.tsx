@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReportExport } from "@/components/reports/report-export";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, Building2, Layers, Loader2, RotateCcw, Search, UserX } from "lucide-react";
+import { AlertTriangle, Layers, Loader2, UserX } from "lucide-react";
 import toast from "react-hot-toast";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
+import { SearchPill } from "@/components/ui";
+import { choices, fieldFilter, ReportToolbar } from "@/components/reports/report-toolbar";
+import { NO_SCOPE, useScopeFilters, type ScopeIds } from "@/components/reports/scope-filters";
+import { DateField } from "@/app/(dashboard)/financial-reports/_components/report-filter-bar";
 import { toggleId } from "@/components/filters/filter-params";
-import { campusesService, type Campus } from "@/lib/campuses.service";
 import { hrService, type Segment } from "@/lib/hr.service";
 import { segmentsForCampuses } from "@/lib/segments";
 import {
@@ -78,19 +80,23 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
     const initialFrom = isDate(params.get("from")) ? params.get("from")! : todayPkt();
     const [from, setFrom] = useState(initialFrom);
     const [to, setTo] = useState(isDate(params.get("to")) ? params.get("to")! : initialFrom);
-    const [campusIds, setCampusIds] = useState<number[]>(parseIds(params.get("campus")));
+    const [scope, setScope] = useState<ScopeIds>({
+        campus: parseIds(params.get("campus")),
+        class: parseIds(params.get("class")),
+        section: parseIds(params.get("section")),
+    });
+    const campusIds = scope.campus;
+    const scopeFilters = useScopeFilters(scope, setScope);
     const [segmentIds, setSegmentIds] = useState<number[]>(parseIds(params.get("segment")));
     const [search, setSearch] = useState(params.get("q") ?? "");
     const q = useDebounced(search);
 
-    const [campuses, setCampuses] = useState<Campus[]>([]);
     const [segments, setSegments] = useState<Segment[]>([]);
     const [report, setReport] = useState<NonEnrolledCheckInReport | null>(null);
     const [loading, setLoading] = useState(true);
     const reqId = useRef(0);
 
     useEffect(() => {
-        campusesService.list().then(setCampuses).catch(() => setCampuses([]));
         // Already trimmed to the user's segment scope by the server.
         hrService.listSegments().then(setSegments).catch(() => setSegments([]));
     }, []);
@@ -100,14 +106,16 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
         next.set("from", from);
         next.set("to", to);
         if (campusIds.length) next.set("campus", campusIds.join(","));
+        if (scope.class.length) next.set("class", scope.class.join(","));
+        if (scope.section.length) next.set("section", scope.section.join(","));
         if (segmentIds.length) next.set("segment", segmentIds.join(","));
         if (q.trim()) next.set("q", q.trim());
         router.replace(`${pathname}?${next.toString()}`, { scroll: false });
-    }, [from, to, campusIds, segmentIds, q, pathname, router]);
+    }, [from, to, campusIds, scope, segmentIds, q, pathname, router]);
 
     const query: NonEnrolledCheckInQuery = useMemo(
-        () => ({ from, to, campus_ids: campusIds, segment_ids: segmentIds, q }),
-        [from, to, campusIds, segmentIds, q],
+        () => ({ from, to, campus_ids: campusIds, segment_ids: segmentIds, class_ids: scope.class, section_ids: scope.section, q }),
+        [from, to, campusIds, scope, segmentIds, q],
     );
     const rangeOk = isDate(from) && isDate(to) && to >= from;
 
@@ -130,18 +138,15 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
     }, [load]);
 
     const today = todayPkt();
-    const filtersActive = from !== today || to !== today || campusIds.length > 0 || segmentIds.length > 0 || !!search.trim();
+    const filtersActive = from !== today || to !== today || Object.values(scope).some((v) => v.length) || segmentIds.length > 0 || !!search.trim();
     const clearFilters = () => {
-        setFrom(today);
-        setTo(today);
-        setCampusIds([]);
+        setScope(NO_SCOPE);
         setSegmentIds([]);
         setSearch("");
     };
 
     const rows = report?.rows ?? [];
     const students = new Set(rows.map((r) => r.student_cc)).size;
-    const campusOptions = campuses.map((c) => ({ id: c.id, label: c.campus_name }));
     const segmentOptions = segmentsForCampuses(segments, campusIds)
         .slice()
         .sort((a, b) => a.display_order - b.display_order)
@@ -152,8 +157,8 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
 
     return (
         <div className="space-y-6 pb-12">
-            {(!embedded || canExport) && <div className="flex flex-wrap items-center justify-between gap-4">
-                {!embedded && <div>
+            {!embedded && (
+                <div>
                     <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                         <UserX className="h-6 w-6 text-rose-500" /> Not Enrolled Check-ins
                     </h1>
@@ -161,20 +166,34 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
                         Students who had left, been expelled or graduated but still scanned in on a biometric device.
                         Their day is still marked and their parent is still told; this only shows who it was.
                     </p>
+                </div>
+            )}
+
+            <ReportToolbar
+                page="not-enrolled-check-ins"
+                period={<div className="flex flex-wrap items-end gap-2">
+                    <DateField label="From" value={from} onChange={(v) => { if (!v) return; setFrom(v); if (v > to) setTo(v); }} />
+                    <DateField label="To" value={to} min={from} onChange={(v) => v && setTo(v)} />
                 </div>}
-                {canExport && (
-                    <div className="ml-auto flex flex-wrap items-center gap-2">
-                        <ReportExport
-                            report="check-ins"
-                            name="Not enrolled check-ins"
-                            path="/v1/attendance/non-enrolled-check-ins/export"
-                            params={{ ...query }}
-                            fileName={`not-enrolled-check-ins-${from}${to !== from ? `-to-${to}` : ""}`}
-                            disabledReason={!rangeOk && "Pick a from date on or before the to date"}
-                        />
-                    </div>
+                search={<SearchPill label="Search students" placeholder="Student name, C.C. or G.R." value={search} onChange={setSearch} busy={typing || loading} />}
+                locked={scopeFilters.locked}
+                filters={[
+                    ...scopeFilters.filters,
+                    choices("Segment", segmentIds, segmentOptions, setSegmentIds, "All segments"),
+                    fieldFilter("Search", search, () => setSearch("")),
+                ]}
+                onClear={clearFilters}
+                exportSlot={canExport && (
+                    <ReportExport
+                        report="check-ins"
+                        name="Not enrolled check-ins"
+                        path="/v1/attendance/non-enrolled-check-ins/export"
+                        params={{ ...query }}
+                        fileName={`not-enrolled-check-ins-${from}${to !== from ? `-to-${to}` : ""}`}
+                        disabledReason={!rangeOk && "Pick a from date on or before the to date"}
+                    />
                 )}
-            </div>}
+            />
 
             {report?.pending_migration && (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
@@ -215,52 +234,6 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
                     })}
                 </div>
             )}
-
-            <div className="flex flex-col lg:flex-row gap-3 lg:items-end">
-                <div className="flex flex-col gap-1.5 flex-1">
-                    <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1">Search</label>
-                    <div className="relative">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-                        <input
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Student name, C.C. or G.R."
-                            className="w-full h-11 pl-11 pr-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-primary/20"
-                        />
-                    </div>
-                </div>
-                <DateField label="From" value={from} onChange={(v) => { setFrom(v); if (v > to) setTo(v); }} />
-                <DateField label="To" value={to} min={from} onChange={setTo} />
-                <div className="w-full lg:w-64">
-                    <FilterDropdown
-                        label="Campus"
-                        icon={Building2}
-                        value={campusIds}
-                        options={campusOptions}
-                        placeholder="All campuses"
-                        onToggle={(id) => setCampusIds((prev) => toggleId(prev, id))}
-                        onClear={() => setCampusIds([])}
-                        onSetValue={setCampusIds}
-                    />
-                </div>
-                <div className="w-full lg:w-56">
-                    <FilterDropdown
-                        label="Segment"
-                        icon={Layers}
-                        value={segmentIds}
-                        options={segmentOptions}
-                        placeholder="All segments"
-                        onToggle={(id) => setSegmentIds((prev) => toggleId(prev, id))}
-                        onClear={() => setSegmentIds([])}
-                        onSetValue={setSegmentIds}
-                    />
-                </div>
-                {filtersActive && (
-                    <button type="button" onClick={clearFilters} className="h-11 px-3 text-sm font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 inline-flex items-center gap-1">
-                        <RotateCcw className="h-4 w-4" /> Clear filters
-                    </button>
-                )}
-            </div>
 
             <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden">
                 <div className="overflow-x-auto">
@@ -344,21 +317,6 @@ export function CheckIns({ embedded = false }: { embedded?: boolean }) {
                     </table>
                 </div>
             </div>
-        </div>
-    );
-}
-
-function DateField({ label, value, min, onChange }: { label: string; value: string; min?: string; onChange: (v: string) => void }) {
-    return (
-        <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.18em] ml-1">{label}</label>
-            <input
-                type="date"
-                value={value}
-                min={min}
-                onChange={(e) => e.target.value && onChange(e.target.value)}
-                className="h-11 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-primary/20"
-            />
         </div>
     );
 }

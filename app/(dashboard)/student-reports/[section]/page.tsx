@@ -58,13 +58,13 @@ function Section() {
             <StudentNav active={section} />
             {!allowed && <p className="text-sm text-ink-2">This report is unavailable. Choose another report above.</p>}
             {allowed?.id === "exams" && <Exams />}
-            {allowed?.id === "attendance" && <Daily showHeader={false} readOnly />}
+            {allowed?.id === "attendance" && <Daily showHeader={false} readOnly params={params} />}
             {allowed?.id === "cycle" && <Cycle />}
             {allowed?.id === "check-ins" && <CheckIns embedded />}
             {allowed?.id === "missing" && access.canView && (
                 <Missing params={params} setParams={setParams} onOpenStudent={openStudent} canExport={access.can("export")} />
             )}
-            {allowed?.id === "activity" && access.canView && <Activity onOpenStudent={openStudent} canExport={access.can("export")} />}
+            {allowed?.id === "activity" && access.canView && <Activity params={params} setParams={setParams} onOpenStudent={openStudent} canExport={access.can("export")} />}
         </div>
     );
 }

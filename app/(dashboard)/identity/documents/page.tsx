@@ -118,7 +118,7 @@ function StudentDocuments() {
                 />
             )}
             {tab === "missing" && <MissingTab params={params} setParams={setParams} onOpenStudent={(c) => openStudent(c, "missing")} canExport={access.can("export")} />}
-            {tab === "activity" && <ActivityTab onOpenStudent={(c) => openStudent(c, "activity")} canExport={access.can("export")} />}
+            {tab === "activity" && <ActivityTab params={params} setParams={setParams} onOpenStudent={(c) => openStudent(c, "activity")} canExport={access.can("export")} />}
             {tab === "types" && canTypes && <TypesTab />}
         </div>
     );

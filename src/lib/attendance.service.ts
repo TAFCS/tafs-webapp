@@ -314,6 +314,8 @@ export interface StudentAttendanceSummary {
 }
 
 export interface StudentDashboardRow {
+  campus_id: number;
+  campus_name: string | null;
   student: {
     cc: number;
     full_name: string;
@@ -577,11 +579,12 @@ export const attendanceService = {
 
   // ── Student Attendance Dashboard ─────────────────────────────────────────
 
+  /** Each id here is one value or several, comma-joined; empty means all. */
   async getStudentSummary(params: {
     date: string;
-    campus_id?: number;
-    class_id?: number;
-    section_id?: number;
+    campus_id?: string;
+    class_id?: string;
+    section_id?: string;
   }): Promise<StudentAttendanceSummary> {
     const { data } = await api.get<ApiEnvelope<StudentAttendanceSummary>>(
       '/v1/attendance/students/summary',
@@ -592,9 +595,9 @@ export const attendanceService = {
 
   async getStudentDashboard(params: {
     date: string;
-    campus_id?: number;
-    class_id?: number;
-    section_id?: number;
+    campus_id?: string;
+    class_id?: string;
+    section_id?: string;
   }): Promise<StudentDashboardRow[]> {
     const { data } = await api.get<ApiEnvelope<StudentDashboardRow[]>>(
       '/v1/attendance/students/dashboard',
@@ -617,9 +620,9 @@ export const attendanceService = {
   // ── Student Attendance Matrix (lines + punch matrix) ─────────────────────
 
   async getStudentAttendanceMatrix(params: {
-    campus_id?: number;
-    class_id?: number;
-    section_id?: number;
+    campus_id?: string;
+    class_id?: string;
+    section_id?: string;
     period_start: string;
     period_end: string;
   }): Promise<StudentAttendanceMatrix> {

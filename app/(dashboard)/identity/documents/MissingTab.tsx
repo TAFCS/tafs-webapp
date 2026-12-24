@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReadonlyURLSearchParams } from "next/navigation";
-import { Building2, CheckCircle2, ChevronLeft, ChevronRight, FileText, Layers, Loader2, Search, User, UserCheck, Users, X } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, User } from "lucide-react";
 import toast from "react-hot-toast";
 import { ReportExport } from "@/components/reports/report-export";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
+import { SearchPill } from "@/components/ui";
+import { choices, fieldFilter, ReportToolbar } from "@/components/reports/report-toolbar";
+import { useScopeFilters } from "@/components/reports/scope-filters";
 import { toggleId } from "@/components/filters/filter-params";
-import { campusesService, type Campus } from "@/lib/campuses.service";
 import { directCdnUrl } from "@/lib/media-url";
 import { errMsg, studentDocumentsService, type MissingReport, type MissingRow } from "@/lib/student-documents.service";
 import { useDebounce } from "@/hooks/use-debounce";
-import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
 import { todayPk } from "@/lib/report-url-params";
 
 const PAGE_SIZE = 50;
@@ -51,15 +51,8 @@ export function MissingTab({
     const [q, setQ] = useState(params.get("mq") ?? "");
     const debouncedQ = useDebounce(q.trim(), 300);
 
-    const [campuses, setCampuses] = useState<Campus[]>([]);
     const [report, setReport] = useState<MissingReport | null>(null);
     const [loading, setLoading] = useState(true);
-    const { options: scopedCampuses } = useScopedCampusPicker(campuses);
-
-    useEffect(() => {
-        campusesService.list().then(setCampuses).catch(() => setCampuses([]));
-    }, []);
-
     // Keep the search box in the URL too.
     useEffect(() => {
         if ((params.get("mq") ?? "") !== debouncedQ) setParams({ mq: debouncedQ || null, page: null });
@@ -81,28 +74,14 @@ export function MissingTab({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [key]);
 
-    // Classes offered at the chosen campuses (all campuses when none chosen), then their sections.
-    const pool = campusIds.length ? scopedCampuses.filter((c) => campusIds.includes(c.id)) : scopedCampuses;
-    const classOptions = useMemo(() => {
-        const m = new Map<number, string>();
-        pool.forEach((c) => c.offered_classes?.forEach((oc) => oc.is_active && m.set(oc.id, oc.description)));
-        return [...m].map(([id, label]) => ({ id, label }));
-    }, [pool]);
-    const sectionOptions = useMemo(() => {
-        const m = new Map<number, string>();
-        pool.forEach((c) =>
-            c.offered_classes?.forEach((oc) => {
-                if (classIds.length && !classIds.includes(oc.id)) return;
-                oc.sections?.forEach((s) => s.is_active && m.set(s.id, s.description));
-            }),
-        );
-        return [...m].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
-    }, [pool, classIds]);
+    const scope = useScopeFilters({ campus: campusIds, class: classIds, section: sectionIds }, (v) =>
+        setParams({ campus: join(v.campus), class: join(v.class), section: join(v.section), page: null }),
+    );
     const typeOptions = (report?.by_type ?? []).map((t) => ({ id: t.type_id, label: t.owner === "GUARDIAN" ? `Parent's ${t.name}` : t.name }));
 
     const set = (k: string, v: string | null) => setParams({ [k]: v, page: null });
-    const statusIsDefault = !params.has("status");
-    const anyFilter = campusIds.length || classIds.length || sectionIds.length || typeIds.length || !statusIsDefault || params.get("mq");
+    const anyFilter = campusIds.length || classIds.length || sectionIds.length || typeIds.length || params.has("status") || params.get("mq");
+    const statusFilter = choices("Status", statuses, STATUS_OPTIONS, (v) => set("status", v.join(",")), "Every status");
 
     const meta = report?.meta;
     const checked = meta?.students_checked ?? 0;
@@ -112,44 +91,32 @@ export function MissingTab({
 
     return (
         <div className="space-y-4">
-            {/* Filters */}
-            <div className="rounded-3xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(5,1fr)]">
-                    <div className="relative">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                        <input
-                            value={q}
-                            onChange={(e) => setQ(e.target.value)}
-                            placeholder="Name, G.R. # or C.C. #"
-                            className="h-11 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-sm shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
-                            aria-label="Search the report"
-                        />
-                    </div>
-                    <FilterDropdown label="Campus" icon={Building2} placeholder="All campuses" value={campusIds} options={scopedCampuses.map((c) => ({ id: c.id, label: c.campus_name }))}
-                        onToggle={(id) => setParams({ campus: join(toggleId(campusIds, id)), class: null, section: null, page: null })}
-                        onClear={() => setParams({ campus: null, class: null, section: null, page: null })} />
-                    <FilterDropdown label="Class" icon={Layers} placeholder="All classes" value={classIds} options={classOptions}
-                        onToggle={(id) => setParams({ class: join(toggleId(classIds, id)), section: null, page: null })}
-                        onClear={() => setParams({ class: null, section: null, page: null })} onSetValue={(v) => set("class", join(v))} />
-                    <FilterDropdown label="Section" icon={Users} placeholder="All sections" value={sectionIds} options={sectionOptions}
-                        onToggle={(id) => set("section", join(toggleId(sectionIds, id)))} onClear={() => set("section", null)} onSetValue={(v) => set("section", join(v))} />
-                    <FilterDropdown label="Document" icon={FileText} placeholder="Any required document" value={typeIds} options={typeOptions}
-                        onToggle={(id) => set("type", join(toggleId(typeIds, id)))} onClear={() => set("type", null)} />
-                    <FilterDropdown<string> label="Status" icon={UserCheck} placeholder="Every status" value={statuses} options={STATUS_OPTIONS}
-                        onToggle={(id) => set("status", toggleId(statuses, id).join(","))} onClear={() => set("status", "")} onSetValue={(v) => set("status", v.join(","))} />
-                </div>
-                {anyFilter ? (
-                    <button
-                        onClick={() => {
-                            setQ("");
-                            setParams({ campus: null, class: null, section: null, type: null, status: null, mq: null, page: null });
-                        }}
-                        className="mt-2 flex items-center gap-1 px-1 text-[11px] font-bold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-                    >
-                        <X className="h-3 w-3" /> Clear filters{statusIsDefault ? "" : " (back to current students)"}
-                    </button>
-                ) : null}
-            </div>
+            <ReportToolbar
+                page="missing-documents"
+                search={<SearchPill label="Search the report" placeholder="Name, G.R. # or C.C. #" value={q} onChange={setQ} busy={q.trim() !== debouncedQ || loading} />}
+                locked={scope.locked}
+                filters={[
+                    ...scope.filters,
+                    choices("Document", typeIds, typeOptions, (v) => set("type", join(v)), "Any required document"),
+                    // Current students unless changed, and always shown, so nobody takes the list for everyone.
+                    statuses.length ? statusFilter : { ...statusFilter, chips: [{ key: "status-all", label: "Status: Every status", onRemove: () => set("status", null) }] },
+                    fieldFilter("Search", q, () => setQ("")),
+                ]}
+                onClear={() => {
+                    setQ("");
+                    setParams({ campus: null, class: null, section: null, type: null, status: null, mq: null, page: null });
+                }}
+                exportSlot={canExport && (
+                    <ReportExport
+                        report="missing-documents"
+                        name="Missing documents"
+                        path="/v1/student-documents/missing/export"
+                        params={{ q: params.get("mq"), campus_ids: campusIds, class_ids: classIds, section_ids: sectionIds, type_ids: typeIds, statuses }}
+                        fileName={`missing-documents-${todayPk()}`}
+                        disabledReason={!meta?.total && "No students to export"}
+                    />
+                )}
+            />
 
             {/* Summary */}
             <div className="grid gap-3 lg:grid-cols-[18rem_1fr]">
@@ -200,18 +167,6 @@ export function MissingTab({
                         {meta ? `${meta.total.toLocaleString()} student${meta.total === 1 ? "" : "s"} missing something` : "Loading…"}
                         {loading && report && <Loader2 className="ml-2 inline h-3.5 w-3.5 animate-spin text-zinc-400" />}
                     </p>
-                    {canExport && (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <ReportExport
-                                report="missing-documents"
-                                name="Missing documents"
-                                path="/v1/student-documents/missing/export"
-                                params={{ q: params.get("mq"), campus_ids: campusIds, class_ids: classIds, section_ids: sectionIds, type_ids: typeIds, statuses }}
-                                fileName={`missing-documents-${todayPk()}`}
-                                disabledReason={!meta?.total && "No students to export"}
-                            />
-                        </div>
-                    )}
                 </div>
 
                 {loading && !report ? (

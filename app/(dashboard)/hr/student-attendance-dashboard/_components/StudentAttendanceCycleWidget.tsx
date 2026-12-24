@@ -1,24 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, List, Loader2, Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, List, Loader2 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
 import { fetchCampuses } from "@/store/slices/campusesSlice";
 import { attendanceService, StudentAttendanceLine } from "@/lib/attendance.service";
+import { useSearchParams } from "next/navigation";
+import { SearchPill } from "@/components/ui";
+import { fieldFilter, ReportToolbar } from "@/components/reports/report-toolbar";
+import { useScopeFilters } from "@/components/reports/scope-filters";
+import { parseIds, useUrlSync } from "@/features/extracurricular/url-state";
 import { ReportExport } from "@/components/reports/report-export";
 import { StudentPunchMatrixView } from "./StudentPunchMatrixView";
 import { StudentLineDetailModal } from "./StudentLineDetailModal";
 import { StudentLineTags } from "./StudentLineTags";
-import { ScopeBlock, ScopeValue } from "../../../studentwise-fees/components/ScopeBlock";
+import type { ScopeValue } from "../../../studentwise-fees/components/ScopeBlock";
 import { useStudentAttendanceCycleAccess } from "@/hooks/use-student-attendance-cycle-access";
-import { useLockedCampusId, useScopedClassIds } from "@/hooks/use-tile-access";
+import { useLockedCampusId } from "@/hooks/use-tile-access";
 import { todayPk } from "@/lib/report-url-params";
 
 const MONTHS = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December",
 ];
+
+const isDate = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 interface CycleKey { year: number; month: number }
 
@@ -243,24 +250,31 @@ function StudentLinesTable({ lines, onOpenLine, ...sort }: { lines: StudentAtten
 }
 
 export function StudentAttendanceCycleWidget() {
+    const params = useSearchParams();
     const cycleAccess = useStudentAttendanceCycleAccess();
     const dispatch = useAppDispatch();
     const lockedCampusId = useLockedCampusId();
-    const scopedClassIds = useScopedClassIds();
     const allCampuses = useAppSelector((s) => s.campuses.items);
     const { lockedCampus } = useScopedCampusPicker(allCampuses);
 
     const [scope, setScope] = useState<ScopeValue>({
-        campusId: lockedCampusId ? String(lockedCampusId) : "",
-        classId: "",
-        sectionId: "",
+        campusId: lockedCampusId ? String(lockedCampusId) : parseIds(params.get("campus")).join(","),
+        classId: parseIds(params.get("class")).join(","),
+        sectionId: parseIds(params.get("section")).join(","),
     });
+    const changeScope = (next: ScopeValue) => { setScope(next); setLines([]); };
+    const scopeFilters = useScopeFilters(
+        { campus: parseIds(scope.campusId), class: parseIds(scope.classId), section: parseIds(scope.sectionId) },
+        (v) => changeScope({ campusId: v.campus.join(","), classId: v.class.join(","), sectionId: v.section.join(",") }),
+        { campus: "Pick a campus", class: "Pick a class" },
+    );
     const [cycle, setCycle] = useState<CycleKey>(currentCycleKey());
     const [tab, setTab] = useState<"lines" | "matrix">("lines");
     const [lines, setLines] = useState<StudentAttendanceLine[]>([]);
+    const request = useRef(0);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [search, setSearch] = useState("");
+    const [search, setSearch] = useState(params.get("q") ?? "");
     const [selectedLine, setSelectedLine] = useState<StudentAttendanceLine | null>(null);
     const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
     // Matches the order the backend already returns rows in, so the default view is unchanged.
@@ -268,12 +282,23 @@ export function StudentAttendanceCycleWidget() {
     const [sortAsc, setSortAsc] = useState(true);
 
     const cycleDefault = cycleWindow(cycle);
-    const [customStart, setCustomStart] = useState<string | null>(null);
-    const [customEnd, setCustomEnd] = useState<string | null>(null);
+    const [customStart, setCustomStart] = useState<string | null>(isDate(params.get("from")));
+    const [customEnd, setCustomEnd] = useState<string | null>(isDate(params.get("to")));
     const periodStart = customStart ?? cycleDefault.periodStart;
     const periodEnd = customEnd ?? cycleDefault.periodEnd;
     const label = customStart || customEnd ? `${periodStart} – ${periodEnd}` : cycleDefault.label;
     const isCurrentCycle = cycle.year === currentCycleKey().year && cycle.month === currentCycleKey().month;
+
+    // A cycle other than the current one is kept in the address as its dates.
+    const keepDates = !isCurrentCycle || !!customStart || !!customEnd;
+    useUrlSync({
+        campus: scope.campusId,
+        class: scope.classId,
+        section: scope.sectionId,
+        from: keepDates ? periodStart : null,
+        to: keepDates ? periodEnd : null,
+        q: search.trim(),
+    });
 
     const filteredLines = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -311,24 +336,26 @@ export function StudentAttendanceCycleWidget() {
     // the punch matrix renders a cell per student per day.
     const load = useCallback(async () => {
         if (!scope.campusId || !scope.classId) return;
+        const id = ++request.current;
         setLoading(true);
         setError(null);
         try {
             const matrix = await attendanceService.getStudentAttendanceMatrix({
-                campus_id: Number(scope.campusId),
-                ...(scope.classId ? { class_id: Number(scope.classId) } : {}),
-                ...(scope.sectionId ? { section_id: Number(scope.sectionId) } : {}),
+                campus_id: scope.campusId,
+                class_id: scope.classId,
+                section_id: scope.sectionId || undefined,
                 period_start: periodStart,
                 period_end: periodEnd,
             });
+            if (id !== request.current) return;
             setLines(matrix.lines);
             // Re-point an open modal at the refetched line so its summary
             // counts and day list reflect the save that triggered this reload.
             setSelectedLine((cur) => (cur ? matrix.lines.find((l) => l.student_cc === cur.student_cc) ?? cur : cur));
         } catch {
-            setError("Failed to load student attendance data.");
+            if (id === request.current) setError("Failed to load student attendance data.");
         } finally {
-            setLoading(false);
+            if (id === request.current) setLoading(false);
         }
     }, [scope.campusId, scope.classId, scope.sectionId, periodStart, periodEnd]);
 
@@ -341,7 +368,9 @@ export function StudentAttendanceCycleWidget() {
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <ReportToolbar
+                page="attendance-cycle"
+                period={
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-200">{label}</h2>
                     <div className="flex items-center gap-1">
@@ -381,27 +410,15 @@ export function StudentAttendanceCycleWidget() {
                         />
                     </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search by name, G.R. #, class..."
-                            className="h-9 w-64 pl-8 pr-8 border rounded-xl text-sm bg-white dark:bg-zinc-950 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
-                        />
-                        {search && (
-                            <button
-                                onClick={() => setSearch("")}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
-                                aria-label="Clear search"
-                            >
-                                <X className="h-3.5 w-3.5" />
-                            </button>
-                        )}
-                    </div>
-                    {cycleAccess.can("export") && (
+                }
+                search={<SearchPill label="Search these students" placeholder="Search by name, G.R. #, class..." value={search} onChange={setSearch} />}
+                locked={scopeFilters.locked}
+                filters={[...scopeFilters.filters, fieldFilter("Search", search, () => setSearch(""))]}
+                onClear={() => {
+                    setSearch("");
+                    changeScope({ campusId: lockedCampus ? String(lockedCampus.id) : "", classId: "", sectionId: "" });
+                }}
+                exportSlot={cycleAccess.can("export") && (
                         <ReportExport
                             report="attendance-cycle"
                             name="Attendance by cycle"
@@ -417,16 +434,7 @@ export function StudentAttendanceCycleWidget() {
                             disabledReason={!scope.classId ? "Pick a campus and class first" : lines.length === 0 && "No students to export"}
                             paperNote="The punch matrix has a column per day, so A3 is usually the better fit."
                         />
-                    )}
-                </div>
-            </div>
-
-            <ScopeBlock
-                value={scope}
-                onChange={(next) => { setScope(next); setLines([]); }}
-                lockCampusId={lockedCampus?.id}
-                allowedClassIds={scopedClassIds}
-                requireClass
+                )}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -508,7 +516,7 @@ export function StudentAttendanceCycleWidget() {
 
             {selectedLine && (
                 <StudentLineDetailModal
-                    campusId={selectedLine.campus_id ?? Number(scope.campusId)}
+                    campusId={selectedLine.campus_id ?? parseIds(scope.campusId)[0]}
                     line={selectedLine}
                     initialDate={selectedDate}
                     onClose={() => { setSelectedLine(null); setSelectedDate(undefined); }}

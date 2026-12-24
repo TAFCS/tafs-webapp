@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, type ReadonlyURLSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -41,6 +41,10 @@ import {
 import { ScopeBlock, ScopeValue } from "../../../studentwise-fees/components/ScopeBlock";
 import { SimulateScanModal } from "@/components/attendance/simulate-scan-modal";
 import { ReportExport } from "@/components/reports/report-export";
+import { ReportToolbar } from "@/components/reports/report-toolbar";
+import { useScopeFilters } from "@/components/reports/scope-filters";
+import { DateField } from "@/app/(dashboard)/financial-reports/_components/report-filter-bar";
+import { parseIds, useUrlSync } from "@/features/extracurricular/url-state";
 import { useStudentAttendanceCycleAccess } from "@/hooks/use-student-attendance-cycle-access";
 import { useStudentAttendanceAccess } from "@/hooks/use-student-attendance-access";
 import { useLockedCampusId, useScopedClassIds } from "@/hooks/use-tile-access";
@@ -248,9 +252,37 @@ interface StudentAttendanceBoardProps {
     showHeader?: boolean;
     /** The report shows the register without its marking workflow. */
     readOnly?: boolean;
+    /** The report's filters from the page address. */
+    params?: ReadonlyURLSearchParams;
 }
 
-export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: StudentAttendanceBoardProps) {
+/** The report takes several campuses, classes and sections, comma-joined; marking works on one campus. */
+function DailyReportFilters({ scope, setScope, date, setDate, exportSlot }: {
+    scope: ScopeValue;
+    setScope: (v: ScopeValue) => void;
+    date: string;
+    setDate: (v: string) => void;
+    exportSlot: React.ReactNode;
+}) {
+    const { filters, locked, lockedCampus } = useScopeFilters(
+        { campus: parseIds(scope.campusId), class: parseIds(scope.classId), section: parseIds(scope.sectionId) },
+        (v) => setScope({ campusId: v.campus.join(","), classId: v.class.join(","), sectionId: v.section.join(",") }),
+        { campus: "Pick a campus" },
+    );
+    useUrlSync({ date, campus: scope.campusId, class: scope.classId, section: scope.sectionId });
+    return (
+        <ReportToolbar
+            page="daily-attendance"
+            period={<DateField label="Date" value={date} max={todayIso()} onChange={(v) => v && setDate(v)} />}
+            locked={locked}
+            filters={filters}
+            onClear={() => setScope({ campusId: lockedCampus ? String(lockedCampus.id) : "", classId: "", sectionId: "" })}
+            exportSlot={exportSlot}
+        />
+    );
+}
+
+export function StudentAttendanceBoard({ showHeader = true, readOnly = false, params }: StudentAttendanceBoardProps) {
     const dispatch = useAppDispatch();
     const router = useRouter();
     const { user } = useAuthState();
@@ -268,11 +300,13 @@ export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: 
     const { lockedCampus } = useScopedCampusPicker(allCampuses);
 
     const [scope, setScope] = useState<ScopeValue>({
-        campusId: lockedCampusId ? String(lockedCampusId) : "",
-        classId: "",
-        sectionId: "",
+        campusId: lockedCampusId ? String(lockedCampusId) : parseIds(params?.get("campus") ?? null).join(","),
+        classId: parseIds(params?.get("class") ?? null).join(","),
+        sectionId: parseIds(params?.get("section") ?? null).join(","),
     });
-    const [date, setDate] = useState(todayIso());
+    const urlDate = params?.get("date") ?? "";
+    const [date, setDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(urlDate) && isPastOrToday(urlDate) ? urlDate : todayIso());
+    const severalCampuses = scope.campusId.includes(",");
     const [summary, setSummary] = useState<StudentAttendanceSummary | null>(null);
     const [rows, setRows] = useState<StudentDashboardRow[]>([]);
     const [loading, setLoading] = useState(false);
@@ -319,9 +353,9 @@ export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: 
         try {
             const params = {
                 date,
-                campus_id: Number(scope.campusId),
-                ...(scope.classId ? { class_id: Number(scope.classId) } : {}),
-                ...(scope.sectionId ? { section_id: Number(scope.sectionId) } : {}),
+                campus_id: scope.campusId,
+                class_id: scope.classId || undefined,
+                section_id: scope.sectionId || undefined,
             };
             const [summaryData, dashboardData] = await Promise.all([
                 attendanceService.getStudentSummary(params),
@@ -496,6 +530,24 @@ export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: 
                 </div>
             )}
 
+            {readOnly ? (
+                <DailyReportFilters
+                    scope={scope}
+                    setScope={setScope}
+                    date={date}
+                    setDate={setDate}
+                    exportSlot={canExport && (
+                        <ReportExport
+                            report="attendance-daily"
+                            name="Daily attendance"
+                            path="/v1/attendance/students/dashboard/export"
+                            params={{ date, campus_id: scope.campusId, class_id: scope.classId, section_id: scope.sectionId }}
+                            fileName={`student-attendance-${date}`}
+                            disabledReason={!scope.campusId ? "Pick a campus first" : rows.length === 0 && "No students to export"}
+                        />
+                    )}
+                />
+            ) : (
             <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 shadow-sm space-y-4">
                 <ScopeBlock
                     value={scope}
@@ -516,18 +568,6 @@ export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: 
                         />
                     </div>
 
-                    {readOnly && canExport && (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <ReportExport
-                                report="attendance-daily"
-                                name="Daily attendance"
-                                path="/v1/attendance/students/dashboard/export"
-                                params={{ date, campus_id: scope.campusId, class_id: scope.classId, section_id: scope.sectionId }}
-                                fileName={`student-attendance-${date}`}
-                                disabledReason={!scope.campusId ? "Pick a campus first" : rows.length === 0 && "No students to export"}
-                            />
-                        </div>
-                    )}
                     {!showHeader && canMark && canMarkDate && (
                         <button
                             type="button"
@@ -549,6 +589,7 @@ export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: 
                     )}
                 </div>
             </div>
+            )}
 
             {error && (
                 <div className="flex items-center gap-2 p-4 rounded-xl bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-400 text-sm">
@@ -862,7 +903,7 @@ export function StudentAttendanceBoard({ showHeader = true, readOnly = false }: 
                                                             <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
                                                                 {row.student.full_name}
                                                             </p>
-                                                            <p className="text-xs text-zinc-400">{row.student.gr_number ?? "—"}</p>
+                                                            <p className="text-xs text-zinc-400">{row.student.gr_number ?? "—"}{severalCampuses && row.campus_name ? ` · ${row.campus_name}` : ""}</p>
                                                         </div>
                                                     </div>
                                                 </td>

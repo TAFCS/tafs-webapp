@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { StudentAttendanceCycleWidget } from "../_components/StudentAttendanceCycleWidget";
 
 export default function StudentAttendanceCyclePage() {
@@ -15,7 +16,9 @@ export default function StudentAttendanceCyclePage() {
                     </p>
                 </div>
             </div>
-            <StudentAttendanceCycleWidget />
+            <Suspense>
+                <StudentAttendanceCycleWidget />
+            </Suspense>
         </div>
     );
 }

@@ -55,6 +55,8 @@ export interface NonEnrolledCheckInQuery {
     to: string;
     campus_ids?: number[];
     segment_ids?: number[];
+    class_ids?: number[];
+    section_ids?: number[];
     q?: string;
 }
 
@@ -63,6 +65,8 @@ const toParams = (query: NonEnrolledCheckInQuery) => ({
     to: query.to,
     campus_ids: query.campus_ids?.length ? query.campus_ids.join(",") : undefined,
     segment_ids: query.segment_ids?.length ? query.segment_ids.join(",") : undefined,
+    class_ids: query.class_ids?.length ? query.class_ids.join(",") : undefined,
+    section_ids: query.section_ids?.length ? query.section_ids.join(",") : undefined,
     q: query.q?.trim() || undefined,
 });
 

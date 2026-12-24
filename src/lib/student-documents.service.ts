@@ -164,6 +164,13 @@ export interface VaultActivity {
     section_name: string | null;
 }
 
+export interface ActivityFilters {
+    campus_ids: number[];
+    class_ids: number[];
+    section_ids: number[];
+    actions: VaultActivity["action"][];
+}
+
 export interface UploadInput {
     files: File[];
     type_id: number;
@@ -216,8 +223,12 @@ export const studentDocumentsService = {
             }),
         );
     },
-    async activity(before?: number, limit = 40): Promise<VaultActivity[]> {
-        return unwrap(await api.get("/v1/student-documents/activity", { params: { before, limit } }));
+    async activity(f: ActivityFilters, before?: number, limit = 40): Promise<VaultActivity[]> {
+        return unwrap(
+            await api.get("/v1/student-documents/activity", {
+                params: { campus_ids: csv(f.campus_ids), class_ids: csv(f.class_ids), section_ids: csv(f.section_ids), actions: csv(f.actions), before, limit },
+            }),
+        );
     },
 
     /** A 5-minute signed link. Every call is logged as a view or download. */

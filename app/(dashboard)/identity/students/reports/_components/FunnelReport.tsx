@@ -2,20 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Building2, GraduationCap, Loader2, SlidersHorizontal, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCampuses } from "@/src/store/slices/campusesSlice";
 import { fetchClasses } from "@/src/store/slices/classesSlice";
-import { FilterDropdown } from "@/components/filters/FilterDropdown";
-import { toggleId } from "@/components/filters/filter-params";
+import { choices, ReportToolbar } from "@/components/reports/report-toolbar";
+import { DateField } from "@/app/(dashboard)/financial-reports/_components/report-filter-bar";
 import { useStudentAccess } from "@/hooks/use-student-access";
 import { ReportExport } from "@/components/reports/report-export";
 import { funnelParams, funnelService, type FunnelFilters, type FunnelGrid, type FunnelRow } from "@/lib/student-reports.service";
 import { pktToday, sessionStart } from "./MovementReport";
 
-const caption = "block text-[10px] font-black uppercase tracking-widest text-zinc-400";
-const inputCls =
-    "h-9 px-3 text-[12px] font-bold bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none focus:border-primary";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ids = (v: string | null) => (v ? v.split(",").map(Number).filter((n) => Number.isInteger(n)) : []);
 
@@ -85,46 +82,30 @@ export function FunnelReport() {
     const empty = grid && grid.rows.length === 0;
 
     return (
-        <div className="space-y-5">
-            <div className="flex items-end gap-2 flex-wrap">
-                <SlidersHorizontal className="h-4 w-4 text-zinc-400 shrink-0 mb-3.5" />
-                <label className="space-y-1">
-                    <span className={caption}>Booked from</span>
-                    <input type="date" className={inputCls} value={filters.from} max={filters.to} onChange={(e) => e.target.value && set("from", e.target.value)} />
-                </label>
-                <label className="space-y-1">
-                    <span className={caption}>To</span>
-                    <input type="date" className={inputCls} value={filters.to} min={filters.from} onChange={(e) => e.target.value && set("to", e.target.value)} />
-                </label>
-                <div className="w-[180px]">
-                    <FilterDropdown label="Campus" icon={Building2} value={filters.campus_id} options={campusOptions} placeholder="All Campuses" onToggle={(id) => set("campus_id", toggleId(filters.campus_id, id))} onClear={() => set("campus_id", [])} />
-                </div>
-                <div className="w-[180px]">
-                    <FilterDropdown label="Class" icon={GraduationCap} value={filters.class_id} options={classOptions} placeholder="All Classes" onToggle={(id) => set("class_id", toggleId(filters.class_id, id))} onClear={() => set("class_id", [])} />
-                </div>
-                {hasFilters && (
-                    <button
-                        type="button"
-                        onClick={() => setFilters((f) => ({ ...f, campus_id: [], class_id: [] }))}
-                        className="flex items-center gap-1.5 px-3 h-9 text-[11px] font-bold text-rose-600 bg-rose-50 rounded-xl hover:bg-rose-100"
-                    >
-                        <X className="h-3 w-3" /> Clear filters
-                    </button>
+        <div className="min-w-0 space-y-5">
+            <ReportToolbar
+                page="student-funnel"
+                period={<div className="flex flex-wrap items-end gap-2">
+                    <DateField label="Booked from" value={filters.from} max={filters.to} onChange={(v) => v && set("from", v)} />
+                    <DateField label="To" value={filters.to} min={filters.from} onChange={(v) => v && set("to", v)} />
+                </div>}
+                filters={[
+                    choices("Campus", filters.campus_id, campusOptions, (v) => set("campus_id", v), "All campuses"),
+                    choices("Class", filters.class_id, classOptions, (v) => set("class_id", v), "All classes"),
+                ]}
+                onClear={() => setFilters((f) => ({ ...f, campus_id: [], class_id: [] }))}
+                exportSlot={access.can("export") && (
+                    <ReportExport
+                        report="funnel"
+                        name="Admissions funnel"
+                        path="/v1/student-reports/funnel/export"
+                        params={funnelParams(filters)}
+                        fileName={`admissions-funnel-${filters.from}-to-${filters.to}`}
+                        disabledReason={!grid && "Wait for the report to load"}
+                        paperNote="Fourteen columns: A3 is usually the better fit."
+                    />
                 )}
-                {access.can("export") && (
-                    <div className="ml-auto flex flex-wrap items-center gap-2">
-                        <ReportExport
-                            report="funnel"
-                            name="Admissions funnel"
-                            path="/v1/student-reports/funnel/export"
-                            params={funnelParams(filters)}
-                            fileName={`admissions-funnel-${filters.from}-to-${filters.to}`}
-                            disabledReason={!grid && "Wait for the report to load"}
-                            paperNote="Fourteen columns: A3 is usually the better fit."
-                        />
-                    </div>
-                )}
-            </div>
+            />
 
             {error && <p className="rounded-xl bg-rose-50 text-rose-700 text-sm px-4 py-3">{error}</p>}
             {!grid && loading && (
