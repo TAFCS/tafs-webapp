@@ -184,7 +184,7 @@ export interface StudentSubjectsGrid {
     sections: { id: number; name: string }[];
     teaching_groups: { id: number; campus_id: number; subject_id: number; subject: string; teacher: string | null; label: string | null }[];
     tree: { id: number; min_subjects: number | null; max_subjects: number | null } | null;
-    electives: { id: number; subject_id: number | null; label: string; short_code: string | null; is_compulsory: boolean; option_group_id: number | null; excluded_campus_ids: number[] }[];
+    electives: { id: number; parent_id: number | null; subject_id: number | null; label: string; short_code: string | null; is_compulsory: boolean; option_group_id: number | null; excluded_campus_ids: number[] }[];
     compulsory: { id: number; label: string }[];
     option_groups: { id: number; name: string; pick_count: number }[];
     warnings: { code: string; message: string }[];

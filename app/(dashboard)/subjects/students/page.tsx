@@ -47,7 +47,7 @@ function recount(s: Student, electives: Elective[]): Student {
 const SKIP_WORDS: Record<BulkSkipReason, (n: number) => string> = {
     already_ticked: (n) => `${n} already had it`,
     not_ticked: (n) => `${n} didn't have it`,
-    not_offered: (n) => `${n} not offered it at their campus`,
+    not_offered: (n) => `${n} ineligible for this subject or paper`,
     in_teaching_group: (n) => `${n} left in their teaching group`,
 };
 
@@ -178,6 +178,7 @@ function StudentSubjects() {
     }, []);
 
     /** One cell: shown at once, saved in the background, put back with a toast if the save fails. */
+    const hasPaperOptions = grid?.electives.some(e => e.parent_id != null);
     const saveCell = (s: Student, nodeId: number, tick: boolean, removeFromGroups = false) => {
         const key = `${s.cc}-${nodeId}`;
         const heldBy = s.groups[nodeId];
@@ -197,6 +198,8 @@ function StudentSubjects() {
                     if (r.removed_from_groups.length)
                         toast.success(`${s.full_name}: removed from ${r.removed_from_groups.length === 1 ? "the teaching group" : `${r.removed_from_groups.length} teaching groups`}`);
                 }
+                // Choosing or dropping a subject changes eligibility for its papers.
+                if (hasPaperOptions) await load();
             } catch (err) {
                 patchStudent(s.cc, (x) => set(x, !tick, removeFromGroups ? heldBy : undefined));
                 if ((err as { response?: { status?: number } })?.response?.status === 409) {
@@ -347,6 +350,7 @@ function StudentSubjects() {
                 <h1 className="mt-2 text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Student subjects</h1>
                 <p className="mt-1 max-w-3xl text-sm text-zinc-500">
                     Who takes which elective. Every student takes the class&apos;s compulsory subjects; tick the electives each one takes.
+                    {hasPaperOptions && " Select the subject first to unlock its optional papers. Check the required number of choices under Option groups."}
                     A tick starts it today and an untick ends it today. Enrolling a student in a teaching group ticks its subject here too.
                 </p>
             </div>
@@ -628,12 +632,12 @@ function StudentSubjects() {
                                                     return (
                                                         <td key={e.id} className="px-2 py-2 text-center align-middle">
                                                             {s.not_offered.includes(e.id) ? (
-                                                                <span className="text-xs text-zinc-300" title="Not offered at this student's campus">—</span>
+                                                                <span className="text-xs text-zinc-300" title={e.parent_id != null ? "Requires the subject and an eligible campus" : "Not offered at this student's campus"}>—</span>
                                                             ) : (
                                                                 <input
                                                                     type="checkbox"
                                                                     className="h-4 w-4 accent-indigo-600"
-                                                                    disabled={!canEdit || busy}
+                                                                    disabled={!canEdit || busy || (hasPaperOptions && saving > 0)}
                                                                     checked={ticked}
                                                                     onChange={() => onCell(s, e.id, e.label)}
                                                                     aria-label={`${s.full_name} takes ${e.label}`}
