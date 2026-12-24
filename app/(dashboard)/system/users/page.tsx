@@ -9,6 +9,7 @@ import { DeleteStaffAccountModal } from "@/components/staff/DeleteStaffAccountMo
 import axios from "axios";
 import Link from "next/link";
 import api from "@/lib/api";
+import { EXAMS_TILE, MANAGE_ASSIGNMENTS_KEY } from "@/lib/exam-access";
 import { toast } from "react-hot-toast";
 import { useAppSelector } from "@/store/hooks";
 import { useAccessCatalog } from "@/hooks/use-access-catalog";
@@ -906,7 +907,11 @@ function PeopleAccess() {
             allowTitle={canGive ? "Allow" : "You can only give tiles you hold yourself"}
             allowDisabled={state !== "allowed" && !canGive}
             onAllow={() => setDraftGrants((g) => ({ ...g, [tile.id]: true }))}
-            onDeny={() => setDraftGrants((g) => ({ ...g, [tile.id]: false }))}
+            onDeny={() => {
+              setDraftGrants((g) => ({ ...g, [tile.id]: false }));
+              if (tile.id === EXAMS_TILE && draftActionGrants[MANAGE_ASSIGNMENTS_KEY])
+                setDraftActionGrants(g => ({ ...g, [MANAGE_ASSIGNMENTS_KEY]: false }));
+            }}
           />
         </div>
 
@@ -920,7 +925,9 @@ function PeopleAccess() {
             {actions.map((action) => {
               const aState = actionState(tile, action);
               const key = `${tile.id}#${action.id}`;
-              const canGiveAction = peopleAccess.canGiveAction(tile.id, action.id);
+              const delegation = key === MANAGE_ASSIGNMENTS_KEY;
+              const needsView = delegation && (state !== "allowed" || draftActionGrants[EXAMS_TILE + "#view"] === false);
+              const canGiveAction = !needsView && peopleAccess.canGiveAction(tile.id, action.id);
               return (
                 <li key={key} className="flex items-center gap-2 py-1">
                   <div className="min-w-0 flex-1">
@@ -929,16 +936,20 @@ function PeopleAccess() {
                       {action.default && <span className="ml-2 rounded-md bg-fill px-1.5 py-px text-[11px] font-medium text-ink-3">Default</span>}
                     </p>
                     {action.description && (
-                      <p className="text-[11px] text-ink-3 sm:truncate">{action.description}</p>
+                      <p className={cx("text-[11px] text-ink-3", !delegation && "sm:truncate")}>{action.description}</p>
                     )}
                   </div>
                   <AllowDeny
                     small
                     state={aState}
-                    allowTitle={canGiveAction ? "Allow" : "You can only give sub-permissions you hold yourself"}
+                    allowTitle={canGiveAction ? "Allow" : needsView ? "Allow Exams and View exam runs first" :
+                      delegation ? "Only Super Admin can delegate assignments" : "You can only give sub-permissions you hold yourself"}
                     allowDisabled={aState !== "allowed" && !canGiveAction}
                     onAllow={() => setDraftActionGrants((g) => ({ ...g, [key]: true }))}
-                    onDeny={() => setDraftActionGrants((g) => ({ ...g, [key]: false }))}
+                    onDeny={() => setDraftActionGrants(g => ({
+                      ...g, [key]: false,
+                      ...(key === EXAMS_TILE + "#view" && g[MANAGE_ASSIGNMENTS_KEY] && { [MANAGE_ASSIGNMENTS_KEY]: false }),
+                    }))}
                   />
                 </li>
               );

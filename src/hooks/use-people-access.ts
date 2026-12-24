@@ -1,5 +1,6 @@
 "use client";
 
+import { MANAGE_ASSIGNMENTS_KEY } from "@/lib/exam-access";
 import { useMemo } from "react";
 import { useAppSelector } from "@/store/hooks";
 import { ALL_ACTIONS_WILDCARD, useTileAccess } from "./use-tile-access";
@@ -38,8 +39,8 @@ export function usePeopleAccess() {
             /** You can only give a sub-permission you hold yourself. */
             canGiveAction: (tileId: string, actionId: string) =>
                 isSuperAdmin ||
-                heldActions.has(`${tileId}#${actionId}`) ||
-                heldActions.has(`${tileId}#${ALL_ACTIONS_WILDCARD}`),
+                (`${tileId}#${actionId}` !== MANAGE_ASSIGNMENTS_KEY &&
+                    (heldActions.has(`${tileId}#${actionId}`) || heldActions.has(`${tileId}#${ALL_ACTIONS_WILDCARD}`))),
         };
     }, [tile, user]);
 }
