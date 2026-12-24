@@ -363,7 +363,10 @@ function PeopleAccess() {
     setIsLoading(true);
     try {
       const { data } = await api.get("/v1/users");
-      setUsers(data.data || []);
+      const list: StaffUser[] = data.data || [];
+      setUsers(list);
+      // An open panel compares against what is saved now, not what it opened with.
+      setSelectedUser((open) => list.find((u) => u.id === open?.id) ?? open);
       setLoadFailed(false);
     } catch {
       toast.error("Failed to load people");
