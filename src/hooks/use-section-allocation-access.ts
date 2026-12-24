@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useAppSelector } from "@/store/hooks";
 import { useTileAccess } from "./use-tile-access";
 
 export const STUDENT_SECTION_ALLOCATION_TILE = "student.section_allocation";
@@ -36,4 +37,16 @@ export function useSectionAllocationAccess() {
             staleSession,
         };
     }, [a, b]);
+}
+
+/** Whether this person may move students between sections (move one, or balance a class). */
+export function useCanMoveBetweenSections(): boolean {
+    const user = useAppSelector((s) => s.auth.user);
+    const access = useSectionAllocationAccess();
+    return (
+        (!!user?.permissions?.includes("students.directory.edit") ||
+            user?.role === "SUPER_ADMIN" ||
+            user?.role === "CAMPUS_ADMIN") &&
+        access.can("move")
+    );
 }

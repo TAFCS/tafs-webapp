@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { campusesService, Campus, SectionInfo } from "@/lib/campuses.service";
+import { useCanMoveBetweenSections } from "@/hooks/use-section-allocation-access";
+import { BalanceSectionsModal } from "../allocation-rules/BalanceSectionsModal";
 
 export default function CampusSectionSetupPage() {
     const [campuses, setCampuses] = useState<Campus[]>([]);
@@ -41,6 +43,27 @@ export default function CampusSectionSetupPage() {
     const [currentDeleteIndex, setCurrentDeleteIndex] = useState<number | null>(null);
     const [deleteError, setDeleteError] = useState<string | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+
+    // TAFSD-845: a section added beside sections that already have students
+    // opens the balancing preview, so the new one doesn't stay empty unnoticed.
+    const canMoveStudents = useCanMoveBetweenSections();
+    const [addedSections, setAddedSections] = useState(false);
+    const [balancing, setBalancing] = useState(false);
+
+    /** Reloads after a save has finished, then offers to balance if it added a section. */
+    const finishSave = async (added: boolean) => {
+        const updatedCampuses = await campusesService.list();
+        setCampuses(updatedCampuses);
+        setAddedSections(false);
+        const open = openSections(updatedCampuses);
+        if (added && canMoveStudents && open.length > 1 && open.some((s) => (s.enrolled_count ?? 0) > 0)) {
+            setBalancing(true);
+        }
+    };
+    const openSections = (from: Campus[]) =>
+        (from.find((c) => c.id === Number(selectedCampusId))
+            ?.offered_classes?.find((oc) => oc.id === Number(selectedClassId))
+            ?.sections ?? []).filter((s) => s.is_active !== false);
 
     const loadData = async () => {
         setIsLoading(true);
@@ -162,6 +185,7 @@ export default function CampusSectionSetupPage() {
             // 2. If there are deletes, queue them up for confirmation sequence
             if (newlyUnchecked.length > 0) {
                 const toDeleteSections = sections.filter(sec => newlyUnchecked.includes(sec.id));
+                setAddedSections(newlyChecked.length > 0);
                 setDeletesQueue(toDeleteSections);
                 setCurrentDeleteIndex(0);
                 setDeleteError(null);
@@ -169,8 +193,7 @@ export default function CampusSectionSetupPage() {
             } else {
                 setSuccessMessage("Changes saved successfully.");
                 toast.success("Changes saved successfully!");
-                const updatedCampuses = await campusesService.list();
-                setCampuses(updatedCampuses);
+                await finishSave(newlyChecked.length > 0);
                 setIsSaving(false);
             }
         } catch (err: any) {
@@ -199,8 +222,7 @@ export default function CampusSectionSetupPage() {
                 setCurrentDeleteIndex(null);
                 setSuccessMessage("All changes saved successfully.");
                 toast.success("All changes saved successfully!");
-                const updatedCampuses = await campusesService.list();
-                setCampuses(updatedCampuses);
+                await finishSave(addedSections);
             }
         } catch (err: any) {
             console.error("Error removing section:", err);
@@ -216,9 +238,8 @@ export default function CampusSectionSetupPage() {
         setCurrentDeleteIndex(null);
         setDeleteError(null);
         
-        // Reload data to revert state
-        const updatedCampuses = await campusesService.list();
-        setCampuses(updatedCampuses);
+        // Reload data to revert state. A section added in the same save stays added.
+        await finishSave(addedSections);
     };
 
     const selectedCampus = campuses.find(c => c.id === Number(selectedCampusId));
@@ -418,6 +439,17 @@ export default function CampusSectionSetupPage() {
                     )}
                 </div>
             </div>
+
+            {balancing && selectedCampus && selectedClass && (
+                <BalanceSectionsModal
+                    campusId={selectedCampus.id}
+                    classId={selectedClass.id}
+                    title={`${selectedCampus.campus_name} · ${selectedClass.description}`}
+                    sections={openSections(campuses)}
+                    onClose={() => setBalancing(false)}
+                    onApplied={async () => setCampuses(await campusesService.list())}
+                />
+            )}
 
             {/* Custom Section deletion dialog */}
             {currentDeleteIndex !== null && selectedCampus && selectedClass && deletesQueue[currentDeleteIndex] && (

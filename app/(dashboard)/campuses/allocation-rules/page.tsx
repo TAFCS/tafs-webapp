@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppSelector } from "@/store/hooks";
-import { useSectionAllocationAccess } from "@/hooks/use-section-allocation-access";
+import { useCanMoveBetweenSections, useSectionAllocationAccess } from "@/hooks/use-section-allocation-access";
 import {
     Campus,
     OfferedSection,
@@ -130,9 +130,7 @@ export default function SectionAllocationRulesPage() {
     const canViewStudents = !!user?.permissions?.includes("students.directory.view")
         || user?.role === "SUPER_ADMIN"
         || user?.role === "CAMPUS_ADMIN";
-    const canMoveStudents = (!!user?.permissions?.includes("students.directory.edit")
-        || user?.role === "SUPER_ADMIN"
-        || user?.role === "CAMPUS_ADMIN") && access.can("move");
+    const canMoveStudents = useCanMoveBetweenSections();
 
     const [campuses, setCampuses] = useState<Campus[]>([]);
     const [campusIds, setCampusIds] = useState<number[]>([]);
