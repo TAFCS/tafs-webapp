@@ -17,7 +17,7 @@ const card = "rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-8
 export default function ExamsPage() {
     const [overview, setOverview] = useState<ExamOverview | null>(null);
     const [loading, setLoading] = useState(true);
-    const { can, canViewSubjects } = useExamsAccess();
+    const { can, canViewSubjects, canManageAssignments } = useExamsAccess();
     const canManage = can("runs.manage");
 
     const load = useCallback(async (y?: string) => {
@@ -48,7 +48,12 @@ export default function ExamsPage() {
                     <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Exams</h1>
                     <p className="mt-1 max-w-2xl text-sm text-zinc-500">Pick a class to see its exams, or start a new one.</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    {canManageAssignments && (
+                        <Link href="/exams/assignments" className="rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white">
+                            Assign staff
+                        </Link>
+                    )}
                     {canManage && (
                         <Link
                             href={`/exams/import${overview ? `?year=${overview.academic_year}` : ""}`}

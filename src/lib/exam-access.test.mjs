@@ -74,3 +74,14 @@ test("Opening an import directly requires run setup across the whole class", () 
     assert.equal(examAccess(viewer("view"), false).canOpen("/exams/import"), false);
     assert.equal(examAccess(null, false).canOpen("/exams"), false);
 });
+
+test("Different subjects in one run can open either assigned role without a fallback on stale links", () => {
+    const both = examAccess(assigned(viewer("view", "marks.check"), [7], [7]), false);
+    assert.equal(both.entryRole(7, null), "maker");
+    assert.equal(both.entryRole(7, "maker"), "maker");
+    assert.equal(both.entryRole(7, "checker"), "checker");
+    assert.equal(both.entryRole(7, "admin"), null);
+    assert.equal(both.entryRole(8, "maker"), null);
+    assert.equal(examAccess(assigned(viewer("view"), [7], [7]), false).entryRole(7, "checker"), null);
+    assert.equal(examAccess({ role: "SUPER_ADMIN" }, false).entryRole(7, "maker"), null);
+});

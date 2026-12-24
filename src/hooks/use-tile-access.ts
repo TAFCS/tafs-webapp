@@ -1,5 +1,6 @@
 "use client";
 
+import { MANAGE_ASSIGNMENTS_KEY } from "@/lib/exam-access";
 import { useMemo } from "react";
 import { useAppSelector } from "@/store/hooks";
 import {
@@ -41,7 +42,8 @@ export function useTileAccess(tileId: string) {
 
         const holdsWholeTile = held.has(actionKey(tileId, ALL_ACTIONS_WILDCARD));
         const can = (actionId: string) =>
-            isSuperAdmin || holdsWholeTile || held.has(actionKey(tileId, actionId));
+            isSuperAdmin || held.has(actionKey(tileId, actionId)) ||
+            (holdsWholeTile && actionKey(tileId, actionId) !== MANAGE_ASSIGNMENTS_KEY);
 
         return {
             can,

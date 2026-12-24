@@ -8,13 +8,15 @@ import { choices, ReportToolbar } from "@/components/reports/report-toolbar";
 import { parseIds, parseList, useDebounced, useUrlSync } from "@/features/extracurricular/url-state";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import { examErrMsg, examRunsService, type AcademicRun } from "@/lib/exam-runs.service";
+import { entryLinks } from "@/lib/subject-staff";
+import { SubjectStaffButton } from "./SubjectStaffButton";
 import { ExamStaffButton } from "./ExamStaffButton";
 
 type Props = { mode: "marking" | "results" };
 const assignments = [
     { id: "mine", label: "Assigned to me" },
-    { id: "open", label: "No checker" },
-    { id: "other", label: "Another checker" },
+    { id: "open", label: "No default checker" },
+    { id: "other", label: "Other default checker" },
 ];
 
 export function ExamWorklist(props: Props) {
@@ -72,7 +74,7 @@ function RunList({ mode }: Props) {
             (r.name + " " + r.className).toLowerCase().includes(query.trim().toLowerCase()) &&
             (!classes.length || classes.includes(r.classId)) &&
             (!years.length || years.includes(r.year)) &&
-            (!admin || !assigned.length || assigned.includes(r.is_checker || r.is_maker ? "mine" : r.checker ? "other" : "open")),
+            (!admin || !assigned.length || assigned.includes(r.is_checker || r.is_maker ? "mine" : r.checker || r.checkerCount ? "other" : "open")),
     );
     return (
         <div className="space-y-5">
@@ -86,11 +88,12 @@ function RunList({ mode }: Props) {
                           ? "Assign staff or open Review marks to inspect both entries, manage checker visibility and correct final marks."
                           : "Choose an assigned exam. Use Backfill to enter missing marks."
                 }
-                actions={
+                actions={<>
+                    {!results && access.canManageAssignments && <SubjectStaffButton onSaved={refresh} />}
                     <Link href="/exams" className={buttonCls()}>
                         All exams
                     </Link>
-                }
+                </>}
             />
             {error ? (
                 <p role="alert">
@@ -148,7 +151,7 @@ function RunList({ mode }: Props) {
                                 <div key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
                                     <div className="min-w-0 flex-1 basis-56 space-y-1">
                                         <p className="text-xs font-medium text-ink-3">
-                                            {!results && (r.is_maker || r.is_checker) && <span className="mr-2 font-semibold text-ink">{r.is_maker ? "Maker" : "Checker"}</span>}
+                                            {!results && (r.is_maker || r.is_checker) && <span className="mr-2 font-semibold text-ink">{r.is_maker && r.is_checker ? "Maker and checker" : r.is_maker ? "Maker" : "Checker"}</span>}
                                             {r.className} · {r.year} · {r.status === "PUBLISHED" ? "Published" : "Draft"}
                                         </p>
                                         <Link
@@ -163,15 +166,16 @@ function RunList({ mode }: Props) {
                                             {(["maker", "checker"] as const).map((role) => (
                                                 <div key={role} className="min-w-0">
                                                     <dt className="text-xs font-medium text-ink-3">
-                                                        {role === "maker" ? "Maker" : "Checker"}
+                                                        {role === "maker" ? "Default maker" : "Default checker"}
                                                     </dt>
                                                     <dd
                                                         className={
                                                             "break-words " +
-                                                            (r[role] ? "text-ink" : role === "checker" ? "text-warn" : "text-ink-3")
+                                                            (r[role] || (role === "maker" ? r.makerCount : r.checkerCount) ? "text-ink" : role === "checker" ? "text-warn" : "text-ink-3")
                                                         }
                                                     >
-                                                        {r[role]?.full_name || r[role]?.username || "Unassigned"}
+                                                        {r[role]?.full_name || r[role]?.username ||
+                                                            ((role === "maker" ? r.makerCount : r.checkerCount) ? "Team of " + (role === "maker" ? r.makerCount : r.checkerCount) : "Unassigned")}
                                                     </dd>
                                                 </div>
                                             ))}
@@ -179,17 +183,15 @@ function RunList({ mode }: Props) {
                                     )}
                                     <div className="flex flex-wrap gap-2">
                                         {admin && <Link className={buttonCls()} href={`/exams/runs/${r.id}/marks?admin=1`}>Review marks</Link>}
-                                        {admin && <ExamStaffButton id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
-                                        {!results && access.entryRole(r.id) && (r.is_maker || r.is_checker) && (
-                                            <Link className={buttonCls("primary")} href={`/exams/runs/${r.id}/marks`}>
-                                                {r.is_maker ? "Maker entry" : "Enter marks"}
-                                            </Link>
-                                        )}
-                                        {!results && access.entryRole(r.id) && (r.is_maker || r.is_checker) && (
-                                            <Link className={buttonCls()} href={`/exams/runs/${r.id}/marks?backfill=1`}>
-                                                Backfill
-                                            </Link>
-                                        )}
+                                        {!results && access.canManageAssignments && <ExamStaffButton id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
+                                        {!results && entryLinks(r).map(({ path, label, role }) => access.entryRole(r.id, role) && (
+                                            <div key={role} className="flex flex-wrap gap-2">
+                                                <Link className={buttonCls("primary")} href={path}>{label}</Link>
+                                                <Link className={buttonCls()} href={path + "&backfill=1"}>
+                                                    {r.is_maker && r.is_checker ? label + " · Backfill" : "Backfill"}
+                                                </Link>
+                                            </div>
+                                        ))}
                                         {results && (
                                             <Link className={buttonCls()} href={`/exams/runs/${r.id}/results`}>
                                                 View results

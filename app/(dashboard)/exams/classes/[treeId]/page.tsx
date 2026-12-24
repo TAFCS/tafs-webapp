@@ -56,7 +56,7 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
         }
     };
 
-    const showMarks = access.isSuperAdmin || data?.runs.some(r => access.entryRole(r.id));
+    const showMarks = access.canManageAssignments || data?.runs.some(r => access.entryRole(r.id));
     return (
         <div className="space-y-6 p-6">
             <div className="flex flex-wrap items-end justify-between gap-4">

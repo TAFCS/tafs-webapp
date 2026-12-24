@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { SUPPORT_TICKETS_VIEW_PERMISSION, canViewSupportTickets } from "@/features/support-tickets/supportTicketAccess";
 import type { LucideIcon } from "lucide-react";
-import { EXAMS_TILE, SUBJECTS_TILE, examAccess, holdsAction } from "./exam-access";
+import { EXAMS_TILE, MANAGE_ASSIGNMENTS, SUBJECTS_TILE, examAccess, holdsAction } from "./exam-access";
 import { studentReportTabs } from "./student-report-tabs";
 import type { StaffUser } from "@/store/slices/authSlice";
 
@@ -246,6 +246,7 @@ const bulkPhotos: NavItem = {
 const shortcutOwners: Record<string, { tile: string; action: string }> = {
     "academics.student_subjects": { tile: SUBJECTS_TILE, action: "view" },
     "academics.teacher_subjects": { tile: SUBJECTS_TILE, action: "view" },
+    "academics.assignments": { tile: EXAMS_TILE, action: MANAGE_ASSIGNMENTS },
     "academics.marks": { tile: EXAMS_TILE, action: "marks.check" },
     "academics.results": { tile: EXAMS_TILE, action: "results.view" },
     "student.bulk_photos": { tile: "student.directory", action: "photos.bulk" },
@@ -258,7 +259,8 @@ const academics: NavModule = {
     permissions: ["academic.subjects.view", "academic.exams.view", "hr.timetable.view", "hr.timetable.manage"],
     items: [
         { id: EXAMS_TILE, group: "Assessment", name: "Exams", description: "Class exams, papers and timetables", href: "/exams", icon: NotebookPen, permission: "academic.exams.view" },
-        { id: "academics.marks", group: "Assessment", name: "Marks", description: "Exam assignments and marks entry", href: "/exams/marks", icon: ClipboardPen },
+        { id: "academics.assignments", group: "Assessment", name: "Assign staff", description: "Manage makers and checkers for classes in scope", href: "/exams/assignments", icon: UserCog },
+        { id: "academics.marks", group: "Assessment", name: "Marks", description: "Enter or check marks for your assigned exams", href: "/exams/marks", icon: ClipboardPen },
         { id: "academics.results", group: "Assessment", name: "Results", description: "Final marks by student and paper", href: "/exams/results", icon: BookOpenCheck },
         { id: SUBJECTS_TILE, group: "Subjects and teaching", name: "Subjects", description: "Catalogue and class subject trees", href: "/subjects", icon: ListTree, permission: "academic.subjects.view" },
         { id: "academics.student_subjects", group: "Subjects and teaching", name: "Student Subjects", description: "Electives and enrolment by student", href: "/subjects/students", icon: Users },
@@ -532,11 +534,12 @@ export function mergeNavModules(catalog: AccessCatalog | null | undefined): NavM
 }
 
 export function isTileVisible(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments" | "scope"> | null | undefined,
     item: NavItem,
     tileIdSet?: Set<string>,
 ): boolean {
     if (!user) return false;
+    if (item.id === "academics.assignments") return examAccess(user, false).canManageAssignments;
     if (item.id === "academics.marks") return examAccess(user, false).canOpen("/exams/marks");
     const owner = item.id && shortcutOwners[item.id];
     if (owner) return holdsAction(user, owner.tile, "view") && holdsAction(user, owner.tile, owner.action);
@@ -571,7 +574,7 @@ export function isTileVisible(
 }
 
 export function visibleModulesForUser(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments" | "scope"> | null | undefined,
     modules: NavModule[] = NAV_MODULES,
 ): NavModule[] {
     if (!user) return [];
@@ -611,7 +614,7 @@ export function tileIdsForPath(pathname: string, modules: NavModule[]): string[]
  * the menu; this stops the page opening when its URL is typed directly.
  */
 export function canOpenPath(
-    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments"> | null | undefined,
+    user: Pick<StaffUser, "role" | "permissions" | "effectiveTileIds" | "effectiveActions" | "examAssignments" | "scope"> | null | undefined,
     pathname: string,
     modules: NavModule[],
 ): boolean {

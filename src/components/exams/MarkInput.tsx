@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { inputCls } from "@/components/ui";
 import { markInputPattern, validMark } from "@/lib/checker-marks";
 
@@ -13,15 +13,17 @@ export function MarkInput({ value, label, max, disabled, required, onChange }: {
     required: boolean;
     onChange: (value: string) => void;
 }) {
+    const hintId = useId();
     const [rejected, setRejected] = useState(false);
     const absent = value === "AB";
     const bad = (required || !!value) && !validMark(value, max);
     return (
         <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-                <input className={inputCls + " max-w-24 tabular-nums"} aria-label={`Mark for ${label}`}
+                <input className={inputCls + " max-w-24 tabular-nums max-sm:min-h-11 max-sm:text-base"} aria-label={`Mark for ${label}`}
                     inputMode="decimal" autoComplete="off" disabled={disabled || absent}
-                    value={absent ? "" : value} aria-invalid={bad} placeholder={absent ? "—" : "0–" + max}
+                    value={absent ? "" : value} aria-invalid={bad} placeholder={absent ? "—" : "Blank"}
+                    aria-describedby={rejected || bad ? hintId : undefined}
                     onBlur={() => setRejected(false)}
                     onChange={event => {
                         const next = event.target.value;
@@ -29,14 +31,14 @@ export function MarkInput({ value, label, max, disabled, required, onChange }: {
                         setRejected(!allowed);
                         if (allowed) onChange(next);
                     }} />
-                <label className="inline-flex items-center gap-1.5 text-xs font-medium">
-                    <input type="checkbox" aria-label={`Absent for ${label}`} checked={absent} disabled={disabled}
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium max-sm:min-h-11">
+                    <input type="checkbox" className="size-4" aria-label={`Absent for ${label}`} checked={absent} disabled={disabled}
                         onChange={event => { setRejected(false); onChange(event.target.checked ? "AB" : ""); }} />
                     Absent
                 </label>
             </div>
-            {rejected && <p className="text-xs text-warn" role="alert">Use numbers with up to two decimal places.</p>}
-            {bad && !rejected && <p className="text-xs text-warn" role="alert">Enter 0 to {max} or select Absent.</p>}
+            {rejected && <p id={hintId} className="text-xs text-warn" role="alert">Use numbers with up to two decimal places.</p>}
+            {bad && !rejected && <p id={hintId} className="text-xs text-warn" role="alert">Enter 0 to {max} or select Absent.</p>}
         </div>
     );
 }

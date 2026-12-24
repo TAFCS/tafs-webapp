@@ -37,6 +37,8 @@ export type AcademicRun = {
     className: string;
     is_maker: boolean;
     is_checker: boolean;
+    makerCount?: number;
+    checkerCount?: number;
     maker?: { full_name: string; username: string } | null;
     checker?: { full_name: string; username: string } | null;
 };
@@ -47,7 +49,7 @@ export type FinalMarks = {
     rows: { cc: number; name: string; campus: string; section: string; paperId: number; paper: string; max: number; mark: string }[];
 };
 
-export type StaffAssignment = { makerId: string | null; checkerId: string | null; revision: number };
+export type StaffAssignment = { makerIds?: string[]; checkerIds?: string[]; makerId: string | null; checkerId: string | null; revision: number };
 export type StaffChoices = {
     assignment: StaffAssignment;
     options: { id: string; name: string; username: string; canMake: boolean; canGrantMaker: boolean; canCheck: boolean; canGrant?: boolean }[];
@@ -203,7 +205,7 @@ export const examRunsService = {
     worklist: (mode: "marking" | "results") => data<AcademicRun[]>(api.get("/v1/exam-runs/" + mode)),
     results: (id: number, q: string) => data<FinalMarks>(api.get(`/v1/exam-runs/${id}/results`, { params: { q: q || undefined } })),
     staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
-    setStaff: (id: number, assignment: StaffAssignment & { grantCheckerAccess?: boolean; grantMakerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
+    setStaff: (id: number, assignment: Pick<StaffAssignment, "revision" | "makerIds" | "checkerIds"> & { grantCheckerAccess?: boolean; grantMakerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
     marks: (id: number, role: EntryRole, node?: number) => data<Roster>(api.get(sheetPath(id, role), { params: { node } })),
     setReveal: (id: number, enabled: boolean) =>
         data<{ enabled: boolean }>(api.put(`/v1/exam-runs/${id}/reveal-setting`, { enabled })),

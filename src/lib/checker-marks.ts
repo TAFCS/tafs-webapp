@@ -75,6 +75,48 @@ export function validMark(value: unknown, max: number) {
         (/^\d{1,5}(?:\.\d{1,2})?$/.test(value) && Number(value) <= max));
 }
 
+// Scope this to the selected section or paper. Only the active role's mark is
+// available here. Maker progress on the checker sheet uses flags alone.
+export function entryProgress(students: MarkRow[], edits: Record<number, string>, {
+    role, hasMaker, max, backfill,
+}: { role: EntryRole; hasMaker: boolean; max: number; backfill: boolean }) {
+    const maker = role === "maker";
+    const paired = role === "checker" && hasMaker;
+    const rows = backfill ? missingMarks(students) : students;
+    const open = rows.filter(r => !r.finalized && !r.pending);
+    const entries = open.map(r => ({ ...r, previous: r.mark, mark: edits[r.cc] ?? r.mark }));
+    const changes = entries.filter(r => r.mark !== r.previous);
+    const filled = entries.filter(r => r.mark !== "");
+    const invalid = entries.some(r => (r.mark || r.previous) && !validMark(r.mark, max));
+    const zeros = filled.filter(r => validMark(r.mark, max) && Number(r.mark) === 0).length;
+    const blank = open.length - filled.length;
+    const saved = open.filter(r => r.revision > 0).length;
+    const makerSaved = open.filter(r => r.makerEntered).length;
+    const submitted = open.filter(r => r.submitted).length;
+    const waiting = paired && submitted < open.length;
+    const allSubmitted = maker && submitted === open.length && !changes.length;
+    const canSubmit = role !== "admin" && !backfill && open.length > 0 && !invalid &&
+        !blank && !waiting && !allSubmitted;
+
+    function nextStep() {
+        if (!open.length) return "";
+        if (invalid) return "Correct the highlighted entries before continuing.";
+        if (backfill) return "Save missing marks as a draft, then choose Show all marks to review.";
+        if (allSubmitted) return "Submitted for checking. If you edit a mark, submit again before comparison.";
+        if (waiting) {
+            const own = blank ? "Complete your checker entries. " : "";
+            return own + "To unlock comparison, the maker must submit every open mark in this selection. " +
+                (changes.length ? "You can save your draft now. " : "") + "Refresh progress after submission.";
+        }
+        if (blank) return "Enter a mark or select Absent for each blank row. You can save a partial draft.";
+        if (maker && changes.some(r => r.submitted)) return "You edited a submitted mark. Choose Review and submit again so the checker can compare the correction.";
+        if (maker) return "Choose Review and submit to unlock comparison. Saving a draft alone keeps it locked.";
+        return paired ? "Choose Review and compare. Matches become final and you can resolve any differences."
+            : "Choose Review and finalize to lock the checker marks.";
+    }
+    return { rows, open, changes, filled, invalid, zeros, blank, saved, makerSaved, submitted, paired, canSubmit, next: nextStep() };
+}
+
 const columns = ["C.C. #", "G.R. #", "Student", "Campus", "Section", "Mark", "Revision"];
 // Templates downloaded before the G.R. # column was added must still upload.
 const oldColumns = ["CC", "Student", "Campus", "Section", "Mark", "Revision"];
@@ -86,8 +128,8 @@ export async function workbook(id: number, roster: Roster, rows: MarkRow[]) {
     const sheet = book.addWorksheet("Marks", { views: [{ state: "frozen", ySplit: 4 }] });
     const paper = roster.paper!;
     [14, 16, 38, 24, 18, 16, 14].forEach((width, i) => { sheet.getColumn(i + 1).width = width; });
-    const title = [`${roster.role === "maker" ? "Maker draft · " : ""}${roster.name} · ${roster.className} · ${roster.year} · ${paper.name}`,
-        `Enter 0 to ${paper.max} or AB for absent. Leave blank to skip. Edit only the Mark column.`, key(id, paper, roster.role)];
+    const title = [`${roster.role === "maker" ? "Maker draft · " : "Checker draft · "}${roster.name} · ${roster.className} · ${roster.year} · ${paper.name}`,
+        `Edit Mark only (0 to ${paper.max} or AB for absent). Blank skips the row. Zero is a score.`, key(id, paper, roster.role)];
     title.forEach((line, i) => {
         sheet.mergeCells(i + 1, 1, i + 1, columns.length);
         const cell = sheet.getCell(i + 1, 1);
