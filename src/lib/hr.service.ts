@@ -455,6 +455,20 @@ export interface PolicySet {
   hr_policy_rules?: PolicyRule[];
 }
 
+/** Wording changed in the preview, for one send. */
+export type ChangedNotice = { notice_title?: string; notice_body?: string };
+
+export interface CalendarNoticePreview {
+  /** The wording with its {variables}, and a sample student's values for them. */
+  title: string;
+  body: string;
+  vars: Record<string, string>;
+  disabled: boolean;
+  can_edit: boolean;
+  students: number;
+  already_told: number;
+}
+
 export interface CalendarNotificationReport {
   attempted: number;
   notified: number;
@@ -1868,6 +1882,19 @@ export const hrService = {
     const { data } = await api.post<ApiEnvelope<BulkCalendarCreateResult>>('/v1/hr/calendar/bulk', payload);
     return data.data;
   },
+  /** TAFSD-854: the message a student save would send to families; null when it sends none. */
+  async previewCalendarNotice(payload: {
+    campus_ids: number[];
+    class_ids?: number[];
+    section_ids?: number[];
+    date: string;
+    end_date?: string;
+    day_type: string;
+    description?: string;
+  }): Promise<CalendarNoticePreview | null> {
+    const { data } = await api.post<ApiEnvelope<CalendarNoticePreview | null>>('/v1/hr/calendar/notice-preview', payload);
+    return data.data;
+  },
   /** TAFSD-761: empty class_ids = whole campus; empty section_ids = whole class. */
   async createScopedCalendarDays(payload: {
     campus_ids: number[];
@@ -1878,7 +1905,7 @@ export const hrService = {
     end_date?: string;
     day_type: "HOLIDAY" | "WORKDAY";
     description?: string;
-  }): Promise<ScopedCalendarCreateResult> {
+  } & ChangedNotice): Promise<ScopedCalendarCreateResult> {
     const { data } = await api.post<ApiEnvelope<ScopedCalendarCreateResult>>('/v1/hr/calendar/bulk-scoped', payload);
     return data.data;
   },
@@ -1894,7 +1921,7 @@ export const hrService = {
     );
     return data.data;
   },
-  async updateCalendarDay(id: number, payload: Partial<CalendarDay>): Promise<CalendarDay> {
+  async updateCalendarDay(id: number, payload: Partial<CalendarDay> & ChangedNotice): Promise<CalendarDay> {
     const { data } = await api.patch<ApiEnvelope<CalendarDay>>(`/v1/hr/calendar/${id}`, payload);
     return data.data;
   },

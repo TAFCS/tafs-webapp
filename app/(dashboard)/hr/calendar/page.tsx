@@ -16,13 +16,14 @@ import {
   Pencil,
   RefreshCw,
 } from "lucide-react";
-import { hrService, CalendarDay, CalendarNotificationHistoryItem, Department, EmployeePickerRow, formatStaffCategory } from "@/lib/hr.service";
+import { hrService, CalendarDay, CalendarNoticePreview, ChangedNotice, CalendarNotificationHistoryItem, Department, EmployeePickerRow, formatStaffCategory } from "@/lib/hr.service";
 import { campusesService, Campus } from "@/lib/campuses.service";
 import { useAuthState } from "@/context/AuthContext";
 import { useAppSelector } from "@/store/hooks";
 import type { CampusClass } from "@/store/slices/campusesSlice";
 import { useAcademicCalendarAccess } from "@/hooks/use-academic-calendar-access";
 import { todayPk } from "@/lib/report-url-params";
+import { NoticePreviewStep } from "./_components/notice-preview-step";
 import { holidayRangeDays, holidayRangeLabel, holidayRangeProblem } from "@/lib/holiday-range";
 import { ChipMultiSelect, type ChipOption } from "@/components/inputs/ChipMultiSelect";
 
@@ -84,6 +85,12 @@ function applyCalendarSaveFeedback(
       notifFailed ? opts.notification_warning : null,
     ),
   );
+}
+
+function saveErrorMessage(err: unknown): string {
+  const e = err as { message?: string; response?: { data?: { message?: string | string[] } } };
+  const message = e.response?.data?.message;
+  return (Array.isArray(message) ? message.join(", ") : message) || e.message || "Failed to save calendar entry.";
 }
 
 function isWeekendDate(dateStr: string): boolean {
@@ -154,6 +161,7 @@ export default function CalendarPage() {
   const [pickClassIds, setPickClassIds] = useState<number[]>([]);
   const [pickSectionIds, setPickSectionIds] = useState<number[]>([]);
   const [syncAllCampuses, setSyncAllCampuses] = useState(false);
+  const [noticePreview, setNoticePreview] = useState<CalendarNoticePreview | null>(null);
   const [notificationHistory, setNotificationHistory] = useState<CalendarNotificationHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
@@ -360,6 +368,48 @@ export default function CalendarPage() {
       return;
     }
 
+    // TAFSD-854: families are told as soon as a student day is saved, so show the message first.
+    if (isStudentTab) {
+      setSaving(true);
+      setError(null);
+      try {
+        const preview = await hrService.previewCalendarNotice(
+          editingDay
+            ? {
+                campus_ids: [selectedCampusId!],
+                class_ids: formData.class_id ? [parseInt(formData.class_id, 10)] : [],
+                section_ids: formData.section_id ? [parseInt(formData.section_id, 10)] : [],
+                date: formData.date,
+                day_type: formData.day_type,
+                description: formData.description.trim() || undefined,
+              }
+            : scopedPayload(),
+        );
+        if (preview && !preview.disabled && preview.students > (editingDay ? preview.already_told : 0)) {
+          setNoticePreview(preview);
+          setSaving(false);
+          return;
+        }
+      } catch (err) {
+        setError(saveErrorMessage(err));
+        setSaving(false);
+        return;
+      }
+    }
+    await saveEntry({});
+  };
+
+  const scopedPayload = () => ({
+    campus_ids: pickCampusIds,
+    class_ids: pickClassIds,
+    section_ids: pickSectionIds,
+    date: formData.date,
+    ...(usesDateRange && formData.end_date !== formData.date ? { end_date: formData.end_date } : {}),
+    day_type: formData.day_type,
+    description: formData.description.trim() || undefined,
+  });
+
+  const saveEntry = async (notice: ChangedNotice) => {
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -383,18 +433,10 @@ export default function CalendarPage() {
                 employee_id: formData.employee_id ? parseInt(formData.employee_id, 10) : undefined,
               }),
         };
-        const updated = await hrService.updateCalendarDay(editingDay.id, payload);
+        const updated = await hrService.updateCalendarDay(editingDay.id, { ...payload, ...notice });
         applyCalendarSaveFeedback(setSuccess, setWarning, "Calendar entry updated. Attendance synced for that date.", updated);
       } else if (usesScopedPick) {
-        const result = await hrService.createScopedCalendarDays({
-          campus_ids: pickCampusIds,
-          class_ids: pickClassIds,
-          section_ids: pickSectionIds,
-          date: formData.date,
-          ...(usesDateRange && formData.end_date !== formData.date ? { end_date: formData.end_date } : {}),
-          day_type: formData.day_type,
-          description: formData.description.trim() || undefined,
-        });
+        const result = await hrService.createScopedCalendarDays({ ...scopedPayload(), ...notice });
         const isRange = usesDateRange && holidayRangeDays(formData.date, formData.end_date) > 1;
         const what = modalMode === "weekend-open" ? "Weekend opened" : "Holiday added";
         applyCalendarSaveFeedback(
@@ -471,17 +513,14 @@ export default function CalendarPage() {
           created,
         );
       }
+      setNoticePreview(null);
       setShowModal(false);
       if (selectedCampusId !== null) {
         fetchCalendar(selectedCampusId, activeTab);
         if (activeTab === "STUDENT") fetchNotificationHistory(selectedCampusId);
       }
-    } catch (err: any) {
-      const backendMsg = err.response?.data?.message;
-      const msg = Array.isArray(backendMsg)
-        ? backendMsg.join(", ")
-        : backendMsg || err.message || "Failed to save calendar entry.";
-      setError(msg);
+    } catch (err) {
+      setError(saveErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -1301,6 +1340,17 @@ export default function CalendarPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {noticePreview && (
+        <NoticePreviewStep
+          preview={noticePreview}
+          editing={editingDay !== null}
+          saving={saving}
+          error={error}
+          onBack={() => setNoticePreview(null)}
+          onConfirm={saveEntry}
+        />
       )}
     </div>
   );

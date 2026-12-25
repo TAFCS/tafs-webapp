@@ -1,36 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { AlertTriangle, BellRing, Loader2, Pencil, X } from "lucide-react";
+import { AlertTriangle, BellRing, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
-import api from "@/lib/api";
-
-export type LastNotified = { sent_at: string; sent_by_name: string | null; count: number };
-
-type Preview = {
-  cc: number;
-  student_name: string | null;
-  as_of_date: string;
-  title: string;
-  body: string;
-  disabled: boolean;
-  previous: { sent_at: string; sent_by_name: string | null; arrears_outstanding: number }[];
-};
-
-function errorMessage(err: unknown, fallback: string): string {
-  const message = (err as { response?: { data?: { message?: string | string[] } } }).response?.data?.message;
-  return Array.isArray(message) ? message.join(" ") : message || fallback;
-}
+import { Button, Modal } from "@/components/ui";
+import { NoticeEditor } from "@/components/notice-editor";
+import { changedNotice, noticeProblem, type NoticeText } from "@/lib/app-notice";
+import { errorMessage, loadDefaulterNotice, sendDefaulterNotice, type DefaulterNotice, type LastNotified } from "./defaulter-notice";
 
 function formatWhen(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 /**
- * TAFSD-384: shows the exact notice "Notify through app" will post to this
- * student's family (filled from the Notification Templates copy and the
- * report's own figures), then sends it.
+ * TAFSD-384: shows the notice "Notify through app" will post to this student's
+ * family (the Notification Templates copy with the report's own figures), lets
+ * the words be changed for this send (TAFSD-854), then sends it.
  */
 export function NotifyDefaulterDialog({
   cc,
@@ -45,25 +30,30 @@ export function NotifyDefaulterDialog({
   onClose: () => void;
   onSent: (last: LastNotified) => void;
 }) {
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<DefaulterNotice | null>(null);
+  const [text, setText] = useState<NoticeText | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .get(`/v1/financial-reports/defaulters/${cc}/notice-preview`, { params: { as_of_date: asOfDate } })
-      .then(({ data }) => { if (!cancelled) setPreview(data.data); })
+    loadDefaulterNotice(cc, asOfDate)
+      .then((data) => {
+        if (cancelled) return;
+        setPreview(data);
+        setText(data.template);
+      })
       .catch((err) => { if (!cancelled) setLoadError(errorMessage(err, "Could not load the notice preview.")); });
     return () => { cancelled = true; };
   }, [cc, asOfDate]);
 
   const send = async () => {
+    if (!preview || !text) return;
     setSending(true);
     try {
-      const { data } = await api.post(`/v1/financial-reports/defaulters/${cc}/notify`, { as_of_date: asOfDate });
+      const sent = await sendDefaulterNotice(cc, asOfDate, changedNotice(text, preview.template));
       toast.success(`Notice sent to ${studentName}'s family.`);
-      onSent({ sent_at: data.data.sent_at, sent_by_name: data.data.sent_by_name, count: (preview?.previous.length ?? 0) + 1 });
+      onSent({ ...sent, count: preview.previous.length + 1 });
     } catch (err) {
       toast.error(errorMessage(err, "Failed to send the notice."));
       setSending(false);
@@ -71,96 +61,61 @@ export function NotifyDefaulterDialog({
   };
 
   const alreadySent = (preview?.previous.length ?? 0) > 0;
+  const close = () => { if (!sending) onClose(); };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brand-ink" onClick={() => !sending && onClose()}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="notify-title"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-canvas border border-line rounded-xl w-full max-w-lg shadow-window overflow-hidden"
-      >
-        <div className="p-6 border-b border-line flex items-start gap-3">
-          <div className="p-2 rounded-xl bg-brand/10">
-            <BellRing className="h-5 w-5 text-brand" />
-          </div>
-          <div className="flex-1">
-            <h3 id="notify-title" className="text-lg font-semibold text-ink">Notify {studentName}&apos;s family</h3>
-            <p className="text-xs text-ink-3 mt-0.5">
-              Posts this notice on their notice board in the parent app, with a push notification. Figures as of {asOfDate}.
-            </p>
-          </div>
-          <button onClick={onClose} disabled={sending} aria-label="Close" className="text-ink-3 hover:text-ink-2">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-4">
-          {loadError ? (
-            <p className="text-sm text-bad flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> {loadError}
-            </p>
-          ) : !preview ? (
-            <div className="py-10 flex items-center justify-center text-sm text-ink-3">
-              <Loader2 className="h-4 w-4 animate-spin mr-2" /> Preparing the notice…
-            </div>
-          ) : (
-            <>
-              <div className="rounded-xl border border-line bg-sunken p-4">
-                <p className="text-xs font-medium text-ink-3 mb-2">What the family will see</p>
-                <p className="text-sm font-semibold text-ink">{preview.title}</p>
-                <p className="text-sm text-ink-2 mt-1 whitespace-pre-line">{preview.body}</p>
-              </div>
-              <Link
-                href="/admin/notification-templates"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
-              >
-                <Pencil className="h-3 w-3" /> Change this wording on Notification Templates (Fee Defaulter Notice)
-              </Link>
-
-              {preview.disabled && (
-                <p className="text-sm text-warn bg-warn-tint rounded-xl p-3">
-                  Fee defaulter notices are switched off on Notification Templates. Turn them on there to send.
-                </p>
-              )}
-
-              {alreadySent && (
-                <div className="text-sm text-warn bg-warn-tint rounded-xl p-3 space-y-1">
-                  <p className="font-semibold flex items-center gap-1.5">
-                    <AlertTriangle className="h-4 w-4" /> Already notified {preview.previous.length === 5 ? "5+" : preview.previous.length} time(s)
-                  </p>
-                  {preview.previous.slice(0, 3).map((p) => (
-                    <p key={p.sent_at} className="text-xs">
-                      {formatWhen(p.sent_at)}{p.sent_by_name ? ` by ${p.sent_by_name}` : ""} · {`Rs. ${Math.round(p.arrears_outstanding).toLocaleString()}`} owed then
-                    </p>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="p-6 bg-sunken border-t border-line flex justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={sending}
-            className="px-5 h-9 rounded-xl text-ink-2 font-semibold hover:bg-fill text-sm"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
+    <Modal
+      title={`Notify ${studentName}'s family`}
+      subtitle={`Posts this notice on their notice board in the parent app, with a push notification. Figures as of ${asOfDate}.`}
+      icon={BellRing}
+      onClose={close}
+      closeOnBackdrop={false}
+      footer={
+        <>
+          <Button onClick={close} disabled={sending}>Cancel</Button>
+          <Button
+            variant="primary"
             onClick={send}
-            disabled={sending || !preview || preview.disabled}
-            className="px-6 h-9 bg-brand hover:bg-brand/90 text-white font-semibold rounded-xl text-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={sending || !preview || !text || preview.disabled || noticeProblem(text, preview.vars) !== null}
           >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}
             {alreadySent ? "Send again" : "Send notice"}
-          </button>
+          </Button>
+        </>
+      }
+    >
+      {loadError ? (
+        <p className="flex items-start gap-2 text-sm text-bad">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {loadError}
+        </p>
+      ) : !preview || !text ? (
+        <div className="flex items-center justify-center py-10 text-sm text-ink-3">
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparing the notice…
         </div>
-      </div>
-    </div>
+      ) : (
+        <div className="space-y-4">
+          <NoticeEditor text={text} saved={preview.template} vars={preview.vars} canEdit={preview.can_edit} onChange={setText} disabled={sending} />
+
+          {preview.disabled && (
+            <p className="rounded-xl bg-warn-tint p-3 text-sm text-warn">
+              Fee defaulter notices are switched off on Notification Templates. Turn them on there to send.
+            </p>
+          )}
+
+          {alreadySent && (
+            <div className="space-y-1 rounded-xl bg-warn-tint p-3 text-sm text-warn">
+              <p className="flex items-center gap-1.5 font-semibold">
+                <AlertTriangle className="h-4 w-4" /> Already notified {preview.previous.length === 5 ? "5+" : preview.previous.length} time(s)
+              </p>
+              {preview.previous.slice(0, 3).map((p) => (
+                <p key={p.sent_at} className="text-xs">
+                  {formatWhen(p.sent_at)}{p.sent_by_name ? ` by ${p.sent_by_name}` : ""} · {`Rs. ${Math.round(p.arrears_outstanding).toLocaleString()}`} owed then
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 }

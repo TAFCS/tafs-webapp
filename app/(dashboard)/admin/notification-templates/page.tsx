@@ -114,6 +114,9 @@ const TEMPLATE_GROUPS: TemplateGroup[] = [
     templates: [
       { key: "notif_holiday_title", label: "Holiday", audience: "Parent", field: "title", defaultValue: "School Closed", variables: [] },
       { key: "notif_holiday_body", label: "Holiday", audience: "Parent", field: "body", defaultValue: "{student_name} — TAFS is closed on {date} for {description}.", variables: ["student_name", "date", "description"] },
+      // TAFSD-854: one alert for a holiday over several days. Defaults mirror calendar-notification.service.ts.
+      { key: "notif_holiday_range_title", label: "Holiday (Several Days)", audience: "Parent", field: "title", defaultValue: "School Closed", variables: ["student_name", "from_date", "to_date", "description"] },
+      { key: "notif_holiday_range_body", label: "Holiday (Several Days)", audience: "Parent", field: "body", defaultValue: "{student_name} — TAFS is closed from {from_date} to {to_date} for {description}.", variables: ["student_name", "from_date", "to_date", "description"] },
       { key: "notif_day_off_title", label: "Scheduled Day Off", audience: "Parent", field: "title", defaultValue: "Scheduled Day Off", variables: [] },
       { key: "notif_day_off_body", label: "Scheduled Day Off", audience: "Parent", field: "body", defaultValue: "{student_name} — TAFS is closed on {date} (weekend).", variables: ["student_name", "date"] },
       { key: "notif_school_open_title", label: "School Open", audience: "Parent", field: "title", defaultValue: "School Open", variables: [] },

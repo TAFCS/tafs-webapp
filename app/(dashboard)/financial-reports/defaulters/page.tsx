@@ -26,7 +26,8 @@ import {
 import { MonthStrip, StripLegend, type StripCell } from "./_components/month-strip";
 import { SeverityBar, type SeverityDistributionRow } from "./_components/severity-bar";
 import { MonthsBackField, tooWideForA4 } from "./_components/months-back-field";
-import { NotifyDefaulterDialog, type LastNotified } from "./_components/notify-defaulter-dialog";
+import { NotifyDefaulterDialog } from "./_components/notify-defaulter-dialog";
+import type { LastNotified } from "./_components/defaulter-notice";
 import { DefaulterAsOfPanel, DefaulterComparePanel, formatDay } from "./_components/defaulter-history-panel";
 import { SnapshotPicker, resolveSnapshotId, snapshotsOn } from "./_components/snapshot-picker";
 import { defaulterHistoryService, type SnapshotCatalog } from "@/lib/defaulter-history.service";
