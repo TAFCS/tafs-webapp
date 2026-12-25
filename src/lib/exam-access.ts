@@ -37,7 +37,9 @@ export function examAccess(user: Viewer | null | undefined, partialClass: boolea
         if (assignments.maker.includes(id)) return "maker";
         return can("marks.check") && assignments.checker.includes(id) ? "checker" : isSuperAdmin ? "admin" : null;
     };
+    const hasMarkingWork = isSuperAdmin || !!assignments?.maker.length || (can("marks.check") && !!assignments?.checker.length);
     return {
+        hasMarkingWork,
         can,
         canManageAssignments,
         entryRole,
@@ -51,7 +53,7 @@ export function examAccess(user: Viewer | null | undefined, partialClass: boolea
             if (route === "/exams/import") return can("runs.manage");
             if (route.endsWith("/results")) return can("results.view");
             if (route === "/exams/marks") {
-                return isSuperAdmin || !!assignments?.maker.length || (can("marks.check") && !!assignments?.checker.length);
+                return canManageAssignments || hasMarkingWork;
             }
             if (route.endsWith("/marks")) {
                 const match = /^\/exams\/runs\/(\d+)\/marks$/.exec(route);

@@ -50,8 +50,8 @@ export default function ExamsPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {canManageAssignments && (
-                        <Link href="/exams/assignments" className="rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white">
-                            Assign staff
+                        <Link href="/exams/marks" className="rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white">
+                            Marks
                         </Link>
                     )}
                     {canManage && (

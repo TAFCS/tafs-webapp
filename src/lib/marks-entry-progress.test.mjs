@@ -12,19 +12,19 @@ const row = (cc, mark, overrides = {}) => ({
 const zeros = Array.from({ length: 6 }, (_, i) => row(i + 1, "0"));
 const decimals = zeros.map(r => ({ ...r, mark: "27.25" }));
 
-test("private maker drafts cannot be approved from earlier checker entries", () => {
+test("earlier checker entries alone cannot become approvals", () => {
     const made = entryProgress(zeros, {}, maker);
     assert.equal(made.makerSaved, 6);
     assert.equal(made.submitted, 0);
     assert.equal(made.blank, 0);
     assert.equal(made.zeros, 6);
-    assert.equal(made.canSubmit, true);
-    assert.match(made.next, /Review and submit/);
+    assert.equal(made.canSubmit, false);
+    assert.match(made.next, /save/i);
     const checked = entryProgress(decimals, {}, checker);
     assert.equal(checked.saved, 6);
     assert.equal(checked.zeros, 0);
     assert.equal(checked.canSubmit, false);
-    assert.match(checked.next, /maker.*submit.*Refresh progress/);
+    assert.match(checked.next, /Approve/);
     assert.deepEqual(checked.filled, []);
     assert.equal(checked.rows[0].previousCheckerMark, "27.25");
     assert.equal(checked.rows[0].mark, "");
@@ -42,7 +42,7 @@ test("submitted values prefill review, preserve old work and support a single co
     assert.deepEqual(ready.filled.map(r => r.mark), ["18", "0", "AB"]);
     assert.equal(ready.rows[0].previousCheckerMark, "15");
     assert.equal(ready.changes.length, 0);
-    assert.match(ready.next, /Review and approve/);
+    assert.match(ready.next, /Approve/);
     const corrected = entryProgress(submission, { 1: "19" }, checker);
     assert.equal(corrected.canSubmit, true);
     assert.equal(corrected.changes.length, 1);
@@ -54,18 +54,18 @@ test("submitted values prefill review, preserve old work and support a single co
     assert.equal(entryProgress(submission, { 3: "51" }, checker).canSubmit, false);
 });
 
-test("approval requires a complete versioned submission in the selection", () => {
+test("approval skips blanks and malformed revisions while allowing ready rows", () => {
     for (const missing of [{ submitted: false }, { makerRevision: undefined }, { makerRevision: 0 },
         { submittedMark: undefined }, { submittedMark: "" }, { submittedMark: "-1" }]) {
         const split = [...submission, { ...submission[0], cc: 6, ...missing }];
-        assert.equal(entryProgress(split, { 6: "0" }, checker).canSubmit, false);
+        assert.deepEqual(entryProgress(split, { 6: "0" }, checker).filled.map(r => r.cc), [1, 2, 3]);
         assert.equal(entryProgress(split, {}, checker).rows[3].mark, "");
         assert.equal(entryProgress(split.slice(0, 3), {}, checker).canSubmit, true);
     }
     assert.equal(entryProgress([], {}, checker).canSubmit, false);
 });
 
-test("submitted drafts require a change to resubmit and cannot be cleared or invalid", () => {
+test("makers edit saved values without a separate submission and cannot clear them", () => {
     const submitted = zeros.map(r => ({ ...r, submitted: true }));
     assert.equal(entryProgress(submitted, {}, maker).canSubmit, false);
     for (const value of ["", "51", "0.", "0.000"]) {
@@ -75,8 +75,8 @@ test("submitted drafts require a change to resubmit and cannot be cleared or inv
         assert.equal(state.zeros, 5);
     }
     const state = entryProgress(submitted, { 3: "19.75" }, maker);
-    assert.equal(state.canSubmit, true);
-    assert.match(state.next, /submit again/);
+    assert.equal(state.canSubmit, false);
+    assert.match(state.next, /save/i);
     assert.equal(state.changes[0].previous, "0");
     assert.equal(state.changes[0].revision, 1);
     assert.equal(submitted[2].mark, "0");
@@ -127,12 +127,12 @@ test("legacy marks are visible without becoming submissions and conflicts requir
     assert.equal(state.carried, 1);
     assert.equal(state.submitted, 0);
     assert.equal(state.unresolved, 1);
-    assert.deepEqual(rows.map(markStatus), ["Prefilled", "Needs review", "Draft"]);
+    assert.deepEqual(rows.map(markStatus), ["Prefilled", "Needs review", "Awaiting approval"]);
     assert.deepEqual(missingMarks(rows), []);
     for (const mark of ["0", "19", "18.75", "AB"]) {
         const resolved = entryProgress(rows, { 2: mark }, maker);
         assert.equal(resolved.unresolved, 0);
-        assert.equal(resolved.canSubmit, true);
+        assert.equal(resolved.changes.length, 1);
         assert.equal(resolved.filled[1].mark, mark);
         assert.equal(resolved.filled[1].sourceRevision, 1);
     }
@@ -163,7 +163,31 @@ test("one current status and a combined history keep approved corrections and at
     assert.deepEqual(markHistory(current).map(m => [m.label, m.actor, m.mark]), [
         ["Admin correction", "Admin", "19"], ["Checker approval", "Checker", "18"], ["Maker submission", "Maker", "0"],
     ]);
-    assert.equal(markStatus(row(1, "0", { submitted: true })), "Submitted");
+    assert.equal(markStatus(row(1, "0", { submitted: true })), "Awaiting approval");
     assert.equal(markStatus(row(2, "", { pending: true, submitted: true })), "Needs review");
     assert.equal(markStatus(row(3, "")), "Missing");
+});
+
+test("live review accepts saved zero and AB without a complete sheet, keeping conflicts and finals separate", () => {
+    const rows = [
+        row(1, "", { savedMark: "0", makerRevision: 1 }),
+        row(2, "", { savedMark: "AB", makerRevision: 3 }),
+        row(3, "", { makerRevision: 0 }),
+        row(4, "13", { conflict: true, savedMark: "0", makerRevision: 1 }),
+        row(5, "20", { finalized: true, overridden: true }),
+    ];
+    const progress = entryProgress(rows, {}, checker);
+    assert.equal(progress.canSubmit, true);
+    assert.deepEqual(progress.filled.map(r => r.mark), ["0", "AB"]);
+    assert.deepEqual(entryProgress(rows, { 5: "15" }, maker).changes, []);
+});
+
+test("a checker override keeps its own actor and reason in the combined history", async () => {
+    const { markHistory } = await import("./checker-marks.ts");
+    const history = markHistory(row(1, "19", { history: [
+        { mark: "19", revision: 2, actor: "Checker", recordedAt: "2026-12-25", checkerOverride: true, reason: "Retotalled" },
+    ] }));
+    assert.equal(history[0].label, "Checker override");
+    assert.equal(history[0].reason, "Retotalled");
+    assert.equal(history[0].actor, "Checker");
 });

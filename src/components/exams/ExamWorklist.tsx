@@ -10,7 +10,8 @@ import { useExamsAccess } from "@/hooks/use-exams-access";
 import { examErrMsg, examRunsService, type AcademicRun } from "@/lib/exam-runs.service";
 import { entryLinks } from "@/lib/subject-staff";
 import { SubjectStaffButton } from "./SubjectStaffButton";
-import { ExamStaffButton } from "./ExamStaffButton";
+import { AssignmentList } from "./AssignmentList";
+import { ExamStaffButton, SubjectTeams } from "./ExamStaffButton";
 
 type Props = { mode: "marking" | "results" };
 const assignments = [
@@ -27,7 +28,15 @@ export function ExamWorklist(props: Props) {
     );
 }
 
-function RunList({ mode }: Props) {
+function RunList(props: Props) {
+    const access = useExamsAccess();
+    const params = useSearchParams();
+    if (props.mode === "marking" && access.canManageAssignments && !access.isSuperAdmin &&
+        (!access.hasMarkingWork || params.get("staff") === "manage")) return <AssignmentList />;
+    return <Worklist {...props} />;
+}
+
+function Worklist({ mode }: Props) {
     const access = useExamsAccess();
     const results = mode === "results";
     const admin = access.isSuperAdmin && !results;
@@ -43,6 +52,7 @@ function RunList({ mode }: Props) {
               )
             : [],
     );
+    const [expanded, setExpanded] = useState<number>();
     const [runs, setRuns] = useState<AcademicRun[]>();
     const [error, setError] = useState("");
     const [reload, setReload] = useState(0);
@@ -85,11 +95,13 @@ function RunList({ mode }: Props) {
                     results
                         ? "Choose an exam to see finalized marks by student and paper."
                         : admin
-                          ? "Assign staff or open Review marks to inspect submissions, approvals and final corrections."
-                          : "Choose an exam to enter marks or review submissions. Use Backfill for missing entries."
+                          ? "Choose an exam to review marks or manage teams by subject and campus."
+                          : "Choose an exam to enter or check marks."
                 }
                 actions={<>
-                    {!results && access.canManageAssignments && <SubjectStaffButton onSaved={refresh} />}
+                    {admin && <SubjectStaffButton onSaved={refresh} />}
+                    {!results && !admin && access.canManageAssignments &&
+                        <Link href="/exams/marks?staff=manage" className={buttonCls()}>Manage staff</Link>}
                     <Link href="/exams" className={buttonCls()}>
                         All exams
                     </Link>
@@ -148,7 +160,7 @@ function RunList({ mode }: Props) {
                     ) : (
                         <Panel className="divide-y divide-line">
                             {visible.map((r) => (
-                                <div key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+                                <div key={r.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-brand-tint/30">
                                     <div className="min-w-0 flex-1 basis-56 space-y-1">
                                         <p className="text-xs font-medium text-ink-3">
                                             {!results && (r.is_maker || r.is_checker) && <span className="mr-2 font-semibold text-ink">{r.is_maker && r.is_checker ? "Maker and checker" : r.is_maker ? "Maker" : "Checker"}</span>}
@@ -160,6 +172,11 @@ function RunList({ mode }: Props) {
                                         >
                                             {r.name}
                                         </Link>
+                                        {admin && <button type="button" className="text-xs font-semibold text-brand hover:underline"
+                                            aria-expanded={expanded === r.id} onClick={() => setExpanded(expanded === r.id ? undefined : r.id)}>
+                                            {expanded === r.id ? "Hide subjects" : "View subjects"}
+                                            {!!r.subjectExceptions && ` · ${r.subjectExceptions} custom`}
+                                        </button>}
                                     </div>
                                     {admin && (
                                         <dl className="grid min-w-0 flex-1 basis-64 grid-cols-2 gap-3 text-sm">
@@ -182,7 +199,7 @@ function RunList({ mode }: Props) {
                                         </dl>
                                     )}
                                     <div className="flex flex-wrap gap-2">
-                                        {admin && <Link className={buttonCls()} href={`/exams/runs/${r.id}/marks?admin=1`}>Review marks</Link>}
+                                        {admin && <Link className={buttonCls("primary")} href={`/exams/runs/${r.id}/marks?admin=1`}>Review marks</Link>}
                                         {!results && access.canManageAssignments && <ExamStaffButton id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
                                         {!results && entryLinks(r).map(({ path, label, role }) => access.entryRole(r.id, role) && (
                                             <div key={role} className="flex flex-wrap gap-2">
@@ -198,6 +215,7 @@ function RunList({ mode }: Props) {
                                             </Link>
                                         )}
                                     </div>
+                                    {admin && expanded === r.id && <SubjectTeams id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
                                 </div>
                             ))}
                         </Panel>
