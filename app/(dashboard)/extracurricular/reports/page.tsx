@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Loader2, TriangleAlert } from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
 import toast from "react-hot-toast";
 import Link from "next/link";
 import { PageHeader, SearchPill, buttonCls } from "@/components/ui";
@@ -11,6 +11,8 @@ import { ReportNav } from "@/components/reports/report-nav";
 import { ReportToolbar, choices, fieldFilter } from "@/components/reports/report-toolbar";
 import { DateRange } from "../../financial-reports/_components/report-filter-bar";
 import { TotalTile } from "../../financial-reports/_components/total-tile";
+import { ReportNote, ReportTable, ReportTiles, TH } from "../../financial-reports/_components/report-layout";
+import { ReportPager } from "../../financial-reports/_components/report-pager";
 import { campusesService, type Campus, type CampusClassInfo, type SectionInfo } from "@/lib/campuses.service";
 import { ecFeesService } from "@/lib/ec-fees.service";
 import {
@@ -173,10 +175,11 @@ function EcReportsInner() {
 
     const campusOptions = userScope.filterOptions("campuses", campuses, (c) => c.id).map((c) => ({ id: c.id, label: c.campus_name }));
     const meta = tab === "outstanding" ? outstanding?.meta : tab === "payments" ? payments?.meta : undefined;
+    const pager = meta && <ReportPager page={page} pageSize={PAGE_SIZE} pagination={meta} onPageChange={setPage} />;
     const typing = search.trim() !== q.trim();
 
     return (
-        <div className="space-y-6 pb-12">
+        <div className="min-w-0 space-y-5">
             <PageHeader
                 eyebrow="Finance / Extracurricular fees"
                 title="EC financial reports"
@@ -235,12 +238,13 @@ function EcReportsInner() {
             ) : tab === "summary" && summary ? (
                 <SummaryTab report={summary} loading={loading} />
             ) : tab === "outstanding" && outstanding ? (
-                <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 max-w-xl">
+                <div className="space-y-5">
+                    <ReportTiles>
                         <TotalTile label="Open (valid vouchers)" value={ecRs(outstanding.summary.open_balance)} sub={`${outstanding.summary.open_count} voucher(s)`} accent />
                         <TotalTile label="Lapsed (expired)" value={ecRs(outstanding.summary.lapsed_balance)} sub={`${outstanding.summary.lapsed_count} voucher(s)`} />
-                    </div>
-                    <ReportTable
+                    </ReportTiles>
+                    <EcTable
+                        pager={pager}
                         loading={loading}
                         empty={typing || loading ? "Searching…" : filtersActive ? "No voucher matches these filters." : "Nothing is outstanding."}
                         head={["Voucher", "Student", "Class", "Valid till", "State", "Total (Rs)", "Received (Rs)", "Balance (Rs)"]}
@@ -263,13 +267,14 @@ function EcReportsInner() {
                     />
                 </div>
             ) : tab === "payments" && payments ? (
-                <div className="space-y-4">
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <div className="space-y-5">
+                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                         <TotalTile label="Received" value={ecRs(payments.summary.amount)} sub={`${payments.summary.count} payment(s)`} accent />
                         <Breakdown title="By method" rows={payments.summary.by_method.map((m) => ({ label: formatPaymentMethod(m.payment_method), amount: m.amount }))} />
                         <Breakdown title="By head" rows={payments.summary.by_head.map((h) => ({ label: h.name, amount: h.amount }))} />
                     </div>
-                    <ReportTable
+                    <EcTable
+                        pager={pager}
                         loading={loading}
                         empty={typing || loading ? "Searching…" : filtersActive ? "No payment matches these filters." : "No payment recorded yet."}
                         head={["Paid on", "Student", "Voucher", "Method", "Reference", "Recorded by", "Amount (Rs)"]}
@@ -295,22 +300,6 @@ function EcReportsInner() {
                 </div>
             ) : null}
 
-            {meta && meta.pages > 1 && (
-                <div className="flex items-center justify-between text-sm">
-                    <span className="text-ink-3">
-                        Page {meta.page} of {meta.pages} · {meta.total.toLocaleString()} rows
-                    </span>
-                    <div className="flex gap-1">
-                        <button type="button" className={buttonCls()} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                            <ChevronLeft className="h-4 w-4" /> Previous
-                        </button>
-                        <button type="button" className={buttonCls()} disabled={page >= meta.pages} onClick={() => setPage((p) => p + 1)}>
-                            Next <ChevronRight className="h-4 w-4" />
-                        </button>
-                    </div>
-                </div>
-            )}
-
             <EcVoucherDrawer voucherId={openId} onClose={() => setOpenId(null)} onOpenVoucher={setOpenId} canDownload={false} />
         </div>
     );
@@ -320,21 +309,21 @@ function SummaryTab({ report, loading }: { report: EcSummaryReport; loading: boo
     const t = report.totals;
     const unbalanced = !t.balanced || report.rows.some((r) => !r.balanced);
     return (
-        <div className={`space-y-4 ${loading ? "opacity-60" : ""}`}>
+        <div className={`space-y-5 ${loading ? "opacity-60" : ""}`}>
             {unbalanced && (
-                <div className="rounded-xl border border-warn bg-warn-tint px-4 py-3 text-sm text-warn flex items-center gap-2">
-                    <TriangleAlert className="h-4 w-4" /> These figures don&apos;t add up. Please report it: charged should equal received + waived + not issued + outstanding + lapsed.
-                </div>
+                <ReportNote tone="warn" icon={TriangleAlert}>
+                    These figures don&apos;t add up. Please report it: charged should equal received + waived + not issued + outstanding + lapsed.
+                </ReportNote>
             )}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ReportTiles>
                 <TotalTile label="Charged" value={ecRs(t.charged)} />
                 <TotalTile label="Received" value={ecRs(t.received)} accent />
                 <TotalTile label="Waived" value={ecRs(t.waived)} />
                 <TotalTile label="Not yet issued" value={ecRs(t.not_issued)} />
                 <TotalTile label="Outstanding" value={ecRs(t.outstanding)} sub="on valid vouchers" />
                 <TotalTile label="Lapsed" value={ecRs(t.lapsed)} sub="expired, not reissued" />
-            </div>
-            <ReportTable
+            </ReportTiles>
+            <EcTable
                 loading={false}
                 empty="No extracurricular charges match these filters."
                 head={["Head", "Students", "Charged (Rs)", "Received (Rs)", "Waived (Rs)", "Not issued (Rs)", "Outstanding (Rs)", "Lapsed (Rs)"]}
@@ -393,41 +382,33 @@ function Breakdown({ title, rows }: { title: string; rows: { label: string; amou
     );
 }
 
-function ReportTable({ head, rows, numeric, empty, loading }: { head: string[]; rows: React.ReactNode[][]; numeric: number[]; empty: string; loading: boolean }) {
+function EcTable({ head, rows, numeric, empty, loading, pager }: { head: string[]; rows: React.ReactNode[][]; numeric: number[]; empty: string; loading: boolean; pager?: React.ReactNode }) {
     return (
-        <div className={`rounded-xl border border-line bg-canvas overflow-hidden ${loading ? "opacity-60" : ""}`}>
-            <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                    <thead>
-                        <tr className="text-left text-xs text-ink-3 bg-sunken border-b border-line">
+        <div className={loading ? "opacity-60" : undefined}>
+            <ReportTable loading={false} empty={rows.length === 0 && empty} pager={pager}>
+                <table className="w-full text-[13px] tabular-nums">
+                    <thead className="bg-sunken border-b border-line">
+                        <tr>
                             {head.map((h, i) => (
-                                <th key={h} className={`py-2.5 px-4 font-medium ${numeric.includes(i) ? "text-right" : ""}`}>
+                                <th key={h} className={`${TH} ${numeric.includes(i) ? "text-right" : "text-left"}`}>
                                     {h}
                                 </th>
                             ))}
                         </tr>
                     </thead>
                     <tbody>
-                        {rows.length === 0 ? (
-                            <tr>
-                                <td colSpan={head.length} className="py-12 text-center text-ink-3">
-                                    {empty}
-                                </td>
+                        {rows.map((r, i) => (
+                            <tr key={i} className="border-t border-line first:border-0">
+                                {r.map((c, j) => (
+                                    <td key={j} className={`px-3 py-3 text-ink-2 ${numeric.includes(j) ? "text-right" : ""}`}>
+                                        {c}
+                                    </td>
+                                ))}
                             </tr>
-                        ) : (
-                            rows.map((r, i) => (
-                                <tr key={i} className="border-b border-line last:border-0">
-                                    {r.map((c, j) => (
-                                        <td key={j} className={`py-2.5 px-4 ${numeric.includes(j) ? "text-right tabular-nums" : ""}`}>
-                                            {c}
-                                        </td>
-                                    ))}
-                                </tr>
-                            ))
-                        )}
+                        ))}
                     </tbody>
                 </table>
-            </div>
+            </ReportTable>
         </div>
     );
 }

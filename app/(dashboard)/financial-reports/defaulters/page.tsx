@@ -7,14 +7,15 @@ import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
 import { choices, fieldFilter } from "@/components/reports/report-toolbar";
-import { SearchPill, inputBox, Checkbox } from "@/components/ui";
+import { SearchPill, inputBox } from "@/components/ui";
 import { FinancialHeader } from "../_components/report-tabs";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateField, Segmented, STUDENT_STATUS_OPTIONS } from "../_components/report-filter-bar";
+import { ReportFilterBar, DateField, MonthsShown, Segmented, STUDENT_STATUS_OPTIONS } from "../_components/report-filter-bar";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { ReportNote, ReportTiles } from "../_components/report-layout";
 import { OptionCheck, ReportExport } from "@/components/reports/report-export";
 import type { PdfPaper } from "@/lib/report-export";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
@@ -38,17 +39,6 @@ import {
   type DefaultersValues,
   type View,
 } from "./_components/defaulters-url";
-
-/**
- * Quick picks for students no longer at the school. Quit is LEFT only —
- * expelled and graduated students are separate options, never part of it.
- */
-const LEAVER_STATUSES = [
-  { id: "LEFT", label: "Left (quit)", hint: "Students who left the school" },
-  { id: "EXPELLED", label: "Expelled", hint: "Expelled students" },
-  { id: "GRADUATED", label: "Graduated", hint: "Graduated students" },
-] as const;
-type LeaverStatus = (typeof LEAVER_STATUSES)[number]["id"];
 
 type StudentRow = {
   cc: number;
@@ -176,7 +166,6 @@ function DefaultersReport() {
   const severities = f.severity;
   const lastBilled = f.last_billed;
   const ccSearch = f.cc;
-  const studentStatuses = f.student_status;
   // TAFSD-675: a day plus which of its saved lists (12:00 AM / 4:00 PM backup,
   // nightly); today with no pick is the live list. A second day compares.
   const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -193,15 +182,6 @@ function DefaultersReport() {
     : shownDay < today || shownSnap != null
       ? "history"
       : "live";
-  // One-click former-student lists (TAFSD-292). Picking one narrows the status
-  // filter to exactly the picked leaver statuses; they combine with each other.
-  // Unpicking the last one goes back to the page default (enrolled).
-  const toggleLeaverStatus = (status: LeaverStatus) => {
-    const picked = studentStatuses.filter((s): s is LeaverStatus => LEAVER_STATUSES.some((l) => l.id === s));
-    const next = picked.includes(status) ? picked.filter((s) => s !== status) : [...picked, status];
-    set({ student_status: next.length ? next : ["ENROLLED"] });
-  };
-
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [items, setItems] = useState<StudentRow[] | RollupRow[] | AgingRow[]>([]);
@@ -394,6 +374,7 @@ function DefaultersReport() {
       <ReportFilterBar
         values={f}
         set={set}
+        usualStatus={["ENROLLED"]}
         period={
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-start gap-4">
@@ -451,17 +432,6 @@ function DefaultersReport() {
             fieldFilter("Fees dated before", f.as_of, () => set({ as_of: "" }),
               <DateField label="Fees dated before" value={asOfDate} onChange={(v) => set({ as_of: v === today ? "" : v })} />),
           ] : []),
-          {
-            label: "Former students", chips: [],
-            field: <fieldset className="space-y-2">
-              <legend className="mb-1 text-[13px] font-semibold text-ink">Former students</legend>
-              {LEAVER_STATUSES.map((l) => (
-                <label key={l.id} title={l.hint} className="flex items-center gap-2 text-[13px] text-ink">
-                  <Checkbox checked={studentStatuses.includes(l.id)} onChange={() => toggleLeaverStatus(l.id)} />{l.label}
-                </label>
-              ))}
-            </fieldset>,
-          },
           fieldFilter("Months behind", minMonthsBehind === 1 && !maxMonthsBehind ? "" : minMonthsBehind + "–" + (maxMonthsBehind || "any"),
             () => set({ min: "1", max: "" }),
             <div className="flex flex-wrap gap-2">
@@ -495,17 +465,7 @@ function DefaultersReport() {
             {view === "students" && (
               <>
                 <Segmented label="Sort by" value={sortBy as (typeof SORTS)[number]["id"]} options={SORTS} onChange={(v) => set({ sort: v })} />
-                <label className="flex flex-col gap-1.5">
-                  <span className={smallLabel}>Months shown</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={24}
-                    value={stripMonths}
-                    onChange={(e) => set({ strip: String(Math.min(24, Math.max(1, Number(e.target.value) || 12))) })}
-                    className={numberInput}
-                  />
-                </label>
+                <MonthsShown value={stripMonths} onChange={(n) => set({ strip: String(n) })} />
               </>
             )}
           </>
@@ -601,7 +561,7 @@ function DefaultersReport() {
       )}
       {mode === "live" && (
         <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ReportTiles>
         <TotalTile
           label="Defaulters"
           value={(totals?.defaulter_count ?? 0).toLocaleString()}
@@ -627,7 +587,7 @@ function DefaultersReport() {
           sub={`Rs. 1,000 x ${(totals?.months_behind_total ?? 0).toLocaleString()} arrear months`}
           accent
         />
-      </div>
+      </ReportTiles>
 
       <div className="bg-canvas border border-line rounded-xl p-5 space-y-4">
         <SeverityBar rows={distribution} />
@@ -648,9 +608,7 @@ function DefaultersReport() {
         </div>
       </div>
 
-      <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-sunken border-line text-ink-2">
-        <Info className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
-        <p>
+      <ReportNote icon={Info}>
           A student appears here only if a real voucher says so. <b>Defaulter</b> (and Watch/Severe/Critical)
           means an active voucher already has real arrears bundled into it — months behind counts the
           distinct months already charged Rs. 1,000 late payment surcharge each. <b>Expired bill</b> means
@@ -670,8 +628,7 @@ function DefaultersReport() {
             Deposits
           </Link>{" "}
           for what was collected.
-        </p>
-      </div>
+      </ReportNote>
 
       <div className="overflow-hidden rounded-xl border border-line bg-canvas">
         {view === "students" && !isLoading && itemsView === "students" && currentStudentRows.length > 0 && (

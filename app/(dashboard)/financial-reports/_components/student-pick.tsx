@@ -78,11 +78,11 @@ export function StudentSearch({
   else if (debounced.length >= 2 && results.length === 0) status = `No student found for "${debounced}".`;
 
   return (
-    <div className="w-full sm:max-w-[340px]">
+    <div className="min-w-[220px] flex-1 max-sm:basis-full sm:max-w-[360px]">
       <label htmlFor={id} className="sr-only">
         Student
       </label>
-      <div ref={boxRef} className="relative max-w-md">
+      <div ref={boxRef} className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-3 pointer-events-none" />
         <input
           id={id}

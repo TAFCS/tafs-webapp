@@ -15,9 +15,10 @@ export function ReportPager({
 }: {
   page: number;
   pageSize: number;
-  pagination: PaginationMeta | null;
+  pagination: Pick<PaginationMeta, "total" | "pages"> | null;
   onPageChange: (page: number) => void;
-  onPageSizeChange: (size: number) => void;
+  /** Left out where the report has one page size. */
+  onPageSizeChange?: (size: number) => void;
 }) {
   const total = pagination?.total ?? 0;
   const pages = pagination?.pages ?? 1;
@@ -30,10 +31,14 @@ export function ReportPager({
         Showing {from}–{to} of {total.toLocaleString()}
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-xs text-ink-2">Per page</span>
-        <Select aria-label="Per page" value={String(pageSize)} onChange={(value) => onPageSizeChange(Number(value))}>
-          {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
-        </Select>
+        {onPageSizeChange && (
+          <>
+            <span className="text-xs text-ink-2">Per page</span>
+            <Select aria-label="Per page" value={String(pageSize)} onChange={(value) => onPageSizeChange(Number(value))}>
+              {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+            </Select>
+          </>
+        )}
         <div className="flex items-center gap-1">
           <IconButton label="Previous page" icon={ChevronLeft} onClick={() => onPageChange(page - 1)} disabled={page <= 1}
             title={page <= 1 ? "First page" : "Previous page"} />

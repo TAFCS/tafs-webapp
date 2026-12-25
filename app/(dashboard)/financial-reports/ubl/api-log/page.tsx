@@ -16,6 +16,7 @@ import {
   type UblApiLogRow,
 } from "@/lib/ubl-reconciliation.service";
 import { ReportPager } from "../../_components/report-pager";
+import { ReportTable, TH } from "../../_components/report-layout";
 import { DateRange } from "../../_components/report-filter-bar";
 import type { PaginationMeta } from "../../_components/report-utils";
 
@@ -190,33 +191,23 @@ function UblApiLogContent() {
         onClear={clearFilters}
       />
 
-      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
-        <div className="px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-4">
-          <span className="text-sm font-semibold text-ink-2">
-            {isLoading ? "Loading…" : `${(pagination?.total ?? 0).toLocaleString()} requests`}
-          </span>
-          <span className="text-xs font-medium text-ink-3">Times are Pakistan time. Click a row for the full request and reply.</span>
-        </div>
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
-            <p className="text-xs font-medium text-ink-3">Loading requests…</p>
-          </div>
-        ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-ink-3">
-            {hasFilters
+      <ReportTable
+        count={`${(pagination?.total ?? 0).toLocaleString()} requests`}
+        note={<>Times are Pakistan time. Click a row for the full request and reply.</>}
+        loading={isLoading}
+        loadingText="Loading requests…"
+        empty={items.length === 0 && (hasFilters
               ? "No request matches these filters."
-              : "UBL made no requests to TAFS in this period."}
-          </div>
-        ) : (
-          <div className="overflow-auto">
-            <table className="w-full border-collapse text-[13px] tabular-nums">
-              <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
+              : "UBL made no requests to TAFS in this period.")}
+        pager={<ReportPager page={page} pageSize={pageSize} pagination={pagination} onPageChange={setPage} onPageSizeChange={setPageSize} />}
+      >
+        <table className="w-full text-[13px] tabular-nums">
+              <thead className="bg-sunken border-b border-line">
                 <tr>
                   {["", "Received", "Request", "Consumer number", "Transaction id", "Answer", "Meaning", "From", "Time"].map((h, i) => (
                     <th
                       key={`${h}-${i}`}
-                      className={`px-4 py-3 text-xs font-medium text-ink-3 ${h === "Time" ? "text-right" : "text-left"}`}
+                      className={`${TH} ${h === "Time" ? "text-right" : "text-left"}`}
                     >
                       {h}
                     </th>
@@ -232,22 +223,22 @@ function UblApiLogContent() {
                         onClick={() => setOpen(expanded ? null : row.id)}
                         className="border-t border-line align-top cursor-pointer hover:bg-sunken"
                       >
-                        <td className="pl-4 py-3 text-ink-3">
+                        <td className="pl-3 py-3 text-ink-3">
                           {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                         </td>
-                        <td className="px-4 py-3 text-ink-3 whitespace-nowrap tabular-nums">{timeFmt.format(new Date(row.created_at))}</td>
-                        <td className="px-4 py-3 text-ink-2 whitespace-nowrap">{ENDPOINT_LABEL[row.endpoint] ?? row.endpoint}</td>
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-ink">{row.consumer_number ?? "—"}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-ink-2">{row.transaction_id ?? "—"}</td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-3 text-ink-3 whitespace-nowrap tabular-nums">{timeFmt.format(new Date(row.created_at))}</td>
+                        <td className="px-3 py-3 text-ink-2 whitespace-nowrap">{ENDPOINT_LABEL[row.endpoint] ?? row.endpoint}</td>
+                        <td className="px-3 py-3 font-mono text-xs font-semibold text-ink">{row.consumer_number ?? "—"}</td>
+                        <td className="px-3 py-3 font-mono text-xs text-ink-2">{row.transaction_id ?? "—"}</td>
+                        <td className="px-3 py-3">
                           <CodeBadge code={row.response_code} httpStatus={row.http_status} />
                         </td>
-                        <td className="px-4 py-3 text-ink-2 min-w-[220px]">
+                        <td className="px-3 py-3 text-ink-2 min-w-[220px]">
                           {row.response_desc ?? (row.response_code ? CODE_LABEL[row.response_code] : "—")}
                           {!row.credentials_sent && <span className="block text-xs text-bad">No UBL credentials sent</span>}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs text-ink-3 whitespace-nowrap">{row.client_ip ?? "—"}</td>
-                        <td className="px-4 py-3 text-right text-ink-3 tabular-nums whitespace-nowrap">{row.duration_ms} ms</td>
+                        <td className="px-3 py-3 font-mono text-xs text-ink-3 whitespace-nowrap">{row.client_ip ?? "—"}</td>
+                        <td className="px-3 py-3 text-right text-ink-3 tabular-nums whitespace-nowrap">{row.duration_ms} ms</td>
                       </tr>
                       {expanded && (
                         <tr className="bg-sunken">
@@ -264,10 +255,7 @@ function UblApiLogContent() {
                 })}
               </tbody>
             </table>
-          </div>
-        )}
-        <ReportPager page={page} pageSize={pageSize} pagination={pagination} onPageChange={setPage} onPageSizeChange={setPageSize} />
-      </div>
+      </ReportTable>
     </div>
   );
 }

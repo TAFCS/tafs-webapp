@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Banknote, LayoutDashboard, Loader2 } from "lucide-react";
+import { Banknote, LayoutDashboard } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
@@ -18,6 +18,7 @@ import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { ReportExport } from "@/components/reports/report-export";
 import { reportExportErrorMessage } from "@/lib/download-report";
 import { formatRs, type PaginationMeta } from "../_components/report-utils";
@@ -250,7 +251,7 @@ function CollectionsSummary() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ReportTiles>
         <TotalTile
           label="Total received"
           value={formatRs(received(totals))}
@@ -270,50 +271,36 @@ function CollectionsSummary() {
             />
           );
         })}
-      </div>
+      </ReportTiles>
 
       {totals && (totals.to_credit > 0 || totals.unallocated !== 0 || totals.discount_applied > 0) && (
-        <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-sunken border-line text-ink-2">
-          <Banknote className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
-          <p>
+        <ReportNote icon={Banknote}>
             {totals.to_credit > 0 && <>{formatRs(totals.to_credit)} of the cash was kept as family credit for later vouchers. </>}
             {totals.unallocated !== 0 && <>{formatRs(totals.unallocated)} is on payments with no fee allocation on record (old data). </>}
             {totals.discount_applied > 0 && <>Discounts of {formatRs(totals.discount_applied)} were applied; they are not money and are not counted above.</>}
-          </p>
-        </div>
+        </ReportNote>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
-        <div className="px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-ink-2">
-            {isLoading ? "Loading…" : `${(totals?.count ?? 0).toLocaleString()} payments`}
-          </span>
-        </div>
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
-            <p className="text-xs font-medium text-ink-3">Fetching payments…</p>
-          </div>
-        ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-ink-3">No payments in this range with these filters.</div>
-        ) : (
-          <div className="overflow-auto">
-            <PaymentsTable
-              items={items}
-              groups={listGroups}
-              firstPage={page === 1}
-              lastPage={!pagination?.hasNext}
-            />
-          </div>
-        )}
-        <ReportPager
+      <ReportTable
+        count={`${(totals?.count ?? 0).toLocaleString()} payments`}
+        loading={isLoading}
+        loadingText="Fetching payments…"
+        empty={items.length === 0 && ("No payments in this range with these filters.")}
+        pager={<ReportPager
           page={page}
           pageSize={pageSize}
           pagination={pagination}
           onPageChange={setPage}
           onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-        />
-      </div>
+        />}
+      >
+        <PaymentsTable
+              items={items}
+              groups={listGroups}
+              firstPage={page === 1}
+              lastPage={!pagination?.hasNext}
+            />
+      </ReportTable>
     </div>
   );
 }
@@ -343,11 +330,11 @@ function PaymentsTable({
   const emptyBetween = (from: number, to: number) => groups.filter((g, j) => j > from && j < to && g.count === 0);
   const last = items.length ? indexOf(items[items.length - 1].group_key) : -1;
   return (
-    <table className="w-full border-collapse text-[13px] tabular-nums">
-      <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
+    <table className="w-full text-[13px] tabular-nums">
+      <thead className="bg-sunken border-b border-line">
         <tr>
           {[...LEAD_HEADERS, ...MONEY_HEADERS].map((h, i) => (
-            <th key={h} className={`px-4 py-3 text-xs font-medium text-ink-3 ${i >= LEAD_HEADERS.length ? "text-right" : "text-left"}`}>
+            <th key={h} className={`${TH} ${i >= LEAD_HEADERS.length ? "text-right" : "text-left"}`}>
               {h}
             </th>
           ))}
@@ -364,16 +351,16 @@ function PaymentsTable({
               {heading && emptyBetween(prev, at).map((g) => <EmptyGroup key={g.key} group={g} />)}
               {heading && <GroupHeading group={group} />}
               <tr className="border-t border-line">
-                <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{formatPktDateTime(row.deposit_date)}</td>
-                <td className="px-4 py-3 font-semibold text-ink-2">{row.cc}</td>
-                <td className="px-4 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
-                <td className="px-4 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
-                <td className="px-4 py-3 text-ink-3 whitespace-nowrap">
+                <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{formatPktDateTime(row.deposit_date)}</td>
+                <td className="px-3 py-3 font-semibold text-ink-2">{row.cc}</td>
+                <td className="px-3 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
+                <td className="px-3 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
+                <td className="px-3 py-3 text-ink-3 whitespace-nowrap">
                   {row.class_name}{row.section ? ` · ${row.section}` : ""}
                 </td>
-                <td className="px-4 py-3 text-ink-2 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "") || "—"}</td>
-                <td className="px-4 py-3 text-ink-3">{row.fee_months || "—"}</td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
+                <td className="px-3 py-3 text-ink-2 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "") || "—"}</td>
+                <td className="px-3 py-3 text-ink-3">{row.fee_months || "—"}</td>
+                <td className="px-3 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                   {formatRs(received(row))}
                   {row.from_credit > 0 && <span className="block text-xs font-medium text-ink-3">from family credit</span>}
                   {row.to_credit > 0 && (
@@ -397,17 +384,17 @@ function PaymentsTable({
 function GroupHeading({ group }: { group: ListGroup }) {
   return (
     <tr className="border-t-2 border-line bg-sunken">
-      <td colSpan={LEAD_HEADERS.length} className="px-4 py-2.5 text-xs font-semibold text-ink-2">
+      <td colSpan={LEAD_HEADERS.length} className="px-3 py-2.5 text-xs font-semibold text-ink-2">
         {group.label}
         <span className="ml-2 font-semibold normal-case tracking-normal text-ink-3">
           {group.count.toLocaleString()} {group.count === 1 ? "payment" : "payments"}
         </span>
       </td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.amount)}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.current)}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.defaulters)}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.advance)}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.late_fee)}</td>
+      <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.amount)}</td>
+      <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.current)}</td>
+      <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.defaulters)}</td>
+      <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.advance)}</td>
+      <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{formatRs(group.late_fee)}</td>
     </tr>
   );
 }
@@ -417,7 +404,7 @@ function EmptyGroup({ group }: { group: ListGroup }) {
     <>
       <GroupHeading group={group} />
       <tr className="border-t border-line">
-        <td colSpan={LEAD_HEADERS.length + MONEY_HEADERS.length} className="px-4 py-3 text-xs font-medium text-ink-3">
+        <td colSpan={LEAD_HEADERS.length + MONEY_HEADERS.length} className="px-3 py-3 text-xs font-medium text-ink-3">
           No payments in this group.
         </td>
       </tr>
@@ -427,7 +414,7 @@ function EmptyGroup({ group }: { group: ListGroup }) {
 
 function MoneyCell({ value }: { value: number }) {
   return (
-    <td className={`px-4 py-3 text-right tabular-nums ${value ? "text-ink-2" : "text-ink-3"}`}>
+    <td className={`px-3 py-3 text-right tabular-nums ${value ? "text-ink-2" : "text-ink-3"}`}>
       {value ? formatRs(value) : "—"}
     </td>
   );

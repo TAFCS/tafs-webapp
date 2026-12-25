@@ -23,6 +23,7 @@ import {
 } from "@/lib/ubl-reconciliation.service";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { ReportExport } from "@/components/reports/report-export";
 import { currentMonthRange, formatRs, type PaginationMeta } from "../_components/report-utils";
 import { SettlementUploadDialog } from "./_components/settlement-upload-dialog";
@@ -225,7 +226,7 @@ function UblCollectionsContent() {
         )}
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ReportTiles>
         <TotalTile
           label="Booked at TAFS"
           value={formatRs(totals?.tafs_booked)}
@@ -258,7 +259,7 @@ function UblCollectionsContent() {
           value={formatRs(totals?.reversed_booked)}
           sub={`${(totals?.reversed_count ?? 0).toLocaleString()} payments, not expected from UBL`}
         />
-      </div>
+      </ReportTiles>
 
       {totals && (
         <div className="flex flex-wrap gap-2">
@@ -283,42 +284,40 @@ function UblCollectionsContent() {
       )}
 
       {imports.length === 0 && !isLoading && (
-        <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-brand-tint border-brand/20 text-brand">
-          <FileSpreadsheet className="h-5 w-5 text-brand flex-shrink-0 mt-0.5" />
-          <p>
+        <ReportNote tone="info" icon={FileSpreadsheet}>
             No UBL settlement has been uploaded yet, so every payment shows as not settled.
             {canManage ? " Use Upload settlement with the statement UBL sends." : " Ask whoever handles the UBL account to upload UBL's statement."}
-          </p>
-        </div>
+        </ReportNote>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
-        <div className="px-6 py-4 border-b border-line flex items-center justify-between gap-4">
-          <span className="text-sm font-semibold text-ink-2">
-            {isLoading ? "Loading…" : `${(pagination?.total ?? 0).toLocaleString()} transactions`}
-          </span>
-          <span className="text-xs font-medium text-ink-3">
-            Matched on UBL&apos;s transaction id. TAFS expects the fee amount; 1Bill keeps its own charge.
-          </span>
-        </div>
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
-            <p className="text-xs font-medium text-ink-3">Matching UBL payments…</p>
-          </div>
-        ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-ink-3">
-            {q || hasFilters ? "No transaction matches these filters." : "No UBL payments or settlement lines in this range."}
-          </div>
-        ) : (
-          <div className="overflow-auto">
-            <table className="w-full border-collapse text-[13px] tabular-nums">
-              <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
+      {(totals?.status_counts?.NOT_AT_TAFS ?? 0) + (totals?.status_counts?.REVERSED_BUT_SETTLED ?? 0) > 0 && (
+        <ReportNote tone="bad" icon={AlertTriangle}>
+            UBL settled money that TAFS has not booked against any student. Find the payer from UBL&apos;s transaction id
+            before recording it, so it isn&apos;t credited twice.
+        </ReportNote>
+      )}
+
+      <ReportTable
+        count={`${(pagination?.total ?? 0).toLocaleString()} transactions`}
+        note={<>Matched on UBL&apos;s transaction id. TAFS expects the fee amount; 1Bill keeps its own charge.</>}
+        loading={isLoading}
+        loadingText="Matching UBL payments…"
+        empty={items.length === 0 && (q || hasFilters ? "No transaction matches these filters." : "No UBL payments or settlement lines in this range.")}
+        pager={<ReportPager
+          page={page}
+          pageSize={pageSize}
+          pagination={pagination}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+        />}
+      >
+        <table className="w-full text-[13px] tabular-nums">
+              <thead className="bg-sunken border-b border-line">
                 <tr>
                   {["Status", "Date", "UBL transaction id", "Channel", "C.C. #", "Student", "Voucher", "Receipt", "Booked", "UBL settled", "Difference"].map((h) => (
                     <th
                       key={h}
-                      className={`px-4 py-3 text-xs font-medium text-ink-3 ${["Booked", "UBL settled", "Difference"].includes(h) ? "text-right" : "text-left"}`}
+                      className={`${TH} ${["Booked", "UBL settled", "Difference"].includes(h) ? "text-right" : "text-left"}`}
                     >
                       {h}
                     </th>
@@ -328,53 +327,44 @@ function UblCollectionsContent() {
               <tbody>
                 {items.map((row) => (
                   <tr key={row.transaction_id} className="border-t border-line align-top">
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3">
                       <StatusBadge status={row.status} />
                       {row.note && <span className="block mt-1 text-xs text-ink-3">{row.note}</span>}
                     </td>
-                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.date ?? "—"}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-ink-2">{row.transaction_id}</td>
-                    <td className="px-4 py-3 text-ink-2 whitespace-nowrap">
+                    <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{row.date ?? "—"}</td>
+                    <td className="px-3 py-3 font-mono text-xs text-ink-2">{row.transaction_id}</td>
+                    <td className="px-3 py-3 text-ink-2 whitespace-nowrap">
                       {channelLabel(row.channel)}
                       {row.payment_method && <span className="block text-xs text-ink-3">{row.payment_method.replace(/_/g, " ").toLowerCase()}</span>}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-ink-2">{row.cc ?? "—"}</td>
-                    <td className="px-4 py-3 text-ink whitespace-nowrap">
+                    <td className="px-3 py-3 font-semibold text-ink-2">{row.cc ?? "—"}</td>
+                    <td className="px-3 py-3 text-ink whitespace-nowrap">
                       {row.student_name ?? "—"}
                       {row.campus && <span className="block text-xs text-ink-3">{row.campus}</span>}
                     </td>
-                    <td className="px-4 py-3 text-ink-3">{row.voucher_number ?? "—"}</td>
-                    <td className="px-4 py-3 text-ink-3">
+                    <td className="px-3 py-3 text-ink-3">{row.voucher_number ?? "—"}</td>
+                    <td className="px-3 py-3 text-ink-3">
                       {row.deposit_id ?? "—"}
                       {row.deposit_reversed && <span className="block text-xs font-semibold text-bad">reversed</span>}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums font-semibold">
+                    <td className="px-3 py-3 text-right tabular-nums font-semibold">
                       {money(row.tafs_booked)}
                       {(row.channel_fee ?? 0) > 0 && (
                         <span className="block text-xs font-medium text-ink-3">+{formatRs(row.channel_fee)} 1Bill charge</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-3 py-3 text-right tabular-nums">
                       {money(row.ubl_amount)}
                       {row.ubl_settlement_date && <span className="block text-xs text-ink-3">settled {row.ubl_settlement_date}</span>}
                     </td>
-                    <td className={`px-4 py-3 text-right tabular-nums font-semibold ${row.difference === 0 ? "text-ink-3" : "text-warn"}`}>
+                    <td className={`px-3 py-3 text-right tabular-nums font-semibold ${row.difference === 0 ? "text-ink-3" : "text-warn"}`}>
                       {signed(row.difference)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        )}
-        <ReportPager
-          page={page}
-          pageSize={pageSize}
-          pagination={pagination}
-          onPageChange={setPage}
-          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-        />
-      </div>
+      </ReportTable>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <div className="overflow-hidden rounded-xl border border-line bg-canvas">
@@ -473,16 +463,6 @@ function UblCollectionsContent() {
           )}
         </div>
       </div>
-
-      {(totals?.status_counts?.NOT_AT_TAFS ?? 0) + (totals?.status_counts?.REVERSED_BUT_SETTLED ?? 0) > 0 && (
-        <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-bad-tint border-bad/20 text-bad">
-          <AlertTriangle className="h-5 w-5 text-bad flex-shrink-0 mt-0.5" />
-          <p>
-            UBL settled money that TAFS has not booked against any student. Find the payer from UBL&apos;s transaction id
-            before recording it, so it isn&apos;t credited twice.
-          </p>
-        </div>
-      )}
 
       {uploading && (
         <SettlementUploadDialog

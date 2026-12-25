@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Info, LayoutDashboard, Loader2, Scale } from "lucide-react";
+import { AlertTriangle, Info, LayoutDashboard, Scale } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
@@ -16,6 +16,7 @@ import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { ReportSnapshotsPanel } from "../_components/report-snapshots-panel";
 import { OptionCheck, OptionChoice, ReportExport } from "@/components/reports/report-export";
 import type { ExportFormat, PdfPaper } from "@/lib/report-export";
@@ -390,29 +391,7 @@ function FeeHeadsReport() {
         }
       />
 
-      <div className="flex items-start gap-3 bg-sunken border border-line text-ink-2 rounded-xl p-4 text-sm">
-        <Info className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
-        <p>
-          Fee months filter on each head&apos;s fee date. Not issued heads are scheduled but not yet billed.
-          Late payment surcharges are excluded; for LPS see{" "}
-          <Link href="/financial-reports/deposits" className="font-semibold underline underline-offset-2">
-            Deposits
-          </Link>
-          . Discounts are negative amounts that net out of billed and outstanding; paid is cash only. Graduated students
-          show their graduation class: include <strong>Graduated</strong> in student status to filter them by class.
-        </p>
-      </div>
-
-      {totals && totals.reconciles === false && (
-        <div className="flex items-start gap-3 bg-warn-tint border border-warn/20 text-warn rounded-xl p-4 text-sm">
-          <AlertTriangle className="h-5 w-5 text-warn flex-shrink-0 mt-0.5" />
-          <p>
-            Totals did not reconcile for the current filters. Billed + to-be-billed should equal total amount, and paid + outstanding should match total.
-          </p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ReportTiles>
         <TotalTile label="Heads" value={(totals?.count ?? 0).toLocaleString()} />
         <TotalTile label="Students" value={(totals?.student_count ?? 0).toLocaleString()} />
         <TotalTile
@@ -433,7 +412,7 @@ function FeeHeadsReport() {
         <TotalTile label="Total" accent value={formatRs(totals?.amount)} />
         <TotalTile label="Paid" value={formatRs(totals?.amount_paid)} />
         <TotalTile label="Outstanding" value={formatRs(totals?.outstanding)} />
-      </div>
+      </ReportTiles>
 
       <ReportSnapshotsPanel
         buildParams={buildParams}
@@ -441,24 +420,36 @@ function FeeHeadsReport() {
         canManage={access.can("snapshot.manage")}
       />
 
-      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
-        <div className="px-6 py-4 border-b border-line">
-          <span className="text-sm font-semibold text-ink-2">
-            {isLoading ? "Loading…" : `${(pagination?.total ?? 0).toLocaleString()} ${viewLabel}`}
-          </span>
-        </div>
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
-            <p className="text-xs font-medium text-ink-3">
-              Fetching report…
-            </p>
-          </div>
-        ) : isEmpty ? (
-          <div className="py-24 text-center text-sm text-ink-3">
-            No fee heads in this range.
-          </div>
-        ) : view === "student" ? (
+      {totals && totals.reconciles === false && (
+        <ReportNote tone="warn" icon={AlertTriangle}>
+            Totals did not reconcile for the current filters. Billed + to-be-billed should equal total amount, and paid + outstanding should match total.
+        </ReportNote>
+      )}
+
+      <ReportNote icon={Info}>
+          Fee months filter on each head&apos;s fee date. Not issued heads are scheduled but not yet billed.
+          Late payment surcharges are excluded; for LPS see{" "}
+          <Link href="/financial-reports/deposits" className="font-semibold underline underline-offset-2">
+            Deposits
+          </Link>
+          . Discounts are negative amounts that net out of billed and outstanding; paid is cash only. Graduated students
+          show their graduation class: include <strong>Graduated</strong> in student status to filter them by class.
+      </ReportNote>
+
+      <ReportTable
+        count={`${(pagination?.total ?? 0).toLocaleString()} ${viewLabel}`}
+        loading={isLoading}
+        loadingText="Fetching report…"
+        empty={isEmpty && ("No fee heads in this range.")}
+        pager={<ReportPager
+          page={page}
+          pageSize={pageSize}
+          pagination={pagination}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+        />}
+      >
+        {view === "student" ? (
           <RollupTable
             headers={["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Heads", "Amount", "Paid", "Waived", "Outstanding"]}
             rightAlignFrom={6}
@@ -541,13 +532,13 @@ function FeeHeadsReport() {
           />
         ) : (
           <div className="overflow-auto">
-            <table className="w-full border-collapse text-[13px] tabular-nums">
-              <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
+            <table className="w-full text-[13px] tabular-nums [&_td]:whitespace-nowrap">
+              <thead className="bg-sunken border-b border-line">
                 <tr>
                   {["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Fee type", "Period", "Fee date", "Status", "Amount", "Paid", "Waived", "Outstanding"].map((h) => (
                     <th
                       key={h}
-                      className={`px-4 py-3 text-xs font-medium text-ink-3 ${["Amount", "Paid", "Waived", "Outstanding"].includes(h) ? "text-right" : "text-left"}`}
+                      className={`${TH} ${["Amount", "Paid", "Waived", "Outstanding"].includes(h) ? "text-right" : "text-left"}`}
                     >
                       {h}
                     </th>
@@ -557,38 +548,30 @@ function FeeHeadsReport() {
               <tbody>
                 {items.map((row) => (
                   <tr key={row.id} className="border-t border-line">
-                    <td className="px-4 py-3 font-semibold text-ink-2">{row.cc}</td>
-                    <td className="px-4 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
-                    <td className="px-4 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
-                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.campus}</td>
-                    <td className="px-4 py-3 text-ink-3">{row.class_name}</td>
-                    <td className="px-4 py-3 text-ink-3">{row.section}</td>
-                    <td className="px-4 py-3 text-ink-2">{row.fee_type}</td>
-                    <td className="px-4 py-3 font-medium text-ink-2 whitespace-nowrap">{row.period_label}</td>
-                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.fee_date ?? "—"}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 font-semibold text-ink-2">{row.cc}</td>
+                    <td className="px-3 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
+                    <td className="px-3 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
+                    <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{row.campus}</td>
+                    <td className="px-3 py-3 text-ink-3">{row.class_name}</td>
+                    <td className="px-3 py-3 text-ink-3">{row.section}</td>
+                    <td className="px-3 py-3 text-ink-2">{row.fee_type}</td>
+                    <td className="px-3 py-3 font-medium text-ink-2 whitespace-nowrap">{row.period_label}</td>
+                    <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{row.fee_date ?? "—"}</td>
+                    <td className="px-3 py-3">
                       <span className={`inline-flex px-2 py-0.5 rounded-md text-xs font-semibold border ${statusClass(row.status)}`}>
                         {row.status.replaceAll("_", " ")}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatRs(row.amount)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-ink-3">{formatRs(row.amount_paid)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-ok">{row.waived_amount ? formatRs(row.waived_amount) : "—"}</td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatRs(row.outstanding)}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatRs(row.amount)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-ink-3">{formatRs(row.amount_paid)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-ok">{row.waived_amount ? formatRs(row.waived_amount) : "—"}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatRs(row.outstanding)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        )}
-        <ReportPager
-          page={page}
-          pageSize={pageSize}
-          pagination={pagination}
-          onPageChange={setPage}
-          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-        />
-      </div>
+          </div>)}
+      </ReportTable>
     </div>
   );
 }
@@ -605,14 +588,13 @@ function RollupTable({
   rowKey: (row: (string | number)[]) => string;
 }) {
   return (
-    <div className="overflow-auto">
-      <table className="w-full border-collapse text-[13px] tabular-nums">
-        <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
+      <table className="w-full text-[13px] tabular-nums [&_td]:whitespace-nowrap">
+        <thead className="bg-sunken border-b border-line">
           <tr>
             {headers.map((header, index) => (
               <th
                 key={header}
-                className={`px-4 py-3 text-xs font-medium text-ink-3 ${index >= rightAlignFrom ? "text-right" : "text-left"}`}
+                className={`${TH} ${index >= rightAlignFrom ? "text-right" : "text-left"}`}
               >
                 {header}
               </th>
@@ -625,7 +607,7 @@ function RollupTable({
               {row.map((cell, index) => (
                 <td
                   key={`${rowKey(row)}-${index}`}
-                  className={`px-4 py-3 ${index >= rightAlignFrom ? "text-right tabular-nums" : ""} ${index === 0 ? "font-semibold text-ink" : "text-ink-3"} ${index >= rightAlignFrom - 1 && index >= 2 ? "font-semibold" : ""}`}
+                  className={`px-3 py-3 ${index >= rightAlignFrom ? "text-right tabular-nums" : ""} ${index === 0 ? "font-semibold text-ink" : "text-ink-3"} ${index >= rightAlignFrom - 1 && index >= 2 ? "font-semibold" : ""}`}
                 >
                   {cell}
                 </td>
@@ -634,7 +616,6 @@ function RollupTable({
           ))}
         </tbody>
       </table>
-    </div>
   );
 }
 

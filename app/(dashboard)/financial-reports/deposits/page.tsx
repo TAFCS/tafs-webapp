@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Banknote, LayoutDashboard, Loader2, Receipt } from "lucide-react";
+import { AlertTriangle, Banknote, LayoutDashboard, Receipt } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { useAuthState } from "@/context/AuthContext";
@@ -19,6 +19,7 @@ import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { OptionCheck, OptionChoice, ReportExport } from "@/components/reports/report-export";
 import type { ExportFormat, PdfPaper } from "@/lib/report-export";
 import { DEPOSITS_QUICK_REPORTS, DEPOSITS_SCHEMA, type DepositsValues } from "./_components/deposits-url";
@@ -260,7 +261,7 @@ function DepositsReport() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ReportTiles>
         <TotalTile label="Cash banked" value={formatRs(totals?.total_amount)} sub={`${(totals?.count ?? 0).toLocaleString()} deposits`} />
         <TotalTile label="Fee heads" value={formatRs(totals?.by_type?.FEE_HEAD)} />
         <TotalTile label="Late fee" value={formatRs(totals?.by_type?.LATE_FEE)} />
@@ -290,62 +291,47 @@ function DepositsReport() {
           value={formatRs(totals?.credit_used)}
           sub={`${(totals?.credit_used_count ?? 0).toLocaleString()} voucher payment(s), not in cash banked`}
         />
-      </div>
+      </ReportTiles>
 
-      <div
-        className={`flex items-start gap-3 rounded-xl p-4 text-sm border ${
-          totals && !totals.reconciles
-            ? "bg-warn-tint border-warn/20 text-warn"
-            : "bg-sunken border-line text-ink-2"
-        }`}
+      <ReportNote
+        tone={totals && !totals.reconciles ? "warn" : "neutral"}
+        icon={totals && !totals.reconciles ? AlertTriangle : Banknote}
       >
-        {totals && !totals.reconciles ? (
-          <AlertTriangle className="h-5 w-5 text-warn flex-shrink-0 mt-0.5" />
-        ) : (
-          <Banknote className="h-5 w-5 text-ink-3 flex-shrink-0 mt-0.5" />
-        )}
-        <p>
           Cash banked {formatRs(totals?.total_amount)} vs allocations {formatRs(totals?.allocations_total)}
           {(totals?.credit_received ?? 0) > 0 ? ` plus family credit ${formatRs(totals?.credit_received)}` : ""}
           {totals && !totals.reconciles
             ? " — these do not match. This is a data bug, not rounding: report it."
             : " — reconciled."}
-        </p>
-      </div>
+      </ReportNote>
 
-      <div className="flex items-start gap-3 rounded-xl p-4 text-sm border bg-brand-tint border-brand/20 text-brand">
-        <Banknote className="h-5 w-5 text-brand flex-shrink-0 mt-0.5" />
-        <p>
+      <ReportNote tone="info" icon={Banknote}>
           Discounts are shown for context only, never as cash. &quot;Scheduled&quot; is dated by each discount&apos;s own fee date, whether or not it has closed a voucher yet; &quot;Applied&quot; is dated by the deposit that actually consumed it. Neither is part of the cash-vs-allocations reconciliation above. See{" "}
           <Link href="/financial-reports/fee-heads" className="font-semibold underline underline-offset-2">
             Fee Heads Report
           </Link>
           {" "}for how discounts net into billed/outstanding totals.
-        </p>
-      </div>
+      </ReportNote>
 
-      <div className="overflow-hidden rounded-xl border border-line bg-canvas">
-        <div className="px-6 py-4 border-b border-line">
-          <span className="text-sm font-semibold text-ink-2">
-            {isLoading ? "Loading…" : `${(pagination?.total ?? 0).toLocaleString()} deposits`}
-          </span>
-        </div>
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-brand/30" />
-            <p className="text-xs font-medium text-ink-3">Fetching deposits…</p>
-          </div>
-        ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-ink-3">No deposits in this range.</div>
-        ) : (
-          <div className="overflow-auto">
-            <table className="w-full border-collapse text-[13px] tabular-nums">
-              <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
+      <ReportTable
+        count={`${(pagination?.total ?? 0).toLocaleString()} deposits`}
+        loading={isLoading}
+        loadingText="Fetching deposits…"
+        empty={items.length === 0 && ("No deposits in this range.")}
+        pager={<ReportPager
+          page={page}
+          pageSize={pageSize}
+          pagination={pagination}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+        />}
+      >
+        <table className="w-full text-[13px] tabular-nums [&_td]:whitespace-nowrap">
+              <thead className="bg-sunken border-b border-line">
                 <tr>
                   {["ID", "Date", "C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Method", "Bank", "Reference", "Total", "Fee heads", "Late fee", "Surcharge"].map((h) => (
                     <th
                       key={h}
-                      className={`px-4 py-3 text-xs font-medium text-ink-3 ${["Total", "Fee heads", "Late fee", "Surcharge"].includes(h) ? "text-right" : "text-left"}`}
+                      className={`${TH} ${["Total", "Fee heads", "Late fee", "Surcharge"].includes(h) ? "text-right" : "text-left"}`}
                     >
                       {h}
                     </th>
@@ -355,18 +341,18 @@ function DepositsReport() {
               <tbody>
                 {items.map((row) => (
                   <tr key={row.id} className="border-t border-line">
-                    <td className="px-4 py-3 font-semibold text-ink-2">{row.id}</td>
-                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.deposit_date.slice(0, 10)}</td>
-                    <td className="px-4 py-3 font-semibold text-ink-2">{row.cc}</td>
-                    <td className="px-4 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
-                    <td className="px-4 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
-                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.campus}</td>
-                    <td className="px-4 py-3 text-ink-3">{row.class_name}</td>
-                    <td className="px-4 py-3 text-ink-3">{row.section}</td>
-                    <td className="px-4 py-3 text-ink-2 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "")}</td>
-                    <td className="px-4 py-3 text-ink-3 whitespace-nowrap">{row.bank_name ?? "—"}</td>
-                    <td className="px-4 py-3 text-ink-3">{row.reference_number ?? "—"}</td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                    <td className="px-3 py-3 font-semibold text-ink-2">{row.id}</td>
+                    <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{row.deposit_date.slice(0, 10)}</td>
+                    <td className="px-3 py-3 font-semibold text-ink-2">{row.cc}</td>
+                    <td className="px-3 py-3 text-ink-3">{row.gr_number ?? "—"}</td>
+                    <td className="px-3 py-3 font-semibold text-ink whitespace-nowrap">{row.student_name}</td>
+                    <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{row.campus}</td>
+                    <td className="px-3 py-3 text-ink-3">{row.class_name}</td>
+                    <td className="px-3 py-3 text-ink-3">{row.section}</td>
+                    <td className="px-3 py-3 text-ink-2 whitespace-nowrap">{formatPaymentMethod(row.payment_method ?? "")}</td>
+                    <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{row.bank_name ?? "—"}</td>
+                    <td className="px-3 py-3 text-ink-3">{row.reference_number ?? "—"}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">
                       {formatRs(row.total_amount)}
                       {row.to_family_credit > 0 && (
                         <span className="block text-xs font-medium text-ink-3">{formatRs(row.to_family_credit)} to family credit</span>
@@ -375,23 +361,14 @@ function DepositsReport() {
                         <span className="block text-xs font-medium text-ink-3">{formatRs(row.paid_from_credit)} from family credit</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-ink-3">{formatRs(row.fee_heads)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-ink-3">{formatRs(row.late_fee)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-ink-3">{formatRs(row.surcharge)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-ink-3">{formatRs(row.fee_heads)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-ink-3">{formatRs(row.late_fee)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-ink-3">{formatRs(row.surcharge)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        )}
-        <ReportPager
-          page={page}
-          pageSize={pageSize}
-          pagination={pagination}
-          onPageChange={setPage}
-          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-        />
-      </div>
+      </ReportTable>
     </div>
   );
 }

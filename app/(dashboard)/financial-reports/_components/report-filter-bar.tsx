@@ -2,8 +2,8 @@
 
 import { useId, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { FieldLabel, inputCls, Segmented as SwitchView, Select } from "@/components/ui";
-import { choices, ReportToolbar, type ReportToolbarProps } from "@/components/reports/report-toolbar";
+import { Checkbox, FieldLabel, inputBox, inputCls, Segmented as SwitchView, Select } from "@/components/ui";
+import { choices, ReportToolbar, type ReportFilter, type ReportToolbarProps } from "@/components/reports/report-toolbar";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCampuses } from "@/store/slices/campusesSlice";
 import api from "@/lib/api";
@@ -23,6 +23,17 @@ export const STUDENT_STATUS_OPTIONS = [
   { id: "GRADUATED", label: "Graduated" },
   { id: "EXPELLED", label: "Expelled" },
 ] as const;
+
+/**
+ * Quick picks for students no longer at the school. Quit is LEFT only:
+ * expelled and graduated students are separate options, never part of it.
+ */
+const LEAVER_STATUSES = [
+  { id: "LEFT", label: "Left (quit)", hint: "Students who left the school" },
+  { id: "EXPELLED", label: "Expelled", hint: "Expelled students" },
+  { id: "GRADUATED", label: "Graduated", hint: "Graduated students" },
+] as const;
+type LeaverStatus = (typeof LEAVER_STATUSES)[number]["id"];
 
 const YES_NO = [
   { id: "yes", label: "Yes" },
@@ -63,6 +74,18 @@ export function DateRange({ label, from, to, onChange, type }: {
   );
 }
 
+/** How many month columns a report shows, 1 to 24. */
+export function MonthsShown({ value, onChange }: { value: number; onChange: (months: number) => void }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <FieldLabel htmlFor={id}>Months shown</FieldLabel>
+      <input id={id} type="number" min={1} max={24} value={value} className={"h-9 w-24 px-3 " + inputBox}
+        onChange={(e) => onChange(Math.min(24, Math.max(1, Number(e.target.value) || 12)))} />
+    </div>
+  );
+}
+
 /** Long sets of view modes become a select so controls fit a phone. */
 export function Segmented<T extends string>({ label, value, options, onChange }: {
   label: string;
@@ -85,9 +108,13 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 type Props = Omit<ReportToolbarProps, "page" | "locked"> & {
   values: StudentFilterValues;
   set: (patch: Partial<StudentFilterValues>) => void;
+  /** The student status a report goes back to when the last former-student pick is removed. */
+  usualStatus?: StudentFilterValues["student_status"];
 };
 
-export function ReportFilterBar({ values, set, filters, onClear, ...slots }: Props) {
+const EVERY_STATUS: StudentFilterValues["student_status"] = [];
+
+export function ReportFilterBar({ values, set, filters, onClear, usualStatus = EVERY_STATUS, ...slots }: Props) {
   const page = usePathname().split("/").pop()!;
   const lockedCampusId = useLockedCampusId();
   const { filterOptions } = useUserScope();
@@ -170,11 +197,33 @@ export function ReportFilterBar({ values, set, filters, onClear, ...slots }: Pro
     set(campusLocked ? { ...cleared, campus: [lockedCampusId] } : cleared);
     onClear();
   };
+  // One-click former-student lists (TAFSD-292). Picking one narrows the status
+  // filter to exactly the picked leaver statuses; they combine with each other.
+  const toggleLeaver = (status: LeaverStatus) => {
+    const picked = LEAVER_STATUSES.map((l) => l.id).filter((id) => values.student_status.includes(id));
+    const next = picked.includes(status) ? picked.filter((id) => id !== status) : [...picked, status];
+    set({ student_status: next.length ? next : usualStatus });
+  };
+  const formerStudents: ReportFilter = {
+    label: "Former students",
+    chips: [],
+    field: (
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-[13px] font-semibold text-ink">Former students</legend>
+        {LEAVER_STATUSES.map((l) => (
+          <label key={l.id} title={l.hint} className="flex items-center gap-2 text-[13px] text-ink">
+            <Checkbox checked={values.student_status.includes(l.id)} onChange={() => toggleLeaver(l.id)} />{l.label}
+          </label>
+        ))}
+      </fieldset>
+    ),
+  };
   const shared = [
     ...(!campusLocked ? [choices("Campus", values.campus, allowedCampuses.map((c) => ({ id: c.id, label: c.campus_name })), (campus) => set({ campus }), "All campuses", campusesLoading)] : []),
     choices("Class", values.class, classOptions, (ids) => set({ class: ids }), "All classes"),
     choices("Section", values.section, sectionOptions, (section) => set({ section }), "All sections"),
     choices("Student status", values.student_status, [...STUDENT_STATUS_OPTIONS], (student_status) => set({ student_status }), "All statuses"),
+    formerStudents,
   ];
   const other = [
     choices("Segment", values.segment, filterOptions("segments", segments, (s) => s.id).map((s) => ({ id: s.id, label: s.name, sub: s.code })), (segment) => set({ segment }), "All segments"),
