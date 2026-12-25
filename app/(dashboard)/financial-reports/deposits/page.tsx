@@ -12,13 +12,15 @@ import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateRange } from "../_components/report-filter-bar";
+import { ReportFilterBar } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
 import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { AsOfPeriod, ComparePanel, SortBy, sortNote, useComparison, type CompareLine } from "../_components/report-compare";
+import { comparePeriod, sortRows, type SortOption } from "@/lib/report-compare";
 import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { OptionCheck, OptionChoice, ReportExport } from "@/components/reports/report-export";
 import type { ExportFormat, PdfPaper } from "@/lib/report-export";
@@ -62,6 +64,24 @@ type DepositTotals = {
   discounts_applied_total: number;
   discounts_applied_count: number;
 };
+
+const SORTS: SortOption<DepositRow>[] = [
+  { id: "newest", label: "Newest first", by: (r) => r.deposit_date },
+  { id: "amount", label: "Total", by: (r) => r.total_amount },
+  { id: "name", label: "Student name", by: (r) => r.student_name, ascending: true },
+];
+
+const compareLines = (t: DepositTotals | null): CompareLine[] => [
+  { label: "Deposits", value: t?.count ?? 0 },
+  { label: "Cash banked", value: t?.total_amount ?? 0, money: true },
+  { label: "Fee heads", value: t?.by_type?.FEE_HEAD ?? 0, money: true },
+  { label: "Late fee", value: t?.by_type?.LATE_FEE ?? 0, money: true },
+  { label: "Arrear surcharge", value: t?.by_type?.SURCHARGE ?? 0, money: true },
+  { label: "Discounts scheduled (non-cash)", value: t?.discounts_total ?? 0, money: true },
+  { label: "Discounts applied (non-cash)", value: t?.discounts_applied_total ?? 0, money: true },
+  { label: "Family credit received", value: t?.credit_received ?? 0, money: true },
+  { label: "Family credit used (non-cash)", value: t?.credit_used ?? 0, money: true },
+];
 
 const RECOVERIES_MONTH_BY = [
   { id: "fee", label: "Fee month paid for", hint: "The month each fee head was billed for, like the receivables sheet." },
@@ -154,6 +174,19 @@ function DepositsReport() {
     [],
   );
 
+  const comparing = useMemo(() => comparePeriod(fromDate, toDate, f.compare), [fromDate, toDate, f.compare]);
+  const loadCompare = useMemo(
+    () =>
+      comparing && canViewAnalytics
+        ? () =>
+            api
+              .get("/v1/financial-reports/deposits", { params: { ...buildParams(), from_date: comparing.from, to_date: comparing.to, page: 1, limit: 1 } })
+              .then(({ data }) => compareLines(data?.data?.totals ?? null))
+        : null,
+    [comparing, canViewAnalytics, buildParams],
+  );
+  const compared = useComparison(loadCompare);
+
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
@@ -188,12 +221,7 @@ function DepositsReport() {
         values={f}
         set={set}
         period={
-          <DateRange
-            label="Paid"
-            from={fromDate}
-            to={toDate}
-            onChange={({ from, to }) => set({ from, to })}
-          />
+          <AsOfPeriod label="Paid" from={fromDate} to={toDate} compare={f.compare} onChange={set} />
         }
         filters={[
           choices("Payment method", f.method, PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label })), (method) => set({ method }), "All methods"),
@@ -212,6 +240,7 @@ function DepositsReport() {
           />
         }
         onClear={() => set({ method: [], bank: [], student: [], ...NO_DEFAULTER_CRITERIA })}
+        show={<SortBy options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />}
         exportSlot={
           access.can("export") ? (
             <>
@@ -293,6 +322,17 @@ function DepositsReport() {
         />
       </ReportTiles>
 
+      {comparing && (
+        <ComparePanel
+          now={{ from: fromDate, to: toDate }}
+          then={comparing}
+          nowLines={isLoading ? null : compareLines(totals)}
+          thenLines={compared.data}
+          loading={compared.loading}
+          failed={compared.failed}
+        />
+      )}
+
       <ReportNote
         tone={totals && !totals.reconciles ? "warn" : "neutral"}
         icon={totals && !totals.reconciles ? AlertTriangle : Banknote}
@@ -314,6 +354,7 @@ function DepositsReport() {
 
       <ReportTable
         count={`${(pagination?.total ?? 0).toLocaleString()} deposits`}
+        note={sortNote(SORTS, f.sort, pagination?.pages)}
         loading={isLoading}
         loadingText="Fetching deposits…"
         empty={items.length === 0 && ("No deposits in this range.")}
@@ -339,7 +380,7 @@ function DepositsReport() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((row) => (
+                {sortRows(items, SORTS, f.sort).map((row) => (
                   <tr key={row.id} className="border-t border-line">
                     <td className="px-3 py-3 font-semibold text-ink-2">{row.id}</td>
                     <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{row.deposit_date.slice(0, 10)}</td>

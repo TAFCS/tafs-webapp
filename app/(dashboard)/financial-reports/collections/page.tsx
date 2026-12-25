@@ -11,13 +11,15 @@ import { PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateRange } from "../_components/report-filter-bar";
+import { ReportFilterBar } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
 import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { AsOfPeriod, ComparePanel, SortBy, sortNote, useComparison, type CompareLine } from "../_components/report-compare";
+import { comparePeriod, sortRows, type SortOption } from "@/lib/report-compare";
 import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { ReportExport } from "@/components/reports/report-export";
 import { reportExportErrorMessage } from "@/lib/download-report";
@@ -91,6 +93,19 @@ function formatPktDateTime(iso: string): string {
 
 /** Cash plus family credit spent: everything that paid a fee in this period. */
 const received = (s: Split | null | undefined) => (s?.cash ?? 0) + (s?.from_credit ?? 0);
+
+const compareLines = (t: (Split & { count: number }) | null, groups: ListGroup[]): CompareLine[] => [
+  { label: "Payments", value: t?.count ?? 0 },
+  { label: "Total received", value: received(t), money: true },
+  ...BUCKETS.map((b) => ({ label: b.label, value: groups.find((g) => g.key === b.id)?.amount ?? 0, money: true })),
+];
+
+/** Payments stay under their group; the order is within each group. */
+const SORTS: SortOption<CollectionRow>[] = [
+  { id: "newest", label: "Newest first", by: (r) => r.deposit_date },
+  { id: "amount", label: "Received", by: received },
+  { id: "name", label: "Student name", by: (r) => r.student_name, ascending: true },
+];
 
 export default function CollectionsSummaryPage() {
   return (
@@ -182,6 +197,19 @@ function CollectionsSummary() {
     [],
   );
 
+  const comparing = useMemo(() => comparePeriod(fromDate, toDate, f.compare), [fromDate, toDate, f.compare]);
+  const loadCompare = useMemo(
+    () =>
+      comparing && canViewAnalytics
+        ? () =>
+            api
+              .get("/v1/financial-reports/collections", { params: { ...buildParams(), from_date: comparing.from, to_date: comparing.to, page: 1, limit: 1 } })
+              .then(({ data }) => compareLines(data?.data?.totals ?? null, data?.data?.list_groups ?? []))
+        : null,
+    [comparing, canViewAnalytics, buildParams],
+  );
+  const compared = useComparison(loadCompare);
+
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
@@ -213,11 +241,12 @@ function CollectionsSummary() {
         values={f}
         set={set}
         period={
-          <DateRange
+          <AsOfPeriod
             label="Paid"
             from={fromDate}
             to={toDate}
-            onChange={({ from, to }) => set({ from: from === today ? "" : from, to: to === today ? "" : to })}
+            compare={f.compare}
+            onChange={({ from, to, compare }) => set({ from: from === today ? "" : from, to: to === today ? "" : to, compare })}
           />
         }
         filters={[
@@ -238,6 +267,7 @@ function CollectionsSummary() {
           />
         }
         onClear={() => set({ money: [], method: [], bank: [], student: [], ...NO_DEFAULTER_CRITERIA })}
+        show={<SortBy options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />}
         exportSlot={
           access.can("export") ? (
             <ReportExport
@@ -273,6 +303,17 @@ function CollectionsSummary() {
         })}
       </ReportTiles>
 
+      {comparing && (
+        <ComparePanel
+          now={{ from: fromDate, to: toDate }}
+          then={comparing}
+          nowLines={isLoading ? null : compareLines(totals, listGroups)}
+          thenLines={compared.data}
+          loading={compared.loading}
+          failed={compared.failed}
+        />
+      )}
+
       {totals && (totals.to_credit > 0 || totals.unallocated !== 0 || totals.discount_applied > 0) && (
         <ReportNote icon={Banknote}>
             {totals.to_credit > 0 && <>{formatRs(totals.to_credit)} of the cash was kept as family credit for later vouchers. </>}
@@ -283,6 +324,7 @@ function CollectionsSummary() {
 
       <ReportTable
         count={`${(totals?.count ?? 0).toLocaleString()} payments`}
+        note={sortNote(SORTS, f.sort, pagination?.pages)}
         loading={isLoading}
         loadingText="Fetching payments…"
         empty={items.length === 0 && ("No payments in this range with these filters.")}
@@ -295,7 +337,7 @@ function CollectionsSummary() {
         />}
       >
         <PaymentsTable
-              items={items}
+              items={listGroups.flatMap((g) => sortRows(items.filter((i) => i.group_key === g.key), SORTS, f.sort))}
               groups={listGroups}
               firstPage={page === 1}
               lastPage={!pagination?.hasNext}

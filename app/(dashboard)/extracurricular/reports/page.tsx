@@ -9,10 +9,11 @@ import { PageHeader, SearchPill, buttonCls } from "@/components/ui";
 import { ReportExport } from "@/components/reports/report-export";
 import { ReportNav } from "@/components/reports/report-nav";
 import { ReportToolbar, choices, fieldFilter } from "@/components/reports/report-toolbar";
-import { DateRange } from "../../financial-reports/_components/report-filter-bar";
 import { TotalTile } from "../../financial-reports/_components/total-tile";
 import { ReportNote, ReportTable, ReportTiles, TH } from "../../financial-reports/_components/report-layout";
 import { ReportPager } from "../../financial-reports/_components/report-pager";
+import { AsOfPeriod, ComparePanel, SortBy, sortNote, useComparison, type CompareLine } from "../../financial-reports/_components/report-compare";
+import { comparePeriod, sortRows, type SortOption } from "@/lib/report-compare";
 import { campusesService, type Campus, type CampusClassInfo, type SectionInfo } from "@/lib/campuses.service";
 import { ecFeesService } from "@/lib/ec-fees.service";
 import {
@@ -44,6 +45,26 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 const OUTSTANDING_STATES: EcOutstandingState[] = ["UNPAID", "PARTIALLY_PAID", "EXPIRED"];
 const METHOD_IDS = MANUAL_PAYMENT_METHODS.map((m) => m.value);
+const SUMMARY_SORTS: SortOption<EcSummaryReport["rows"][number]>[] = [
+    { id: "outstanding", label: "Outstanding", by: (r) => r.outstanding },
+    { id: "charged", label: "Charged", by: (r) => r.charged },
+    { id: "received", label: "Received", by: (r) => r.received },
+    { id: "name", label: "Head name", by: (r) => r.name, ascending: true },
+];
+const OUTSTANDING_SORTS: SortOption<EcOutstandingReport["items"][number]>[] = [
+    { id: "balance", label: "Balance", by: (r) => r.balance },
+    { id: "expiry", label: "Valid till, soonest", by: (r) => r.expiry_date, ascending: true },
+    { id: "name", label: "Student name", by: (r) => r.student.full_name, ascending: true },
+];
+const PAYMENT_SORTS: SortOption<EcPaymentsReport["items"][number]>[] = [
+    { id: "newest", label: "Newest first", by: (r) => r.deposit_date },
+    { id: "amount", label: "Amount", by: (r) => r.amount },
+    { id: "name", label: "Student name", by: (r) => r.student.full_name, ascending: true },
+];
+const compareLines = (r: EcPaymentsReport): CompareLine[] => [
+    { label: "Received", value: r.summary.amount, money: true },
+    { label: "Payments", value: r.summary.count },
+];
 const PAGE_SIZE = 50;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -77,6 +98,8 @@ function EcReportsInner() {
     const [methods, setMethods] = useState<string[]>(parseList(params.get("method"), METHOD_IDS));
     const [dateFrom, setDateFrom] = useState(params.get("from") ?? "");
     const [dateTo, setDateTo] = useState(params.get("to") ?? "");
+    const [compare, setCompare] = useState(params.get("compare") ?? "");
+    const [sort, setSort] = useState(params.get("sort") ?? "");
     const [search, setSearch] = useState(params.get("q") ?? "");
     const [page, setPage] = useState(Number(params.get("page")) || 1);
     const q = useDebounced(search);
@@ -91,6 +114,8 @@ function EcReportsInner() {
         method: methods,
         from: dateFrom,
         to: dateTo,
+        compare,
+        sort,
         q: q.trim(),
         page: page > 1 ? page : undefined,
     });
@@ -173,6 +198,20 @@ function EcReportsInner() {
         setSearch("");
     };
 
+    const asOf = DATE.test(dateTo) ? dateTo : todayPk();
+    const comparing = useMemo(
+        () => (tab === "payments" ? comparePeriod(DATE.test(dateFrom) ? dateFrom : "", asOf, compare) : null),
+        [tab, dateFrom, asOf, compare],
+    );
+    const loadCompare = useMemo(
+        () =>
+            comparing &&
+            (() => ecFeesService.reportPayments({ ...paymentFilters, date_from: comparing.from || undefined, date_to: comparing.to }, 1, 1).then(compareLines)),
+        [comparing, paymentFilters],
+    );
+    const compared = useComparison(loadCompare);
+    const sorts: SortOption<never>[] = tab === "summary" ? SUMMARY_SORTS : tab === "outstanding" ? OUTSTANDING_SORTS : PAYMENT_SORTS;
+
     const campusOptions = userScope.filterOptions("campuses", campuses, (c) => c.id).map((c) => ({ id: c.id, label: c.campus_name }));
     const meta = tab === "outstanding" ? outstanding?.meta : tab === "payments" ? payments?.meta : undefined;
     const pager = meta && <ReportPager page={page} pageSize={PAGE_SIZE} pagination={meta} onPageChange={setPage} />;
@@ -202,7 +241,7 @@ function EcReportsInner() {
             />
             <ReportToolbar
                 page={"ec-" + tab}
-                period={tab === "payments" && <DateRange label="Paid" from={dateFrom} to={dateTo} onChange={({ from, to }) => { setDateFrom(from); setDateTo(to); }} />}
+                period={tab === "payments" && <AsOfPeriod label="Paid" from={dateFrom} to={dateTo} compare={compare} onChange={({ from, to, compare }) => { setDateFrom(from); setDateTo(to); setCompare(compare); }} />}
                 search={tab !== "summary" && <SearchPill label="Search" value={search} onChange={setSearch} busy={typing}
                     placeholder={tab === "payments" ? "Student, voucher or payment reference" : "Student or voucher number"} />}
                 filters={[
@@ -215,11 +254,12 @@ function EcReportsInner() {
                     ...(tab === "payments" ? [
                         choices("Method", methods, MANUAL_PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label })), setMethods, "Every method"),
                         fieldFilter("Paid from", dateFrom, () => setDateFrom("")),
-                        fieldFilter("Paid to", dateTo, () => setDateTo("")),
+                        fieldFilter("As of", dateTo, () => setDateTo("")),
                     ] : []),
                     ...(tab !== "summary" ? [fieldFilter("Search", search, () => setSearch(""))] : []),
                 ]}
                 onClear={clearFilters}
+                show={<SortBy options={sorts} value={sort} onChange={setSort} />}
                 exportSlot={access.can("export") && (
                     <ReportExport
                         report={"ec-" + tab}
@@ -236,7 +276,7 @@ function EcReportsInner() {
                     <Loader2 className="h-5 w-5 animate-spin inline" />
                 </div>
             ) : tab === "summary" && summary ? (
-                <SummaryTab report={summary} loading={loading} />
+                <SummaryTab report={{ ...summary, rows: sortRows(summary.rows, SUMMARY_SORTS, sort) }} loading={loading} />
             ) : tab === "outstanding" && outstanding ? (
                 <div className="space-y-5">
                     <ReportTiles>
@@ -245,10 +285,11 @@ function EcReportsInner() {
                     </ReportTiles>
                     <EcTable
                         pager={pager}
+                        note={sortNote(sorts, sort, meta?.pages)}
                         loading={loading}
                         empty={typing || loading ? "Searching…" : filtersActive ? "No voucher matches these filters." : "Nothing is outstanding."}
                         head={["Voucher", "Student", "Class", "Valid till", "State", "Total (Rs)", "Received (Rs)", "Balance (Rs)"]}
-                        rows={outstanding.items.map((v) => [
+                        rows={sortRows(outstanding.items, OUTSTANDING_SORTS, sort).map((v) => [
                             <button key="v" type="button" onClick={() => setOpenId(v.id)} className="font-semibold text-brand hover:underline">
                                 {v.voucher_number}
                             </button>,
@@ -273,12 +314,23 @@ function EcReportsInner() {
                         <Breakdown title="By method" rows={payments.summary.by_method.map((m) => ({ label: formatPaymentMethod(m.payment_method), amount: m.amount }))} />
                         <Breakdown title="By head" rows={payments.summary.by_head.map((h) => ({ label: h.name, amount: h.amount }))} />
                     </div>
+                    {comparing && (
+                        <ComparePanel
+                            now={{ from: DATE.test(dateFrom) ? dateFrom : "", to: asOf }}
+                            then={comparing}
+                            nowLines={loading ? null : compareLines(payments)}
+                            thenLines={compared.data}
+                            loading={compared.loading}
+                            failed={compared.failed}
+                        />
+                    )}
                     <EcTable
                         pager={pager}
+                        note={sortNote(sorts, sort, meta?.pages)}
                         loading={loading}
                         empty={typing || loading ? "Searching…" : filtersActive ? "No payment matches these filters." : "No payment recorded yet."}
                         head={["Paid on", "Student", "Voucher", "Method", "Reference", "Recorded by", "Amount (Rs)"]}
-                        rows={payments.items.map((p) => [
+                        rows={sortRows(payments.items, PAYMENT_SORTS, sort).map((p) => [
                             ecDate(p.deposit_date),
                             <span key="s">
                                 {p.student.full_name}
@@ -382,7 +434,7 @@ function Breakdown({ title, rows }: { title: string; rows: { label: string; amou
     );
 }
 
-function EcTable({ head, rows, numeric, empty, loading, pager }: { head: string[]; rows: React.ReactNode[][]; numeric: number[]; empty: string; loading: boolean; pager?: React.ReactNode }) {
+function EcTable({ head, rows, numeric, empty, loading, pager, note }: { head: string[]; rows: React.ReactNode[][]; numeric: number[]; empty: string; loading: boolean; pager?: React.ReactNode; note?: string }) {
     return (
         <div className={loading ? "opacity-60" : undefined}>
             <ReportTable loading={false} empty={rows.length === 0 && empty} pager={pager}>
@@ -409,6 +461,7 @@ function EcTable({ head, rows, numeric, empty, loading, pager }: { head: string[
                     </tbody>
                 </table>
             </ReportTable>
+            {note && <p className="mt-2 px-1 text-xs font-medium text-ink-3">{note}</p>}
         </div>
     );
 }

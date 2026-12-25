@@ -30,6 +30,9 @@ export const COLLECTIONS_SCHEMA = {
   student: { kind: "ids" },
   // TAFSD-813: the Defaulters filters: who is behind, and by how much.
   ...DEFAULTER_CRITERIA_SCHEMA,
+  // TAFSD-853: a day to compare the totals with, and the order of the rows on the page.
+  compare: { kind: "text" },
+  sort: { kind: "text" },
 } as const satisfies Schema;
 
 export type CollectionsValues = ValuesOf<typeof COLLECTIONS_SCHEMA>;

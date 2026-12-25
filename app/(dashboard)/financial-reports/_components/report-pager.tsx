@@ -12,6 +12,7 @@ export function ReportPager({
   pagination,
   onPageChange,
   onPageSizeChange,
+  maxPageSize = 200,
 }: {
   page: number;
   pageSize: number;
@@ -19,6 +20,8 @@ export function ReportPager({
   onPageChange: (page: number) => void;
   /** Left out where the report has one page size. */
   onPageSizeChange?: (size: number) => void;
+  /** The most rows the report's endpoint returns at once. */
+  maxPageSize?: number;
 }) {
   const total = pagination?.total ?? 0;
   const pages = pagination?.pages ?? 1;
@@ -35,7 +38,7 @@ export function ReportPager({
           <>
             <span className="text-xs text-ink-2">Per page</span>
             <Select aria-label="Per page" value={String(pageSize)} onChange={(value) => onPageSizeChange(Number(value))}>
-              {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+              {PAGE_SIZE_OPTIONS.filter((n) => n <= maxPageSize).map((n) => <option key={n} value={n}>{n}</option>)}
             </Select>
           </>
         )}

@@ -39,6 +39,9 @@ export const FEE_HEADS_SCHEMA = {
   student: { kind: "ids" },
   // TAFSD-813: the Defaulters filters: who is behind, and by how much.
   ...DEFAULTER_CRITERIA_SCHEMA,
+  // TAFSD-853: a day to compare the totals with, and the order of the rows on the page.
+  compare: { kind: "text" },
+  sort: { kind: "text" },
   view: { kind: "text", default: "heads", allowed: VIEW_OPTIONS.map((v) => v.id) },
   // By student export options.
   breakdown: { kind: "flag" },

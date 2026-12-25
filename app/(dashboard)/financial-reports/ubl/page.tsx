@@ -23,11 +23,12 @@ import {
 } from "@/lib/ubl-reconciliation.service";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { AsOfPeriod, ComparePanel, SortBy, sortNote, useComparison, type CompareLine } from "../_components/report-compare";
+import { comparePeriod, sortRows, type SortOption } from "@/lib/report-compare";
 import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { ReportExport } from "@/components/reports/report-export";
 import { currentMonthRange, formatRs, type PaginationMeta } from "../_components/report-utils";
 import { SettlementUploadDialog } from "./_components/settlement-upload-dialog";
-import { DateRange } from "../_components/report-filter-bar";
 
 const TONE: Record<string, string> = {
   emerald: "bg-ok-tint text-ok border-ok/20",
@@ -56,6 +57,22 @@ const money = (n: number | null | undefined) => (n == null ? "—" : formatRs(n)
 const signed = (n: number) => (n === 0 ? "—" : `${n > 0 ? "+" : "−"}${formatRs(Math.abs(n))}`);
 const listParam = (v: string | null) => (v ? v.split(",").filter(Boolean) : []);
 
+const compareLines = (t: UblReconTotals | null): CompareLine[] => [
+  { label: "Booked at TAFS", value: t?.tafs_booked ?? 0, money: true },
+  { label: "Settled by UBL", value: t?.ubl_amount ?? 0, money: true },
+  { label: "Difference (UBL − TAFS)", value: t?.difference ?? 0, money: true },
+  { label: "Needs a look", value: t?.exceptions ?? 0 },
+  { label: "1Bill charges", value: t?.tafs_channel_fee ?? 0, money: true },
+  { label: "Reversed at TAFS", value: t?.reversed_booked ?? 0, money: true },
+];
+
+const SORTS: SortOption<UblReconRow>[] = [
+  { id: "newest", label: "Newest first", by: (r) => r.date },
+  { id: "difference", label: "Biggest difference", by: (r) => Math.abs(r.difference) },
+  { id: "amount", label: "Booked", by: (r) => r.tafs_booked },
+  { id: "name", label: "Student name", by: (r) => r.student_name, ascending: true },
+];
+
 function UblCollectionsContent() {
   const { user } = useAuthState();
   const access = useFinancialReportsAccess();
@@ -69,6 +86,8 @@ function UblCollectionsContent() {
   // Filters round-trip through the URL so a filtered view can be shared.
   const [fromDate, setFromDate] = useState(searchParams.get("from") ?? month.from);
   const [toDate, setToDate] = useState(searchParams.get("to") ?? month.to);
+  const [compare, setCompare] = useState(searchParams.get("compare") ?? "");
+  const [sort, setSort] = useState(searchParams.get("sort") ?? "");
   const [statuses, setStatuses] = useState<string[]>(listParam(searchParams.get("status")));
   const [channels, setChannels] = useState<string[]>(listParam(searchParams.get("channel")));
   const [searchInput, setSearchInput] = useState(searchParams.get("q") ?? "");
@@ -98,9 +117,11 @@ function UblCollectionsContent() {
     if (statuses.length) params.set("status", statuses.join(","));
     if (channels.length) params.set("channel", channels.join(","));
     if (q) params.set("q", q);
+    if (compare) params.set("compare", compare);
+    if (sort) params.set("sort", sort);
     const next = `${pathname}?${params.toString()}`;
     if (next !== `${pathname}?${searchParams.toString()}`) router.replace(next, { scroll: false });
-  }, [fromDate, toDate, statuses, channels, q, pathname, router, searchParams]);
+  }, [fromDate, toDate, statuses, channels, q, compare, sort, pathname, router, searchParams]);
 
   const buildParams = useCallback(() => ({
     from_date: fromDate,
@@ -175,6 +196,19 @@ function UblCollectionsContent() {
     [totals],
   );
 
+  const comparing = useMemo(() => comparePeriod(fromDate, toDate, compare), [fromDate, toDate, compare]);
+  const loadCompare = useMemo(
+    () =>
+      comparing && canViewAnalytics
+        ? () =>
+            ublReconciliationService
+              .reconciliation({ ...buildParams(), from_date: comparing.from, to_date: comparing.to, page: 1, limit: 1 })
+              .then((data) => compareLines(data?.totals ?? null))
+        : null,
+    [comparing, canViewAnalytics, buildParams],
+  );
+  const compared = useComparison(loadCompare);
+
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
@@ -204,9 +238,10 @@ function UblCollectionsContent() {
           {canManage && <Button variant="cta" onClick={() => setUploading(true)}><Upload size={16} />Upload settlement</Button>}
         </>} />
       <ReportToolbar page="ubl-collections"
-        period={<DateRange label="Paid at UBL" from={fromDate} to={toDate} onChange={({ from, to }) => {
+        period={<AsOfPeriod label="Paid at UBL" from={fromDate} to={toDate} compare={compare} onChange={({ from, to, compare }) => {
           setFromDate(from);
           setToDate(to);
+          setCompare(compare);
         }} />}
         search={<SearchPill value={searchInput} onChange={setSearchInput} label="Search" placeholder="Transaction ID, C.C., student, voucher or receipt" />}
         filters={[
@@ -215,6 +250,7 @@ function UblCollectionsContent() {
           fieldFilter("Search", searchInput, () => { setSearchInput(""); setQ(""); }),
         ]}
         onClear={clearFilters}
+        show={<SortBy options={SORTS} value={sort} onChange={setSort} />}
         exportSlot={access.can("export") && (
           <ReportExport
             report="ubl"
@@ -261,6 +297,17 @@ function UblCollectionsContent() {
         />
       </ReportTiles>
 
+      {comparing && (
+        <ComparePanel
+          now={{ from: fromDate, to: toDate }}
+          then={comparing}
+          nowLines={isLoading ? null : compareLines(totals)}
+          thenLines={compared.data}
+          loading={compared.loading}
+          failed={compared.failed}
+        />
+      )}
+
       {totals && (
         <div className="flex flex-wrap gap-2">
           {UBL_RECON_STATUSES.map((s) => {
@@ -299,7 +346,7 @@ function UblCollectionsContent() {
 
       <ReportTable
         count={`${(pagination?.total ?? 0).toLocaleString()} transactions`}
-        note={<>Matched on UBL&apos;s transaction id. TAFS expects the fee amount; 1Bill keeps its own charge.</>}
+        note={<>Matched on UBL&apos;s transaction id. TAFS expects the fee amount; 1Bill keeps its own charge. {sortNote(SORTS, sort, pagination?.pages)}</>}
         loading={isLoading}
         loadingText="Matching UBL payments…"
         empty={items.length === 0 && (q || hasFilters ? "No transaction matches these filters." : "No UBL payments or settlement lines in this range.")}
@@ -325,7 +372,7 @@ function UblCollectionsContent() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((row) => (
+                {sortRows(items, SORTS, sort).map((row) => (
                   <tr key={row.transaction_id} className="border-t border-line align-top">
                     <td className="px-3 py-3">
                       <StatusBadge status={row.status} />

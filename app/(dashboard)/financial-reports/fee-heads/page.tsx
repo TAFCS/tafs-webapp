@@ -9,13 +9,15 @@ import { useAuthState } from "@/context/AuthContext";
 import { choices } from "@/components/reports/report-toolbar";
 import { FinancialHeader } from "../_components/report-tabs";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
-import { ReportFilterBar, DateRange, Segmented } from "../_components/report-filter-bar";
+import { ReportFilterBar, Segmented } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
 import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { AsOfPeriod, ComparePanel, SortBy, sortNote, useComparison, type CompareLine } from "../_components/report-compare";
+import { comparePeriod, sortRows, type SortOption } from "@/lib/report-compare";
 import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { ReportSnapshotsPanel } from "../_components/report-snapshots-panel";
 import { OptionCheck, OptionChoice, ReportExport } from "@/components/reports/report-export";
@@ -125,6 +127,26 @@ type FeeDateRollupRow = {
   waived: number;
   outstanding: number;
 };
+
+const compareLines = (t: FeeHeadTotals | null): CompareLine[] => [
+  { label: "Heads", value: t?.count ?? 0 },
+  { label: "Students", value: t?.student_count ?? 0 },
+  { label: "To be billed", value: t?.to_be_billed ?? 0, money: true },
+  { label: "Billed", value: t?.billed ?? 0, money: true },
+  { label: "Waived", value: t?.waived ?? 0, money: true },
+  { label: "Total", value: t?.amount ?? 0, money: true },
+  { label: "Paid", value: t?.amount_paid ?? 0, money: true },
+  { label: "Outstanding", value: t?.outstanding ?? 0, money: true },
+];
+
+/** Every view has these amounts; the lists of students also sort by name. */
+type SortableRow = { amount: number; amount_paid: number; outstanding: number; student_name?: string };
+const AMOUNT_SORTS: SortOption<SortableRow>[] = [
+  { id: "outstanding", label: "Outstanding", by: (r) => r.outstanding },
+  { id: "amount", label: "Amount", by: (r) => r.amount },
+  { id: "paid", label: "Paid", by: (r) => r.amount_paid },
+];
+const NAME_SORT: SortOption<SortableRow> = { id: "name", label: "Student name", by: (r) => r.student_name, ascending: true };
 
 function statusClass(status: string): string {
   switch (status) {
@@ -253,6 +275,7 @@ function FeeHeadsReport() {
   );
 
   const viewLabel = VIEW_OPTIONS.find((option) => option.id === view)?.label.toLowerCase() ?? "rows";
+  const sorts = view === "heads" || view === "student" ? [...AMOUNT_SORTS, NAME_SORT] : AMOUNT_SORTS;
   const isEmpty =
     view === "heads" ? items.length === 0
     : view === "student" ? studentItems.length === 0
@@ -260,6 +283,19 @@ function FeeHeadsReport() {
     : view === "period" ? periodItems.length === 0
     : view === "fee_date" ? feeDateItems.length === 0
     : classItems.length === 0;
+
+  const comparing = useMemo(() => comparePeriod(fromDate, toDate, f.compare), [fromDate, toDate, f.compare]);
+  const loadCompare = useMemo(
+    () =>
+      comparing && canViewAnalytics
+        ? () =>
+            api
+              .get("/v1/financial-reports/fee-heads", { params: { ...buildParams(), from_date: comparing.from, to_date: comparing.to, page: 1, limit: 1 } })
+              .then(({ data }) => compareLines(data?.data?.totals ?? null))
+        : null,
+    [comparing, canViewAnalytics, buildParams],
+  );
+  const compared = useComparison(loadCompare);
 
   if (!canViewAnalytics) {
     return (
@@ -291,11 +327,13 @@ function FeeHeadsReport() {
         values={f}
         set={set}
         period={
-          <DateRange
+          <AsOfPeriod
             label="Fee months"
             from={fromDate}
             to={toDate}
-            onChange={({ from, to }) => set({ from, to })}
+            compare={f.compare}
+            hint="Paid and outstanding are as they stand now."
+            onChange={set}
           />
         }
         filters={[
@@ -315,7 +353,10 @@ function FeeHeadsReport() {
         }
         onClear={() => set({ fee_status: [], student: [], ...NO_DEFAULTER_CRITERIA })}
         show={
-          <Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={(v) => set({ view: v })} />
+          <>
+            <Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={(v) => set({ view: v })} />
+            <SortBy options={sorts} value={f.sort} onChange={(sort) => set({ sort })} />
+          </>
         }
         exportSlot={
           access.can("export") ? (
@@ -414,6 +455,17 @@ function FeeHeadsReport() {
         <TotalTile label="Outstanding" value={formatRs(totals?.outstanding)} />
       </ReportTiles>
 
+      {comparing && (
+        <ComparePanel
+          now={{ from: fromDate, to: toDate }}
+          then={comparing}
+          nowLines={isLoading ? null : compareLines(totals)}
+          thenLines={compared.data}
+          loading={compared.loading}
+          failed={compared.failed}
+        />
+      )}
+
       <ReportSnapshotsPanel
         buildParams={buildParams}
         canFinalize={access.can("snapshot.finalize")}
@@ -438,6 +490,7 @@ function FeeHeadsReport() {
 
       <ReportTable
         count={`${(pagination?.total ?? 0).toLocaleString()} ${viewLabel}`}
+        note={sortNote(sorts, f.sort, pagination?.pages)}
         loading={isLoading}
         loadingText="Fetching report…"
         empty={isEmpty && ("No fee heads in this range.")}
@@ -453,7 +506,7 @@ function FeeHeadsReport() {
           <RollupTable
             headers={["C.C. #", "G.R. #", "Name", "Campus", "Class", "Section", "Heads", "Amount", "Paid", "Waived", "Outstanding"]}
             rightAlignFrom={6}
-            rows={studentItems.map((row) => [
+            rows={sortRows(studentItems, sorts, f.sort).map((row) => [
               row.cc,
               row.gr_number ?? "—",
               row.student_name,
@@ -472,7 +525,7 @@ function FeeHeadsReport() {
           <RollupTable
             headers={["Fee type", "Heads", "Amount", "Paid", "Waived", "Outstanding"]}
             rightAlignFrom={1}
-            rows={feeTypeItems.map((row) => [
+            rows={sortRows(feeTypeItems, sorts, f.sort).map((row) => [
               row.fee_type,
               row.head_count.toLocaleString(),
               formatRs(row.amount),
@@ -486,7 +539,7 @@ function FeeHeadsReport() {
           <RollupTable
             headers={["Period", "Academic year", "Heads", "Amount", "Paid", "Waived", "Outstanding"]}
             rightAlignFrom={2}
-            rows={periodItems.map((row) => [
+            rows={sortRows(periodItems, sorts, f.sort).map((row) => [
               row.period_label,
               row.academic_year,
               row.head_count.toLocaleString(),
@@ -501,7 +554,7 @@ function FeeHeadsReport() {
           <RollupTable
             headers={["Class", "Students", "Heads", "Amount", "Paid", "Waived", "Outstanding"]}
             rightAlignFrom={1}
-            rows={classItems.map((row) => [
+            rows={sortRows(classItems, sorts, f.sort).map((row) => [
               row.class_name,
               row.student_count.toLocaleString(),
               row.head_count.toLocaleString(),
@@ -516,7 +569,7 @@ function FeeHeadsReport() {
           <RollupTable
             headers={["Fee date", "Heads", "Billed", "Discount", "Net amount", "Paid", "Waived", "Outstanding"]}
             rightAlignFrom={1}
-            rows={feeDateItems.map((row) => [
+            rows={sortRows(feeDateItems, sorts, f.sort).map((row) => [
               row.fee_date ?? "No fee date",
               row.head_count.toLocaleString(),
               formatRs(row.billed),
@@ -546,7 +599,7 @@ function FeeHeadsReport() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((row) => (
+                {sortRows(items, sorts, f.sort).map((row) => (
                   <tr key={row.id} className="border-t border-line">
                     <td className="px-3 py-3 font-semibold text-ink-2">{row.cc}</td>
                     <td className="px-3 py-3 text-ink-3">{row.gr_number ?? "—"}</td>

@@ -21,6 +21,9 @@ export const DEPOSITS_SCHEMA = {
   student: { kind: "ids" },
   // TAFSD-813: the Defaulters filters: who is behind, and by how much.
   ...DEFAULTER_CRITERIA_SCHEMA,
+  // TAFSD-853: a day to compare the totals with, and the order of the rows on the page.
+  compare: { kind: "text" },
+  sort: { kind: "text" },
   // Consolidated Recoveries dialog.
   rc_month: { kind: "text", default: "fee", allowed: ["fee", "deposit"] },
   rc_breakdown: { kind: "flag" },

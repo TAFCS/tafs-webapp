@@ -723,6 +723,7 @@ function DefaultersReport() {
           <ReportPager
             page={page}
             pageSize={pageSize}
+            maxPageSize={5000}
             pagination={pagination}
             onPageChange={setPage}
             onPageSizeChange={setPageSize}

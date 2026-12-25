@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Info, LayoutDashboard, Sigma } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
@@ -8,12 +8,14 @@ import { useAuthState } from "@/context/AuthContext";
 import { choices } from "@/components/reports/report-toolbar";
 import { FinancialHeader } from "../_components/report-tabs";
 import { STUDENT_FILTER_SCHEMA, studentFilterParams, todayPk, type Schema } from "@/lib/report-url-params";
-import { ReportFilterBar, DateRange, MonthsShown } from "../_components/report-filter-bar";
+import { ReportFilterBar, MonthsShown } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
 import { DEFAULTER_CRITERIA_SCHEMA, NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
+import { AsOfPeriod, ComparePanel, SortBy, sortNote, useComparison, type CompareLine } from "../_components/report-compare";
+import { comparePeriod, sortRows, type SortOption } from "@/lib/report-compare";
 import { ReportNote, ReportTable, ReportTiles, TH } from "../_components/report-layout";
 import { ReportExport } from "@/components/reports/report-export";
 import { useFinancialReportsAccess } from "@/hooks/use-financial-reports-access";
@@ -73,6 +75,17 @@ type MatrixTotals = {
   grand_total: number;
 };
 
+const compareLines = (t: MatrixTotals | null): CompareLine[] => [
+  { label: "Students", value: t?.student_count ?? 0 },
+  { label: "Grand total", value: t?.grand_total ?? 0, money: true },
+];
+
+const SORTS: SortOption<MatrixRow>[] = [
+  { id: "total", label: "Total", by: (r) => r.row_total },
+  { id: "name", label: "Student name", by: (r) => r.student_name, ascending: true },
+  { id: "class", label: "Class", by: (r) => r.class_name + " " + r.section, ascending: true },
+];
+
 type DistributionStats = {
   count: number;
   sum: number;
@@ -130,6 +143,9 @@ const FEE_MATRIX_SCHEMA = {
   cc: { kind: "text" },
   // TAFSD-813: the Defaulters filters: who is behind, and by how much.
   ...DEFAULTER_CRITERIA_SCHEMA,
+  // TAFSD-853: a month to compare the totals with, and the order of the rows on the page.
+  compare: { kind: "text" },
+  sort: { kind: "text" },
 } as const satisfies Schema;
 
 export default function FeeMatrixReportPage() {
@@ -218,6 +234,19 @@ function FeeMatrixReport() {
     };
   }, [buildParams, canViewAnalytics, page, pageSize, rangeValid]);
 
+  const comparing = useMemo(() => comparePeriod(fromMonth, toMonth, f.compare), [fromMonth, toMonth, f.compare]);
+  const loadCompare = useMemo(
+    () =>
+      comparing && canViewAnalytics
+        ? () =>
+            api
+              .get("/v1/financial-reports/fee-matrix", { params: { ...buildParams(), from_month: comparing.from, to_month: comparing.to, page: 1, limit: 1 } })
+              .then(({ data }) => compareLines(data?.data?.totals ?? null))
+        : null,
+    [comparing, canViewAnalytics, buildParams],
+  );
+  const compared = useComparison(loadCompare);
+
   if (!canViewAnalytics) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-center px-6">
@@ -241,7 +270,7 @@ function FeeMatrixReport() {
       <ReportFilterBar
         values={f}
         set={set}
-        period={<DateRange label="Fee months" type="month" from={fromMonth} to={toMonth} onChange={({ from, to }) => set({ from, to })} />}
+        period={<AsOfPeriod label="Fee months" type="month" from={fromMonth} to={toMonth} compare={f.compare} onChange={set} />}
         filters={[
           choices("Fee status", f.fee_status, FEE_STATUSES.map(({ id, label }) => ({ id, label })), (fee_status) => set({ fee_status }), "All statuses"),
           studentPickFilter(selectedCc == null ? [] : [selectedCc], studentNames, () => setSelectedCc(null)),
@@ -258,7 +287,10 @@ function FeeMatrixReport() {
         }
         onClear={() => set({ fee_status: [], cc: "", ...NO_DEFAULTER_CRITERIA })}
         show={
-          <MonthsShown value={monthsShown} onChange={(n) => set({ from: addMonths(toMonth, 1 - n), to: toMonth })} />
+          <>
+            <SortBy options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />
+            <MonthsShown value={monthsShown} onChange={(n) => set({ from: addMonths(toMonth, 1 - n), to: toMonth })} />
+          </>
         }
         exportSlot={
           access.can("export") ? (
@@ -283,6 +315,17 @@ function FeeMatrixReport() {
         <TotalTile label="Grand total" value={formatRs(totals?.grand_total)} accent />
         <TotalTile label="Range" value={rangeLabel || "—"} sub={`${columns.length} month${columns.length === 1 ? "" : "s"}`} />
       </ReportTiles>
+
+      {comparing && (
+        <ComparePanel
+          now={{ from: fromMonth, to: toMonth }}
+          then={comparing}
+          nowLines={isLoading ? null : compareLines(totals)}
+          thenLines={compared.data}
+          loading={compared.loading}
+          failed={compared.failed}
+        />
+      )}
 
       <div className="bg-canvas border border-line rounded-xl p-4 space-y-2">
         <p className="text-xs font-medium text-ink-3">Cell status legend</p>
@@ -381,6 +424,7 @@ function FeeMatrixReport() {
 
       <ReportTable
         count={`${(pagination?.total ?? 0).toLocaleString()} students`}
+        note={sortNote(SORTS, f.sort, pagination?.pages)}
         loading={isLoading}
         loadingText="Fetching matrix…"
         empty={items.length === 0 && ("No students match these filters.")}
@@ -411,7 +455,7 @@ function FeeMatrixReport() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((row) => (
+                {sortRows(items, SORTS, f.sort).map((row) => (
                   <tr key={row.cc} className="border-t border-line align-top">
                     <td className="px-3 py-3 font-semibold text-ink-2 whitespace-nowrap">{row.cc}</td>
                     <td className="px-3 py-3 text-ink-3 whitespace-nowrap">{row.gr_number ?? "—"}</td>
