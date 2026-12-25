@@ -34,7 +34,7 @@ const hooks = registerHooks({
         return { format: "commonjs", source, shortCircuit: true };
     },
 });
-const Page = require("../../app/(dashboard)/exams/assignments/page.tsx").default;
+const Page = require("@/components/exams/AssignmentList").AssignmentList;
 const { ExamStaffButton } = require("@/components/exams/ExamStaffButton");
 const { EXAMS_TILE, MANAGE_ASSIGNMENTS, MANAGE_ASSIGNMENTS_KEY, examAccess } = require("./exam-access.ts");
 const { visibleModulesForUser, mergeNavModules, canOpenPath, grantableCatalogModules } = require("./nav-config.ts");
@@ -55,7 +55,7 @@ test("render the management page and staff control independently of personal ent
         ];
     }
     const [page, button] = render(delegate);
-    assert.match(page, /Assign staff/);
+    assert.match(page, /Marks/);
     assert.match(page, /Bulk assign staff/);
     assert.doesNotMatch(page, /href="\/exams\/marks"/);
     assert.match(button, /<button/);
@@ -85,15 +85,16 @@ test("People & Access shows the new action on Academics → Exams and retires th
     assert.deepEqual(academics.tiles[0].actions.map(a => a.id), ["view", MANAGE_ASSIGNMENTS]);
 });
 
-test("Junior delegate sees Assign staff with an empty worklist and no entry, results or publishing", () => {
+test("Junior delegate manages teams in Marks with an empty worklist and no entry, results or publishing", () => {
     const delegate = user("view", MANAGE_ASSIGNMENTS);
     const access = examAccess(delegate, false);
     assert.equal(access.canManageAssignments, true);
     assert.equal(access.canOpen(path + "/"), true);
     assert.equal(canOpenPath(delegate, path, modules), true);
-    assert.equal(links(delegate).includes(path), true);
+    assert.equal(links(delegate).includes(path), false);
+    assert.equal(links(delegate).includes("/exams/marks"), true);
     assert.equal(access.entryRole(7), null);
-    for (const route of ["/exams/marks", "/exams/results", "/exams/runs/7/marks", "/exams/runs/7/results", "/exams/import"]) {
+    for (const route of ["/exams/results", "/exams/runs/7/marks", "/exams/runs/7/results", "/exams/import"]) {
         assert.equal(access.canOpen(route), false);
         assert.equal(links(delegate).includes(route), false);
     }
@@ -111,6 +112,7 @@ test("Tile, wildcard, legacy, partial, denied and revoked sessions cannot naviga
     }
     assert.equal(examAccess(delegate, true).canManageAssignments, false);
     const admin = { ...user(), role: "SUPER_ADMIN" };
-    assert.equal(links(admin).includes(path), true);
+    assert.equal(links(admin).includes(path), false);
+    assert.equal(links(admin).includes("/exams/marks"), true);
     assert.equal(examAccess(admin, false).canManageAssignments, true);
 });

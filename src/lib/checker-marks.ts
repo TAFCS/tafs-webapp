@@ -9,6 +9,8 @@ export type MarkRow = {
     makerEntered: boolean;
     submitted: boolean;
     pending: boolean;
+    savedMark?: string;
+    overridden?: boolean;
     submittedMark?: string;
     makerRevision?: number;
     previousCheckerMark?: string;
@@ -26,10 +28,12 @@ export type MarkRow = {
     finalized: boolean;
 };
 
-export type Paper = { id: number; name: string; max: number };
+export type Paper = { campusId?: number; id: number; name: string; max: number };
 export type MarkRevision = {
     revision: number;
     actor: string;
+    actorId?: string;
+    checkerOverride?: boolean;
     archived?: boolean;
     makerRevision?: number | null;
     mark: string;
@@ -72,7 +76,7 @@ export function sortMarks(rows: MarkRow[], by: MarkSort) {
 }
 
 export function conceptualPapers(papers: Paper[]) {
-    return papers.filter(p => /^(SOCIAL STUDIES|ISLAMIYAT)$/i.test(p.name.trim()));
+    return papers.filter(p => /^(SOCIAL STUDIES|ISLAMIYAT)$/i.test(p.name.split(" · ")[0].trim()));
 }
 
 // AB is the stored absence code. Only the separate Absent control sets it on the grid.
@@ -86,7 +90,7 @@ export function validMark(value: unknown, max: number) {
 export function markStatus(row: MarkRow) {
     if (row.finalized) return "Final";
     if (row.conflict || row.pending) return "Needs review";
-    if (row.submitted) return "Submitted";
+    if (row.submitted || (row.makerEntered && row.mark)) return "Awaiting approval";
     if (row.carried) return "Prefilled";
     if (row.mark !== "") return "Draft";
     return row.makerHistory?.length ? "Previous assignment" : "Missing";
@@ -94,8 +98,8 @@ export function markStatus(row: MarkRow) {
 
 export function markHistory(row: MarkRow) {
     return [
-        ...(row.makerHistory ?? []).map(m => ({ ...m, label: m.submitted ? "Maker submission" : "Maker draft" })),
-        ...(row.history ?? []).map(m => ({ ...m, label: m.reason ? "Admin correction" : m.finalized
+        ...(row.makerHistory ?? []).map(m => ({ ...m, label: m.submitted ? "Maker submission" : "Maker entry" })),
+        ...(row.history ?? []).map(m => ({ ...m, label: m.checkerOverride ? "Checker override" : m.reason ? "Admin correction" : m.finalized
             ? m.makerRevision ? "Checker approval" : "Checker final"
             : m.makerRevision ? "Difference" : "Checker draft" })),
     ].sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt) || b.revision - a.revision);
@@ -104,9 +108,10 @@ export function markHistory(row: MarkRow) {
 // A saved checker draft is historical context, never the default for an approval.
 function reviewRow(row: MarkRow, max: number): MarkRow {
     if (row.finalized || row.pending) return row;
-    const ready = row.submitted && Number.isInteger(row.makerRevision) && (row.makerRevision ?? 0) > 0 &&
-        validMark(row.submittedMark, max);
-    return { ...row, previousCheckerMark: row.mark, mark: ready ? row.submittedMark! : "" };
+    const saved = row.savedMark ?? (row.submitted ? row.submittedMark : undefined);
+    const ready = !row.conflict && !row.carried && Number.isInteger(row.makerRevision) && (row.makerRevision ?? 0) > 0 &&
+        validMark(saved, max);
+    return { ...row, previousCheckerMark: row.mark, mark: ready ? saved! : "" };
 }
 
 export function entryProgress(students: MarkRow[], edits: Record<number, string>, {
@@ -116,7 +121,7 @@ export function entryProgress(students: MarkRow[], edits: Record<number, string>
     const paired = role === "checker" && hasMaker;
     const rows = paired ? students.map(r => reviewRow(r, max)) : backfill ? missingMarks(students) : students;
     const open = rows.filter(r => !r.finalized && !r.pending);
-    const entries = open.map(r => ({ ...r, previous: r.mark, mark: edits[r.cc] ?? r.mark }));
+    const entries = open.map(r => ({ ...r, previous: r.mark, mark: paired && !r.mark ? "" : edits[r.cc] ?? r.mark }));
     const changes = entries.filter(r => r.mark !== r.previous);
     const filled = entries.filter(r => r.mark !== "");
     const invalid = entries.some(r => (r.mark || r.previous) && !validMark(r.mark, max));
@@ -127,33 +132,18 @@ export function entryProgress(students: MarkRow[], edits: Record<number, string>
     const submitted = open.filter(r => r.submitted).length;
     const unresolved = maker ? entries.filter(r => r.conflict && !r.mark).length : 0;
     const carried = open.filter(r => r.carried).length;
-    const waiting = paired && open.some(r => !r.mark);
-    const allSubmitted = maker && submitted === open.length && !changes.length;
-    const canSubmit = role !== "admin" && !backfill && open.length > 0 && !invalid &&
-        !blank && !waiting && !allSubmitted;
-
-    function nextStep() {
-        if (!open.length) return "";
-        if (invalid) return "Correct the highlighted entries before continuing.";
-        if (backfill) return "Save missing marks as a draft, then choose Show all marks to review.";
-        if (unresolved) return "Check the original papers and choose a mark for each flagged student before submitting.";
-        if (allSubmitted) return "Submitted for approval. If you edit a mark, submit again before approval.";
-        if (waiting) return submitted < open.length
-            ? "The maker must submit every open mark in this selection. Choose Refresh progress after submission."
-            : "Submitted values are unavailable. Refresh progress before approval.";
-        if (paired) return "Check each submitted mark and correct any errors. Choose Review and approve when ready.";
-        if (blank) return "Enter a mark or select Absent for each blank row. You can save a partial draft.";
-        if (maker && changes.some(r => r.submitted)) return "You edited a submitted mark. Choose Review and submit again for approval.";
-        if (maker) return "Choose Review and submit to send these marks to the checker. Drafts stay private.";
-        return "Choose Review and finalize to lock the checker marks.";
-    }
-    return { rows, open, changes, filled, invalid, zeros, blank, saved, makerSaved, submitted, paired, canSubmit, carried, unresolved, waiting, next: nextStep() };
+    const canSubmit = role === "checker" && !backfill && !invalid && filled.length > 0;
+    const next = backfill ? "Show all marks to review saved entries." : maker
+        ? "Leave a field or press Enter to save. Checkers see saved marks immediately."
+        : paired ? "Approve a saved mark or override any row. Both actions update results."
+        : "Save drafts as you go. Review and finalize when ready.";
+    return { rows, open, changes, filled, invalid, zeros, blank, saved, makerSaved, submitted, paired, canSubmit, carried, unresolved, next };
 }
 
 const columns = ["C.C. #", "G.R. #", "Student", "Campus", "Section", "Mark", "Revision"];
 // Templates downloaded before the G.R. # column was added must still upload.
 const oldColumns = ["CC", "Student", "Campus", "Section", "Mark", "Revision"];
-const key = (id: number, paper: Paper, role: EntryRole) => `${role === "maker" ? "MAKER-" : ""}TAFS-${id}-${paper.id}-${paper.max}`;
+const key = (id: number, paper: Paper, role: EntryRole) => `${role === "maker" ? "MAKER-" : ""}TAFS-${id}-${paper.id}-${paper.max}${paper.campusId ? "-C" + paper.campusId : ""}`;
 
 // An older blank template must never replace a carried mark, even at maker revision zero.
 const workbookRevision = (row: MarkRow) => row.sourceRevision == null
