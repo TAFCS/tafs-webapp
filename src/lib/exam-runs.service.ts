@@ -37,6 +37,7 @@ export type AcademicRun = {
     className: string;
     is_maker: boolean;
     is_checker: boolean;
+    has_checker_only?: boolean;
     makerCount?: number;
     checkerCount?: number;
     maker?: { full_name: string; username: string } | null;
@@ -207,14 +208,10 @@ export const examRunsService = {
     staff: (id: number) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`)),
     setStaff: (id: number, assignment: Pick<StaffAssignment, "revision" | "makerIds" | "checkerIds"> & { grantCheckerAccess?: boolean; grantMakerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
     marks: (id: number, role: EntryRole, node?: number) => data<Roster>(api.get(sheetPath(id, role), { params: { node } })),
-    setReveal: (id: number, enabled: boolean) =>
-        data<{ enabled: boolean }>(api.put(`/v1/exam-runs/${id}/reveal-setting`, { enabled })),
-    reveal: (id: number, nodeId: number, cc: number, assignmentRevision: number) =>
-        data<{ mark: string }>(api.post(`/v1/exam-runs/${id}/marks/reveal`, { nodeId, cc, assignmentRevision })),
     saveMarks: (id: number, role: EntryRole, body: {
         nodeId: number; max: number; assignmentRevision: number; finalize: boolean; backfill?: boolean;
-        sectionKey?: string; submitMaker?: boolean; resolve?: boolean; reason?: string;
-        rows: { cc: number; revision: number; mark: string }[];
+        sectionKey?: string; submitMaker?: boolean; approve?: boolean; resolve?: boolean; reason?: string;
+        rows: { cc: number; revision: number; makerRevision?: number; mark?: string }[];
     }) =>
         data<{ saved: number; finalized: number; differences: number }>(api.put(sheetPath(id, role), body)),
     overview: (year?: string) => data<ExamOverview>(api.get("/v1/exam-runs/overview", { params: year ? { year } : {} })),

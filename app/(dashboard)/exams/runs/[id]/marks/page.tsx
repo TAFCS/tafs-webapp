@@ -4,11 +4,12 @@ import { use, useCallback, useEffect, useRef, useState } from "react";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import { useBackGuard } from "@/hooks/use-back-guard";
 import Link from "next/link";
+import { isAxiosError } from "axios";
 import toast from "react-hot-toast";
 import { Button, buttonCls, Modal, PageHeader, Panel, rowCls, Select, td, th } from "@/components/ui";
 import { examRunsService, examErrMsg } from "@/lib/exam-runs.service";
 import { MarkInput } from "@/components/exams/MarkInput";
-import { AdminMarks, DecideMark, RevealSetting } from "@/components/exams/MarkReview";
+import { AdminMarks, DecideMark } from "@/components/exams/MarkReview";
 import { juniorSemester } from "@/lib/junior-report";
 import { conceptualPapers, entryProgress, importMarks, sortMarks, validMark, workbook, type EntryRole, type MarkSort, type Roster } from "@/lib/checker-marks";
 
@@ -33,14 +34,8 @@ const cell = td + " max-sm:block max-sm:h-auto max-sm:min-w-0 max-sm:border-0 ma
 function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryRole; initialBackfill?: boolean }) {
     const maker = role === "maker";
     const admin = role === "admin";
-    const [revealed, setRevealed] = useState<{ cc: number; mark: string }>();
     const [resolve, setResolve] = useState<Roster["rows"][number]>();
-    useEffect(() => {
-        if (!revealed) return;
-        const timer = setTimeout(() => setRevealed(undefined), 15000);
-        return () => clearTimeout(timer);
-    }, [revealed]);
-    const [backfill, setBackfill] = useState(initialBackfill);
+    const [wantBackfill, setBackfill] = useState(initialBackfill);
     const [node, setNode] = useState<number>();
     const [reload, setReload] = useState(0);
     const [roster, setRoster] = useState<Roster>();
@@ -49,6 +44,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
     const [sort, setSort] = useState<MarkSort>("cc");
     const [edits, setEdits] = useState<Record<number, string>>({});
     const [busy, setBusy] = useState(false);
+    const [stale, setStale] = useState(false);
     const [preview, setPreview] = useState(false);
     const upload = useRef<HTMLInputElement>(null);
 
@@ -72,14 +68,16 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
     const ce = roster && juniorSemester(roster) ? conceptualPapers(roster.papers) : [];
     const wrongCeMax = ce.some(p => p.id === paper?.id && p.max !== 20);
     const differences = students.filter(r => r.pending);
+    const backfill = wantBackfill && !(role === "checker" && roster?.hasMaker);
     const progress = entryProgress(students, edits, { role, hasMaker: !!roster?.hasMaker, max: paper?.max ?? 0, backfill });
     const { rows, open, changes, filled, paired, zeros, blank, next } = progress;
+    const allFinal = paired && rows.length > 0 && rows.every(r => r.finalized);
     const dirty = changes.length > 0;
     const invalid = wrongCeMax || progress.invalid;
-    const canSubmit = !wrongCeMax && progress.canSubmit;
+    const canSubmit = !stale && !wrongCeMax && progress.canSubmit;
     const roleLabel = maker ? "Maker" : "Checker";
     const zeroNote = zeros ? `${zeros} ${zeros === 1 ? "mark is" : "marks are"} zero. Verify against the papers before continuing.` : "";
-    const submitLabel = maker ? "Submit to checker" : paired ? "Compare marks" : "Lock final marks";
+    const submitLabel = maker ? "Submit to checker" : paired ? "Approve marks" : "Lock final marks";
 
     useEffect(() => {
         if (!dirty) return;
@@ -92,7 +90,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
     useBackGuard(busy || dirty ? guard : null);
 
     function load(next?: number) {
-        setRevealed(undefined);
+        setStale(false);
         setRoster(undefined);
         setNode(next);
         setReload(n => n + 1);
@@ -128,55 +126,69 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
         } finally { setBusy(false); }
     }
 
+    function handleReviewError(err: unknown) {
+        if (!paired || !isAxiosError(err)) return;
+        const status = err.response?.status;
+        if (status === 403 || status === 404) {
+            setEdits({});
+            setRoster(undefined);
+            setError("This paper is no longer available. Check your assignment and access.");
+        } else if (status === 409) setStale(true);
+    }
+
     async function refreshProgress() {
         if (!paper || !roster || busy) return;
         if (!dirty) return load(paper.id);
-        setRevealed(undefined);
         setBusy(true);
         try {
             const next = await examRunsService.marks(id, role, paper.id);
+            // Drop a revoked roster immediately, even when there are unsaved corrections.
+            if (paired) {
+                const visible = new Set(next.rows.map(r => r.cc));
+                if (next.role !== role || roster.rows.some(r => !visible.has(r.cc))) {
+                    toast.error("The roster changed. Reloading your current students.");
+                    return load(paper.id);
+                }
+            }
             // Keep unsaved edits tied to the original roster and revisions.
-            const sameSheet = next.role === role && next.assignmentRevision === roster.assignmentRevision &&
+            const sameSheet = next.role === role && next.hasMaker === roster.hasMaker && next.assignmentRevision === roster.assignmentRevision &&
                 next.paper?.id === paper.id && next.paper.max === paper.max && next.rows.length === roster.rows.length &&
                 next.rows.every((r, i) => {
                     const old = roster.rows[i];
                     return old.cc === r.cc && old.sectionKey === r.sectionKey && old.revision === r.revision &&
+                        old.makerRevision === r.makerRevision && old.submittedMark === r.submittedMark &&
                         old.pending === r.pending && old.finalized === r.finalized;
                 });
-            if (!sameSheet) return toast.error("The sheet has changed. Copy your unsaved entries before reloading.");
+            if (!sameSheet) {
+                if (paired) return setStale(true);
+                return toast.error("The sheet has changed. Copy your unsaved entries before reloading.");
+            }
             setRoster(next);
         } catch (err) {
+            handleReviewError(err);
             toast.error(examErrMsg(err, "Could not refresh progress."));
         } finally { setBusy(false); }
     }
 
-    async function reveal(cc: number) {
-        if (!paper || !roster || busy) return;
-        setRevealed(undefined);
-        setBusy(true);
-        try {
-            const result = await examRunsService.reveal(id, paper.id, cc, roster.assignmentRevision);
-            setRevealed({ cc, mark: result.mark });
-        } catch (err) {
-            toast.error(examErrMsg(err, "Could not reveal this mark."));
-        } finally { setBusy(false); }
-    }
-
     async function save(submit: boolean) {
-        if (!paper || !roster || busy || invalid || (submit && !canSubmit)) return;
+        if (!paper || !roster || busy || invalid || (paired && !submit) || (submit && !canSubmit)) return;
         setBusy(true);
         try {
             const result = await examRunsService.saveMarks(id, role, {
                 nodeId: paper.id, max: paper.max, finalize: submit && !maker, backfill,
                 assignmentRevision: roster.assignmentRevision, sectionKey: group || undefined, submitMaker: submit && maker,
-                rows: (submit ? filled : changes).map(({ cc, mark, revision }) => ({ cc, mark, revision })),
+                approve: paired || undefined,
+                rows: (submit ? filled : changes).map(({ cc, mark, revision, previous, makerRevision }) => paired
+                    ? { cc, revision, makerRevision, ...(mark !== previous && { mark }) }
+                    : { cc, mark, revision }),
             });
             toast.success(!submit ? `${roleLabel} draft saved (${result.saved}).${maker ? " Submit separately for checking." : ""}` : maker ? "Submitted to checker."
-                : `${result.finalized} finalized. ${result.differences} differences to resolve.`);
+                : paired ? `${result.finalized} approved and locked.` : `${result.finalized} finalized.`);
             setPreview(false);
             load(paper.id);
         } catch (err) {
             setPreview(false);
+            handleReviewError(err);
             toast.error(examErrMsg(err, "Could not save marks. Check your connection and try again."), { duration: 6500 });
         } finally { setBusy(false); }
     }
@@ -186,10 +198,8 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
     }}>All exams</Link>;
 
     return <div className="space-y-5">
-        <PageHeader eyebrow={admin ? "Academics / Marks / Super Admin" : maker ? "Academics / Marks / Maker" : "Academics / Marks / Checker"} title={admin ? "Review marks" : backfill ? `${roleLabel} · Backfill missing marks` : `${roleLabel} entry`} actions={back}
+        <PageHeader eyebrow={admin ? "Academics / Marks / Super Admin" : maker ? "Academics / Marks / Maker" : "Academics / Marks / Checker"} title={admin ? "Review marks" : paired ? "Checker approval" : backfill ? `${roleLabel} · Backfill missing marks` : `${roleLabel} entry`} actions={back}
             subtitle={roster ? `${roster.name} · ${roster.className} · ${roster.year}` : "Student marks"} />
-        {admin && roster && <RevealSetting id={id} enabled={roster.allowReveal}
-            onChange={enabled => setRoster(current => current && { ...current, allowReveal: enabled })} />}
         {!!roster?.incompleteSubjects?.length && <p role="alert" className="text-sm text-warn">
             Marks entry is blocked for {roster.incompleteSubjects.join(", ")}. In exam setup, set a maximum for every examined part or use one subject total.
         </p>}
@@ -200,14 +210,16 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                 <Panel className="space-y-4 p-4">
                     {!admin && <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0 flex-1 basis-60 text-sm">
-                            <p>{maker || paired
-                                ? <><strong>Enter marks independently.</strong> Maker and checker drafts are separate. Each role sees its own entries.</>
+                            <p>{maker
+                                ? <><strong>Maker entry.</strong> Save drafts as you go. Submit the completed marks for checker approval.</>
+                                : allFinal ? <><strong>All marks are final.</strong> This selection is locked. A Super Admin can correct a final mark with a reason.</>
+                                : paired ? <><strong>Review submitted marks.</strong> Correct only the marks that need changing. Approval locks the selected marks and sends them to results.</>
                                 : <><strong>Checker only.</strong> Save drafts as you go. You can finalize without a maker.</>}</p>
                             {backfill && <p className="mt-1 text-ink-2">Only missing rows appear here and in Excel. Saved zeros and absences stay on the full sheet.</p>}
                         </div>
-                        <Button disabled={busy || dirty} onClick={() => { setRevealed(undefined); setEdits({}); setBackfill(!backfill); }}>
+                        {!paired && <Button disabled={busy || dirty} onClick={() => { setEdits({}); setBackfill(!backfill); }}>
                             {backfill ? "Show all marks" : "Backfill missing marks"}
-                        </Button>
+                        </Button>}
                     </div>}
                     {backfill && ce.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-medium">Conceptual Evaluation · 20 each</span>
@@ -221,7 +233,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                             </Select>
                         </label>
                         <label className="space-y-1 text-sm font-medium">Campus and section
-                            <Select value={group} disabled={busy || dirty} onChange={value => { setRevealed(undefined); setEdits({}); setGroup(value); }}>
+                            <Select value={group} disabled={busy || dirty} onChange={value => { setEdits({}); setGroup(value); }}>
                                 <option value="">All eligible students</option>
                                 {[...groups].map(([g, label]) => <option key={g} value={g}>{label}</option>)}
                             </Select>
@@ -231,18 +243,21 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                         <div className="min-w-0 flex-1 basis-64 space-y-1 tabular-nums" role="status">
                             {!backfill && <>
                                 {!!open.length && (maker || paired) && <p><strong>Maker</strong> · {progress.makerSaved}/{open.length} saved · {progress.submitted}/{open.length} submitted</p>}
-                                {!!open.length && !maker && <p><strong>Checker</strong> · {progress.saved}/{open.length} saved</p>}
+                                {!!open.length && !maker && !paired && <p><strong>Checker</strong> · {progress.saved}/{open.length} saved</p>}
                                 {students.length > open.length && <p>{open.length} open · {differences.length} under review · {students.length - open.length - differences.length} {maker ? "locked" : "final"}</p>}
                             </>}
                             {!!open.length && <div id="entry-next" className="space-y-1">
-                                <p>{next}{!group && groups.size > 1 && !backfill && !dirty && !canSubmit && !(maker && progress.submitted === open.length)
-                                    ? " You can select one campus and section to work on it separately." : ""}</p>
+                                {stale ? <p role="alert" className="font-semibold text-warn">The sheet has changed. Reload and review the latest submission before approving. Reloading discards your edits.</p>
+                                    : <p>{next}{!group && groups.size > 1 && !backfill && !dirty && !canSubmit && !(maker && progress.submitted === open.length)
+                                    ? " You can select one campus and section to work on it separately." : ""}</p>}
                                 {zeroNote && <p className="font-semibold text-warn">{zeroNote}</p>}
                             </div>}
                         </div>
-                        {!backfill && <Button disabled={busy} onClick={refreshProgress}>Refresh progress</Button>}
+                        {stale ? <Button disabled={busy} onClick={() => { if (guard()) load(paper.id); }}>Reload marks</Button>
+                            : !backfill && <Button disabled={busy} onClick={refreshProgress}>Refresh progress</Button>}
                     </div>}
-                    {!admin && <div className="flex flex-wrap items-center gap-2">
+                    {paired && open.some(r => r.previousCheckerMark) && <p className="text-sm text-warn">Earlier checker drafts are shown for reference and kept in history. Review starts with the submitted maker marks.</p>}
+                    {!admin && !paired && <div className="flex flex-wrap items-center gap-2">
                         <Button className="max-sm:px-3" disabled={busy || dirty || !open.length || wrongCeMax} onClick={download}>Download Excel template</Button>
                         <input hidden ref={upload} type="file" accept=".xlsx" onChange={event => {
                             const file = event.target.files?.[0];
@@ -259,16 +274,18 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                     : !rows.length ? <p>No eligible students in this roster. Check enrollment, subject choices and campus access.</p> : <>
                     {!backfill && !!differences.length && <p role="status" className="text-sm font-semibold text-warn">{differences.length} {differences.length === 1 ? "difference" : "differences"} {maker ? "awaiting checker review." : "to resolve. Recheck the flagged rows below."}</p>}
                     {!!open.length && <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-canvas py-2 [@media(max-height:500px)]:static">
-                        <p className="text-sm font-medium" aria-live="polite">{roleLabel} · {filled.length} entered · {blank} blank · {changes.length} unsaved</p>
+                        <p className="text-sm font-medium" aria-live="polite">{paired
+                            ? `${progress.submitted} submitted · ${open.length - progress.submitted} waiting · ${changes.length} edited`
+                            : `${roleLabel} · ${filled.length} entered · ${blank} blank · ${changes.length} unsaved`}</p>
                         <div className="flex flex-wrap gap-2">
                             {dirty && <Button disabled={busy} onClick={() => { if (window.confirm("Discard all unsaved changes?")) setEdits({}); }}>Discard edits</Button>}
-                            <Button variant="secondary" disabled={!dirty || busy || invalid} onClick={() => save(false)}>Save draft</Button>
-                            {!backfill && <Button variant="cta" aria-describedby="entry-next" disabled={!canSubmit || busy} onClick={() => { setRevealed(undefined); setPreview(true); }}>
-                                {maker ? "Review and submit" : paired ? "Review and compare" : "Review and finalize"}
+                            {!paired && <Button variant="secondary" disabled={!dirty || busy || invalid} onClick={() => save(false)}>Save draft</Button>}
+                            {!backfill && <Button variant="cta" aria-describedby="entry-next" disabled={!canSubmit || busy} onClick={() => { setPreview(true); }}>
+                                {maker ? "Review and submit" : paired ? "Review and approve" : "Review and finalize"}
                             </Button>}
                         </div>
                     </div>}
-                    {invalid && <p role="alert">Use 0 to {paper.max} with up to two decimal places, or select Absent. Saved marks cannot be cleared by leaving them blank.</p>}
+                    {invalid && <p role="alert">Use 0 to {paper.max} with up to two decimal places, or select Absent. A blank cannot replace a mark.</p>}
                     <Panel className="overflow-x-auto">
                         <table className="w-full max-sm:block">
                             <thead className="max-sm:sr-only"><tr>
@@ -277,7 +294,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                                         <button type="button" title={`Sort by ${label}`} onClick={() => setSort(by)}
                                             className={"hover:text-ink " + (sort === by ? "font-semibold text-ink" : "")}>{label}{sort === by ? " ↑" : ""}</button>
                                     </th>)}
-                                {["Student", "Campus / section", `${roleLabel} mark / ${paper.max}`, "Status"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
+                                {["Student", "Campus / section", `${allFinal ? "Final mark" : paired ? "Mark" : roleLabel + " mark"} / ${paper.max}`, "Status"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
                             <tbody className="max-sm:block">{rows.map(r => {
                                 const value = edits[r.cc] ?? r.mark;
                                 const bad = !!(value || r.mark) && !validMark(value, paper.max);
@@ -286,16 +303,18 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                                     <td className={td + " whitespace-nowrap tabular-nums max-sm:hidden"}>{r.gr || "—"}</td>
                                     <td className={cell + " max-sm:break-words max-sm:font-semibold"}>{r.name}<div className="text-xs text-ink-3 sm:hidden">C.C. # {r.cc} · G.R. # {r.gr || "—"}</div></td>
                                     <td className={cell + " max-sm:col-start-1 max-sm:row-start-2 max-sm:text-xs max-sm:text-ink-2"}>{groupOf(r)}</td>
-                                    <td className={cell + " max-sm:col-span-2 max-sm:row-start-3"}>{r.finalized || r.pending ? value || "—" :
-                                        <MarkInput value={value} label={`${r.name}, C.C. # ${r.cc} (${roleLabel}, out of ${paper.max})`} max={paper.max} disabled={busy} required={!!r.mark}
+                                    <td className={cell + " max-sm:col-span-2 max-sm:row-start-3"}>{r.finalized || r.pending ? value || "—" : paired && !r.mark ? "—" :
+                                        <MarkInput value={value} label={`${r.name}, C.C. # ${r.cc} (${roleLabel}, out of ${paper.max})`} max={paper.max} disabled={busy || stale} required={!!r.mark}
                                             onChange={mark => setEdits(current => ({ ...current, [r.cc]: mark }))} />}</td>
                                     <td className={cell + " max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:text-right max-sm:text-xs"}>
-                                        {r.pending ? maker ? "Under review" : <Button size="sm" disabled={busy || dirty} onClick={() => setResolve(r)}>Resolve difference</Button>
-                                            : bad ? "Invalid" : r.finalized ? (maker ? "Locked" : "Final") : r.mark !== value ? "Unsaved" : maker && r.submitted ? "Submitted" : r.mark ? "Saved draft" : "Missing"}
-                                        {paired && r.canReveal && <div className="mt-1">
-                                            {revealed?.cc === r.cc ? <><strong>Maker · {revealed.mark}</strong> <Button size="sm" onClick={() => setRevealed(undefined)}>Hide</Button></>
-                                                : <Button size="sm" disabled={busy} onClick={() => reveal(r.cc)}>Reveal</Button>}
-                                        </div>}
+                                        {r.pending ? maker ? "Under review" : <Button size="sm" disabled={busy || dirty || stale} onClick={() => setResolve(r)}>Resolve difference</Button>
+                                            : bad ? "Invalid" : r.finalized ? (maker ? "Locked" : "Final")
+                                            : paired ? !r.mark ? "Awaiting submission" : r.mark !== value ? "Edited" : "For approval"
+                                            : r.mark !== value ? "Unsaved" : maker && r.submitted ? "Submitted" : r.mark ? "Saved draft" : "Missing"}
+                                        {paired && !r.finalized && !r.pending && <>
+                                            {r.mark && <div className="text-xs text-ink-2">Submitted · {r.mark}</div>}
+                                            {r.previousCheckerMark && <div className="text-xs text-ink-2">Earlier draft · {r.previousCheckerMark}</div>}
+                                        </>}
                                     </td>
                                 </tr>;
                             })}</tbody>
@@ -308,8 +327,8 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                     footer={<><Button autoFocus disabled={busy} onClick={() => setPreview(false)}>Go back</Button>
                         <Button variant="primary" disabled={busy} onClick={() => save(true)}>{submitLabel}</Button></>}>
                     <div className="space-y-3 text-sm">
-                        <p>{maker ? "Submitting lets the checker compare independent entries. If you edit a mark later, submit again." : paired ? "These are the checker entries. Matches become final immediately. Resolve any differences after comparison." : "All checker entries below will become final."}</p>
-                        <p><strong>{roleLabel} marks</strong> · {filled.filter(r => r.mark === "AB").length} absent</p>
+                        <p>{maker ? "The checker will see your submitted marks. If you edit a mark before approval, submit again." : paired ? `Approve and lock these marks for results? ${changes.length} edited. Original submissions and earlier drafts stay in history.` : "All checker entries below will become final."}</p>
+                        <p><strong>{paired ? "Proposed final" : roleLabel} marks</strong> · {filled.filter(r => r.mark === "AB").length} absent</p>
                         {zeroNote && <p className="font-semibold text-warn">{zeroNote}</p>}
                         <div className="max-h-[46vh] overflow-y-auto" tabIndex={0} role="region" aria-label={`${roleLabel} marks to review`}>{filled.map(r => <div key={r.cc} className="flex justify-between gap-3 border-b border-line py-2">
                             <span className="min-w-0 break-words">{r.name} · C.C. # {r.cc} · G.R. # {r.gr || "—"}</span><strong>{r.previous && r.previous !== r.mark ? `${r.previous} → ` : ""}{r.mark} / {paper.max}</strong>

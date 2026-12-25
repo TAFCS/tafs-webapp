@@ -9,7 +9,9 @@ export type MarkRow = {
     makerEntered: boolean;
     submitted: boolean;
     pending: boolean;
-    canReveal: boolean;
+    submittedMark?: string;
+    makerRevision?: number;
+    previousCheckerMark?: string;
     difference?: string;
     makerMark?: string;
     history?: MarkRevision[];
@@ -34,7 +36,6 @@ export type Roster = {
     role: EntryRole;
     assignmentRevision: number;
     hasMaker: boolean;
-    allowReveal: boolean;
     name: string;
     className: string;
     year: string;
@@ -75,14 +76,20 @@ export function validMark(value: unknown, max: number) {
         (/^\d{1,5}(?:\.\d{1,2})?$/.test(value) && Number(value) <= max));
 }
 
-// Scope this to the selected section or paper. Only the active role's mark is
-// available here. Maker progress on the checker sheet uses flags alone.
+// A saved checker draft is historical context, never the default for an approval.
+function reviewRow(row: MarkRow, max: number): MarkRow {
+    if (row.finalized || row.pending) return row;
+    const ready = row.submitted && Number.isInteger(row.makerRevision) && (row.makerRevision ?? 0) > 0 &&
+        validMark(row.submittedMark, max);
+    return { ...row, previousCheckerMark: row.mark, mark: ready ? row.submittedMark! : "" };
+}
+
 export function entryProgress(students: MarkRow[], edits: Record<number, string>, {
     role, hasMaker, max, backfill,
 }: { role: EntryRole; hasMaker: boolean; max: number; backfill: boolean }) {
     const maker = role === "maker";
     const paired = role === "checker" && hasMaker;
-    const rows = backfill ? missingMarks(students) : students;
+    const rows = paired ? students.map(r => reviewRow(r, max)) : backfill ? missingMarks(students) : students;
     const open = rows.filter(r => !r.finalized && !r.pending);
     const entries = open.map(r => ({ ...r, previous: r.mark, mark: edits[r.cc] ?? r.mark }));
     const changes = entries.filter(r => r.mark !== r.previous);
@@ -93,7 +100,7 @@ export function entryProgress(students: MarkRow[], edits: Record<number, string>
     const saved = open.filter(r => r.revision > 0).length;
     const makerSaved = open.filter(r => r.makerEntered).length;
     const submitted = open.filter(r => r.submitted).length;
-    const waiting = paired && submitted < open.length;
+    const waiting = paired && open.some(r => !r.mark);
     const allSubmitted = maker && submitted === open.length && !changes.length;
     const canSubmit = role !== "admin" && !backfill && open.length > 0 && !invalid &&
         !blank && !waiting && !allSubmitted;
@@ -102,17 +109,15 @@ export function entryProgress(students: MarkRow[], edits: Record<number, string>
         if (!open.length) return "";
         if (invalid) return "Correct the highlighted entries before continuing.";
         if (backfill) return "Save missing marks as a draft, then choose Show all marks to review.";
-        if (allSubmitted) return "Submitted for checking. If you edit a mark, submit again before comparison.";
-        if (waiting) {
-            const own = blank ? "Complete your checker entries. " : "";
-            return own + "To unlock comparison, the maker must submit every open mark in this selection. " +
-                (changes.length ? "You can save your draft now. " : "") + "Refresh progress after submission.";
-        }
+        if (allSubmitted) return "Submitted for approval. If you edit a mark, submit again before approval.";
+        if (waiting) return submitted < open.length
+            ? "The maker must submit every open mark in this selection. Choose Refresh progress after submission."
+            : "Submitted values are unavailable. Refresh progress before approval.";
+        if (paired) return "Check each submitted mark and correct any errors. Choose Review and approve when ready.";
         if (blank) return "Enter a mark or select Absent for each blank row. You can save a partial draft.";
-        if (maker && changes.some(r => r.submitted)) return "You edited a submitted mark. Choose Review and submit again so the checker can compare the correction.";
-        if (maker) return "Choose Review and submit to unlock comparison. Saving a draft alone keeps it locked.";
-        return paired ? "Choose Review and compare. Matches become final and you can resolve any differences."
-            : "Choose Review and finalize to lock the checker marks.";
+        if (maker && changes.some(r => r.submitted)) return "You edited a submitted mark. Choose Review and submit again for approval.";
+        if (maker) return "Choose Review and submit to send these marks to the checker. Drafts stay private.";
+        return "Choose Review and finalize to lock the checker marks.";
     }
     return { rows, open, changes, filled, invalid, zeros, blank, saved, makerSaved, submitted, paired, canSubmit, next: nextStep() };
 }

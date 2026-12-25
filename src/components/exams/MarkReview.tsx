@@ -7,34 +7,6 @@ import { MarkInput } from "./MarkInput";
 import { validMark, type MarkRow, type Roster } from "@/lib/checker-marks";
 import { examErrMsg, examRunsService } from "@/lib/exam-runs.service";
 
-export function RevealSetting({ id, enabled, onChange }: { id: number; enabled: boolean; onChange: (value: boolean) => void }) {
-    const [saving, setSaving] = useState(false);
-    async function change() {
-        setSaving(true);
-        try {
-            const result = await examRunsService.setReveal(id, !enabled);
-            onChange(result.enabled);
-            toast.success(result.enabled ? "Reveal enabled for this exam." : "Reveal disabled for this exam.");
-        } catch (err) {
-            toast.error(examErrMsg(err, "Could not update checker visibility."));
-        } finally { setSaving(false); }
-    }
-    return <Panel className="flex items-center justify-between gap-4 p-4 text-sm">
-        <div>
-            <p className="font-semibold">Allow checker to reveal maker marks</p>
-            <p className="mt-1 text-ink-2" id="reveal-help">Applies to every paper in this exam. After a section is submitted, the checker can reveal one mark at a time. Each reveal is logged. Differences are always shown after comparison.</p>
-        </div>
-        <button role="switch" type="button" aria-checked={enabled} aria-label="Allow checker to reveal maker marks"
-            aria-describedby="reveal-help" disabled={saving} onClick={change}
-            className="inline-flex shrink-0 items-center gap-2 font-medium disabled:opacity-50">
-            {enabled ? "On" : "Off"}
-            <span className={"inline-flex w-11 rounded-full p-1 " + (enabled ? "justify-end bg-emerald-700" : "justify-start bg-slate-500")}>
-                <span className="size-4 rounded-full bg-white" />
-            </span>
-        </button>
-    </Panel>;
-}
-
 type ReviewProps = { id: number; roster: Roster; refresh: () => void };
 
 export function DecideMark({ id, roster, row, refresh, close }: ReviewProps & { row: MarkRow; close: () => void }) {

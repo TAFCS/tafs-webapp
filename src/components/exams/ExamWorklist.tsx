@@ -85,8 +85,8 @@ function RunList({ mode }: Props) {
                     results
                         ? "Choose an exam to see finalized marks by student and paper."
                         : admin
-                          ? "Assign staff or open Review marks to inspect both entries, manage checker visibility and correct final marks."
-                          : "Choose an assigned exam. Use Backfill to enter missing marks."
+                          ? "Assign staff or open Review marks to inspect submissions, approvals and final corrections."
+                          : "Choose an exam to enter marks or review submissions. Use Backfill for missing entries."
                 }
                 actions={<>
                     {!results && access.canManageAssignments && <SubjectStaffButton onSaved={refresh} />}
@@ -187,9 +187,9 @@ function RunList({ mode }: Props) {
                                         {!results && entryLinks(r).map(({ path, label, role }) => access.entryRole(r.id, role) && (
                                             <div key={role} className="flex flex-wrap gap-2">
                                                 <Link className={buttonCls("primary")} href={path}>{label}</Link>
-                                                <Link className={buttonCls()} href={path + "&backfill=1"}>
+                                                {(role === "maker" || r.has_checker_only) && <Link className={buttonCls()} href={path + "&backfill=1"}>
                                                     {r.is_maker && r.is_checker ? label + " · Backfill" : "Backfill"}
-                                                </Link>
+                                                </Link>}
                                             </div>
                                         ))}
                                         {results && (

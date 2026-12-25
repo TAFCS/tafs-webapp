@@ -12,7 +12,7 @@ const row = (cc, mark, overrides = {}) => ({
 const zeros = Array.from({ length: 6 }, (_, i) => row(i + 1, "0"));
 const decimals = zeros.map(r => ({ ...r, mark: "27.25" }));
 
-test("six saved zeros can be submitted, without copying them to the checker", () => {
+test("private maker drafts cannot be approved from earlier checker entries", () => {
     const made = entryProgress(zeros, {}, maker);
     assert.equal(made.makerSaved, 6);
     assert.equal(made.submitted, 0);
@@ -25,25 +25,43 @@ test("six saved zeros can be submitted, without copying them to the checker", ()
     assert.equal(checked.zeros, 0);
     assert.equal(checked.canSubmit, false);
     assert.match(checked.next, /maker.*submit.*Refresh progress/);
-    assert.deepEqual(checked.filled.map(r => r.mark), Array(6).fill("27.25"));
+    assert.deepEqual(checked.filled, []);
+    assert.equal(checked.rows[0].previousCheckerMark, "27.25");
+    assert.equal(checked.rows[0].mark, "");
+    assert.equal(entryProgress(decimals, { 1: "12" }, checker).canSubmit, false);
 });
 
-test("comparison requires both complete passes for open rows in this selection", () => {
-    const split = decimals.map((r, i) => ({ ...r, submitted: i < 5 }));
-    assert.equal(entryProgress(split, {}, checker).canSubmit, false);
-    const selected = split.slice(0, 5);
-    const ready = entryProgress([...selected, row(7, "0", { pending: true }), row(8, "0", { finalized: true })], {}, checker);
+const submission = ["18", "0", "AB"].map((submittedMark, i) =>
+    row(i + 1, i ? "" : "15", { submitted: true, makerRevision: 2, submittedMark }));
+
+test("submitted values prefill review, preserve old work and support a single correction", () => {
+    const ready = entryProgress([...submission, row(7, "0", { pending: true }), row(8, "0", { finalized: true })], {}, checker);
     assert.equal(ready.canSubmit, true);
-    assert.equal(ready.submitted, 5);
-    assert.equal(ready.zeros, 0);
-    assert.match(ready.next, /Review and compare/);
-    const missing = [...selected, row(6, "", { submitted: true })];
-    assert.equal(entryProgress(missing, {}, checker).canSubmit, false);
-    const complete = entryProgress(missing, { 6: "AB" }, checker);
-    assert.equal(complete.saved, 5);
-    assert.equal(complete.changes.length, 1);
-    assert.equal(complete.canSubmit, true);
-    assert.equal(complete.zeros, 0);
+    assert.equal(ready.submitted, 3);
+    assert.equal(ready.zeros, 1);
+    assert.deepEqual(ready.filled.map(r => r.mark), ["18", "0", "AB"]);
+    assert.equal(ready.rows[0].previousCheckerMark, "15");
+    assert.equal(ready.changes.length, 0);
+    assert.match(ready.next, /Review and approve/);
+    const corrected = entryProgress(submission, { 1: "19" }, checker);
+    assert.equal(corrected.canSubmit, true);
+    assert.equal(corrected.changes.length, 1);
+    assert.equal(corrected.changes[0].previous, "18");
+    assert.deepEqual(corrected.filled.map(r => r.mark), ["19", "0", "AB"]);
+    assert.equal(submission[0].mark, "15");
+    assert.equal(submission[0].submittedMark, "18");
+    assert.equal(entryProgress(submission, { 2: "" }, checker).canSubmit, false);
+    assert.equal(entryProgress(submission, { 3: "51" }, checker).canSubmit, false);
+});
+
+test("approval requires a complete versioned submission in the selection", () => {
+    for (const missing of [{ submitted: false }, { makerRevision: undefined }, { makerRevision: 0 },
+        { submittedMark: undefined }, { submittedMark: "" }, { submittedMark: "-1" }]) {
+        const split = [...submission, { ...submission[0], cc: 6, ...missing }];
+        assert.equal(entryProgress(split, { 6: "0" }, checker).canSubmit, false);
+        assert.equal(entryProgress(split, {}, checker).rows[3].mark, "");
+        assert.equal(entryProgress(split.slice(0, 3), {}, checker).canSubmit, true);
+    }
     assert.equal(entryProgress([], {}, checker).canSubmit, false);
 });
 

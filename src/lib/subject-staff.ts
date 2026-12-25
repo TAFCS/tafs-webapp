@@ -57,11 +57,11 @@ export function staffAccess(person: Person, role: StaffRole) {
     return granted ? "ready" : grantable ? "grant" : "blocked";
 }
 
-export function entryLinks(run: { id: number; is_maker: boolean; is_checker: boolean }) {
+export function entryLinks(run: { id: number; is_maker: boolean; is_checker: boolean; has_checker_only?: boolean }) {
     return (["maker", "checker"] as const).filter(role => role === "maker" ? run.is_maker : run.is_checker)
         .map(role => ({
             role,
             path: "/exams/runs/" + run.id + "/marks?role=" + role,
-            label: role === "maker" ? "Maker entry" : "Checker entry",
+            label: role === "maker" ? "Maker entry" : run.has_checker_only === false ? "Checker approval" : "Checker entry",
         }));
 }

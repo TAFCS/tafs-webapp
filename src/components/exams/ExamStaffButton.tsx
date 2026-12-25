@@ -93,7 +93,7 @@ function AssignmentDialog({ id, label, onSaved, close }: Props & { close: () => 
             {!data && !error && <p role="status">Loading staff…</p>}
             {data && <>
                 <p>Defaults apply to every subject without its own assignment for that role. For individual subjects, use Assign by subject.</p>
-                <p>People in the same role share entry within their student scope. Checkers enter independently and resolve differences.</p>
+                <p>Staff share work within their role and student scope. Checkers review and approve submitted marks. Without a maker, checkers enter and finalize marks directly.</p>
                 <div className="grid gap-4 sm:grid-cols-2">
                     {roles.map(role => <StaffListPicker key={role} role={role} options={data.options}
                         selected={selected[role]} other={selected[role === "maker" ? "checker" : "maker"]} disabled={busy}
