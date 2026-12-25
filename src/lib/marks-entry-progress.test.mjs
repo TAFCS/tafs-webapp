@@ -115,3 +115,55 @@ test("maker Excel skips untouched blanks, accepts explicit zeros and rejects for
     sheet.getCell("F8").value = { formula: "1-1", result: 0 };
     await assert.rejects(upload(), /formulas/);
 });
+
+test("legacy marks are visible without becoming submissions and conflicts require a choice", async () => {
+    const { missingMarks, markStatus } = await import("./checker-marks.ts");
+    const carried = row(1, "AB", { sourceRevision: 1, revision: 0, carried: true, makerEntered: false });
+    const disputed = row(2, "", { revision: 1, sourceRevision: 1, conflict: true, choices: ["0", "19"] });
+    const draft = row(3, "15");
+    const rows = [carried, disputed, draft];
+    const state = entryProgress(rows, {}, maker);
+    assert.equal(state.canSubmit, false);
+    assert.equal(state.carried, 1);
+    assert.equal(state.submitted, 0);
+    assert.equal(state.unresolved, 1);
+    assert.deepEqual(rows.map(markStatus), ["Prefilled", "Needs review", "Draft"]);
+    assert.deepEqual(missingMarks(rows), []);
+    for (const mark of ["0", "19", "18.75", "AB"]) {
+        const resolved = entryProgress(rows, { 2: mark }, maker);
+        assert.equal(resolved.unresolved, 0);
+        assert.equal(resolved.canSubmit, true);
+        assert.equal(resolved.filled[1].mark, mark);
+        assert.equal(resolved.filled[1].sourceRevision, 1);
+    }
+    assert.equal(entryProgress(rows, { 1: "", 2: "19" }, maker).canSubmit, false);
+    const checkerSheet = entryProgress([carried], {}, checker);
+    assert.equal(checkerSheet.canSubmit, false);
+    assert.equal(checkerSheet.filled.length, 0);
+    const paper = { id: 5, max: 50, name: "English" };
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await workbook(1, { role: "maker", paper }, rows));
+    const upload = async () => importMarks(await book.xlsx.writeBuffer(), 1, paper, rows, "maker");
+    assert.deepEqual(await upload(), { 1: "AB", 3: "15" });
+    book.getWorksheet("Marks").getCell("G5").value = 0;
+    await assert.rejects(upload(), /out of date/);
+});
+
+test("one current status and a combined history keep approved corrections and attribution", async () => {
+    const { markHistory, markStatus } = await import("./checker-marks.ts");
+    const current = row(1, "19", {
+        finalized: true, submitted: true,
+        makerHistory: [{ mark: "0", revision: 1, actor: "Maker", recordedAt: "2026-12-22", submitted: true }],
+        history: [
+            { mark: "19", revision: 2, actor: "Admin", recordedAt: "2026-12-24", finalized: true, reason: "Verified" },
+            { mark: "18", revision: 1, actor: "Checker", recordedAt: "2026-12-23", finalized: true, makerRevision: 1 },
+        ],
+    });
+    assert.equal(markStatus(current), "Final");
+    assert.deepEqual(markHistory(current).map(m => [m.label, m.actor, m.mark]), [
+        ["Admin correction", "Admin", "19"], ["Checker approval", "Checker", "18"], ["Maker submission", "Maker", "0"],
+    ]);
+    assert.equal(markStatus(row(1, "0", { submitted: true })), "Submitted");
+    assert.equal(markStatus(row(2, "", { pending: true, submitted: true })), "Needs review");
+    assert.equal(markStatus(row(3, "")), "Missing");
+});

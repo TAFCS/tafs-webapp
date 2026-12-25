@@ -211,7 +211,7 @@ export const examRunsService = {
     saveMarks: (id: number, role: EntryRole, body: {
         nodeId: number; max: number; assignmentRevision: number; finalize: boolean; backfill?: boolean;
         sectionKey?: string; submitMaker?: boolean; approve?: boolean; resolve?: boolean; reason?: string;
-        rows: { cc: number; revision: number; makerRevision?: number; mark?: string }[];
+        rows: { cc: number; revision: number; makerRevision?: number; sourceRevision?: number; mark?: string }[];
     }) =>
         data<{ saved: number; finalized: number; differences: number }>(api.put(sheetPath(id, role), body)),
     overview: (year?: string) => data<ExamOverview>(api.get("/v1/exam-runs/overview", { params: year ? { year } : {} })),

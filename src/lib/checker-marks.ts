@@ -12,6 +12,11 @@ export type MarkRow = {
     submittedMark?: string;
     makerRevision?: number;
     previousCheckerMark?: string;
+    carried?: boolean;
+    conflict?: boolean;
+    choices?: [string, string];
+    sourceRevision?: number;
+    canCorrect?: boolean;
     difference?: string;
     makerMark?: string;
     history?: MarkRevision[];
@@ -25,6 +30,8 @@ export type Paper = { id: number; name: string; max: number };
 export type MarkRevision = {
     revision: number;
     actor: string;
+    archived?: boolean;
+    makerRevision?: number | null;
     mark: string;
     recordedAt: string;
     reason?: string | null;
@@ -47,7 +54,7 @@ export type Roster = {
 
 /** A previous draft (including 0 or AB) must never enter a missing-only template or save. */
 export function missingMarks(rows: MarkRow[]) {
-    return rows.filter(row => !row.finalized && !row.pending && row.revision === 0 && row.mark === "");
+    return rows.filter(row => !row.finalized && !row.pending && !row.conflict && !row.carried && row.revision === 0 && row.mark === "");
 }
 
 export type MarkSort = "cc" | "gr";
@@ -76,6 +83,24 @@ export function validMark(value: unknown, max: number) {
         (/^\d{1,5}(?:\.\d{1,2})?$/.test(value) && Number(value) <= max));
 }
 
+export function markStatus(row: MarkRow) {
+    if (row.finalized) return "Final";
+    if (row.conflict || row.pending) return "Needs review";
+    if (row.submitted) return "Submitted";
+    if (row.carried) return "Prefilled";
+    if (row.mark !== "") return "Draft";
+    return row.makerHistory?.length ? "Previous assignment" : "Missing";
+}
+
+export function markHistory(row: MarkRow) {
+    return [
+        ...(row.makerHistory ?? []).map(m => ({ ...m, label: m.submitted ? "Maker submission" : "Maker draft" })),
+        ...(row.history ?? []).map(m => ({ ...m, label: m.reason ? "Admin correction" : m.finalized
+            ? m.makerRevision ? "Checker approval" : "Checker final"
+            : m.makerRevision ? "Difference" : "Checker draft" })),
+    ].sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt) || b.revision - a.revision);
+}
+
 // A saved checker draft is historical context, never the default for an approval.
 function reviewRow(row: MarkRow, max: number): MarkRow {
     if (row.finalized || row.pending) return row;
@@ -100,6 +125,8 @@ export function entryProgress(students: MarkRow[], edits: Record<number, string>
     const saved = open.filter(r => r.revision > 0).length;
     const makerSaved = open.filter(r => r.makerEntered).length;
     const submitted = open.filter(r => r.submitted).length;
+    const unresolved = maker ? entries.filter(r => r.conflict && !r.mark).length : 0;
+    const carried = open.filter(r => r.carried).length;
     const waiting = paired && open.some(r => !r.mark);
     const allSubmitted = maker && submitted === open.length && !changes.length;
     const canSubmit = role !== "admin" && !backfill && open.length > 0 && !invalid &&
@@ -109,6 +136,7 @@ export function entryProgress(students: MarkRow[], edits: Record<number, string>
         if (!open.length) return "";
         if (invalid) return "Correct the highlighted entries before continuing.";
         if (backfill) return "Save missing marks as a draft, then choose Show all marks to review.";
+        if (unresolved) return "Check the original papers and choose a mark for each flagged student before submitting.";
         if (allSubmitted) return "Submitted for approval. If you edit a mark, submit again before approval.";
         if (waiting) return submitted < open.length
             ? "The maker must submit every open mark in this selection. Choose Refresh progress after submission."
@@ -119,13 +147,17 @@ export function entryProgress(students: MarkRow[], edits: Record<number, string>
         if (maker) return "Choose Review and submit to send these marks to the checker. Drafts stay private.";
         return "Choose Review and finalize to lock the checker marks.";
     }
-    return { rows, open, changes, filled, invalid, zeros, blank, saved, makerSaved, submitted, paired, canSubmit, next: nextStep() };
+    return { rows, open, changes, filled, invalid, zeros, blank, saved, makerSaved, submitted, paired, canSubmit, carried, unresolved, waiting, next: nextStep() };
 }
 
 const columns = ["C.C. #", "G.R. #", "Student", "Campus", "Section", "Mark", "Revision"];
 // Templates downloaded before the G.R. # column was added must still upload.
 const oldColumns = ["CC", "Student", "Campus", "Section", "Mark", "Revision"];
 const key = (id: number, paper: Paper, role: EntryRole) => `${role === "maker" ? "MAKER-" : ""}TAFS-${id}-${paper.id}-${paper.max}`;
+
+// An older blank template must never replace a carried mark, even at maker revision zero.
+const workbookRevision = (row: MarkRow) => row.sourceRevision == null
+    ? row.revision : `${row.revision}/checker-${row.sourceRevision}`;
 
 export async function workbook(id: number, roster: Roster, rows: MarkRow[]) {
     const { Workbook } = (await import("exceljs")).default;
@@ -150,8 +182,8 @@ export async function workbook(id: number, roster: Roster, rows: MarkRow[]) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF223755" } };
     });
     for (const row of rows) {
-        if (row.finalized || row.pending) continue;
-        const line = sheet.addRow([row.cc, row.gr ?? "", row.name, row.campus, row.section, row.mark, row.revision]);
+        if (row.finalized || row.pending || row.conflict) continue;
+        const line = sheet.addRow([row.cc, row.gr ?? "", row.name, row.campus, row.section, row.mark, workbookRevision(row)]);
         line.height = 20;
         line.getCell(6).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE1F3FB" } };
     }
@@ -175,14 +207,14 @@ export async function importMarks(file: ArrayBuffer, id: number, paper: Paper, r
         if (n <= 4) return;
         const cc = line.getCell(1).value;
         const row = typeof cc === "number" ? roster.get(cc) : undefined;
-        if (!row || row.finalized || row.pending || seen.has(row.cc) || row.name !== line.getCell(at("Student")).value
+        if (!row || row.finalized || row.pending || row.conflict || seen.has(row.cc) || row.name !== line.getCell(at("Student")).value
             || row.campus !== line.getCell(at("Campus")).value || row.section !== (line.getCell(at("Section")).value ?? "")) {
             throw new Error(`Row ${n} has a duplicate, locked or unmatched student. Check the C.C. # and roster.`);
         }
         seen.add(row.cc);
         const value = line.getCell(at("Mark")).value;
         if (value == null || value === "") return;
-        if (row.revision !== line.getCell(at("Revision")).value) throw new Error(`Row ${n} is out of date. Download a fresh template.`);
+        if (workbookRevision(row) !== line.getCell(at("Revision")).value) throw new Error(`Row ${n} is out of date. Download a fresh template.`);
         if (typeof value !== "number" && typeof value !== "string") throw new Error(`Row ${n} needs a number or AB. Use values without formulas.`);
         const mark = String(value).trim().toUpperCase();
         if (!validMark(mark, paper.max)) throw new Error(`Row ${n} needs 0 to ${paper.max} or AB. Use values without formulas.`);

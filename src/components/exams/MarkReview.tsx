@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Button, inputCls, Modal, Panel, rowCls, td, th } from "@/components/ui";
+import { Button, inputCls, Modal, Panel, rowCls, Select, td, th } from "@/components/ui";
 import { MarkInput } from "./MarkInput";
-import { validMark, type MarkRow, type Roster } from "@/lib/checker-marks";
+import { markHistory, markStatus, validMark, type MarkRow, type Roster } from "@/lib/checker-marks";
 import { examErrMsg, examRunsService } from "@/lib/exam-runs.service";
 
 type ReviewProps = { id: number; roster: Roster; refresh: () => void };
@@ -56,35 +56,51 @@ export function DecideMark({ id, roster, row, refresh, close }: ReviewProps & { 
 }
 
 export function AdminMarks({ id, roster, students, refresh }: ReviewProps & { students: MarkRow[] }) {
-    const [tab, setTab] = useState<"Maker" | "Checker" | "Final marks">("Maker");
+    const [filter, setFilter] = useState("");
     const [correct, setCorrect] = useState<MarkRow>();
-    const maker = tab === "Maker";
-    const finals = tab === "Final marks";
-    const rows = students.filter(r => !finals || r.finalized);
+    const counts = new Map<string, number>();
+    for (const row of students) {
+        const status = markStatus(row);
+        counts.set(status, (counts.get(status) ?? 0) + 1);
+    }
+    const conflicts = counts.get("Needs review") ?? 0;
+    const selected = counts.has(filter) ? filter : "";
+    const rows = students.filter(r => !selected || markStatus(r) === selected);
+    const cell = td + " max-sm:block max-sm:h-auto max-sm:border-0 max-sm:px-0";
     return <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-            {(["Maker", "Checker", "Final marks"] as const).map(name =>
-                <Button key={name} variant={name === tab ? "primary" : "secondary"} aria-pressed={name === tab} onClick={() => setTab(name)}>{name}</Button>)}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm" role="status">
+                <p className="font-semibold">{students.length} students · {counts.get("Final") ?? 0} final · {counts.get("Submitted") ?? 0} awaiting approval</p>
+                <p className="mt-1 text-ink-2">Only final marks appear in results. Expand History to see earlier entries.</p>
+            </div>
+            <Select aria-label="Filter marks by status" value={selected} onChange={setFilter}>
+                <option value="">All statuses ({students.length})</option>
+                {[...counts].map(([label, count]) => <option key={label} value={label}>{label} ({count})</option>)}
+            </Select>
         </div>
-        {!rows.length ? <p className="text-sm">{finals ? "No final marks for this selection." : "No eligible students."}</p> :
+        {!!conflicts && <p className="text-sm font-medium text-warn">
+            {conflicts} {conflicts === 1 ? "mark needs" : "marks need"} review. Open History to see the conflicting entries.
+        </p>}
+        {!rows.length ? <p className="text-sm">No eligible students.</p> :
             <Panel className="overflow-x-auto">
-                <table className="w-full">
-                    <thead><tr>{["Student", "Campus / section", `${tab} / ${roster.paper!.max}`, "Status", "History"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
-                    <tbody>{rows.map(r => {
-                        const history = (maker ? r.makerHistory : r.history)?.filter(m => finals ? m.finalized : !m.reason) ?? [];
-                        const entry = history[0];
-                        const value = maker ? r.makerMark : finals ? r.mark : entry?.mark;
-                        return <tr key={r.cc} className={rowCls}>
-                            <td className={td}>{r.name}<p className="text-xs text-ink-2">C.C. # {r.cc} · G.R. # {r.gr || "—"}</p></td>
-                            <td className={td}>{[r.campus, r.section].filter(Boolean).join(" / ")}</td>
-                            <td className={td + " font-semibold tabular-nums"}>{value || "—"}</td>
-                            <td className={td}>{finals ? <Button size="sm" onClick={() => setCorrect(r)}>Correct mark</Button>
-                                : !value ? "Blank" : maker ? r.submitted ? "Submitted" : "Draft"
-                                : r.pending ? "Difference" : entry?.finalized ? "Finalized" : "Draft"}</td>
-                            <td className={td}>{!!history.length && <details>
-                                <summary className="cursor-pointer">{history.length} {history.length === 1 ? "entry" : "entries"}</summary>
-                                {history.map(m => <div key={m.revision} className="max-w-80 whitespace-normal break-words py-1 text-xs">
-                                    <strong>{m.mark}</strong> · {m.actor} · {new Date(m.recordedAt).toLocaleString()}
+                <table className="w-full max-sm:block">
+                    <thead className="max-sm:sr-only"><tr>{["Student", "Campus / section", `Mark / ${roster.paper!.max}`, "Status", "History"].map(h => <th key={h} className={th}>{h}</th>)}</tr></thead>
+                    <tbody className="max-sm:block">{rows.map(r => {
+                        const history = markHistory(r);
+                        const status = markStatus(r);
+                        return <tr key={r.cc} className={rowCls + " max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-2 max-sm:border-b max-sm:border-line max-sm:p-3"}>
+                            <td className={cell + " max-sm:break-words max-sm:font-semibold"}>{r.name}<p className="text-xs text-ink-2">C.C. # {r.cc} · G.R. # {r.gr || "—"}</p></td>
+                            <td className={cell + " max-sm:col-start-1 max-sm:row-start-2"}>{[r.campus, r.section].filter(Boolean).join(" / ")}</td>
+                            <td className={cell + " font-semibold tabular-nums max-sm:text-right"}>{r.mark || "—"}<span className="sm:hidden"> / {roster.paper!.max}</span></td>
+                            <td className={cell + " max-sm:text-right"}>
+                                <span className={status === "Needs review" ? "font-semibold text-warn" : ""}>{status}</span>
+                                {r.finalized && r.canCorrect !== false && <Button className="ml-2" size="sm" onClick={() => setCorrect(r)}>Correct mark</Button>}
+                            </td>
+                            <td className={cell + " max-sm:col-span-2"}>{!!history.length && <details>
+                                <summary className="cursor-pointer text-sm">History ({history.length})</summary>
+                                {history.map((m, i) => <div key={i} className="max-w-80 whitespace-normal break-words py-1 text-xs">
+                                    <strong>{m.mark}</strong> · {m.label} · Rev {m.revision}{m.archived && " · Previous assignment"}
+                                    <p className="text-ink-2">{m.actor} · {new Date(m.recordedAt).toLocaleString()}</p>
                                     {m.reason && <p>{m.reason}</p>}
                                 </div>)}
                             </details>}</td>

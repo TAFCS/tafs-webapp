@@ -142,7 +142,7 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
                                     {showMarks && <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                                         <div className="flex flex-wrap gap-2">
                                             <ExamStaffButton id={r.id} label={data.tree.class.description + " · " + r.name} onSaved={() => void load()} />
-                                            {access.entryRole(r.id) && <Link className={buttonCls("secondary", "sm")} href={`/exams/runs/${r.id}/marks`}>{access.entryRole(r.id) === "admin" ? "Review marks" : access.entryRole(r.id) === "maker" ? "Maker entry" : "Enter marks"}</Link>}
+                                            {access.entryRole(r.id) && <Link className={buttonCls("secondary", "sm")} href={`/exams/runs/${r.id}/marks`}>{access.entryRole(r.id) === "admin" ? "Review marks" : access.entryRole(r.id) === "maker" ? "Maker entry" : "Checker marks"}</Link>}
                                         </div>
                                     </td>}
                                 </tr>
