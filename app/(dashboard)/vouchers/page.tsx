@@ -20,7 +20,7 @@ import { fetchSections } from "@/store/slices/sectionsSlice";
 import { fetchVouchers, VoucherFilters, VoucherItem } from "@/store/slices/vouchersSlice";
 import { useVouchersAccess } from "@/hooks/use-vouchers-access";
 import toast from "react-hot-toast";
-import { Button, PageHeader, StatCard } from "@/components/ui";
+import { Button, PageHeader, StatCard, cx } from "@/components/ui";
 import { FilterDropdown, type FilterDropdownOption } from "@/components/filters/FilterDropdown";
 import { bankAccountsService, type BankAccount } from "@/lib/bank-accounts.service";
 // SHARED voucher-issuance settings form — the SAME component /fee-challan uses.
@@ -55,6 +55,17 @@ function generateGraduationYears(): string[] {
 }
 
 // ─── Constants ──────────────────────────────────────────────────────────────
+
+/**
+ * TAFSD-851: as on the payroll run table, the checkbox and Student cells stay
+ * pinned while the table scrolls sideways, and from `xl` so do the Actions.
+ * A pinned cell needs its own opaque background, or the columns sliding under
+ * it show through.
+ */
+const PIN_SELECT = "w-14 min-w-14 max-w-14 px-0 text-center sm:sticky sm:left-0";
+const PIN_STUDENT = "sticky left-0 border-r border-line sm:left-14";
+const PIN_ACTIONS = "xl:sticky xl:right-0 xl:border-l xl:border-line";
+const HEAD_CELL = "sticky top-0 border-b border-line bg-sunken py-3.5";
 
 const STATUS_OPTIONS = [
     { value: "", label: "All Statuses", icon: Filter, color: "text-ink-3" },
@@ -625,11 +636,12 @@ function VoucherRow({
     // which are the placement frozen onto the voucher when it was generated.
     const currentClass = voucher.students?.classes?.description ?? null;
     const currentSection = voucher.students?.sections?.description ?? null;
+    const pinnedBg = isSelected ? "bg-brand-tint" : "bg-canvas group-hover:bg-sunken";
 
     return (
         <>
-        <tr className={`group border-b border-line transition-colors ${isSelected ? "bg-brand-tint" : "hover:bg-sunken"}`}>
-            <td className="px-5 py-3.5 text-center">
+        <tr className={`group transition-colors ${isSelected ? "bg-brand-tint" : "hover:bg-sunken"}`}>
+            <td className={cx("z-10 py-3.5", PIN_SELECT, pinnedBg)}>
                 <input
                     type="checkbox"
                     checked={isSelected}
@@ -640,12 +652,12 @@ function VoucherRow({
             <td className="px-5 py-3.5 text-center">
                 <span className="text-[11px] font-mono text-ink-3">{voucher.id}</span>
             </td>
-            <td className="px-5 py-3.5">
-                <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-semibold text-ink truncate max-w-[180px]">
+            <td className={cx("z-10 px-3 py-3.5 sm:px-5", PIN_STUDENT, pinnedBg)}>
+                <div className="flex w-[116px] flex-col gap-0.5 sm:w-auto">
+                    <span className="text-sm font-semibold text-ink truncate max-w-[180px]" title={voucher.students?.full_name || undefined}>
                         {voucher.students?.full_name || "—"}
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-nowrap sm:whitespace-nowrap">
                         <span className="text-[12px] font-semibold bg-fill text-ink-3 px-2 py-0.5 rounded-md">
                             C.C. # {voucher.students?.cc}
                         </span>
@@ -658,20 +670,20 @@ function VoucherRow({
                 </div>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-ink-2 font-medium">
+                <span className="whitespace-nowrap text-sm text-ink-2 font-medium">
                     {voucher.campuses?.campus_name || "—"}
                 </span>
             </td>
             <td className="px-5 py-3.5">
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm text-ink-2 font-medium">
+                    <span className="whitespace-nowrap text-sm text-ink-2 font-medium">
                         {voucher.classes?.description || "—"}
                     </span>
                     {/* The voucher's class is frozen at generation; if the student
                         has since been promoted, name where they sit today so the
                         row can't be misread as a current-class statement. */}
                     {currentClass && currentClass !== voucher.classes?.description && (
-                        <span className="text-[12px] font-semibold text-warn" title="Student's current class">
+                        <span className="whitespace-nowrap text-[12px] font-semibold text-warn" title="Student's current class">
                             now {currentClass}
                         </span>
                     )}
@@ -695,22 +707,22 @@ function VoucherRow({
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-ink-2 font-mono">
+                <span className="whitespace-nowrap text-sm text-ink-2 font-mono">
                     {formatDate(voucher.fee_date)}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-ink-2 font-mono">
+                <span className="whitespace-nowrap text-sm text-ink-2 font-mono">
                     {formatDate(voucher.issue_date)}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-ink-2 font-mono">
+                <span className="whitespace-nowrap text-sm text-ink-2 font-mono">
                     {formatDate(voucher.due_date)}
                 </span>
             </td>
             <td className="px-5 py-3.5">
-                <span className="text-sm text-ink-2 font-mono">
+                <span className="whitespace-nowrap text-sm text-ink-2 font-mono">
                     {formatDate(voucher.validity_date || voucher.due_date)}
                 </span>
             </td>
@@ -738,7 +750,7 @@ function VoucherRow({
                     {voucher.bank_accounts?.bank_name || "—"}
                 </span>
             </td>
-            <td className="px-5 py-3.5">
+            <td className={cx("z-10 whitespace-nowrap px-5 py-3.5", PIN_ACTIONS, pinnedBg)}>
                 <div className="flex items-center gap-2">
                     {/* Download / PDF button */}
                     {isPaid ? (
@@ -1284,7 +1296,9 @@ export default function VouchersPage() {
     const graduationYears = generateGraduationYears();
 
     return (
-        <div className="space-y-6 pb-20">
+        <div className={cx("space-y-6", selectedVoucherIds.length > 0 ? "pb-44" : "pb-20")}>
+            {/* The extra room while rows are selected lets the table, its sideways
+                scrollbar and the pages scroll clear of the fixed selection bar. */}
             {/* ── Header ───────────────────────────────────────────────────── */}
             <PageHeader
                 title="Vouchers"
@@ -1747,11 +1761,11 @@ export default function VouchersPage() {
                         )}
                     </div>
                 ) : (
-                    <div className="overflow-auto">
-                        <table className="w-full border-collapse">
-                            <thead className="sticky top-0 z-10 bg-sunken border-b border-line">
+                    <div className="isolate max-h-[calc(100vh-8rem)] overflow-auto">
+                        <table className="min-w-full border-separate border-spacing-0 [&>tbody>tr:not(:last-child)>td]:border-b [&>tbody>tr>td]:border-line">
+                            <thead>
                                 <tr>
-                                    <th className="w-10 px-5 py-3.5 text-center">
+                                    <th className={cx(HEAD_CELL, PIN_SELECT, "z-30")}>
                                         <input
                                             type="checkbox"
                                             checked={displayedVouchers.length > 0 && selectedVoucherIds.length === displayedVouchers.length}
@@ -1760,7 +1774,15 @@ export default function VouchersPage() {
                                         />
                                     </th>
                                     {["ID", "Student", "Campus", "Class (At Issue)", "Section (At Issue)", "For the Month(s) Of", "Fee Date", "Issue Date", "Due Date", "Validity", "Original", "Net", "Status", "Bank", "Actions"].map(h => (
-                                        <th key={h} className="px-5 py-3.5 text-left text-[12px] font-semibold text-ink-3 whitespace-nowrap">
+                                        <th
+                                            key={h}
+                                            className={cx(
+                                                HEAD_CELL,
+                                                "text-left text-[12px] font-semibold text-ink-3 whitespace-nowrap",
+                                                h === "Student" ? cx(PIN_STUDENT, "z-30 px-3 sm:px-5") : "px-5",
+                                                h === "Actions" ? cx(PIN_ACTIONS, "z-20 xl:z-30") : h !== "Student" && "z-20",
+                                            )}
+                                        >
                                             {h}
                                         </th>
                                     ))}
