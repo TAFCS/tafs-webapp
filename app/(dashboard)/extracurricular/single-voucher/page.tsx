@@ -35,6 +35,7 @@ import { ecAddDays, ecDate, ecErrMsg, ecTodayKey, type EcIssuable, type EcIssuab
 import { EC_TILES, useExtracurricularAccess } from "@/hooks/use-extracurricular-access";
 import { useDebounced, useUrlSync } from "@/features/extracurricular/url-state";
 import { EcPageFallback } from "@/features/extracurricular/ui";
+import { useNoticeCheck, type NoticeChange } from "@/components/notice-check";
 
 /**
  * TAFSD-605 / TAFSD-700: Extracurricular Fees → EC Single Voucher Issuance,
@@ -220,13 +221,24 @@ function EcSingleVoucherInner() {
         setStep(3);
     };
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
+    const checkGroupNotice = (list: FeeGroup[]) =>
+        checkNotice({
+            total: list.length,
+            subtitle: "Generating the voucher sends this to the family in the parent app.",
+            confirmLabel: "Generate and send",
+            load: (i) => ecFeesService.noticePreview({ student_id: cc!, charge_ids: list[i].charges.map((c) => c.id), issue_date: issueDate, expiry_date: expiryDate }),
+        });
+
     /** One voucher for one fee date's charges. Returns false when it failed. */
-    const generateGroup = async (g: FeeGroup): Promise<boolean> => {
+    const generateGroup = async (g: FeeGroup, checked?: NoticeChange): Promise<boolean> => {
         if (!cc) return false;
         if (problems.length) {
             toast.error(problems[0]);
             return false;
         }
+        const notice = checked ?? (await checkGroupNotice([g]));
+        if (!notice) return false;
         setGenerating(g.fee_date);
         try {
             const v = await ecFeesService.issueVoucher({
@@ -235,6 +247,7 @@ function EcSingleVoucherInner() {
                 issue_date: issueDate,
                 expiry_date: expiryDate,
                 bank_account_id: bankId ?? undefined,
+                ...notice,
             });
             setGenerated((p) => [...p, { fee_date: g.fee_date, voucher: v }]);
             toast.success(`${v.voucher_number} generated`);
@@ -253,9 +266,11 @@ function EcSingleVoucherInner() {
     };
 
     const generateAll = async () => {
+        const notice = cc && !problems.length && groups.length ? await checkGroupNotice(groups) : {};
+        if (!notice) return;
         setGeneratingAll(true);
         for (const g of groups) {
-            if (!(await generateGroup(g))) break;
+            if (!(await generateGroup(g, notice))) break;
         }
         if (cc) await load(cc, true);
         setGeneratingAll(false);
@@ -902,6 +917,7 @@ function EcSingleVoucherInner() {
                     </div>
                 </div>
             )}
+            {noticeDialog}
         </div>
     );
 }

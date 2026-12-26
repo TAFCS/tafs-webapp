@@ -29,6 +29,7 @@ import {
     type RunStudentStatus,
     type VoucherRunDetail,
 } from "@/lib/voucher-runs.service";
+import { useNoticeCheck } from "@/components/notice-check";
 
 const STATUS_STYLE: Record<RunStudentStatus, string> = {
     GOOD: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
@@ -187,7 +188,8 @@ function RunDetail() {
         void act(`ex-${cc}`, () => voucherRunsService.exclude(runId, cc, reason.trim()), `C.C. # ${cc} left out`);
     };
 
-    const closeRun = () => {
+    const { checkNotice, noticeDialog } = useNoticeCheck();
+    const closeRun = async () => {
         if (!run) return;
         const held = run.counts.held;
         if (!window.confirm(
@@ -196,7 +198,16 @@ function RunDetail() {
             `• ${held} held student(s) get the "voucher on hold" notice in the app (text: Notification Templates → Voucher Held).\n` +
             `• From now on, each held student's voucher is issued as soon as their dues are paid.`,
         )) return;
-        void act("close", () => voucherRunsService.close(runId), `${run.month} Run closed`);
+        const notice = held > 0
+            ? await checkNotice({
+                  total: held,
+                  subtitle: "Closing the Run sends this to the families of held students. Anyone who has paid by then gets their voucher instead.",
+                  confirmLabel: "Close Run and send",
+                  load: async (i) => (await voucherRunsService.heldNotice(runId, i)).notice,
+              })
+            : {};
+        if (!notice) return;
+        void act("close", () => voucherRunsService.close(runId, notice), `${run.month} Run closed`);
     };
 
     if (!run) {
@@ -393,6 +404,7 @@ function RunDetail() {
                     </div>
                 )}
             </div>
+            {noticeDialog}
         </div>
     );
 }

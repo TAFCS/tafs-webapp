@@ -25,6 +25,8 @@ import toast from "react-hot-toast";
 import { useAuthState } from "@/context/AuthContext";
 import { useNotificationTemplatesAccess } from "@/hooks/use-notification-templates-access";
 import { VideoDemoModal } from "@/components/VideoDemoModal";
+import { fillNotice } from "@/lib/app-notice";
+import { noticeExamples } from "./_lib/notice-examples";
 
 const DEFAULT_NOTIFICATION_TEMPLATES_DEMO_VIDEO_URL =
   "https://tafs-assets.sgp1.cdn.digitaloceanspaces.com/demos/notification-templates/notification-templates-demo.mp4";
@@ -672,6 +674,14 @@ export default function NotificationTemplatesPage() {
                                       .join(", ")}
                                   </p>
                                 )}
+                              </div>
+
+                              <div aria-live="polite" className="mb-3 rounded-xl border border-line bg-sunken p-4">
+                                <p className="mb-2 text-[12px] font-medium text-ink-3">
+                                  {audience === "Staff" ? "What staff will see" : "What the family will see"} (example)
+                                </p>
+                                <p className="break-words text-[14px] font-semibold text-ink">{fillNotice(values[titleDef.key] ?? "", noticeExamples(titleDef.key))}</p>
+                                <p className="mt-1 whitespace-pre-line break-words text-[14px] text-ink-2">{fillNotice(values[bodyDef.key] ?? "", noticeExamples(titleDef.key))}</p>
                               </div>
 
                               {/* Variable chips */}

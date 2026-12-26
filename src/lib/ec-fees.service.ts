@@ -34,6 +34,8 @@ import type {
     EcVoucherList,
     EcVoucherSearchHit,
 } from "./ec-fees.types";
+import type { NoticeChange } from "@/components/notice-check";
+import type { NoticePreview } from "@/lib/notice-previews";
 
 /**
  * TAFSD-605: Extracurricular Fees. The only place the webapp calls the EC API,
@@ -191,7 +193,7 @@ export const ecFeesService = {
         return data.data;
     },
 
-    async issueVoucher(input: { student_id: number; charge_ids: number[]; issue_date: string; expiry_date?: string; bank_account_id?: number }): Promise<EcVoucherDetail> {
+    async issueVoucher(input: { student_id: number; charge_ids: number[]; issue_date: string; expiry_date?: string; bank_account_id?: number } & NoticeChange): Promise<EcVoucherDetail> {
         const { data } = await api.post<Envelope<EcVoucherDetail>>("/v1/ec-vouchers", input);
         return data.data;
     },
@@ -201,11 +203,23 @@ export const ecFeesService = {
         return data.data;
     },
 
+    /** TAFSD-870: the message for a voucher about to be issued (its charges) or reissued (the old voucher). */
+    async noticePreview(input: ({ student_id: number; charge_ids: number[] } | { voucher_id: number }) & { issue_date: string; expiry_date: string }): Promise<NoticePreview> {
+        const { data } = await api.post<Envelope<NoticePreview>>("/v1/ec-vouchers/notice-preview", input);
+        return data.data;
+    },
+
+    /** The message one student in a bulk run would get. */
+    async bulkNoticePreview(filters: EcBulkIssueFilters, input: { student_id: number; issue_date: string; expiry_date: string }): Promise<NoticePreview> {
+        const { data } = await api.post<Envelope<NoticePreview>>("/v1/ec-vouchers/bulk/notice-preview", { ...filters, ...input });
+        return data.data;
+    },
+
     /** One chunk (≤100 students) of a bulk run; safe to repeat. */
     async bulkIssueChunk(
         filters: EcBulkIssueFilters,
         chunk: number[],
-        opts: { run_id: string; issue_date: string; expiry_date?: string; bank_account_id?: number },
+        opts: { run_id: string; issue_date: string; expiry_date?: string; bank_account_id?: number } & NoticeChange,
     ): Promise<EcBulkIssueChunk> {
         const { data } = await api.post<Envelope<EcBulkIssueChunk>>("/v1/ec-vouchers/bulk/issue", { ...filters, chunk_student_ids: chunk, ...opts }, { timeout: 120_000 });
         return data.data;
@@ -232,7 +246,7 @@ export const ecFeesService = {
         return data.data;
     },
 
-    async reissueVoucher(id: number, input: { issue_date: string; expiry_date?: string; bank_account_id?: number }): Promise<EcVoucherDetail> {
+    async reissueVoucher(id: number, input: { issue_date: string; expiry_date?: string; bank_account_id?: number } & NoticeChange): Promise<EcVoucherDetail> {
         const { data } = await api.post<Envelope<EcVoucherDetail>>(`/v1/ec-vouchers/${id}/reissue`, input);
         return data.data;
     },

@@ -24,6 +24,8 @@ import VoucherSettingsPanel, {
     type VoucherSettings,
 } from "@/features/vouchers/components/VoucherSettingsPanel";
 import { classSection, formatRs, heldBackRows, type JobReportRow } from "./job-report";
+import { useNoticeCheck } from "@/components/notice-check";
+import { previewVoucherNotice } from "@/lib/notice-previews";
 
 interface SourceJob {
     id: number;
@@ -111,12 +113,31 @@ export default function HeldBackJobDialog({ sourceJobId, banks, onClose, onStart
     const toggle = (cc: number) =>
         setSelected((prev) => (prev.includes(cc) ? prev.filter((x) => x !== cc) : [...prev, cc]));
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const submit = async () => {
         if (!job) return;
         if (selected.length === 0) return toast.error("Select at least one student.");
         if (!settings.bankAccountId) return toast.error("Choose a collection bank.");
         if (!feeDateFrom || !feeDateTo) return toast.error("The fee date range is required.");
         if (!settings.issueDate || !settings.dueDate) return toast.error("Issue and due dates are required.");
+        const notice = settings.sendNotification && !settings.holdForRelease
+            ? await checkNotice({
+                  total: selected.length,
+                  subtitle: `Each student who gets a voucher has this sent to their family in the parent app.`,
+                  confirmLabel: "Generate and send",
+                  load: (i) =>
+                      previewVoucherNotice({
+                          student_id: selected[i],
+                          fee_date_from: feeDateFrom,
+                          fee_date_to: feeDateTo,
+                          issue_date: settings.issueDate,
+                          due_date: settings.dueDate,
+                          pay_immediately_custom_dates: payImmediateCustomDates,
+                          hold_back_arrears: holdBackAgain,
+                      }),
+              })
+            : {};
+        if (!notice) return;
         setSubmitting(true);
         try {
             const { data } = await api.post(`/v1/bulk-voucher-jobs/${job.id}/held-back`, {
@@ -140,6 +161,7 @@ export default function HeldBackJobDialog({ sourceJobId, banks, onClose, onStart
                 job_type: job.job_type || "BULK",
                 // Only send a list when it narrows the held-back set.
                 student_ccs: allSelected ? undefined : selected,
+                ...notice,
             });
             const result = (data?.data ?? data) as { job_id: number; student_count: number };
             toast.success(`Job #${result.job_id} started for ${result.student_count} held-back student(s).`);
@@ -153,6 +175,7 @@ export default function HeldBackJobDialog({ sourceJobId, banks, onClose, onStart
     };
 
     return (
+        <>
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
             <div
                 className="bg-white dark:bg-zinc-950 rounded-[28px] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-zinc-200 dark:border-zinc-800"
@@ -313,5 +336,7 @@ export default function HeldBackJobDialog({ sourceJobId, banks, onClose, onStart
                 </div>
             </div>
         </div>
+        {noticeDialog}
+        </>
     );
 }

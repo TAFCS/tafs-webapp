@@ -65,6 +65,8 @@ import VoucherSettingsPanel, {
   type VoucherSettings,
 } from "@/features/vouchers/components/VoucherSettingsPanel";
 import { todayPk } from "@/lib/report-url-params";
+import { useNoticeCheck, type NoticeChange } from "@/components/notice-check";
+import { previewVoucherNotice } from "@/lib/notice-previews";
 
 // ─── Dev flags ───────────────────────────────────────────────────────────────
 // Kill switch: set to true to re-enable discount display in voucher generation.
@@ -765,6 +767,29 @@ export default function FeeChallanGenerator() {
     }
   };
 
+  const { checkNotice, noticeDialog } = useNoticeCheck();
+
+  /** The message these vouchers send, checked first. {} when none is sent, null when they go back. */
+  const checkVoucherNotice = async (groups: { fee_date: string; fees: StudentFee[] }[]): Promise<NoticeChange | null> => {
+    if (!sendNotification || holdForRelease || !student || groups.length === 0) return {};
+    return checkNotice({
+      total: groups.length,
+      subtitle: groups.length > 1
+        ? `Each of the ${groups.length} vouchers sends its own message to the family in the parent app.`
+        : "Generating the voucher sends this to the family in the parent app.",
+      confirmLabel: "Generate and send",
+      load: (i) =>
+        previewVoucherNotice({
+          student_id: student.cc,
+          student_fee_ids: groups[i].fees.map((f) => Number(f.id)),
+          fee_date_to: groups[i].fee_date,
+          issue_date: issueDate,
+          due_date: dueDate,
+          pay_immediately_custom_dates: sendPayImmediateCustom,
+        }),
+    });
+  };
+
   const handleSaveVoucher = async () => {
     if (!access.can("create"))
       return toast.error("You do not have permission to issue a voucher.");
@@ -774,6 +799,8 @@ export default function FeeChallanGenerator() {
       return toast.error(
         "This student has no class assigned and no graduated-class record, so a voucher cannot be generated.",
       );
+    const notice = await checkVoucherNotice([{ fee_date: dateFrom || issueDate, fees: studentFees }]);
+    if (!notice) return;
     setIsSavingVoucher(true);
 
     // FORCE fresh arrears catch to ensure PDF has latest data
@@ -821,6 +848,7 @@ export default function FeeChallanGenerator() {
       formData.append("requires_release", holdForRelease.toString());
       if (markRevised) formData.append("is_revised", "true");
       if (sendPayImmediateCustom) formData.append("pay_immediately_custom_dates", "true");
+      Object.entries(notice).forEach(([key, value]) => formData.append(key, value));
       formData.append(
         "waived_by",
         (user?.fullName || user?.username || "Administrator").toString(),
@@ -899,7 +927,7 @@ export default function FeeChallanGenerator() {
   const handleSaveVoucherForGroup = async (group: {
     fee_date: string;
     fees: StudentFee[];
-  }, includeReprintFee = false) => {
+  }, includeReprintFee = false, checked?: NoticeChange) => {
     if (!access.can("create")) {
       toast.error("You do not have permission to issue a voucher.");
       return;
@@ -911,6 +939,8 @@ export default function FeeChallanGenerator() {
       );
       return;
     }
+    const notice = checked ?? (await checkVoucherNotice([group]));
+    if (!notice) return;
     setGeneratingGroupDate(group.fee_date);
 
     // FORCE fresh arrears fetch before generation for this group
@@ -955,6 +985,7 @@ export default function FeeChallanGenerator() {
       formData.append("requires_release", holdForRelease.toString());
       if (markRevised) formData.append("is_revised", "true");
       if (sendPayImmediateCustom) formData.append("pay_immediately_custom_dates", "true");
+      Object.entries(notice).forEach(([key, value]) => formData.append(key, value));
       formData.append(
         "waived_by",
         (user?.fullName || user?.username || "Administrator").toString(),
@@ -1028,10 +1059,11 @@ export default function FeeChallanGenerator() {
   };
 
   const handleGenerateAllGroups = async () => {
+    const pending = feeGroupsByDate.filter((g) => !generatedGroupDates.has(g.fee_date));
+    const notice = access.can("create") && selectedBank && student?.class_id ? await checkVoucherNotice(pending) : {};
+    if (!notice) return;
     setIsGeneratingAll(true);
-    for (const g of feeGroupsByDate)
-      if (!generatedGroupDates.has(g.fee_date))
-        await handleSaveVoucherForGroup(g);
+    for (const g of pending) await handleSaveVoucherForGroup(g, false, notice);
     setIsGeneratingAll(false);
   };
 
@@ -1554,6 +1586,7 @@ export default function FeeChallanGenerator() {
           <iframe src={previewPdfUrl} className="h-[68vh] w-full rounded-lg border border-line bg-fill" title="Voucher preview" />
         </Modal>
       )}
+      {noticeDialog}
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import api from "./api";
+import type { NoticeChange } from "@/components/notice-check";
+import type { NoticePreview } from "@/lib/notice-previews";
 
 /**
  * TAFSD-729: monthly voucher Runs. Every rule (who is held, when a late voucher
@@ -123,7 +125,9 @@ export const voucherRunsService = {
             }),
         ),
     open: async (feeDate: string) => data<VoucherRunSummary & { already_issued_heads: number }>(await api.post("/v1/voucher-runs", { fee_date: feeDate })),
-    close: async (id: number) => data<{ id: number; status: RunStatus }>(await api.post(`/v1/voucher-runs/${id}/close`)),
+    close: async (id: number, notice?: NoticeChange) => data<{ id: number; status: RunStatus }>(await api.post(`/v1/voucher-runs/${id}/close`, { ...notice })),
+    /** The "on hold" notice the nth held student's family would get on closing. */
+    heldNotice: async (id: number, n: number) => data<{ total: number; notice: NoticePreview | null }>(await api.get(`/v1/voucher-runs/${id}/notice-preview`, { params: { n } })),
     exclude: async (id: number, cc: number, reason: string) => data(await api.post(`/v1/voucher-runs/${id}/students/${cc}/exclude`, { reason })),
     include: async (id: number, cc: number) => data(await api.post(`/v1/voucher-runs/${id}/students/${cc}/include`)),
     retry: async (id: number, cc: number) => data<{ started: boolean; reason?: string }>(await api.post(`/v1/voucher-runs/${id}/students/${cc}/retry`)),

@@ -15,6 +15,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { formatDistanceToNow } from "date-fns";
 import { VideoDemoModal } from "@/components/VideoDemoModal";
 import { useParentChangeRequestsAccess } from "@/hooks/use-parent-change-requests-access";
+import { useNoticeCheck } from "@/components/notice-check";
 
 const DEFAULT_PARENT_CHANGE_REQUESTS_DEMO_VIDEO_URL =
     "https://tafs-assets.sgp1.cdn.digitaloceanspaces.com/demos/parent-change-requests/parent-change-requests-demo.mp4";
@@ -98,6 +99,7 @@ export default function ParentChangeRequestsPage() {
         }
     };
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const handleProcess = async (id: number, status: 'APPROVED' | 'REJECTED') => {
         try {
             if (status === 'APPROVED' && !isAccountDeletionRequest(selectedRequest)) {
@@ -106,7 +108,6 @@ export default function ParentChangeRequestsPage() {
                     return;
                 }
             }
-            setIsProcessing(true);
             const payload: {
                 status: 'APPROVED' | 'REJECTED';
                 comment?: string;
@@ -118,7 +119,14 @@ export default function ParentChangeRequestsPage() {
             if (status === 'APPROVED' && !isAccountDeletionRequest(selectedRequest)) {
                 payload.approved_fields = Array.from(selectedFields);
             }
-            await parentChangeRequestsService.processRequest(id, payload);
+            const notice = await checkNotice({
+                subtitle: status === 'APPROVED' ? "Approving sends this to the family in the parent app." : "Rejecting sends this to the family in the parent app.",
+                confirmLabel: status === 'APPROVED' ? "Approve and send" : "Reject and send",
+                load: () => parentChangeRequestsService.noticePreview(id, payload),
+            });
+            if (!notice) return;
+            setIsProcessing(true);
+            await parentChangeRequestsService.processRequest(id, { ...payload, ...notice });
             const partial =
                 status === 'APPROVED' &&
                 !isAccountDeletionRequest(selectedRequest) &&
@@ -1003,6 +1011,7 @@ export default function ParentChangeRequestsPage() {
                 videoUrl={parentChangeRequestsDemoVideoUrl}
                 title="Parent Change Requests Demo"
             />
+            {noticeDialog}
         </div>
     );
 }

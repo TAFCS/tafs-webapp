@@ -25,7 +25,6 @@ import {
   attendanceService,
   BulkScheduleResult,
   ClassCheckInSchedule,
-  ClassTimingNotificationPreview,
   ScheduleDayPayload,
 } from "@/lib/attendance.service";
 import { hrService, PolicySet, PolicyRule, Department, EmployeeProfile, Segment } from "@/lib/hr.service";
@@ -33,6 +32,7 @@ import { useAttendanceSettingsAccess } from "@/hooks/use-attendance-settings-acc
 import { getCurrentAcademicYear } from "@/lib/fee-utils";
 import { todayPk } from "@/lib/report-url-params";
 import { ChipMultiSelect } from "@/components/inputs/ChipMultiSelect";
+import { useNoticeCheck } from "@/components/notice-check";
 
 /**
  * A Prisma `@db.Time` column arrives as an ISO instant pinned to 1970-01-01, so
@@ -451,8 +451,6 @@ function AttendanceSettingsContent() {
   }, [schedules]);
   // The exact text parents would receive, fetched whenever the notify toggle
   // is on and the inputs change — nobody should fire a push blind.
-  const [notifyPreview, setNotifyPreview] = useState<ClassTimingNotificationPreview | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
 
   // Staff Defaults Tab State
   const [activePolicySet, setActivePolicySet] = useState<PolicySet | null>(null);
@@ -560,52 +558,6 @@ function AttendanceSettingsContent() {
     if (activeTab === "staff") fetchCampusDefaults(selectedCampusId);
   }, [selectedCampusId, activeTab]);
 
-  // Keep the preview in step with the form while the toggle is on. Debounced
-  // because it fires on every keystroke in a time input.
-  useEffect(() => {
-    const previewClassId = editingScheduleId !== null ? Number(scheduleForm.class_id) : scheduleClassIds[0];
-    const previewCampusId = editingScheduleId !== null ? editingCampusId : formCampusIds[0];
-    if (!scheduleForm.notify_parents || !previewClassId || !previewCampusId) {
-      setNotifyPreview(null);
-      return;
-    }
-    let cancelled = false;
-    setPreviewLoading(true);
-    const handle = setTimeout(async () => {
-      try {
-        const preview = await attendanceService.previewClassTimingNotification({
-          campus_id: previewCampusId,
-          class_id: previewClassId,
-          expected_check_in: scheduleForm.expected_check_in,
-          end_time: scheduleForm.end_time || null,
-          effective_from: scheduleForm.effective_from,
-          effective_to: scheduleForm.effective_to || null,
-        });
-        if (!cancelled) setNotifyPreview(preview);
-      } catch {
-        // A preview is a convenience — failing to build one must not block the save.
-        if (!cancelled) setNotifyPreview(null);
-      } finally {
-        if (!cancelled) setPreviewLoading(false);
-      }
-    }, 350);
-    return () => {
-      cancelled = true;
-      clearTimeout(handle);
-    };
-  }, [
-    scheduleForm.notify_parents,
-    scheduleForm.class_id,
-    scheduleClassIds,
-    editingScheduleId,
-    scheduleForm.expected_check_in,
-    scheduleForm.end_time,
-    scheduleForm.effective_from,
-    scheduleForm.effective_to,
-    formCampusIds,
-    editingCampusId,
-  ]);
-
   const fetchStudentSchedules = async () => {
     setLoading(true);
     try {
@@ -701,7 +653,6 @@ function AttendanceSettingsContent() {
       notify_parents: false,
     });
     setScheduleDays([]);
-    setNotifyPreview(null);
     setShowScheduleModal(true);
   };
 
@@ -731,9 +682,22 @@ function AttendanceSettingsContent() {
         intermediate_time: hhmm(d.intermediate_time),
       })),
     );
-    setNotifyPreview(null);
     setShowScheduleModal(true);
   };
+
+  const { checkNotice, noticeDialog } = useNoticeCheck();
+  type TimingNotice = Parameters<typeof attendanceService.previewClassTimingNotification>[0];
+  /** The message each class's families get, checked before anything is saved or sent. */
+  const checkTimingNotice = (classTimings: TimingNotice[], confirmLabel: string) =>
+    checkNotice({
+      total: classTimings.length,
+      subtitle: "Sent to the family of every enrolled student in the class at that campus, in the parent app. The cut-off time is not included.",
+      confirmLabel,
+      load: async (i) => {
+        const p = await attendanceService.previewClassTimingNotification(classTimings[i]);
+        return { ...p.template, vars: p.vars, can_edit: p.can_edit, disabled: p.disabled, note: `${p.recipients} famil${p.recipients === 1 ? "y" : "ies"} in this class.` };
+      },
+    });
 
   const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -752,6 +716,22 @@ function AttendanceSettingsContent() {
       end_time: d.end_time || null,
       intermediate_time: d.intermediate_time || null,
     }));
+    const pairs = adding
+      ? formCampusIds.flatMap((campus_id) => scheduleClassIds.map((class_id) => ({ campus_id, class_id })))
+      : [{ campus_id: editingCampusId!, class_id: Number(scheduleForm.class_id) }];
+    const notice = scheduleForm.notify_parents
+      ? await checkTimingNotice(
+          pairs.map((pair) => ({
+            ...pair,
+            expected_check_in: scheduleForm.expected_check_in,
+            end_time: scheduleForm.end_time || null,
+            effective_from: scheduleForm.effective_from,
+            effective_to: scheduleForm.effective_to || null,
+          })),
+          "Save and send",
+        )
+      : {};
+    if (!notice) return;
     setSaving(true);
     setFormError(null);
     setError(null);
@@ -770,6 +750,7 @@ function AttendanceSettingsContent() {
           effective_to: scheduleForm.effective_to || null,
           days,
           notify_parents: scheduleForm.notify_parents,
+          ...notice,
         });
         reportBulk(result, "created", scheduleForm.notify_parents);
         setShowScheduleModal(false);
@@ -798,6 +779,7 @@ function AttendanceSettingsContent() {
       // Always sent, so clearing every override actually clears them.
       days,
       notify_parents: scheduleForm.notify_parents,
+      ...notice,
     };
 
     try {
@@ -810,6 +792,7 @@ function AttendanceSettingsContent() {
             effective_to: payload.effective_to,
             days: payload.days,
             notify_parents: payload.notify_parents,
+            ...notice,
           })
         : await attendanceService.createClassCheckInSchedule(payload);
 
@@ -921,6 +904,15 @@ function AttendanceSettingsContent() {
     };
   })();
 
+  const currentTimings = (x: (typeof schedules)[number]): TimingNotice => ({
+    campus_id: x.campus_id,
+    class_id: x.class_id,
+    expected_check_in: hhmm(x.expected_check_in) ?? "08:00",
+    end_time: hhmm(x.end_time) || null,
+    effective_from: ymd(x.effective_from),
+    effective_to: ymd(x.effective_to) || null,
+  });
+
   const handleBulkTiming = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedScheduleIds.length === 0) return;
@@ -950,6 +942,13 @@ function AttendanceSettingsContent() {
       return;
     }
     const affectedCampuses = selectedSchedules.map((x) => x.campus_id);
+    const notice = bulkNotifyParents
+      ? await checkTimingNotice(
+          selectedSchedules.map((x) => ({ ...currentTimings(x), ...Object.fromEntries(Object.entries(change).filter(([k]) => ["expected_check_in", "end_time", "effective_from", "effective_to"].includes(k))) })),
+          "Save and send",
+        )
+      : {};
+    if (!notice) return;
     setBulkBusy(true);
     setBulkError(null);
     setError(null);
@@ -958,6 +957,7 @@ function AttendanceSettingsContent() {
       const result = await attendanceService.bulkUpdateClassCheckInSchedules({
         ...change,
         notify_parents: bulkNotifyParents,
+        ...notice,
       });
       reportBulk(result, "updated", bulkNotifyParents);
       setShowBulkTiming(false);
@@ -973,13 +973,13 @@ function AttendanceSettingsContent() {
 
   const handleBulkNotify = async () => {
     if (selectedScheduleIds.length === 0) return;
-    const n = selectedScheduleIds.length;
-    if (!confirm(`Send the current timings to the parents of ${n} class${n === 1 ? "" : "es"}?`)) return;
+    const notice = await checkTimingNotice(selectedSchedules.map(currentTimings), "Send");
+    if (!notice) return;
     setBulkBusy(true);
     setError(null);
     setSuccess(null);
     try {
-      const result = await attendanceService.bulkNotifyClassCheckInSchedules(selectedScheduleIds);
+      const result = await attendanceService.bulkNotifyClassCheckInSchedules(selectedScheduleIds, notice);
       reportBulk(result, "announced", true);
       setSelectedScheduleIds([]);
       fetchStudentSchedules();
@@ -1972,32 +1972,6 @@ function AttendanceSettingsContent() {
               </span>
             </label>
 
-            {scheduleForm.notify_parents && (
-              <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
-                {previewLoading ? (
-                  <div className="flex items-center gap-2 text-xs text-zinc-500">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Building preview…
-                  </div>
-                ) : notifyPreview ? (
-                  <>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
-                      Parents will receive
-                      {editingScheduleId === null &&
-                        formCampusIds.length * scheduleClassIds.length > 1 &&
-                        ` (shown for ${classes.find((c) => c.id === scheduleClassIds[0])?.description ?? "the first class"} at ${campusName(formCampusIds[0])}; each gets its own)`}
-                    </p>
-                    <p className="text-sm font-semibold text-zinc-900 dark:text-white">{notifyPreview.title}</p>
-                    <p className="text-sm text-zinc-600 dark:text-zinc-300 mt-0.5">{notifyPreview.body}</p>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-2">
-                      {notifyPreview.recipients} famil{notifyPreview.recipients === 1 ? "y" : "ies"} will be notified
-                      {editingScheduleId === null && formCampusIds.length * scheduleClassIds.length > 1 ? " for that one" : ""}.
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-xs text-zinc-500">Preview unavailable — the notification will still be sent on save.</p>
-                )}
-              </div>
-            )}
           </div>
         </ScheduleDialog>
       )}
@@ -2170,6 +2144,7 @@ function AttendanceSettingsContent() {
           })()}
         </ScheduleDialog>
       )}
+      {noticeDialog}
     </div>
   );
 }

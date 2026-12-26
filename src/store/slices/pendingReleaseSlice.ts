@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import api from '../../lib/api';
 import type { VoucherItem } from './vouchersSlice';
+import type { NoticeChange } from '@/components/notice-check';
 
 export interface PendingReleaseFilters {
     campus_id?: string;
@@ -75,9 +76,9 @@ export const fetchPendingRelease = createAsyncThunk(
 
 export const releaseVouchers = createAsyncThunk(
     'pendingRelease/releaseVouchers',
-    async (ids: number[], { rejectWithValue }) => {
+    async ({ ids, notice }: { ids: number[]; notice?: NoticeChange }, { rejectWithValue }) => {
         try {
-            const response = await api.post('/v1/vouchers/pending-release/release', { ids });
+            const response = await api.post('/v1/vouchers/pending-release/release', { ids, ...notice });
             return response.data?.data as { released: number; skipped: number; voucher_ids: number[] };
         } catch (err: any) {
             return rejectWithValue(
@@ -89,9 +90,9 @@ export const releaseVouchers = createAsyncThunk(
 
 export const releaseBulkJob = createAsyncThunk(
     'pendingRelease/releaseBulkJob',
-    async (jobId: number, { rejectWithValue }) => {
+    async ({ jobId, notice }: { jobId: number; notice?: NoticeChange }, { rejectWithValue }) => {
         try {
-            const response = await api.post(`/v1/vouchers/pending-release/release-job/${jobId}`);
+            const response = await api.post(`/v1/vouchers/pending-release/release-job/${jobId}`, { ...notice });
             return response.data?.data as { released: number; skipped: number; voucher_ids: number[] };
         } catch (err: any) {
             return rejectWithValue(

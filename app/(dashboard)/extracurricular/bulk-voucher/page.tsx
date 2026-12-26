@@ -25,6 +25,7 @@ import { EC_TILES, useExtracurricularAccess } from "@/hooks/use-extracurricular-
 import { parseIds, useUrlSync } from "@/features/extracurricular/url-state";
 import { EcField, EcPageFallback, EcPageHeader, ecInputClass, ecPrimaryButton, ecSecondaryButton } from "@/features/extracurricular/ui";
 import { EcBulkTargetPicker, emptyTarget, targetToApi, type EcTargetState } from "@/features/extracurricular/EcBulkTargetPicker";
+import { useNoticeCheck } from "@/components/notice-check";
 
 const ISSUE_CHUNK = 50;
 const PREPARE_CHUNK = 20;
@@ -136,9 +137,17 @@ function EcBulkVoucherInner() {
                   ? "Pick a bank account."
                   : null;
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const issueAll = async () => {
         if (!filters || !preview || dateProblem) return;
         const ids = preview.eligible_student_ids;
+        const notice = await checkNotice({
+            total: ids.length,
+            subtitle: "Each student who gets a voucher has this sent to their family in the parent app.",
+            confirmLabel: "Issue and send",
+            load: (i) => ecFeesService.bulkNoticePreview(filters, { student_id: ids[i], issue_date: issueDate, expiry_date: expiryDate }),
+        });
+        if (!notice) return;
         const id = `ec-${crypto.randomUUID().slice(0, 30)}`;
         stopRef.current = false;
         setRun({ id, done: 0, total: ids.length, results: [], finished: false });
@@ -151,6 +160,7 @@ function EcBulkVoucherInner() {
                     issue_date: issueDate,
                     expiry_date: expiryDate,
                     bank_account_id: bankId === "" ? undefined : bankId,
+                    ...notice,
                 });
                 setRun((r) => (r ? { ...r, done: r.done + chunk.length, results: [...r.results, ...res.results] } : r));
             } catch (err) {
@@ -360,6 +370,7 @@ function EcBulkVoucherInner() {
                     )}
                 </section>
             )}
+            {noticeDialog}
         </div>
     );
 }

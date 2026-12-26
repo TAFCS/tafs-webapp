@@ -67,6 +67,8 @@ import {
     type JobReportRow,
     type JobResultType,
 } from "@/features/bulk-voucher/job-report";
+import { useNoticeCheck } from "@/components/notice-check";
+import { previewVoucherNotice } from "@/lib/notice-previews";
 
 const MONTHS = [
     "January", "February", "March", "April", "May", "June",
@@ -342,6 +344,7 @@ export default function BulkVoucherPage() {
     };
 
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const handleNext = async () => {
         if (currentStep === 1) {
             if (filters.jobType === 'BATCH') {
@@ -367,9 +370,29 @@ export default function BulkVoucherPage() {
         } else if (currentStep === 2) {
             if (selectedStudentCCs.length === 0) return toast.error("Select at least one student");
             if (!access.can("start")) return toast.error("You do not have permission to start a bulk voucher job.");
+            // Look through students who will get a voucher; the rest are skipped.
+            const ready = selectedStudentCCs.filter((cc) => previewStudents.find((s) => s.cc === cc)?.is_ready !== false);
+            const notice = filters.sendNotification && !filters.holdForRelease && ready.length > 0
+                ? await checkNotice({
+                      total: ready.length,
+                      subtitle: "Each student who gets a voucher has this sent to their family in the parent app.",
+                      confirmLabel: "Generate and send",
+                      load: (i) =>
+                          previewVoucherNotice({
+                              student_id: ready[i],
+                              fee_date_from: filters.dateFrom,
+                              fee_date_to: filters.dateTo,
+                              issue_date: filters.issueDate,
+                              due_date: filters.dueDate,
+                              pay_immediately_custom_dates: filters.payImmediateCustomDates,
+                              hold_back_arrears: filters.holdBackArrears,
+                          }),
+                  })
+                : {};
+            if (!notice) return;
             try {
                 const result = await dispatch(
-                    startBulkJob({ filters, studentCCs: selectedStudentCCs })
+                    startBulkJob({ filters, studentCCs: selectedStudentCCs, notice })
                 ).unwrap();
                 dispatch(setStep(3));
                 toast.success("Generation job started!");
@@ -1735,6 +1758,7 @@ export default function BulkVoucherPage() {
                     onStarted={handleFollowUpStarted}
                 />
             )}
+            {noticeDialog}
         </div>
     );
 }

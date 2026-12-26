@@ -27,6 +27,8 @@ import {
     releaseVouchers,
 } from "@/store/slices/pendingReleaseSlice";
 import type { VoucherItem } from "@/store/slices/vouchersSlice";
+import { useNoticeCheck } from "@/components/notice-check";
+import { previewVoucherNotice } from "@/lib/notice-previews";
 
 function formatDate(value?: string | null) {
     if (!value) return "-";
@@ -124,6 +126,16 @@ export default function PendingReleasePage() {
         });
     };
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
+    /** Releasing always tells the family, so the message is checked first. */
+    const checkReleaseNotice = (voucherIds: number[]) =>
+        checkNotice({
+            total: voucherIds.length,
+            subtitle: "Releasing a voucher sends this to the student's family in the parent app.",
+            confirmLabel: "Release and send",
+            load: (i) => previewVoucherNotice({ voucher_id: voucherIds[i] }),
+        });
+
     const handleReleaseSelected = async () => {
         const ids = [...selectedIds];
         if (ids.length === 0) {
@@ -134,8 +146,10 @@ export default function PendingReleasePage() {
             toast.error("You do not have permission to release vouchers.");
             return;
         }
+        const notice = await checkReleaseNotice(ids);
+        if (!notice) return;
         try {
-            const result = await dispatch(releaseVouchers(ids)).unwrap();
+            const result = await dispatch(releaseVouchers({ ids, notice })).unwrap();
             toast.success(`${result.released} voucher(s) released to parents.`);
             setSelectedIds(new Set());
             load();
@@ -144,14 +158,16 @@ export default function PendingReleasePage() {
         }
     };
 
-    const handleReleaseJob = async (jobId: number) => {
+    const handleReleaseJob = async (jobId: number, voucherIds: number[]) => {
         if (!access.can("release")) {
             toast.error("You do not have permission to release vouchers.");
             return;
         }
+        const notice = await checkReleaseNotice(voucherIds);
+        if (!notice) return;
         setReleasingJobId(jobId);
         try {
-            const result = await dispatch(releaseBulkJob(jobId)).unwrap();
+            const result = await dispatch(releaseBulkJob({ jobId, notice })).unwrap();
             toast.success(`Job #${jobId}: ${result.released} voucher(s) released.`);
             load();
         } catch (err: any) {
@@ -298,7 +314,7 @@ export default function PendingReleasePage() {
                                     </div>
                                     {group.jobId != null && access.can("release") && (
                                         <button
-                                            onClick={() => handleReleaseJob(group.jobId!)}
+                                            onClick={() => handleReleaseJob(group.jobId!, group.vouchers.map((v) => v.id))}
                                             disabled={isReleasing}
                                             className="h-10 px-4 rounded-xl bg-amber-500 text-white text-[11px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-amber-600 disabled:opacity-40"
                                         >
@@ -379,6 +395,7 @@ export default function PendingReleasePage() {
                     </button>
                 </div>
             )}
+            {noticeDialog}
         </div>
     );
 }

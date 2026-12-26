@@ -35,6 +35,8 @@ import { isVoucherHeld, RevisedBadge, UnreleasedBadge } from "@/features/voucher
 import { compareArrearGroups, type ArrearGroupOrderKey } from "@/features/vouchers/arrear-group-order";
 import { ExamAutoReleaseLine, announceAutoRelease } from "./ExamAutoReleaseLine";
 import { announceRunRelease } from "./runReleaseNotice";
+import { useNoticeCheck } from "@/components/notice-check";
+import { previewVoucherNotice } from "@/lib/notice-previews";
 
 
 
@@ -1134,11 +1136,28 @@ function PartiallyPaidModal({
         };
     }, [voucher.id, settings.issueDate, issuesBalance, payImmediateCustom]);
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const handleConfirm = async () => {
         if (issuesBalance && !settings.dueDate) {
             toast.error("Please enter the due date for the new balance voucher.");
             return;
         }
+
+        const notice = settings.balanceDisposition === "ISSUE_AND_NOTIFY" && settings.sendNotification && !settings.holdForRelease
+            ? await checkNotice({
+                  subtitle: "Splitting issues the balance voucher and sends this to the family in the parent app.",
+                  confirmLabel: "Split and send",
+                  load: () =>
+                      previewVoucherNotice({
+                          voucher_id: voucher.id,
+                          purpose: "BALANCE",
+                          issue_date: settings.issueDate,
+                          due_date: settings.dueDate,
+                          pay_immediately_custom_dates: !!payImmediateDue && payImmediateCustom,
+                      }),
+              })
+            : {};
+        if (!notice) return;
 
         setSubmitting(true);
         const loadingToast = toast.loading("Splitting voucher…");
@@ -1164,6 +1183,7 @@ function PartiallyPaidModal({
                 requires_release: settings.holdForRelease,
                 ...(payImmediateDue && payImmediateCustom ? { pay_immediately_custom_dates: true } : {}),
                 ...(settings.markRevised ? { is_revised: true } : {}),
+                ...notice,
             });
 
             toast.dismiss(loadingToast);
@@ -1209,6 +1229,7 @@ function PartiallyPaidModal({
     };
 
     return (
+        <>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
             <div className="bg-white dark:bg-zinc-950 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
                 <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
@@ -1403,6 +1424,8 @@ function PartiallyPaidModal({
                 </div>
             </div>
         </div>
+        {noticeDialog}
+        </>
     );
 }
 

@@ -2,6 +2,7 @@ import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import api from '../../lib/api';
 import { getCurrentAcademicYear } from '../../lib/fee-utils';
 import { todayPk } from "@/lib/report-url-params";
+import type { NoticeChange } from '@/components/notice-check';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -114,7 +115,7 @@ export const fetchBulkPreview = createAsyncThunk(
 export const startBulkJob = createAsyncThunk(
     'bulkVoucher/startJob',
     async (
-        { filters, studentCCs }: { filters: BulkFilters; studentCCs: number[] },
+        { filters, studentCCs, notice }: { filters: BulkFilters; studentCCs: number[]; notice?: NoticeChange },
         { rejectWithValue },
     ) => {
         try {
@@ -142,6 +143,7 @@ export const startBulkJob = createAsyncThunk(
                     ...(filters.holdBackArrears ? { hold_back_arrears: true } : {}),
                     job_type: filters.jobType || 'BULK',
                     student_ccs: studentCCs,
+                    ...notice,
                 }
             );
 

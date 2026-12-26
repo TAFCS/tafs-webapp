@@ -64,7 +64,7 @@ export function NoticeEditor({
               className={cx("block w-full resize-y px-3 py-2 leading-5", inputBox)}
             />
           </Field>
-          <div className="space-y-1.5">
+          {Object.keys(vars).length > 0 && <div className="space-y-1.5">
             <p className="text-[12px] text-ink-3">Filled in for each student. Click one to add it to the message:</p>
             <div className="flex flex-wrap gap-1.5">
               {Object.keys(vars).map((key) => (
@@ -73,7 +73,7 @@ export function NoticeEditor({
                 </Button>
               ))}
             </div>
-          </div>
+          </div>}
         </>
       )}
 

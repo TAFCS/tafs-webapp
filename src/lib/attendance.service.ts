@@ -1,4 +1,6 @@
 import api from './api';
+import type { NoticeChange } from '@/components/notice-check';
+import type { NoticeText } from '@/lib/app-notice';
 
 export type RollSessionStatus = 'DRAFT' | 'SUBMITTED' | 'SKIPPED';
 export type RollSessionKind = 'REGULAR' | 'MAKEUP';
@@ -76,6 +78,11 @@ export interface ScheduleDayPayload {
 export interface ClassTimingNotificationPreview {
   title: string;
   body: string;
+  /** The wording with its {variables}, and their values for this class. */
+  template: NoticeText;
+  vars: Record<string, string>;
+  can_edit: boolean;
+  disabled: boolean;
   /** Families that would receive it. */
   recipients: number;
 }
@@ -682,7 +689,7 @@ export const attendanceService = {
     effective_to?: string | null;
     days?: ScheduleDayPayload[];
     notify_parents?: boolean;
-  }): Promise<ClassCheckInSchedule> {
+  } & NoticeChange): Promise<ClassCheckInSchedule> {
     const { data } = await api.post<ApiEnvelope<ClassCheckInSchedule>>(
       '/v1/hr/class-check-in-schedules',
       payload,
@@ -701,7 +708,7 @@ export const attendanceService = {
       /** Replaces the whole override set. [] clears them; omit to leave alone. */
       days?: ScheduleDayPayload[];
       notify_parents?: boolean;
-    },
+    } & NoticeChange,
   ): Promise<ClassCheckInSchedule> {
     const { data } = await api.patch<ApiEnvelope<ClassCheckInSchedule>>(
       `/v1/hr/class-check-in-schedules/${id}`,
@@ -739,7 +746,7 @@ export const attendanceService = {
     effective_to?: string | null;
     days?: ScheduleDayPayload[];
     notify_parents?: boolean;
-  }): Promise<BulkScheduleResult> {
+  } & NoticeChange): Promise<BulkScheduleResult> {
     const { data } = await api.post<ApiEnvelope<BulkScheduleResult>>(
       '/v1/hr/class-check-in-schedules/bulk-create',
       payload,
@@ -760,7 +767,7 @@ export const attendanceService = {
     /** Replaces every row's weekday overrides; [] clears them; omit to keep each row's own. */
     days?: ScheduleDayPayload[];
     notify_parents?: boolean;
-  }): Promise<BulkScheduleResult> {
+  } & NoticeChange): Promise<BulkScheduleResult> {
     const { data } = await api.post<ApiEnvelope<BulkScheduleResult>>(
       '/v1/hr/class-check-in-schedules/bulk-update',
       payload,
@@ -777,10 +784,10 @@ export const attendanceService = {
   },
 
   /** Tell parents each picked schedule's current timings. */
-  async bulkNotifyClassCheckInSchedules(ids: number[]): Promise<BulkScheduleResult> {
+  async bulkNotifyClassCheckInSchedules(ids: number[], notice?: NoticeChange): Promise<BulkScheduleResult> {
     const { data } = await api.post<ApiEnvelope<BulkScheduleResult>>(
       '/v1/hr/class-check-in-schedules/bulk-notify',
-      { ids },
+      { ids, ...notice },
     );
     return data.data;
   },

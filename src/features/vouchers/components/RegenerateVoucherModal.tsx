@@ -25,6 +25,8 @@ import { useAppSelector } from "@/store/hooks";
 import type { VoucherItem } from "@/store/slices/vouchersSlice";
 import VoucherSettingsPanel, { defaultVoucherSettings, type VoucherSettings } from "./VoucherSettingsPanel";
 import { PayImmediateDatesNote } from "./PayImmediateDatesNote";
+import { useNoticeCheck } from "@/components/notice-check";
+import { previewVoucherNotice } from "@/lib/notice-previews";
 
 const isoDay = (d: Date) => d.toISOString().split("T")[0];
 
@@ -121,10 +123,19 @@ export default function RegenerateVoucherModal({
         [banks, settings.bankAccountId],
     );
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const handleConfirm = async () => {
         if (!settings.bankAccountId) return toast.error("Select the collection bank.");
         if (!settings.dueDate) return toast.error("Enter the due date.");
         if (issueTooEarly) return toast.error(`The issue date can't be before ${oldIssue}.`);
+        const notice = settings.sendNotification && !settings.holdForRelease
+            ? await checkNotice({
+                  subtitle: "Regenerating the voucher sends this to the family in the parent app.",
+                  confirmLabel: "Regenerate and send",
+                  load: () => previewVoucherNotice({ voucher_id: voucher.id, purpose: "REISSUE", issue_date: settings.issueDate, due_date: settings.dueDate }),
+              })
+            : {};
+        if (!notice) return;
         setSubmitting(true);
         const loading = toast.loading("Regenerating voucher…");
         try {
@@ -144,6 +155,7 @@ export default function RegenerateVoucherModal({
                 requires_release: settings.holdForRelease,
                 is_revised: settings.markRevised,
                 ...(payImmediate && payImmediateCustom ? { pay_immediately_custom_dates: true } : {}),
+                ...notice,
             });
             toast.dismiss(loading);
             const result = data?.data as RegenerateResult;
@@ -159,7 +171,8 @@ export default function RegenerateVoucherModal({
     };
 
     return (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30 p-4">
+        <>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/30 p-4">
             <div className="bg-canvas rounded-xl border border-line w-full max-w-2xl max-h-[90vh] overflow-y-auto">
                 <div className="flex items-center justify-between px-6 py-4 border-b border-line">
                     <div className="flex items-center gap-3">
@@ -261,5 +274,7 @@ export default function RegenerateVoucherModal({
                 </div>
             </div>
         </div>
+        {noticeDialog}
+        </>
     );
 }

@@ -37,6 +37,8 @@ import { isVoucherHeld, RevisedBadge, UnreleasedBadge } from "@/features/voucher
 // Rule B / TAFSD-550: Regenerate on the latest voucher reissues it with the
 // /fee-challan settings, through the same shared VoucherSettingsPanel.
 import RegenerateVoucherModal from "@/features/vouchers/components/RegenerateVoucherModal";
+import { useNoticeCheck, type NoticeChange } from "@/components/notice-check";
+import { previewVoucherNotice } from "@/lib/notice-previews";
 
 /** The server's message for a failed request, else `fallback`. */
 function apiErrorMessage(err: unknown, fallback: string): string {
@@ -203,11 +205,27 @@ function PartiallyPaidModal({
 
     const issuesBalance = settings.balanceDisposition !== "DO_NOT_ISSUE";
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const handleConfirm = async () => {
         if (issuesBalance && !settings.dueDate) {
             toast.error("Please enter the due date for the new balance voucher.");
             return;
         }
+
+        const notice = settings.balanceDisposition === "ISSUE_AND_NOTIFY" && settings.sendNotification && !settings.holdForRelease
+            ? await checkNotice({
+                  subtitle: "Splitting issues the balance voucher and sends this to the family in the parent app.",
+                  confirmLabel: "Split and send",
+                  load: () =>
+                      previewVoucherNotice({
+                          voucher_id: voucher.id,
+                          purpose: "BALANCE",
+                          issue_date: settings.issueDate,
+                          due_date: settings.dueDate,
+                      }),
+              })
+            : {};
+        if (!notice) return;
 
         setSubmitting(true);
         const loadingToast = toast.loading("Splitting voucher…");
@@ -229,6 +247,7 @@ function PartiallyPaidModal({
                 send_notification: settings.sendNotification,
                 requires_release: settings.holdForRelease,
                 ...(settings.markRevised ? { is_revised: true } : {}),
+                ...notice,
             });
 
             toast.dismiss(loadingToast);
@@ -277,6 +296,7 @@ function PartiallyPaidModal({
     };
 
     return (
+        <>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
             <div className="bg-canvas rounded-xl border border-line w-full max-w-2xl max-h-[90vh] overflow-y-auto">
                 {/* Header */}
@@ -426,6 +446,8 @@ function PartiallyPaidModal({
                 </div>
             </div>
         </div>
+        {noticeDialog}
+        </>
     );
 }
 
@@ -500,7 +522,7 @@ function VoucherRow({
 
     const handleUnpaidDownload = async (
         regenerate = false,
-        opts?: { send_notification?: boolean; requires_release?: boolean; is_revised?: boolean },
+        opts?: { send_notification?: boolean; requires_release?: boolean; is_revised?: boolean; notice?: NoticeChange },
     ) => {
         setIsDownloading(true);
         if (regenerate) setIsRegenerating(true);
@@ -515,6 +537,7 @@ function VoucherRow({
                         send_notification: opts?.send_notification === true,
                         requires_release: opts?.requires_release === true,
                         is_revised: opts?.is_revised === true,
+                        ...opts?.notice,
                     }
                     : {}),
             });
@@ -546,9 +569,22 @@ function VoucherRow({
         setShowRegenerateModal(true);
     };
 
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const confirmRegenerate = async () => {
         setShowRegenerateModal(false);
+        const notice = regenNotify && !regenHold
+            ? await checkNotice({
+                  subtitle: "Regenerating the PDF sends this to the family in the parent app.",
+                  confirmLabel: "Regenerate and send",
+                  load: () => previewVoucherNotice({ voucher_id: voucher.id }),
+              })
+            : {};
+        if (!notice) {
+            setShowRegenerateModal(true);
+            return;
+        }
         await handleUnpaidDownload(true, {
+            notice,
             send_notification: regenHold ? false : regenNotify,
             requires_release: regenHold,
             is_revised: regenRevised,
@@ -1000,6 +1036,7 @@ function VoucherRow({
             />,
             document.body
         )}
+            {noticeDialog}
         </>
     );
 }

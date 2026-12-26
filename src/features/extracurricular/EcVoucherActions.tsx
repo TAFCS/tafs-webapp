@@ -9,6 +9,7 @@ import { ecAddDays, ecDate, ecErrMsg, ecRs, ecTodayKey, type EcDeposit, type EcV
 import { MANUAL_PAYMENT_METHODS, formatPaymentMethod } from "@/lib/payment-methods";
 import { EC_TILES, useExtracurricularAccess } from "@/hooks/use-extracurricular-access";
 import { EcField, EcModal, ecInputClass, ecPrimaryButton, ecSecondaryButton } from "./ui";
+import { useNoticeCheck } from "@/components/notice-check";
 
 /**
  * TAFSD-605: what can be done to an extracurricular voucher, and the dialogs
@@ -288,6 +289,7 @@ export function EcReissueDialog({ voucher, onClose, onDone }: { voucher: EcVouch
     const [expiryDate, setExpiryDate] = useState(ecAddDays(today, 15));
     const { banks, bankId, setBankId } = useBanks(voucher.bank?.id ?? null);
     const [busy, setBusy] = useState(false);
+    const { checkNotice, noticeDialog } = useNoticeCheck();
     const remainder = voucher.lines.reduce((n, l) => n + l.remaining, 0);
 
     const submit = async () => {
@@ -295,9 +297,15 @@ export function EcReissueDialog({ voucher, onClose, onDone }: { voucher: EcVouch
             toast.error("The valid-till date must be after the issue date and not already past");
             return;
         }
+        const notice = await checkNotice({
+            subtitle: "Reissuing the voucher sends this to the family in the parent app.",
+            confirmLabel: "Reissue and send",
+            load: () => ecFeesService.noticePreview({ voucher_id: voucher.id, issue_date: issueDate, expiry_date: expiryDate }),
+        });
+        if (!notice) return;
         setBusy(true);
         try {
-            const v = await ecFeesService.reissueVoucher(voucher.id, { issue_date: issueDate, expiry_date: expiryDate, bank_account_id: bankId === "" ? undefined : bankId });
+            const v = await ecFeesService.reissueVoucher(voucher.id, { issue_date: issueDate, expiry_date: expiryDate, bank_account_id: bankId === "" ? undefined : bankId, ...notice });
             toast.success(`${voucher.voucher_number} reissued as ${v.voucher_number}`);
             onDone(v);
         } catch (err) {
@@ -308,6 +316,7 @@ export function EcReissueDialog({ voucher, onClose, onDone }: { voucher: EcVouch
     };
 
     return (
+        <>
         <EcModal
             open
             title={`Reissue ${voucher.voucher_number}`}
@@ -346,6 +355,8 @@ export function EcReissueDialog({ voucher, onClose, onDone }: { voucher: EcVouch
                 </div>
             </div>
         </EcModal>
+        {noticeDialog}
+        </>
     );
 }
 
