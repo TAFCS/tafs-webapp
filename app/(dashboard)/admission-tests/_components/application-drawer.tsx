@@ -174,7 +174,7 @@ export function ApplicationDrawer({
                                 target="_blank"
                                 rel="noreferrer"
                                 className={buttonCls("secondary")}
-                                title={offerable ? "Opens WhatsApp with the offer message. Attach the offer letter PDF there." : "Opens WhatsApp with the message. Attach the slip PDF there."}
+                                title={offerable ? (app.offer_issued_at ? "Opens WhatsApp with the offer message and a link to the offer letter, until the last day to register" : "Print the offer letter first: the message then carries its link") : "Opens WhatsApp with the message and a link to the test slip, until the test day is over"}
                             >
                                 <MessageCircle className="h-4 w-4" aria-hidden />
                                 Send on WhatsApp
@@ -268,7 +268,7 @@ export function ApplicationDrawer({
                                                 {app.offer_deadline ? <span className="text-ink-2"> · register by {shortDate(app.offer_deadline)}</span> : null}
                                             </>
                                         ) : (
-                                            <span className="text-ink-2">Not printed yet</span>
+                                            <span className="text-ink-2">Not printed yet. Print it before sending on WhatsApp, so the message has its link.</span>
                                         )}
                                     </Fact>
                                 )}
