@@ -1,5 +1,5 @@
 import {
-    Award, Camera, ChartNoAxesCombined, GraduationCap, BookOpenCheck,
+    LogOut, Award, Camera, ChartNoAxesCombined, GraduationCap, BookOpenCheck,
     Users, UserPlus, ArrowLeftRight, UserCircle, Banknote, BadgePercent,
     Settings, Landmark, UserCog, ShieldCheck, LandPlot, BookOpen,
     LayoutGrid, TrendingUp, UserCheck, Contact, Tags, CalendarDays,
@@ -194,6 +194,7 @@ export const TILE_ICONS: Record<string, LucideIcon> = {
     "attendance.employee_attendance_cycle": LayoutGrid,
     "attendance.objections": ClipboardList,
     "attendance.leave_requests": CalendarClock,
+    "attendance.early_leave": LogOut,
     "attendance.student_attendance": UserCheck,
     "attendance.student_attendance_cycle": LayoutGrid,
     "attendance.non_enrolled_check_ins": UserX,
@@ -400,6 +401,7 @@ export const NAV_MODULES: NavModule[] = [
             { id: "attendance.employee_attendance_cycle", group: "Employees", name: "Employee Attendance by Cycle", description: "Employee lines and punch matrix over a date range", href: "/hr/attendance-dashboard/cycle", icon: LayoutGrid, permission: "hr.payroll.view" },
             { id: "attendance.objections", group: "Employees", name: "Attendance Objections", description: "Review employee attendance disputes", href: "/hr/objections", icon: ClipboardList, permission: "hr.objections.review" },
             { id: "attendance.leave_requests", group: "Employees", name: "Leave Requests", description: "Review employee leave applications", href: "/hr/leaves", icon: CalendarClock, permission: "hr.leave.approve" },
+            { id: "attendance.early_leave", group: "Students", name: "Early Leave", description: "Confirm student pickups and review early departures", href: "/hr/early-leave", icon: LogOut, permissions: ["attendance.early_leave.view"] },
             { id: "attendance.student_attendance", group: "Students", name: "Student Attendance", description: "Per-class attendance records", href: "/hr/student-attendance-dashboard", icon: UserCheck, permissions: ["attendance.student.rollcall.mark", "attendance.student.rollcall.view"] },
             { id: "attendance.student_attendance_cycle", group: "Students", name: "Student Attendance by Cycle", description: "Student lines and punch matrix over a date range", href: "/hr/student-attendance-dashboard/cycle", icon: LayoutGrid, permissions: ["attendance.student.rollcall.mark", "attendance.student.rollcall.view"] },
             { id: "attendance.non_enrolled_check_ins", group: "Students", name: "Not Enrolled Check-ins", description: "Students who left, were expelled or graduated but still scan in on a biometric device", href: "/attendance/non-enrolled-check-ins", icon: UserX, permission: "attendance.non_enrolled_check_ins.view" },
