@@ -555,12 +555,13 @@ action filters the list when clicked) → toolbar (search, ≤ 3 `FilterPill`, `
 totals in the table footer. Every filter in the `FiltersPanel`. Row details
 open in a `Drawer`.
 
-**Workflow page** (Single Voucher Issuance): `PageHeader` → step strip →
-two columns on wide screens: the current step on the left as `Block` cards
-with `SettingRow` rules, and on the right a sticky column with the subject
-(student card) and 2×2 `StatCard` tiles of what the run will do. The last step
-shows one card per output (a voucher per fee date) with its actions in a grey
-footer. One `cta` moves to the next step.
+**Workflow page** (Single Voucher Issuance): `PageHeader` → the steps stacked,
+each a `Panel` with its number, name, one line and buttons. Once the subject is
+picked it moves onto an `InkBand` (a student: name, campus, C.C. #, G.R. #,
+"Change student"). A finished step gets a tick and folds to a read-only grid of
+its settings with one "Edit" button. The last step lists one row per output (a
+voucher per fee date) with its actions on the right. One `cta` at a time: the
+button to the next step, then "Generate all".
 
 **Record page** (Student Overrides): `PageHeader` with the save action as the
 `cta` (count of unsaved changes on it) → the record on an `InkBand` (avatar,

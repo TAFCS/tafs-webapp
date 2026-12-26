@@ -35,6 +35,7 @@
 import { Bell, Building2, Calendar, FileText, Info, Lock, AlertCircle, Printer } from "lucide-react";
 import type { BankAccount } from "@/lib/bank-accounts.service";
 import { todayPk } from "@/lib/report-url-params";
+import { AmountInput, Segmented, Select, cx, inputCls } from "@/components/ui";
 
 export type BalanceDisposition =
     | "ISSUE_AND_NOTIFY"
@@ -173,7 +174,15 @@ export default function VoucherSettingsPanel({
     // notify / hold toggles — hide those to avoid a contradictory UI.
     const showNotifyHoldToggles = !showBalanceDisposition;
 
-    const sectionTitle = (icon: React.ReactNode, text: string) => (
+    // "full" is the page's own look, built from the UI kit. "compact" is the one
+    // the voucher modals use. Every setting below is still written once.
+    const full = variant === "full";
+
+    const words = (text: string) => (full ? text.charAt(0) + text.slice(1).toLowerCase() : text);
+
+    const sectionTitle = (icon: React.ReactNode, text: string) => full ? (
+        <h3 className="text-[13px] font-semibold text-ink">{words(text)}</h3>
+    ) : (
         <div className="flex items-center gap-3">
             {icon}
             <h3 className="text-[12px] font-semibold text-ink">
@@ -182,10 +191,62 @@ export default function VoucherSettingsPanel({
         </div>
     );
 
-    const gridClass =
-        variant === "full"
-            ? "grid grid-cols-1 xl:grid-cols-2 gap-10"
-            : "grid grid-cols-1 gap-6";
+    const gridClass = full
+        ? "grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-4"
+        : "grid grid-cols-1 gap-6";
+    const sectionClass = full ? "min-w-0 space-y-2" : "space-y-3";
+    const wideSectionClass = full ? "min-w-0 space-y-2 sm:col-span-2" : "space-y-3";
+    const labelClass = full ? "block text-[12px] font-medium text-ink-2" : "text-[12px] font-semibold text-ink-3 ml-0.5";
+    const hintClass = full ? "text-[12px] text-ink-3" : "text-[11px] font-medium text-ink-3 ml-0.5";
+
+    /** A two-way choice: `on` is the second option. */
+    const choice = (
+        label: string,
+        on: boolean,
+        onPick: (on: boolean) => void,
+        [offLabel, onLabel]: [string, string],
+        [offTone, onTone]: [string, string],
+        locked = false,
+    ) =>
+        full ? (
+            <Segmented
+                label={label}
+                value={on ? "on" : "off"}
+                disabled={locked}
+                onChange={(v) => onPick(v === "on")}
+                options={[
+                    { value: "off", label: words(offLabel) },
+                    { value: "on", label: words(onLabel) },
+                ]}
+            />
+        ) : (
+            <div className={`flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line ${locked ? "opacity-40 pointer-events-none" : ""}`}>
+                {[
+                    { text: offLabel, value: false, tone: offTone },
+                    { text: onLabel, value: true, tone: onTone },
+                ].map((o) => (
+                    <button
+                        key={o.text}
+                        type="button"
+                        onClick={() => onPick(o.value)}
+                        className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${on === o.value ? `bg-canvas ${o.tone}` : "text-ink-3"}`}
+                    >
+                        {o.text}
+                    </button>
+                ))}
+            </div>
+        );
+
+    const bankOptions = (
+        <>
+            <option value="">Select bank account…</option>
+            {banks.map((b) => (
+                <option key={b.id} value={b.id}>
+                    {b.bank_name} — {b.account_title} ({b.account_number})
+                </option>
+            ))}
+        </>
+    );
 
     return (
         <div
@@ -230,131 +291,119 @@ export default function VoucherSettingsPanel({
 
             <div className={gridClass}>
                 {/* Collection bank */}
-                <div className="space-y-3">
+                <div className={wideSectionClass}>
                     {sectionTitle(
                         <Building2 className="h-4 w-4 text-brand" />,
                         "Collection Bank",
                     )}
-                    <select
-                        value={value.bankAccountId ?? ""}
-                        onChange={(e) =>
-                            set({ bankAccountId: e.target.value ? Number(e.target.value) : null })
-                        }
-                        className="w-full h-12 px-4 bg-sunken border border-line rounded-xl text-[13px] font-semibold focus:outline-none focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all"
-                    >
-                        <option value="">Select bank account…</option>
-                        {banks.map((b) => (
-                            <option key={b.id} value={b.id}>
-                                {b.bank_name} — {b.account_title} ({b.account_number})
-                            </option>
-                        ))}
-                    </select>
+                    {full ? (
+                        <>
+                            <label htmlFor="voucher-bank" className={labelClass}>Bank account</label>
+                            <Select
+                                id="voucher-bank"
+                                value={value.bankAccountId ?? ""}
+                                onChange={(v) => set({ bankAccountId: v ? Number(v) : null })}
+                            >
+                                {bankOptions}
+                            </Select>
+                        </>
+                    ) : (
+                        <select
+                            value={value.bankAccountId ?? ""}
+                            onChange={(e) =>
+                                set({ bankAccountId: e.target.value ? Number(e.target.value) : null })
+                            }
+                            className="w-full h-12 px-4 bg-sunken border border-line rounded-xl text-[13px] font-semibold focus:outline-none focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all"
+                        >
+                            {bankOptions}
+                        </select>
+                    )}
                 </div>
 
                 {/* Timeline */}
-                <div className="space-y-3">
+                <div className={wideSectionClass}>
                     {sectionTitle(
                         <Calendar className="h-4 w-4 text-brand" />,
                         "Voucher Timeline",
                     )}
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className={full ? "grid grid-cols-1 gap-3 sm:grid-cols-3" : "grid grid-cols-3 gap-3"}>
                         {[
                             { key: "issueDate" as const, label: "Issue" },
                             { key: "dueDate" as const, label: "Due" },
                             { key: "validityDate" as const, label: "Valid Till" },
-                        ].map((f) => (
-                            <div key={f.key} className="space-y-1.5">
-                                <label className="text-[12px] font-semibold text-ink-3 ml-0.5">
-                                    {f.label}
-                                </label>
-                                <input
-                                    type="date"
-                                    value={value[f.key]}
-                                    disabled={doNotIssue || (lockDates && f.key !== "issueDate")}
-                                    onChange={(e) => set({ [f.key]: e.target.value } as Partial<VoucherSettings>)}
-                                    className={`w-full h-11 px-3 bg-sunken border border-line rounded-xl text-[12px] font-semibold focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all disabled:opacity-40 ${
-                                        f.key === "validityDate" ? "text-bad" : ""
-                                    }`}
-                                />
-                            </div>
-                        ))}
+                        ].map((f) => {
+                            const locked = lockDates && f.key !== "issueDate";
+                            return (
+                                <div key={f.key} className={full ? "min-w-0 space-y-2" : "space-y-1.5"}>
+                                    <label htmlFor={full ? `voucher-${f.key}` : undefined} className={labelClass}>
+                                        {words(f.label)}
+                                    </label>
+                                    <input
+                                        id={full ? `voucher-${f.key}` : undefined}
+                                        type="date"
+                                        value={value[f.key]}
+                                        disabled={doNotIssue || locked}
+                                        title={full && locked ? "Set by the PAY IMMEDIATELY rule. Tick “Use my own” below to change it." : undefined}
+                                        onChange={(e) => set({ [f.key]: e.target.value } as Partial<VoucherSettings>)}
+                                        className={
+                                            full
+                                                ? cx(inputCls, "tabular-nums")
+                                                : `w-full h-11 px-3 bg-sunken border border-line rounded-xl text-[12px] font-semibold focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all disabled:opacity-40 ${
+                                                      f.key === "validityDate" ? "text-bad" : ""
+                                                  }`
+                                        }
+                                    />
+                                </div>
+                            );
+                        })}
                     </div>
                     {doNotIssue && (
-                        <p className="text-[11px] font-medium text-ink-3 ml-0.5">
+                        <p className={hintClass}>
                             No balance voucher is issued, so these dates are unused.
                         </p>
                     )}
                     {!doNotIssue && datesNote}
                 </div>
 
-                {/* Late surcharge */}
-                <div className="space-y-3">
+                {/* Late surcharge. "None" is the second choice, hence the flipped value. */}
+                <div className={sectionClass}>
                     {sectionTitle(
                         <AlertCircle className="h-4 w-4 text-bad" />,
                         "Due-Date Late Fee",
                     )}
-                    <div className="flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line">
-                        <button
-                            type="button"
-                            onClick={() => set({ applyLateFee: true })}
-                            className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
-                                value.applyLateFee ? "bg-canvas text-bad" : "text-ink-3"
-                            }`}
-                        >
-                            Apply
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => set({ applyLateFee: false })}
-                            className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
-                                !value.applyLateFee ? "bg-canvas text-ink-3" : "text-ink-3"
-                            }`}
-                        >
-                            None
-                        </button>
-                    </div>
+                    {choice("Due-date late fee", !value.applyLateFee, (none) => set({ applyLateFee: !none }), ["Apply", "None"], ["text-bad", "text-ink-3"])}
                     {value.applyLateFee && (
                         <div className="space-y-1.5">
-                            <label className="text-[12px] font-semibold text-ink-3 ml-0.5">
+                            <label htmlFor={full ? "voucher-late-fee" : undefined} className={labelClass}>
                                 Amount (PKR)
                             </label>
-                            <input
-                                type="number"
-                                value={value.lateFeeAmount}
-                                onChange={(e) => set({ lateFeeAmount: Number(e.target.value) })}
-                                className="w-full h-11 px-4 bg-bad-tint border-2 border-bad-tint rounded-xl text-[13px] font-semibold text-bad"
-                            />
+                            {full ? (
+                                <AmountInput
+                                    id="voucher-late-fee"
+                                    value={value.lateFeeAmount}
+                                    onChange={(e) => set({ lateFeeAmount: Number(e.target.value) })}
+                                    className={cx(inputCls, "tabular-nums")}
+                                />
+                            ) : (
+                                <input
+                                    type="number"
+                                    value={value.lateFeeAmount}
+                                    onChange={(e) => set({ lateFeeAmount: Number(e.target.value) })}
+                                    className="w-full h-11 px-4 bg-bad-tint border-2 border-bad-tint rounded-xl text-[13px] font-semibold text-bad"
+                                />
+                            )}
                         </div>
                     )}
                 </div>
 
                 {/* Waive arrear surcharge */}
-                <div className="space-y-3">
+                <div className={sectionClass}>
                     {sectionTitle(
                         <Info className="h-4 w-4 text-ok" />,
                         "Arrear Late-Payment Surcharge",
                     )}
-                    <div className="flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line">
-                        <button
-                            type="button"
-                            onClick={() => set({ waiveSurcharge: false })}
-                            className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
-                                !value.waiveSurcharge ? "bg-canvas text-ok" : "text-ink-3"
-                            }`}
-                        >
-                            Charge
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => set({ waiveSurcharge: true })}
-                            className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
-                                value.waiveSurcharge ? "bg-canvas text-ok" : "text-ink-3"
-                            }`}
-                        >
-                            Waive
-                        </button>
-                    </div>
-                    <p className="text-[11px] font-medium text-ink-3 ml-0.5">
+                    {choice("Arrear late-payment surcharge", value.waiveSurcharge, (waive) => set({ waiveSurcharge: waive }), ["Charge", "Waive"], ["text-ok", "text-ok"])}
+                    <p className={hintClass}>
                         {value.waiveSurcharge
                             ? "Every Rs. 1,000 late-payment surcharge on the arrears is forgiven on this voucher."
                             : "Arrear months keep their Rs. 1,000 late-payment surcharge."}
@@ -363,63 +412,28 @@ export default function VoucherSettingsPanel({
 
                 {showNotifyHoldToggles && (
                     <>
-                        <div className="space-y-3">
+                        <div className={sectionClass}>
                             {sectionTitle(
                                 <Bell className="h-4 w-4 text-brand" />,
                                 "Parent Notification",
                             )}
-                            <div
-                                className={`flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line ${
-                                    value.holdForRelease ? "opacity-40 pointer-events-none" : ""
-                                }`}
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => set({ sendNotification: true })}
-                                    className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
-                                        value.sendNotification ? "bg-canvas text-brand" : "text-ink-3"
-                                    }`}
-                                >
-                                    Notify Now
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => set({ sendNotification: false })}
-                                    className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
-                                        !value.sendNotification ? "bg-canvas text-ink-3" : "text-ink-3"
-                                    }`}
-                                >
-                                    Don&apos;t Notify
-                                </button>
-                            </div>
+                            {choice(
+                                "Parent notification",
+                                !value.sendNotification,
+                                (quiet) => set({ sendNotification: !quiet }),
+                                ["Notify Now", "Don't Notify"],
+                                ["text-brand", "text-ink-3"],
+                                value.holdForRelease,
+                            )}
                         </div>
 
-                        <div className="space-y-3">
+                        <div className={sectionClass}>
                             {sectionTitle(
                                 <Lock className="h-4 w-4 text-warn" />,
                                 "Hold for Release",
                             )}
-                            <div className="flex items-center gap-3 bg-fill p-1.5 rounded-xl border border-line">
-                                <button
-                                    type="button"
-                                    onClick={() => set({ holdForRelease: false })}
-                                    className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
-                                        !value.holdForRelease ? "bg-canvas text-ok" : "text-ink-3"
-                                    }`}
-                                >
-                                    Release Now
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => set({ holdForRelease: true })}
-                                    className={`flex-1 h-9 rounded-xl text-[11px] font-semibold transition-all ${
-                                        value.holdForRelease ? "bg-canvas text-warn" : "text-ink-3"
-                                    }`}
-                                >
-                                    Hold
-                                </button>
-                            </div>
-                            <p className="text-[11px] font-medium text-ink-3 ml-0.5">
+                            {choice("Hold for release", value.holdForRelease, (hold) => set({ holdForRelease: hold }), ["Release Now", "Hold"], ["text-ok", "text-warn"])}
+                            <p className={hintClass}>
                                 {value.holdForRelease
                                     ? "Created in the system but invisible to parents until an admin releases it."
                                     : "Visible to parents immediately after generation."}
@@ -429,7 +443,7 @@ export default function VoucherSettingsPanel({
                 )}
 
                 {!doNotIssue && (
-                    <label className="flex items-start gap-3 rounded-xl border border-line bg-fill p-3 cursor-pointer">
+                    <label className={full ? "col-span-full flex cursor-pointer items-start gap-2.5 border-t border-line pt-4" : "flex items-start gap-3 rounded-xl border border-line bg-fill p-3 cursor-pointer"}>
                         <input
                             type="checkbox"
                             className="mt-0.5 h-4 w-4 shrink-0 accent-brand"

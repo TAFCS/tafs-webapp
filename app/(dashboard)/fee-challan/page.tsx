@@ -1,31 +1,22 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import {
-  Search,
-  Loader2,
-  Calendar,
-  Building2,
-  CreditCard,
-  FileText,
-  ArrowRight,
-  CheckCircle2,
   AlertCircle,
-  Printer,
-  Download,
-  UserCircle,
-  UserSearch,
-  ChevronDown,
-  Settings2 as SettingsIcon,
-  ChevronLeft,
-  ChevronRight,
-  FileSearch,
-  Info,
-  Layers,
-  X,
-  RefreshCw,
+  ArrowRight,
   Bell,
+  Check,
+  ChevronLeft,
+  Download,
+  FileSearch,
+  FileText,
+  Layers,
+  Loader2,
   Lock,
+  Pencil,
+  Printer,
+  RefreshCw,
+  Search,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -35,7 +26,27 @@ import { studentsService, type SimpleStudentSearchResult } from "@/lib/students.
 import { StudentMatchReason, STUDENT_SEARCH_PLACEHOLDER } from "@/components/students/StudentMatchReason";
 import { buildVoucherFilename } from "@/lib/voucher-filename";
 import toast from "react-hot-toast";
-import { Button, PageHeader, buttonCls } from "@/components/ui";
+import {
+  AmountInput,
+  Avatar,
+  Button,
+  Checkbox,
+  EmptyState,
+  Field,
+  FieldLabel,
+  InkBand,
+  InkChip,
+  Modal,
+  PageHeader,
+  Panel,
+  Status,
+  StatusPill,
+  buttonCls,
+  cx,
+  inputBox,
+  inputCls,
+  searchCls,
+} from "@/components/ui";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
 import { bankAccountsService, BankAccount } from "@/lib/bank-accounts.service";
@@ -159,38 +170,107 @@ function computeVoucherGenStatus(fees: StudentFee[]): VoucherGenStatus {
 }
 
 function VoucherGenBadge({ status }: { status: VoucherGenStatus }) {
-  if (status.allWaived) {
-    return (
-      <span className="text-[12px] font-semibold bg-ok-tint text-ok px-3 py-1 rounded-full inline-flex items-center gap-1.5">
-        <CheckCircle2 className="h-3 w-3" /> Waived
-      </span>
-    );
-  }
+  if (status.allWaived) return <Status tone="ok">Waived</Status>;
   if (!status.anyGenerated) return null;
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
       {status.anyPaid ? (
-        <span className="text-[12px] font-semibold bg-ok-tint text-ok px-3 py-1 rounded-full inline-flex items-center gap-1.5">
-          <CheckCircle2 className="h-3 w-3" /> Already Paid
-        </span>
+        <Status tone="ok">Already paid</Status>
       ) : status.anyPartiallyPaid ? (
-        <span className="text-[12px] font-semibold bg-warn-tint text-warn px-3 py-1 rounded-full inline-flex items-center gap-1.5">
-          <AlertCircle className="h-3 w-3" /> Partially Paid
-        </span>
+        <Status tone="warn">Partially paid</Status>
       ) : (
-        <span className="text-[12px] font-semibold bg-brand-tint text-brand px-3 py-1 rounded-full inline-flex items-center gap-1.5">
-          <Info className="h-3 w-3" /> Already Generated
-        </span>
+        <Status tone="info">Already generated</Status>
       )}
       {status.anyUnreleased && (
-        <span
-          title="Held — not yet released to parents (invisible & silent until an admin releases it)"
-          className="text-[12px] font-semibold bg-brand-tint text-brand px-3 py-1 rounded-full inline-flex items-center gap-1.5"
-        >
-          <Lock className="h-3 w-3" /> Unreleased
-        </span>
+        <Status tone="warn" title="Held: not yet released to parents (invisible and silent until an admin releases it)">
+          Unreleased
+        </Status>
       )}
     </span>
+  );
+}
+
+/** "2026-12-01" or an ISO timestamp as "1 Dec 2026". The day is read as written, so no time zone can move it. */
+function fmtDay(value: string | null | undefined): string {
+  const [y, m, d] = (value ?? "").slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return "Not set";
+  return `${d} ${new Date(Date.UTC(y, m - 1, d)).toLocaleString("en", { month: "short", timeZone: "UTC" })} ${y}`;
+}
+
+const pkr = (n: number) => `PKR ${n.toLocaleString()}`;
+
+/** A step's number, name and one line, with its own buttons on the right. */
+function StepHead({ n, title, note, done, children }: { n: number; title: string; note: string; done?: boolean; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+      <div className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden
+          className={cx(
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold tabular-nums",
+            done ? "bg-ok-tint text-ok" : "bg-brand-ink text-white",
+          )}
+        >
+          {done ? <Check className="h-4 w-4" strokeWidth={2.5} /> : n}
+        </span>
+        <div className="min-w-0">
+          <h2 className="flex flex-wrap items-center gap-x-3 text-[15px] font-semibold leading-6 text-ink">
+            <span>
+              <span className="sr-only">Step {n}: </span>
+              {title}
+            </span>
+            {done && <span className="text-[12px] font-medium text-ok">Completed</span>}
+          </h2>
+          <p className="text-[12px] text-ink-3">{note}</p>
+        </div>
+      </div>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+/** One setting of a finished step, to read back. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[12px] text-ink-3">{label}</dt>
+      <dd className="break-words text-[13px] tabular-nums text-ink">{children}</dd>
+    </div>
+  );
+}
+
+/** Tick to add a reprint fee, with its amount beside it. */
+function ReprintFee({ id, apply, amount, onApply, onAmount }: { id: string; apply: boolean; amount: number; onApply: (on: boolean) => void; onAmount: (n: number) => void }) {
+  return (
+    <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
+      <label className="flex cursor-pointer select-none items-center gap-2 text-[13px] text-ink-2">
+        <Checkbox checked={apply} onChange={onApply} />
+        Add reprint fee
+      </label>
+      {apply && (
+        <div className="flex items-center gap-2">
+          <label htmlFor={id} className="text-[12px] font-medium text-ink-2">
+            Amount (PKR)
+          </label>
+          <AmountInput
+            id={id}
+            value={amount}
+            onChange={(e) => onAmount(Number(e.target.value))}
+            placeholder="100"
+            className={cx(inputBox, "h-9 w-24 px-3 text-right tabular-nums")}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PreviewLine({ label, amount, tone }: { label: ReactNode; amount: ReactNode; tone?: "ok" }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-1.5 text-[13px]">
+      <span className={cx("min-w-0", tone === "ok" ? "text-ok" : "text-ink-2")}>{label}</span>
+      <span className={cx("shrink-0 font-medium tabular-nums", tone === "ok" ? "text-ok" : "text-ink")}>{amount}</span>
+    </div>
   );
 }
 
@@ -201,6 +281,8 @@ export default function FeeChallanGenerator() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SimpleStudentSearchResult[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  // The words the shown results belong to, so "nothing found" never shows while still typing.
+  const [searchedFor, setSearchedFor] = useState<string | null>(null);
   const searchDropdownRef = useRef<HTMLDivElement>(null);
 
   const user = useSelector((state: RootState) => state.auth.user);
@@ -208,9 +290,6 @@ export default function FeeChallanGenerator() {
   const [student, setStudent] = useState<StudentProfile | null>(null);
 
   const [academicYear, setAcademicYear] = useState(getCurrentAcademicYear);
-  const [showYearDropdown, setShowYearDropdown] = useState(false);
-  const [baseYear, setBaseYear] = useState(new Date().getFullYear() - 2);
-  const yearDropdownRef = useRef<HTMLDivElement>(null);
 
   const [month, setMonth] = useState(
     MONTHS[
@@ -231,8 +310,6 @@ export default function FeeChallanGenerator() {
   const [banks, setBanks] = useState<BankAccount[]>([]);
   const [isBanksLoading, setIsBanksLoading] = useState(true);
   const [selectedBank, setSelectedBank] = useState<BankAccount | null>(null);
-  const [showBankDropdown, setShowBankDropdown] = useState(false);
-  const bankDropdownRef = useRef<HTMLDivElement>(null);
 
   // Editable Bank Fields
   const [accTitle, setAccTitle] = useState("");
@@ -372,18 +449,6 @@ export default function FeeChallanGenerator() {
       ) {
         setShowSearchDropdown(false);
       }
-      if (
-        yearDropdownRef.current &&
-        !yearDropdownRef.current.contains(e.target as Node)
-      ) {
-        setShowYearDropdown(false);
-      }
-      if (
-        bankDropdownRef.current &&
-        !bankDropdownRef.current.contains(e.target as Node)
-      ) {
-        setShowBankDropdown(false);
-      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -394,19 +459,28 @@ export default function FeeChallanGenerator() {
     if (!searchQuery.trim()) {
       setSearchResults([]);
       setShowSearchDropdown(false);
+      setSearchedFor(null);
       return;
     }
 
+    let stale = false;
+    const q = searchQuery.trim();
     const timer = setTimeout(async () => {
       try {
-        setSearchResults(await studentsService.searchSimple({ q: searchQuery.trim() }));
+        const found = await studentsService.searchSimple({ q });
+        if (stale) return;
+        setSearchResults(found);
+        setSearchedFor(q);
         setShowSearchDropdown(true);
       } catch (err) {
         console.error("Search failed:", err);
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [searchQuery]);
 
   useEffect(() => {
@@ -996,688 +1070,489 @@ export default function FeeChallanGenerator() {
     }
   };
 
-  const YearPicker = () => {
-    const years = Array.from(
-      { length: 12 },
-      (_, i) => `${baseYear + i}-${baseYear + i + 1}`,
-    );
-    return (
-      <div className="relative" ref={yearDropdownRef}>
-        <label className="text-[12px] font-semibold text-ink-3 ml-1">
-          Academic Year
-        </label>
-        <button
-          onClick={() => setShowYearDropdown(!showYearDropdown)}
-          className="w-full h-12 px-5 bg-sunken border border-line rounded-xl text-[13px] font-semibold flex items-center justify-between focus:outline-none focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all"
-        >
-          <span className="text-ink">
-            {academicYear}
-          </span>
-          <Calendar className="h-4 w-4 text-ink-3" />
-        </button>
-        {showYearDropdown && (
-          <div className="absolute top-full left-0 right-0 mt-2 bg-canvas border border-line rounded-xl shadow-float z-50 overflow-hidden duration-200 min-w-[280px]">
-            <div className="p-3 border-b border-line flex items-center justify-between bg-sunken">
-              <button
-                onClick={() => setBaseYear((prev) => prev - 12)}
-                className="p-1.5 hover:bg-canvas rounded-lg transition-all"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="text-[11px] font-semibold text-ink-3">
-                {baseYear} - {baseYear + 11}
-              </span>
-              <button
-                onClick={() => setBaseYear((prev) => prev + 12)}
-                className="p-1.5 hover:bg-canvas rounded-lg transition-all"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="p-3 grid grid-cols-2 gap-2">
-              {years.map((y) => (
-                <button
-                  key={y}
-                  onClick={() => {
-                    setAcademicYear(y);
-                    setShowYearDropdown(false);
-                  }}
-                  className={`px-3 py-2.5 text-center text-[12px] font-semibold rounded-xl transition-all border ${academicYear === y ? "bg-brand text-white border-brand" : "hover:bg-sunken text-ink-2 border-transparent"}`}
-                >
-                  {y}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
+  const singleFeeDate = dateFrom || issueDate;
+  const canCreate = access.can("create");
+  const openPdf = (url: string, feeDate: string, voucherId: number) => {
+    setPreviewPdfUrl(url);
+    setPreviewFilename(pdfName(feeDate, voucherId));
+    setPreviewModalOpen(true);
   };
+  const pdfName = (feeDate: string, voucherId: number) =>
+    buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate, voucherId });
+  const spinner = <Loader2 className="h-4 w-4 animate-spin" aria-hidden />;
+
+  const payImmediateNote = payImmediate && (
+    <PayImmediateDatesNote
+      defaultDate={payImmediate.due}
+      custom={payImmediateCustom}
+      disabled={currentStep !== 2}
+      subject={
+        payImmediate.all
+          ? "this voucher"
+          : `the PAY IMMEDIATELY voucher (fee date ${payImmediate.feeDates.join(", ")})`
+      }
+      onCustomChange={setPayImmediateCustom}
+    />
+  );
+
+  const previewTotal =
+    (contentPreviewArrears?.rows ?? []).reduce((s, r) => s + Number(r.outstanding), 0) +
+    contentPreviewFees.reduce((s, f) => s + (f.status === "WAIVED" ? 0 : f.is_discount ? -Number(f.amount) : Number(f.amount)), 0);
 
   return (
-    <div className="space-y-6 pb-32">
-      {/* Header */}
+    <div className="space-y-6 pb-16">
       <PageHeader
         title="Fee Challan Generator"
         subtitle="Issue and manage student fee vouchers with custom validity."
         actions={
           <>
-            <Button onClick={handleRefresh} disabled={isRefreshing} title="Refresh/Reload">
-              <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} /> Refresh
+            <Button onClick={handleRefresh} disabled={isRefreshing} title={isRefreshing ? "Refreshing…" : "Reload bank accounts and this student's fees"}>
+              <RefreshCw className={cx("h-4 w-4", isRefreshing && "animate-spin")} aria-hidden /> Refresh
             </Button>
             <Link href="/bulk-voucher" className={buttonCls("secondary")}>
-              <Layers className="h-4 w-4" />
-              Bulk Voucher Generation
+              <Layers className="h-4 w-4" aria-hidden /> Bulk voucher generation
             </Link>
           </>
         }
       />
 
-      <div className="flex flex-col gap-10">
-        {/* Step 1: Select Student (FULL WIDTH) */}
-        <div
-          className={`bg-canvas border border-line rounded-xl p-8 space-y-10 transition-all duration-500 w-full ${currentStep === 1 ? "ring-2 ring-brand active-step" : "opacity-60 hover:opacity-100 cursor-pointer"}`}
-          onClick={() => { if (currentStep > 1) setCurrentStep(1); }}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-5">
-              <div className="h-14 w-14 bg-brand-tint rounded-xl flex items-center justify-center text-brand transition-transform border border-brand-tint">
-                <UserSearch className="h-7 w-7" />
-              </div>
-              <div>
-                <h2 className="text-xl font-semibold text-ink flex items-center gap-3">
-                  1. Select Student
-                  {currentStep > 1 && <span className="text-[12px] bg-ok-tint text-ok px-3 py-1 rounded-full font-semibold">Completed</span>}
-                </h2>
-                <p className="text-[11px] font-semibold text-ink-3 mt-0.5">
-                  Search student profile to begin
-                </p>
-              </div>
-            </div>
-            {currentStep > 1 ? (
-              <button
-                onClick={(e) => { e.stopPropagation(); setCurrentStep(1); }}
-                className="px-4 py-2 bg-fill text-ink-2 rounded-xl text-[12px] font-semibold hover:bg-brand hover:text-white transition-all"
-              >
-                Change Student
-              </button>
-            ) : (
-              student && (
-                <div className="h-8 w-8 bg-ok rounded-full flex items-center justify-center text-white">
-                  <CheckCircle2 className="h-5 w-5" />
+      <div className="max-w-[1200px] space-y-4">
+        {/* ── Step 1: who. Once picked, the student frames the rest of the page. ── */}
+        {currentStep === 1 || !student ? (
+          <Panel>
+            <StepHead n={1} title="Select student" note="Search student profile to begin" />
+            <div className="grid gap-5 border-t border-line p-4 sm:p-5 md:grid-cols-2">
+              <div className="relative" ref={searchDropdownRef}>
+                <FieldLabel htmlFor="fc-find">Find student</FieldLabel>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
+                  <input
+                    id="fc-find"
+                    type="text"
+                    autoComplete="off"
+                    placeholder={STUDENT_SEARCH_PLACEHOLDER}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className={cx(searchCls, "border-transparent bg-fill text-ink hover:bg-fill-2")}
+                  />
+                  {isSearching && <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-brand" aria-label="Loading the student" />}
                 </div>
-              )
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-            <div className="relative" ref={searchDropdownRef}>
-              <label className="text-[12px] font-semibold text-ink-3 ml-1 mb-2 block">
-                Find Student
-              </label>
-              <div className="relative group">
-                <input
-                  type="text"
-                  placeholder={STUDENT_SEARCH_PLACEHOLDER}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-14 pl-14 pr-14 bg-sunken border-2 border-line rounded-xl text-[14px] font-semibold focus:outline-none focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all pointer-events-auto"
-                  disabled={currentStep !== 1}
-                />
-                <Search className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-ink-3 group-focus-within:text-brand transition-colors" />
-                {isSearching && (
-                  <Loader2 className="absolute right-5 top-1/2 -translate-y-1/2 h-5 w-5 text-brand animate-spin" />
+                {showSearchDropdown && (searchResults.length > 0 || searchedFor === searchQuery.trim()) && (
+                  <div className="absolute left-0 right-0 top-full z-50 mt-2 max-h-[400px] overflow-y-auto rounded-xl border border-line bg-canvas shadow-float">
+                    {searchResults.map((res) => (
+                      <button
+                        key={res.cc}
+                        type="button"
+                        onClick={() => handleSelectStudent(res)}
+                        className="flex w-full items-center gap-3 border-b border-line px-4 py-2.5 text-left transition-colors duration-100 last:border-0 hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-none"
+                      >
+                        <Avatar name={res.full_name || "?"} size={32} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[14px] font-semibold text-ink">{res.full_name}</span>
+                          <span className="block text-[12px] tabular-nums text-ink-3">
+                            C.C. # {res.cc} · G.R. # {res.gr_number}
+                          </span>
+                          <StudentMatchReason matchedOn={res.matched_on} className="mt-0.5" />
+                        </span>
+                      </button>
+                    ))}
+                    {searchResults.length === 0 && (
+                      <p className="px-4 py-3 text-[13px] text-ink-3">No student matches “{searchQuery.trim()}”.</p>
+                    )}
+                  </div>
                 )}
               </div>
-              {showSearchDropdown && searchResults.length > 0 && currentStep === 1 && (
-                <div className="absolute top-full left-0 right-0 mt-3 bg-canvas border border-line rounded-xl shadow-float z-[100] max-h-[400px] overflow-hidden overflow-y-auto duration-300">
-                  {searchResults.map((res) => (
-                    <button
-                      key={res.cc}
-                      onClick={(e) => { e.stopPropagation(); handleSelectStudent(res); }}
-                      className="w-full px-6 py-5 flex items-center gap-5 hover:bg-sunken text-left transition-all border-b border-line last:border-0 group"
-                    >
-                      <div className="h-12 w-12 rounded-xl bg-fill flex items-center justify-center text-ink-3 group-hover:bg-brand group-hover:text-white transition-all">
-                        <UserCircle className="h-7 w-7" />
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between">
-                          <p className="text-[14px] font-semibold text-ink">
-                            {res.full_name}
-                          </p>
-                          <span className="text-[12px] font-semibold bg-fill px-2 py-0.5 rounded-lg text-ink-3">
-                            G.R. # {res.gr_number}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-brand font-semibold mt-0.5">
-                          C.C. # {res.cc}
-                        </p>
-                        <StudentMatchReason matchedOn={res.matched_on} className="mt-0.5" />
-                      </div>
-                    </button>
-                  ))}
+              {student && (
+                <div className="flex min-w-0 items-center gap-3 md:border-l md:border-line md:pl-5">
+                  <Avatar name={student.student_full_name} size={44} />
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold text-ink">{student.student_full_name}</p>
+                    <p className="text-[13px] tabular-nums text-ink-2">
+                      {student.campus} · C.C. # {student.cc} · G.R. # {student.gr_number}
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
-
-            {student && (
-              <div className="p-6 bg-sunken border-2 border-line rounded-xl relative overflow-hidden group transition-all duration-500">
-                <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none group-hover:opacity-10 transition-opacity">
-                  <UserSearch className="h-16 w-16 text-brand" />
-                </div>
-                <div className="flex items-center gap-6 relative z-10">
-                  <div className="h-16 w-16 rounded-xl bg-canvas flex items-center justify-center text-line-strong ring-1 ring-line">
-                    <UserCircle className="h-10 w-10" />
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    <h3 className="font-semibold text-lg text-ink leading-tight">
-                      {student.student_full_name}
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      <span className="px-3 py-1 rounded-full bg-fill-2 text-ink-3 text-[12px] font-semibold tracking-tight flex items-center gap-1.5">
-                        <Building2 className="h-3 w-3" /> {student.campus}
-                      </span>
-                      <span className="px-3 py-1 rounded-full bg-brand-tint text-brand text-[12px] font-semibold tracking-tight">
-                        C.C. # {student.cc}
-                      </span>
-                      <span className="px-3 py-1 rounded-full bg-ok-tint text-ok text-[12px] font-semibold tracking-tight">
-                        G.R. # {student.gr_number}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+          </Panel>
+        ) : (
+          <InkBand className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar name={student.student_full_name} size={44} />
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-[12px] text-on-brand">
+                  <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden /> Select student · Completed
+                </p>
+                <h2 className="break-words text-[17px] font-semibold leading-6 text-white">{student.student_full_name}</h2>
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Step 2: Parameters (FULL WIDTH) */}
-        {(currentStep >= 2 || student) && (
-          <div
-            className={`bg-canvas border border-line rounded-xl transition-all duration-500 w-full ${currentStep === 2 ? "ring-2 ring-brand active-step" : "opacity-60 hover:opacity-100 cursor-pointer"}`}
-            onClick={() => { if (currentStep !== 2) setCurrentStep(2); }}
-          >
-            <div className="p-8 border-b border-line flex items-center justify-between bg-sunken">
-              <div className="flex items-center gap-5">
-                <div className="h-14 w-14 bg-brand-tint rounded-xl flex items-center justify-center text-brand border border-brand-tint">
-                  <SettingsIcon className="h-7 w-7" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-semibold text-ink flex items-center gap-3">
-                    2. Define Parameters
-                    {currentStep > 2 && <span className="text-[12px] bg-ok-tint text-ok px-3 py-1 rounded-full font-semibold">Completed</span>}
-                  </h2>
-                  <p className="text-[11px] font-semibold text-ink-3 mt-0.5">
-                    Configure voucher constraints and banking
-                  </p>
-                </div>
-              </div>
-              {currentStep > 1 && (
-                <div className="flex items-center gap-4">
-                  {currentStep === 2 ? (
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setCurrentStep(1); }}
-                      className="px-6 py-3 bg-fill text-ink-2 rounded-xl text-[11px] font-semibold hover:bg-fill-2 transition-all flex items-center gap-2"
-                    >
-                      <ChevronLeft className="h-4 w-4" /> Change Student
-                    </button>
-                  ) : (
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setCurrentStep(2); }}
-                      className="px-4 py-2 bg-fill text-ink-2 rounded-xl text-[12px] font-semibold hover:bg-brand hover:text-white transition-all"
-                    >
-                      Edit Params
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
-
-            <div className={`p-10 space-y-12 ${currentStep !== 2 ? "pointer-events-none" : ""}`}>
-              {/* Bank / dates / late fee / waiver / notification / hold now
-                  live in the SHARED VoucherSettingsPanel below — the same form
-                  the voucher-split modals render. Fee Date Range stays here
-                  because it selects WHICH fees to bill, not a voucher setting. */}
-              <div className="space-y-12">
-                  <div className="space-y-6">
-                    <div className="flex items-center gap-3">
-                      <Calendar className="h-4 w-4 text-brand" />
-                      <h3 className="text-[12px] font-semibold text-ink">
-                        Fee Date Range
-                      </h3>
-                    </div>
-                    <div className="flex flex-wrap items-end gap-6">
-                      <div className="flex-1 min-w-[140px] space-y-2">
-                        <label className="text-[12px] font-semibold text-ink-3 ml-1">Start Date</label>
-                        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-full h-12 px-5 bg-sunken border border-line rounded-xl text-[13px] font-semibold" />
-                      </div>
-                      <div className="flex-1 min-w-[140px] space-y-2">
-                        <label className="text-[12px] font-semibold text-ink-3 ml-1">End Date</label>
-                        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-full h-12 px-5 bg-sunken border border-line rounded-xl text-[13px] font-semibold" />
-                      </div>
-                      <button onClick={handleApplyDateFilter} className="h-12 px-8 bg-brand text-white rounded-xl text-[11px] font-semibold">Apply</button>
-                    </div>
-                  </div>
-
-                  {/* SHARED with the voucher-split modals — see the banner in
-                      VoucherSettingsPanel.tsx. Do not re-inline these controls
-                      here; extend the shared component instead. */}
-                  <VoucherSettingsPanel
-                    value={panelSettings}
-                    onChange={handlePanelChange}
-                    banks={banks}
-                    variant="full"
-                    showReprintFee={false}
-                    disabled={currentStep !== 2}
-                    lockDates={!!payImmediate?.all && !payImmediateCustom}
-                    datesNote={payImmediate && (
-                      <PayImmediateDatesNote
-                        defaultDate={payImmediate.due}
-                        custom={payImmediateCustom}
-                        disabled={currentStep !== 2}
-                        subject={
-                          payImmediate.all
-                            ? "this voucher"
-                            : `the PAY IMMEDIATELY voucher (fee date ${payImmediate.feeDates.join(", ")})`
-                        }
-                        onCustomChange={setPayImmediateCustom}
-                      />
-                    )}
-                  />
-                </div>
-              </div>
-
-            {currentStep === 2 && (
-              <div className="p-10 border-t border-line flex justify-end bg-sunken rounded-b-xl">
-                <button
-                  onClick={() => { if (selectedBank) setCurrentStep(3); else toast.error("Select bank"); }}
-                  className="px-12 h-16 bg-brand-ink text-white rounded-xl text-[13px] font-semibold transition-all hover:-translate-y-1 flex items-center gap-4 group"
-                >
-                  Preview & Generate
-                  <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
-                </button>
-              </div>
-            )}
-          </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <InkChip label="Campus">{student.campus}</InkChip>
+              <InkChip label="C.C. #">{student.cc}</InkChip>
+              <InkChip label="G.R. #">{student.gr_number}</InkChip>
+              <Button variant="onInk" onClick={() => setCurrentStep(1)}>
+                Change student
+              </Button>
+            </div>
+          </InkBand>
         )}
 
-        {/* Step 3: Review & Generate (FULL WIDTH STACKED) */}
-        {currentStep === 3 && (
-          <div className="bg-canvas border border-line rounded-xl overflow-hidden min-h-[600px] flex flex-col duration-700 w-full">
-            <div className="p-10 border-b border-line flex items-center justify-between bg-sunken">
-              <div className="flex items-center gap-5">
-                <div className="h-14 w-14 bg-ok-tint rounded-xl flex items-center justify-center text-ok border border-ok">
-                  <FileSearch className="h-7 w-7" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-semibold text-ink tracking-tight">
-                    3. Review & Generate
-                  </h2>
-                  <p className="text-[12px] font-semibold text-ink-3 mt-0.5">
-                    Final Verification & Voucher Generation
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-4">
-                {holdForRelease ? (
-                  <div className="px-6 py-3 rounded-xl text-[11px] font-semibold flex items-center gap-2 border bg-warn-tint text-warn border-warn-tint">
-                    <Lock className="h-4 w-4" />
-                    Held — Pending Release
-                  </div>
-                ) : (
-                <button
-                  onClick={() => setSendNotification(!sendNotification)}
-                  title={sendNotification
-                    ? "Parents will be notified in the app the moment each voucher is generated"
-                    : "No notification at generation. Due, overdue and expiry reminders are still sent on schedule."}
-                  className={`px-6 py-3 rounded-xl text-[11px] font-semibold transition-all flex items-center gap-2 border ${sendNotification ? "bg-brand-tint text-brand border-brand-tint" : "bg-fill text-ink-3 border-line"}`}
-                >
-                  <Bell className="h-4 w-4" />
-                  {sendNotification ? "Notify Parents: On" : "Notify Parents: Off"}
-                </button>
-                )}
-                <button
-                  onClick={() => setCurrentStep(2)}
-                  className="px-6 py-3 bg-fill text-ink-2 rounded-xl text-[11px] font-semibold hover:bg-fill-2 transition-all flex items-center gap-2"
-                >
-                  <ChevronLeft className="h-4 w-4" /> Back to Parameters
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 p-10 overflow-y-auto bg-sunken">
-              {isFetchingFees ? (
-                <div className="py-20 flex flex-col items-center gap-4">
-                  <Loader2 className="h-12 w-12 animate-spin text-brand" />
-                  <p className="text-ink-3 font-semibold text-[13px]">Scanning academic records...</p>
-                </div>
-              ) : feeGroupsByDate.length > 0 ? (
-                <div className="space-y-10 w-full max-w-6xl mx-auto pb-10">
-                  <div className="bg-brand-tint border-2 border-brand-tint p-8 rounded-xl flex items-center justify-between">
-                    <div className="flex items-center gap-6">
-                      <div className="h-14 w-14 rounded-xl bg-canvas flex items-center justify-center text-brand ring-1 ring-brand/20">
-                        <CreditCard className="h-7 w-7" />
-                      </div>
-                      <div>
-                        <h3 className="text-lg font-semibold text-brand tracking-tight">{feeGroupsByDate.length} Voucher Groups Found</h3>
-                        <p className="text-[11px] font-semibold text-brand mt-0.5">Each fee_date becomes a separate voucher</p>
-                      </div>
-                    </div>
-                    {access.can("create") && (
-                      <button onClick={handleGenerateAllGroups} disabled={isGeneratingAll} className="h-14 px-10 bg-brand text-white rounded-xl font-semibold text-[12px] flex items-center gap-4 disabled:opacity-50">
-                        {isGeneratingAll ? <Loader2 className="h-5 w-5 animate-spin" /> : <Printer className="h-5 w-5" />} Generate All
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="space-y-8">
-                    {feeGroupsByDate.map((g) => {
-                      const genStatus = computeVoucherGenStatus(g.fees);
-                      return (
-                        <div key={g.fee_date} className="bg-canvas border border-line rounded-xl overflow-hidden duration-500">
-                          <div className="p-8 flex items-center justify-between bg-sunken">
-                            <div className="flex items-center gap-5">
-                              <Calendar className="h-6 w-6 text-ink-3" />
-                              <div>
-                                <h4 className="font-semibold text-lg text-ink flex items-center gap-3">
-                                  FEE DATE: {g.fee_date}
-                                  <VoucherGenBadge status={genStatus} />
-                                </h4>
-                                <p className="text-[11px] font-semibold text-ink-3">{g.fees.length} fees</p>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <button onClick={() => handleShowPreviewForGroup(g)} disabled={previewingGroupDate === g.fee_date} className="h-12 px-6 rounded-xl text-[11px] font-semibold bg-fill text-ink-2 flex items-center gap-2 transition-all hover:bg-fill-2">
-                                {previewingGroupDate === g.fee_date ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSearch className="h-4 w-4" />} Preview
-                              </button>
-                              {access.can("create") && (
-                                <button
-                                  onClick={() => handleSaveVoucherForGroup(g, true)}
-                                  disabled={generatingGroupDate === g.fee_date || (generatedGroupDates.has(g.fee_date) && genStatus.anyPartiallyPaid)}
-                                  title={generatedGroupDates.has(g.fee_date) && genStatus.anyPartiallyPaid ? "Cannot regenerate: this voucher has partial payments" : undefined}
-                                  className={`h-12 px-10 rounded-xl text-[11px] font-semibold transition-all flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed ${generatedGroupDates.has(g.fee_date) ? "bg-ok-tint text-ok" : "bg-brand-ink text-white"}`}
-                                >
-                                  {generatingGroupDate === g.fee_date ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-                                  {generatedGroupDates.has(g.fee_date) ? "Regenerate" : "Generate"}
-                                </button>
-                              )}
-                              {generatedGroupDates.has(g.fee_date) && savedGroupVoucherPdfUrls[g.fee_date] && (
-                                <>
-                                  <button onClick={() => { setPreviewPdfUrl(savedGroupVoucherPdfUrls[g.fee_date]); setPreviewFilename(buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: g.fee_date, voucherId: savedGroupVoucherIds[g.fee_date] })); setPreviewModalOpen(true); }} className="h-12 px-6 rounded-xl text-[11px] font-semibold bg-fill text-ink-2 flex items-center gap-2">
-                                    <FileText className="h-4 w-4" /> View PDF
-                                  </button>
-                                  <button onClick={() => downloadPdf(savedGroupVoucherPdfUrls[g.fee_date], buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: g.fee_date, voucherId: savedGroupVoucherIds[g.fee_date] }))} className="h-12 px-6 rounded-xl text-[11px] font-semibold bg-ok text-white flex items-center gap-2">
-                                    <Download className="h-4 w-4" /> Download
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                          <div className="px-8 pb-6 flex items-center gap-4">
-                            <label className="flex items-center gap-2 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={!!groupReprintFee[g.fee_date]?.apply}
-                                onChange={(e) => {
-                                  const checked = e.target.checked;
-                                  setGroupReprintFee(prev => ({
-                                    ...prev,
-                                    [g.fee_date]: { apply: checked, amount: prev[g.fee_date]?.amount || 100 },
-                                  }));
-                                }}
-                                className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
-                              />
-                              <span className="text-[11px] font-semibold text-ink-2">
-                                Add Reprint Fee
-                              </span>
-                            </label>
-                            {groupReprintFee[g.fee_date]?.apply && (
-                              <div className="flex flex-col gap-1">
-                                <label className="text-[11px] font-semibold text-ink-3 ml-1">Amount (PKR)</label>
-                                <input
-                                  type="number"
-                                  value={groupReprintFee[g.fee_date]?.amount ?? 100}
-                                  onChange={(e) => {
-                                    const amount = Number(e.target.value);
-                                    setGroupReprintFee(prev => ({
-                                      ...prev,
-                                      [g.fee_date]: { apply: true, amount },
-                                    }));
-                                  }}
-                                  className="w-32 h-10 px-4 bg-sunken border border-line rounded-xl text-sm font-semibold text-ink-2 outline-none focus:ring-4 focus:ring-brand/20"
-                                  placeholder="100"
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : studentFees.length > 0 ? (
-                <div className="space-y-10 w-full max-w-6xl mx-auto">
-                  {(() => {
-                    const genStatus = computeVoucherGenStatus(studentFees);
-                    return genStatus.anyGenerated ? (
-                      <div className="flex justify-end">
-                        <VoucherGenBadge status={genStatus} />
-                      </div>
-                    ) : null;
-                  })()}
-                  <div className="flex items-center justify-end gap-4 pb-4">
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={applyReprintFee}
-                        onChange={(e) => {
-                          setApplyReprintFee(e.target.checked);
-                          if (e.target.checked && !reprintFeeAmount) setReprintFeeAmount(100);
-                        }}
-                        className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand/20 cursor-pointer"
-                      />
-                      <span className="text-[11px] font-semibold text-ink-2">
-                        Add Reprint Fee
-                      </span>
-                    </label>
-                    {applyReprintFee && (
-                      <div className="flex flex-col gap-1">
-                        <label className="text-[11px] font-semibold text-ink-3 ml-1">Amount (PKR)</label>
-                        <input
-                          type="number"
-                          value={reprintFeeAmount}
-                          onChange={(e) => setReprintFeeAmount(Number(e.target.value))}
-                          className="w-32 h-10 px-4 bg-sunken border border-line rounded-xl text-sm font-semibold text-ink-2 outline-none focus:ring-4 focus:ring-brand/20"
-                          placeholder="100"
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex justify-end gap-4 pb-10">
-                    <button onClick={() => handleShowPreview(studentFees, dateFrom || issueDate)} disabled={isFetchingArrears} className="h-16 px-8 bg-fill text-ink-2 rounded-xl font-semibold text-[12px] flex items-center gap-3 transition-all hover:-translate-y-1">
-                      {isFetchingArrears ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileSearch className="h-5 w-5" />} Preview
-                    </button>
-                    {access.can("create") && (
-                    <button onClick={handleSaveVoucher} disabled={isSavingVoucher} className="h-16 px-12 bg-brand-ink text-white rounded-xl font-semibold text-[12px] flex items-center gap-4 transition-all hover:-translate-y-1">
-                      {isSavingVoucher ? <Loader2 className="h-5 w-5 animate-spin" /> : <Printer className="h-5 w-5" />} Generate
-                    </button>
-                    )}
-                    {voucherSaved && savedVoucherPdfUrl && (
-                      <>
-                        <button onClick={() => { setPreviewPdfUrl(savedVoucherPdfUrl); setPreviewFilename(buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: dateFrom || issueDate, voucherId: savedVoucherId! })); setPreviewModalOpen(true); }} className="h-16 px-8 bg-fill text-ink-2 rounded-xl font-semibold text-[12px] flex items-center gap-3 transition-all hover:-translate-y-1">
-                          <FileText className="h-5 w-5" /> View PDF
-                        </button>
-                        <button onClick={() => downloadPdf(savedVoucherPdfUrl!, buildVoucherFilename({ grNumber: student?.gr_number, cc: student?.cc, feeDate: dateFrom || issueDate, voucherId: savedVoucherId! }))} className="h-16 px-8 bg-ok text-white rounded-xl font-semibold text-[12px] flex items-center gap-3 transition-all hover:-translate-y-1">
-                          <Download className="h-5 w-5" /> Download
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="py-32 flex flex-col items-center gap-6 opacity-30">
-                  <AlertCircle className="h-20 w-20" />
-                  <p className="text-[16px] font-semibold">No fees identified in range</p>
-                </div>
+        {/* ── Step 2: the voucher's settings ─────────────────────────── */}
+        {(currentStep >= 2 || student) && (
+          <Panel>
+            <StepHead n={2} title="Define parameters" note="Configure voucher constraints and banking" done={currentStep > 2}>
+              {currentStep !== 2 && (
+                <Button size="sm" onClick={() => setCurrentStep(2)}>
+                  <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit parameters
+                </Button>
               )}
-            </div>
-          </div>
+            </StepHead>
+
+            {currentStep === 2 ? (
+              <>
+                {/* Bank / dates / late fee / waiver / notification / hold live
+                    in the SHARED VoucherSettingsPanel below, the same form the
+                    voucher-split modals render. Fee date range stays here
+                    because it selects WHICH fees to bill, not a voucher setting. */}
+                <div className="space-y-5 border-t border-line p-4 sm:p-5">
+                  <fieldset>
+                    <legend className="mb-2 text-[13px] font-semibold text-ink">Fee date range</legend>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="w-full sm:w-44">
+                        <Field label="Start date" htmlFor="fc-from">
+                          <input id="fc-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={cx(inputCls, "tabular-nums")} />
+                        </Field>
+                      </div>
+                      <div className="w-full sm:w-44">
+                        <Field label="End date" htmlFor="fc-to">
+                          <input id="fc-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={cx(inputCls, "tabular-nums")} />
+                        </Field>
+                      </div>
+                      <Button onClick={handleApplyDateFilter}>Apply</Button>
+                    </div>
+                  </fieldset>
+
+                  {/* SHARED with the voucher-split modals: see the banner in
+                      VoucherSettingsPanel.tsx. Do not re-inline these controls
+                      here; extend the shared component instead. */}
+                  <div className="border-t border-line pt-5">
+                    <VoucherSettingsPanel
+                      value={panelSettings}
+                      onChange={handlePanelChange}
+                      banks={banks}
+                      variant="full"
+                      showReprintFee={false}
+                      lockDates={!!payImmediate?.all && !payImmediateCustom}
+                      datesNote={payImmediateNote}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 rounded-b-xl border-t border-line bg-sunken px-4 py-3 sm:px-5">
+                  <Button variant="ghost" onClick={() => setCurrentStep(1)}>
+                    <ChevronLeft className="h-4 w-4" aria-hidden /> Change student
+                  </Button>
+                  <Button
+                    variant="cta"
+                    onClick={() => {
+                      if (selectedBank) setCurrentStep(3);
+                      else toast.error("Select bank");
+                    }}
+                  >
+                    Preview & generate <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-4 border-t border-line p-4 sm:p-5">
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 lg:grid-cols-6">
+                  <div className="col-span-2 min-w-0 md:col-span-3">
+                    <Fact label="Collection bank">
+                      {selectedBank ? `${selectedBank.bank_name}, ${selectedBank.account_title} (${selectedBank.account_number})` : "Not set"}
+                    </Fact>
+                  </div>
+                  <Fact label="Issue">{fmtDay(issueDate)}</Fact>
+                  <Fact label="Due">{fmtDay(dueDate)}</Fact>
+                  <Fact label="Valid till">{fmtDay(validityDate)}</Fact>
+                  <Fact label="Fee date range">
+                    {dateFrom || dateTo ? `${dateFrom ? fmtDay(dateFrom) : "Any"} to ${dateTo ? fmtDay(dateTo) : "any"}` : "Not set"}
+                  </Fact>
+                  <Fact label="Due-date late fee">{applyLateFee ? pkr(lateFeeAmount) : "None"}</Fact>
+                  <Fact label="Arrear surcharge">{waiveSurcharge ? "Waive" : "Charge"}</Fact>
+                  <Fact label="Parent notification">{sendNotification ? "Notify now" : "Don't notify"}</Fact>
+                  <Fact label="Hold for release">{holdForRelease ? "Hold" : "Release now"}</Fact>
+                  <Fact label="Marked as REVISED">{markRevised ? "Yes" : "No"}</Fact>
+                </dl>
+                {payImmediateNote}
+              </div>
+            )}
+          </Panel>
+        )}
+
+        {/* ── Step 3: one row per voucher ────────────────────────────── */}
+        {currentStep === 3 && (
+          <Panel>
+            <StepHead n={3} title="Review & generate" note="Final verification and voucher generation">
+              {holdForRelease ? (
+                <StatusPill tone="highlight" icon={Lock}>
+                  Held, pending release
+                </StatusPill>
+              ) : (
+                <Button
+                  variant={sendNotification ? "ink" : "secondary"}
+                  aria-pressed={sendNotification}
+                  onClick={() => setSendNotification(!sendNotification)}
+                  title={
+                    sendNotification
+                      ? "Parents will be notified in the app the moment each voucher is generated"
+                      : "No notification at generation. Due, overdue and expiry reminders are still sent on schedule."
+                  }
+                >
+                  <Bell className="h-4 w-4" aria-hidden /> {sendNotification ? "Notify parents: On" : "Notify parents: Off"}
+                </Button>
+              )}
+              <Button onClick={() => setCurrentStep(2)}>
+                <ChevronLeft className="h-4 w-4" aria-hidden /> Back to parameters
+              </Button>
+            </StepHead>
+
+            {isFetchingFees ? (
+              <div className="border-t border-line" role="status">
+                <p className="px-4 pt-4 text-[13px] text-ink-3 sm:px-5">Loading the student&apos;s fees…</p>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5" aria-hidden>
+                    <span className="h-5 w-40 rounded-md bg-fill" />
+                    <span className="h-9 w-32 rounded-full bg-fill" />
+                  </div>
+                ))}
+              </div>
+            ) : feeGroupsByDate.length > 0 ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-sunken px-4 py-3 sm:px-5">
+                  <p className="text-[13px] text-ink-2">
+                    <span className="font-semibold text-ink">
+                      {feeGroupsByDate.length} voucher group{feeGroupsByDate.length === 1 ? "" : "s"} found.
+                    </span>{" "}
+                    Each fee date becomes a separate voucher.
+                  </p>
+                  {canCreate && (
+                    <Button variant="cta" onClick={handleGenerateAllGroups} disabled={isGeneratingAll} title={isGeneratingAll ? "Generating the vouchers…" : undefined}>
+                      {isGeneratingAll ? spinner : <Printer className="h-4 w-4" aria-hidden />} Generate all
+                    </Button>
+                  )}
+                </div>
+                <ul className="divide-y divide-line border-t border-line">
+                  {feeGroupsByDate.map((g) => {
+                    const genStatus = computeVoucherGenStatus(g.fees);
+                    const generated = generatedGroupDates.has(g.fee_date);
+                    const generating = generatingGroupDate === g.fee_date;
+                    const previewing = previewingGroupDate === g.fee_date;
+                    const blocked = generated && genStatus.anyPartiallyPaid;
+                    const pdfUrl = savedGroupVoucherPdfUrls[g.fee_date];
+                    const voucherId = savedGroupVoucherIds[g.fee_date];
+                    return (
+                      <li key={g.fee_date} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5">
+                        <div className="min-w-0 grow basis-60">
+                          <h3 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] font-semibold tabular-nums text-ink">
+                            Fee date: {fmtDay(g.fee_date)}
+                            <span className="font-normal">
+                              <VoucherGenBadge status={genStatus} />
+                            </span>
+                          </h3>
+                          <p className="text-[12px] text-ink-3">
+                            {g.fees.length} fee{g.fees.length === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                        <ReprintFee
+                          id={`fc-reprint-${g.fee_date}`}
+                          apply={!!groupReprintFee[g.fee_date]?.apply}
+                          amount={groupReprintFee[g.fee_date]?.amount ?? 100}
+                          onApply={(checked) =>
+                            setGroupReprintFee((prev) => ({
+                              ...prev,
+                              [g.fee_date]: { apply: checked, amount: prev[g.fee_date]?.amount || 100 },
+                            }))
+                          }
+                          onAmount={(amount) =>
+                            setGroupReprintFee((prev) => ({
+                              ...prev,
+                              [g.fee_date]: { apply: true, amount },
+                            }))
+                          }
+                        />
+                        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                          <Button onClick={() => handleShowPreviewForGroup(g)} disabled={previewing} title={previewing ? "Loading the preview…" : undefined}>
+                            {previewing ? spinner : <FileSearch className="h-4 w-4" aria-hidden />} Preview
+                          </Button>
+                          {canCreate && (
+                            <Button
+                              variant={generated ? "secondary" : "primary"}
+                              onClick={() => handleSaveVoucherForGroup(g, true)}
+                              disabled={generating || blocked}
+                              title={blocked ? "Cannot regenerate: this voucher has partial payments" : generating ? "Generating the voucher…" : undefined}
+                            >
+                              {generating ? spinner : <Printer className="h-4 w-4" aria-hidden />} {generated ? "Regenerate" : "Generate"}
+                            </Button>
+                          )}
+                          {generated && pdfUrl && (
+                            <>
+                              <Button onClick={() => openPdf(pdfUrl, g.fee_date, voucherId)}>
+                                <FileText className="h-4 w-4" aria-hidden /> View PDF
+                              </Button>
+                              <Button onClick={() => downloadPdf(pdfUrl, pdfName(g.fee_date, voucherId))}>
+                                <Download className="h-4 w-4" aria-hidden /> Download
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : studentFees.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line px-4 py-4 sm:px-5">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                  <VoucherGenBadge status={computeVoucherGenStatus(studentFees)} />
+                  <ReprintFee
+                    id="fc-reprint"
+                    apply={applyReprintFee}
+                    amount={reprintFeeAmount}
+                    onApply={(checked) => {
+                      setApplyReprintFee(checked);
+                      if (checked && !reprintFeeAmount) setReprintFeeAmount(100);
+                    }}
+                    onAmount={setReprintFeeAmount}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button onClick={() => handleShowPreview(studentFees, singleFeeDate)} disabled={isFetchingArrears} title={isFetchingArrears ? "Checking arrears…" : undefined}>
+                    {isFetchingArrears ? spinner : <FileSearch className="h-4 w-4" aria-hidden />} Preview
+                  </Button>
+                  {canCreate && (
+                    <Button variant="cta" onClick={handleSaveVoucher} disabled={isSavingVoucher} title={isSavingVoucher ? "Generating the voucher…" : undefined}>
+                      {isSavingVoucher ? spinner : <Printer className="h-4 w-4" aria-hidden />} Generate
+                    </Button>
+                  )}
+                  {voucherSaved && savedVoucherPdfUrl && (
+                    <>
+                      <Button onClick={() => openPdf(savedVoucherPdfUrl, singleFeeDate, savedVoucherId!)}>
+                        <FileText className="h-4 w-4" aria-hidden /> View PDF
+                      </Button>
+                      <Button onClick={() => downloadPdf(savedVoucherPdfUrl, pdfName(singleFeeDate, savedVoucherId!))}>
+                        <Download className="h-4 w-4" aria-hidden /> Download
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="border-t border-line">
+                <EmptyState icon={AlertCircle} title="No fees identified in range" />
+              </div>
+            )}
+          </Panel>
         )}
       </div>
 
-      {/* Content Preview Modal (soft-run — no PDF generated) */}
+      {/* What the voucher will hold (soft run: no PDF generated) */}
       {contentPreviewOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30" onClick={() => setContentPreviewOpen(false)}>
-          <div className="relative w-full max-w-xl max-h-[85vh] bg-canvas rounded-xl overflow-hidden flex flex-col mx-4" onClick={(e) => e.stopPropagation()}>
+        <Modal icon={FileSearch} title="Voucher preview" subtitle="Not yet issued. Review before generating." onClose={() => setContentPreviewOpen(false)}>
+          <div className="border-b border-line pb-3">
+            <p className="text-[14px] font-semibold text-ink">{student?.student_full_name}</p>
+            <p className="text-[13px] tabular-nums text-ink-2">
+              G.R. # {student?.gr_number} · Fee date {fmtDay(contentPreviewFeeDate)} · Year {academicYear}
+            </p>
+          </div>
 
-            {/* Header */}
-            <div className="flex items-center justify-between p-6 border-b border-line bg-sunken">
-              <div>
-                <h3 className="font-semibold text-ink text-[13px] flex items-center gap-2">
-                  <FileSearch className="h-5 w-5 text-brand" /> Voucher Preview
-                </h3>
-                <p className="text-[12px] text-ink-3 font-semibold mt-0.5">Not yet issued — review before generating</p>
-              </div>
-              <button onClick={() => setContentPreviewOpen(false)} className="h-10 w-10 bg-fill rounded-xl flex items-center justify-center text-ink-3 hover:text-ink transition-colors">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+          {(contentPreviewArrears?.rows ?? []).length > 0 && (
+            <section className="border-b border-line py-3">
+              <h3 className="mb-1 text-[12px] font-medium text-warn">Arrears</h3>
+              {contentPreviewArrears!.rows.map((r, i) => {
+                const isPartial = Number(r.amount_paid) > 0;
+                const d = new Date(r.fee_date);
+                const monthLabel = d.toLocaleString("en", { month: "short" }).toUpperCase() + " " + String(d.getFullYear()).slice(-2);
+                return (
+                  <PreviewLine
+                    key={i}
+                    label={
+                      <>
+                        {isPartial ? "BALANCE — " : ""}
+                        {r.fee_type} ({monthLabel})
+                      </>
+                    }
+                    amount={pkr(Number(r.outstanding))}
+                  />
+                );
+              })}
+            </section>
+          )}
 
-            {/* Student / Meta Info */}
-            <div className="px-7 py-4 border-b border-line bg-sunken">
-              <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-semibold">
-                <span className="text-ink-2 font-semibold">{student?.student_full_name}</span>
-                <span className="text-brand">G.R. # {student?.gr_number}</span>
-                <span className="text-ink-3">Fee Date: {contentPreviewFeeDate}</span>
-                <span className="text-ink-3">Year: {academicYear}</span>
-              </div>
-            </div>
-
-            {/* Fee Lines */}
-            <div className="flex-1 overflow-y-auto p-7 space-y-6">
-
-              {/* Arrears */}
-              {(contentPreviewArrears?.rows ?? []).length > 0 && (
-                <div className="space-y-3">
-                  <h4 className="text-[12px] font-semibold text-warn border-b border-line pb-2">Arrears</h4>
-                  {contentPreviewArrears!.rows.map((r, i) => {
-                    const isPartial = Number(r.amount_paid) > 0;
-                    const d = new Date(r.fee_date);
-                    const monthLabel = d.toLocaleString('en', { month: 'short' }).toUpperCase() + ' ' + String(d.getFullYear()).slice(-2);
-                    return (
-                      <div key={i} className="flex items-center justify-between gap-4">
-                        <span className="text-[12px] font-semibold text-ink-2 flex-1">
-                          {isPartial ? 'BALANCE — ' : ''}{r.fee_type} ({monthLabel})
-                        </span>
-                        <span className="font-semibold text-ink text-[13px] font-mono tabular-nums">
-                          PKR {Number(r.outstanding).toLocaleString()}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Current Fees */}
-              {contentPreviewFees.length > 0 && (
-                <div className="space-y-3">
-                  <h4 className="text-[12px] font-semibold text-ink-3 border-b border-line pb-2">Current Fees</h4>
-                  {contentPreviewFees.map((f) => {
-                    const installLabel = f.installment_sequence && f.installment_total
-                      ? ` (${f.installment_sequence} of ${f.installment_total})`
-                      : f.installment_sequence && f.student_fee_installments
+          {contentPreviewFees.length > 0 && (
+            <section className="border-b border-line py-3">
+              <h3 className="mb-1 text-[12px] font-medium text-ink-3">Current fees</h3>
+              {contentPreviewFees.map((f) => {
+                const installLabel =
+                  f.installment_sequence && f.installment_total
+                    ? ` (${f.installment_sequence} of ${f.installment_total})`
+                    : f.installment_sequence && f.student_fee_installments
                       ? ` (${f.installment_sequence} of ${f.student_fee_installments.installment_count})`
-                      : '';
-                    if (f.is_discount) {
-                      return (
-                        <div key={f.id} className="flex items-center justify-between gap-4">
-                          <span className="text-[12px] font-semibold text-ink-2 flex-1">
-                            {f.discount_presets?.title || 'Discount'}
-                          </span>
-                          <span className="font-semibold text-ok text-[13px] font-mono tabular-nums">
-                            - PKR {Number(f.amount).toLocaleString()}
-                          </span>
-                        </div>
-                      );
+                      : "";
+                const name = `${f.fee_types?.description || "Fee"}${installLabel}`;
+                if (f.is_discount)
+                  return <PreviewLine key={f.id} label={f.discount_presets?.title || "Discount"} amount={<span className="text-ok">- {pkr(Number(f.amount))}</span>} />;
+                // Permanent write-off: shown for the record, contributes 0 to the total.
+                if (f.status === "WAIVED")
+                  return <PreviewLine key={f.id} tone="ok" label={`${name} · Waived`} amount={<span className="line-through">{pkr(Number(f.amount))}</span>} />;
+                const discount = Math.max(0, Number(f.amount_before_discount || 0) - Number(f.amount || 0));
+                return (
+                  <PreviewLine
+                    key={f.id}
+                    label={
+                      <>
+                        {name}
+                        {DEV_SHOW_DISCOUNTS && discount > 0 && <span className="ml-2 text-ok">(-{discount.toLocaleString()} disc)</span>}
+                      </>
                     }
-                    if (f.status === 'WAIVED') {
-                      // Permanent write-off — shown for the record, contributes 0 to the total.
-                      return (
-                        <div key={f.id} className="flex items-center justify-between gap-4">
-                          <span className="text-[12px] font-semibold text-ok flex-1">
-                            {f.fee_types?.description || 'Fee'}{installLabel}
-                            <span className="ml-2 text-[11px] font-semibold text-ok">Waived</span>
-                          </span>
-                          <span className="font-semibold text-ok text-[13px] font-mono tabular-nums line-through decoration-1">
-                            PKR {Number(f.amount).toLocaleString()}
-                          </span>
-                        </div>
-                      );
-                    }
-                    const discount = Math.max(0, Number(f.amount_before_discount || 0) - Number(f.amount || 0));
-                    return (
-                      <div key={f.id} className="flex items-center justify-between gap-4">
-                        <span className="text-[12px] font-semibold text-ink-2 flex-1">
-                          {f.fee_types?.description || 'Fee'}{installLabel}
-                          {DEV_SHOW_DISCOUNTS && discount > 0 && <span className="ml-2 text-ok text-[12px]">(-{discount.toLocaleString()} disc)</span>}
-                        </span>
-                        <span className="font-semibold text-ink text-[13px] font-mono tabular-nums">
-                          PKR {Number(f.amount).toLocaleString()}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                    amount={pkr(Number(f.amount))}
+                  />
+                );
+              })}
+            </section>
+          )}
 
-              {/* Estimated Total */}
-              <div className="pt-2 border-t-2 border-line flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-ink-3">Estimated Total</span>
-                <span className="font-semibold text-ink text-[18px] font-mono tabular-nums">
-                  PKR {(
-                    (contentPreviewArrears?.rows ?? []).reduce((s, r) => s + Number(r.outstanding), 0) +
-                    contentPreviewFees.reduce((s, f) => s + (f.status === 'WAIVED' ? 0 : f.is_discount ? -Number(f.amount) : Number(f.amount)), 0)
-                  ).toLocaleString()}
-                </span>
-              </div>
+          <div className="flex items-baseline justify-between gap-4 py-3">
+            <span className="text-[13px] font-semibold text-ink">Estimated total</span>
+            <span className="text-[18px] font-bold tabular-nums text-ink">{pkr(previewTotal)}</span>
+          </div>
+
+          <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] tabular-nums text-ink-2">
+            <div>
+              <p className="font-medium text-ink">{selectedBank?.bank_name}</p>
+              <p>{selectedBank?.account_number}</p>
             </div>
-
-            {/* Bank Footer */}
-            <div className="px-7 py-4 border-t border-line bg-sunken flex items-center justify-between">
-              <div className="text-[11px] font-semibold space-y-0.5">
-                <p className="text-ink-2 font-semibold">{selectedBank?.bank_name}</p>
-                <p className="text-ink-3">{selectedBank?.account_number}</p>
-              </div>
-              <div className="text-right text-[11px] font-semibold space-y-0.5">
-                <p className="text-ink-3">Issued: {issueDate}</p>
-                <p className="text-bad">Due: {dueDate}</p>
-              </div>
+            <div className="sm:text-right">
+              <p>Issued: {fmtDay(issueDate)}</p>
+              <p>Due: {fmtDay(dueDate)}</p>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
-      {/* PDF Preview Modal */}
+      {/* The generated PDF */}
       {previewModalOpen && previewPdfUrl && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30" onClick={() => setPreviewModalOpen(false)}>
-          <div className="relative w-full max-w-4xl h-[90vh] bg-canvas rounded-xl overflow-hidden flex flex-col mx-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-6 border-b border-line bg-sunken">
-              <h3 className="font-semibold text-ink text-[13px] flex items-center gap-3">
-                <FileText className="h-5 w-5 text-ok" />
-                Voucher Preview
-              </h3>
-              <div className="flex items-center gap-3">
-                <button onClick={() => downloadPdf(previewPdfUrl!, previewFilename)} className="h-10 px-6 bg-ok text-white rounded-xl text-[11px] font-semibold flex items-center gap-2 hover:bg-[#19633a] transition-colors">
-                  <Download className="h-4 w-4" /> Download
-                </button>
-                <button onClick={() => setPreviewModalOpen(false)} className="h-10 w-10 bg-fill rounded-xl flex items-center justify-center text-ink-3 hover:text-ink transition-colors">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-            <iframe src={previewPdfUrl} className="flex-1 w-full bg-fill" title="Voucher Preview" />
-          </div>
-        </div>
+        <Modal
+          icon={FileText}
+          title="Voucher preview"
+          width={896}
+          onClose={() => setPreviewModalOpen(false)}
+          footer={
+            <Button variant="primary" onClick={() => downloadPdf(previewPdfUrl, previewFilename)}>
+              <Download className="h-4 w-4" aria-hidden /> Download
+            </Button>
+          }
+        >
+          <iframe src={previewPdfUrl} className="h-[68vh] w-full rounded-lg border border-line bg-fill" title="Voucher preview" />
+        </Modal>
       )}
     </div>
   );
