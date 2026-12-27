@@ -171,6 +171,10 @@ Backlog → Ready → In Progress → Shipped → Done. `move_ticket` walks the 
 - After every ticket write, give the user the ticket number and link in one line.
 - If a coral9 call fails or the server is not connected, say so once and continue the work. Do not silently skip tracking.
 
+## Tile owners
+
+Use [MODULE_OWNERS.md](MODULE_OWNERS.md) to find the primary contact for tile questions and reviews.
+
 ## Commit authorship
 
 This rule applies to every TAFS repository and delegated session. Only humans may be credited as authors or co-authors. Preserve the configured human Git identity and legitimate human co-author trailers.
