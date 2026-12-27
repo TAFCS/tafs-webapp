@@ -30,7 +30,7 @@ import {
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId } from "@/components/filters/filter-params";
-import { campusesService, type SectionInfo } from "@/lib/campuses.service";
+import { campusesService, type Campus, type SectionInfo } from "@/lib/campuses.service";
 import {
     DOC_TYPE_LABELS,
     ROSTER_STATES,
@@ -98,6 +98,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
     const params = useSearchParams();
     const access = useExamDocumentsAccess();
 
+    const [campuses, setCampuses] = useState<Campus[]>([]);
     const [sections, setSections] = useState<SectionInfo[]>([]);
     const [campusIds, setCampusIds] = useState<number[]>(() => parseIds(params.get("campus_ids")));
     const [classIds, setClassIds] = useState<number[]>(() => parseIds(params.get("class_ids")));
@@ -125,6 +126,7 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
     const [releaseFor, setReleaseFor] = useState<RosterRow[] | null>(null);
 
     useEffect(() => {
+        campusesService.list().then(setCampuses).catch(() => undefined);
         campusesService.listAllSections().then(setSections).catch(() => undefined);
     }, []);
 
@@ -314,13 +316,72 @@ export function RosterTab({ schedule, onScheduleChanged }: { schedule: ExamSched
         });
 
     // TAFSD-691: only the schedule's campuses and classes inside your scope; the roster lists no one else.
-    const yourCampuses = schedule.your_campus_ids ?? schedule.campus_ids;
-    const yourClasses = schedule.your_class_ids ?? schedule.classes.map((c) => c.id);
+    const yourCampuses = useMemo(() => schedule.your_campus_ids ?? schedule.campus_ids, [schedule.your_campus_ids, schedule.campus_ids]);
+    const yourClasses = useMemo(() => schedule.your_class_ids ?? schedule.classes.map((c) => c.id), [schedule.your_class_ids, schedule.classes]);
     const campusOptions = schedule.campuses.filter((c) => yourCampuses.includes(c.id)).map((c) => ({ id: c.id, label: c.campus_name }));
-    const classOptions = schedule.classes
-        .filter((c) => yourClasses.includes(c.id))
-        .map((c) => ({ id: c.id, label: c.description, sub: DOC_TYPE_LABELS[c.doc_type] }));
-    const sectionOptions = sections.map((s) => ({ id: s.id, label: s.description }));
+
+    // TAFSD-680: narrow Class and Section options to what the selected campus(es) offer.
+    const { classOptions, sectionOptions, hasOfferedMetadata } = useMemo(() => {
+        const effectiveCampusIds = campusIds.length > 0 ? campusIds : yourCampuses;
+        const activeCampuses = campuses.filter((c) => effectiveCampusIds.includes(c.id));
+        const hasMeta = activeCampuses.length > 0 && activeCampuses.some((c) => Array.isArray(c.offered_classes));
+
+        const offeredClassIds = new Set<number>();
+        if (hasMeta) {
+            for (const campus of activeCampuses) {
+                for (const oc of campus.offered_classes ?? []) {
+                    if (oc.is_active !== false) offeredClassIds.add(oc.id);
+                }
+            }
+        }
+
+        const scopedClasses = schedule.classes.filter((c) => {
+            if (!yourClasses.includes(c.id)) return false;
+            if (campusIds.length > 0 && hasMeta && !offeredClassIds.has(c.id)) return false;
+            return true;
+        });
+
+        let scopedSections: { id: number; label: string }[];
+        if (hasMeta) {
+            const targetClassIds = new Set<number>(classIds.length > 0 ? classIds : scopedClasses.map((c) => c.id));
+            const seen = new Map<number, string>();
+            for (const campus of activeCampuses) {
+                for (const oc of campus.offered_classes ?? []) {
+                    if (oc.is_active === false || !targetClassIds.has(oc.id)) continue;
+                    for (const sec of oc.sections ?? []) {
+                        if (sec.is_active === false) continue;
+                        seen.set(sec.id, sec.description);
+                    }
+                }
+            }
+            scopedSections = [...seen.entries()]
+                .map(([id, label]) => ({ id, label }))
+                .sort((a, b) => a.label.localeCompare(b.label));
+        } else {
+            scopedSections = sections.map((s) => ({ id: s.id, label: s.description }));
+        }
+
+        return {
+            classOptions: scopedClasses.map((c) => ({ id: c.id, label: c.description, sub: DOC_TYPE_LABELS[c.doc_type] })),
+            sectionOptions: scopedSections,
+            hasOfferedMetadata: hasMeta,
+        };
+    }, [campuses, campusIds, classIds, schedule.classes, sections, yourCampuses, yourClasses]);
+
+    // Drop any class/section selection that the chosen campus no longer offers.
+    useEffect(() => {
+        if (!hasOfferedMetadata) return;
+        const allowedClasses = new Set(classOptions.map((c) => c.id));
+        const allowedSections = new Set(sectionOptions.map((s) => s.id));
+        setClassIds((prev) => {
+            const next = prev.filter((id) => allowedClasses.has(id));
+            return next.length === prev.length ? prev : next;
+        });
+        setSectionIds((prev) => {
+            const next = prev.filter((id) => allowedSections.has(id));
+            return next.length === prev.length ? prev : next;
+        });
+    }, [hasOfferedMetadata, classOptions, sectionOptions]);
     const stateOptions = ROSTER_STATES.map((s) => ({ id: s, label: ROSTER_STATE_LABELS[s] }));
     const counts = roster?.counts;
     const types = new Set(schedule.classes.map((c) => c.doc_type));
