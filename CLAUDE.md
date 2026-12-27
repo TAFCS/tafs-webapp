@@ -170,3 +170,9 @@ Backlog → Ready → In Progress → Shipped → Done. `move_ticket` walks the 
 - Tickets and comments are internal. Set `visible_to_client` only when the user says the client should see it.
 - After every ticket write, give the user the ticket number and link in one line.
 - If a coral9 call fails or the server is not connected, say so once and continue the work. Do not silently skip tracking.
+
+## Commit authorship
+
+This rule applies to every TAFS repository and delegated session. Only humans may be credited as authors or co-authors. Preserve the configured human Git identity and legitimate human co-author trailers.
+
+Before creating, amending, merging or squashing a commit, check the final message and remove any AI agent’s `Co-Authored-By` trailer, signature or generated-by credit. Claude must strip its own name and email from commit attribution. The same rule applies to Codex, Copilot and all other agents. Preserve the ticket number and substantive commit text.

@@ -3,5 +3,8 @@
     "allow": [
       "mcp__coral9"
     ]
+  },
+  "attribution": {
+    "commit": ""
   }
 }

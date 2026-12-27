@@ -1,5 +1,11 @@
 # TAFS project instructions
 
+## Commit authorship
+
+This rule applies to every TAFS repository and delegated session. Only humans may be credited as authors or co-authors. Preserve the configured human Git identity and legitimate human co-author trailers.
+
+Before creating, amending, merging or squashing a commit, check the final message and remove any AI agent’s `Co-Authored-By` trailer, signature or generated-by credit. Claude must strip its own name and email from commit attribution. The same rule applies to Codex, Copilot and all other agents. Preserve the ticket number and substantive commit text.
+
 ## Coral9 status
 
 These rules apply to every contributor, agent and delegated session in `tafs-digital-transformation`. They override the default Coral9 completion workflow.
