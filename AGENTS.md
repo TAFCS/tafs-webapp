@@ -1,5 +1,11 @@
 # TAFS project instructions
 
+## Required Gitflow and pull requests
+
+All contributors, agents and delegated sessions must follow [GITFLOW.md](GITFLOW.md). Install the local guard with `sh .githooks/setup`. Fetch first. Start normal work from `origin/develop` on `feature/tafsd-123-short-description`, `bugfix/...`, `chore/...` or `support/...`. Include the matching TAFSD ticket in the PR title and commits. Apply the branch type label and open a PR into `develop`.
+
+Never push directly, force push or delete `develop`, `main`, `stable`, `prod` or `production`. Never bypass hooks or run `git flow finish`. Only a reviewed `release/...` or `hotfix/...` PR can promote to `main`. Sync main back to develop by PR. Agents need the exact instruction `AAWAIZ merge` and a cleared migration check before merging. A merge grants no separate authorization to upload, publish, tag or change production settings.
+
 ## Tile owners
 
 Use [MODULE_OWNERS.md](MODULE_OWNERS.md) to find the primary contact for tile questions and reviews.
@@ -41,7 +47,7 @@ This repo is Coral9 project `tafs-digital-transformation`. The connection is pin
    - Description: why, scope, and acceptance criteria.
    - Add `tags` (bug, feature, design) when obvious. Leave `priority` at medium unless told; `urgent` pings people on Discord immediately.
 4. Skip tracking only for questions, explanations, or reading code with no change.
-5. `start_work` returns `branch` — ignore it. This repo works directly on `main`: no feature branches, worktrees or PRs. Put the ticket's KEY-NUMBER (like ACME-42) in every commit message so the commit shows on the ticket. Follow the TAFS status rules above. Pushing to main requires the same approval as a merge.
+5. Use the ticket number from `start_work` in the Gitflow branch, PR title and every commit. Follow GITFLOW.md.
 
 One ticket per deliverable, not per file or command. Follow-ups on the same deliverable stay on the same ticket.
 

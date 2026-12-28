@@ -1,5 +1,11 @@
 # Development rules — TAFSync webapp
 
+## Required Gitflow and pull requests
+
+All contributors, agents and delegated sessions must follow [GITFLOW.md](GITFLOW.md). Install the local guard with `sh .githooks/setup`. Fetch first. Start normal work from `origin/develop` on `feature/tafsd-123-short-description`, `bugfix/...`, `chore/...` or `support/...`. Include the matching TAFSD ticket in the PR title and commits. Apply the branch type label and open a PR into `develop`.
+
+Never push directly, force push or delete `develop`, `main`, `stable`, `prod` or `production`. Never bypass hooks or run `git flow finish`. Only a reviewed `release/...` or `hotfix/...` PR can promote to `main`. Sync main back to develop by PR. Agents need the exact instruction `AAWAIZ merge` and a cleared migration check before merging. A merge grants no separate authorization to upload, publish, tag or change production settings.
+
 Fixed rules. They are not suggestions and not defaults to be weighed against
 convenience: if a change breaks one, the change is wrong, not the rule.
 
@@ -143,7 +149,7 @@ This repo is Coral9 project `tafs-digital-transformation`. The connection is pin
    - Description: why, scope, and acceptance criteria.
    - Add `tags` (bug, feature, design) when obvious. Leave `priority` at medium unless told; `urgent` pings people on Discord immediately.
 4. Skip tracking only for questions, explanations, or reading code with no change.
-5. `start_work` returns `branch` — ignore it. This repo works directly on `main`: no feature branches, worktrees or PRs. Put the ticket's KEY-NUMBER (like ACME-42) in every commit message so the commit shows on the ticket. Since no PR merge moves the ticket, move it yourself (see "When done").
+5. Use the ticket number from `start_work` in the Gitflow branch, PR title and every commit. Follow GITFLOW.md.
 
 One ticket per deliverable, not per file or command. Follow-ups on the same deliverable stay on the same ticket.
 
@@ -154,8 +160,8 @@ One ticket per deliverable, not per file or command. Follow-ups on the same deli
 - Resuming a ticket: `get_ticket` first to read its description and recent comments.
 
 ### When done
-- Nothing goes to Under Review (see "What each status means" above). This repo works on `main`, so once the commit is pushed to main the work is merged: move the ticket to Done with a summary note (what changed, key files, how to verify, anything left open).
-- Pushing to main counts as a merge: the migration check and the `AAWAIZ merge` rule under "Merging" apply.
+- Never use Under Review. Move to Done only after all required PRs reach main.
+- Direct pushes to main are prohibited. Follow the merge and migration rules above.
 - Done but not yet on main: `finish_work` with `status: "completed"` (Shipped).
 - Stopping before it is done: leave the ticket In Progress and comment what is left. If the user drops the work, `move_ticket` it back to Ready or Backlog with a note.
 - Done only when the work is merged to main.
