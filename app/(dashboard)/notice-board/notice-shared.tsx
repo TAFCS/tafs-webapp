@@ -41,6 +41,69 @@ export interface Post {
     total_reached?: number;
     /** False when the post reached the viewer's students but its audience goes beyond their scope: view only. */
     viewer_can_manage?: boolean;
+    /** TAFSD-879: set on a holiday or break from the calendar, shown as one card for all its days and sections. */
+    holiday?: HolidayInfo;
+}
+
+export interface HolidayInfo {
+    /** First and last day, YYYY-MM-DD. */
+    from: string;
+    to: string;
+    places: { campus_id: number; class_id: number | null; section_id: number | null }[];
+    /** False when it covers more than one calendar entry: those are removed on the Calendar page. */
+    can_delete: boolean;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "21 Dec to 1 Jan", or "9 Nov" for one day. */
+export function holidayShortDates({ from, to }: HolidayInfo): string {
+    const show = (day: string) =>
+        new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    return from === to ? show(from) : `${show(from)} to ${show(to)}`;
+}
+
+/** "3 campuses · 61 sections" for a holiday sent to several places; null when there is only one. */
+export function holidayPlacesLabel({ places }: HolidayInfo): string | null {
+    if (places.length < 2) return null;
+    const campuses = new Set(places.map((p) => p.campus_id)).size;
+    const sections = places.filter((p) => p.section_id != null).length;
+    const classes = places.filter((p) => p.section_id == null && p.class_id != null).length;
+    return [
+        plural(campuses, "campus", "campuses"),
+        ...(classes ? [plural(classes, "class", "classes")] : []),
+        ...(sections ? [plural(sections, "section", "sections")] : []),
+    ].join(" · ");
+}
+
+/** Which classes and sections a holiday covers, campus by campus. */
+export function HolidayPlaces({ holiday, campuses, names }: { holiday: HolidayInfo; campuses: CampusLike[]; names: NameMaps }) {
+    if (holiday.places.length < 2) return null;
+    const byCampus = new Map<number, string[]>();
+    for (const p of holiday.places) {
+        const label = [
+            p.class_id != null ? names.classNameMap.get(p.class_id) : null,
+            p.section_id != null ? names.sectionNameMap.get(p.section_id) : null,
+        ].filter(Boolean).join(" · ") || "Whole campus";
+        byCampus.set(p.campus_id, [...(byCampus.get(p.campus_id) ?? []), label]);
+    }
+    return (
+        <div>
+            <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2">Campuses and sections</p>
+            <div className="flex flex-col gap-3 max-h-72 overflow-y-auto">
+                {[...byCampus].map(([id, labels]) => (
+                    <div key={id}>
+                        <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+                            {campuses.find((c) => c.id === id)?.campus_name ?? "Campus"}
+                        </p>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                            {labels.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(", ")}
+                        </p>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
 }
 
 /** TAFSD-416: one step in a notice's life (GET admin/notice-board/:id/history). */
@@ -83,6 +146,9 @@ export function buildNameMaps(campuses: CampusLike[]): NameMaps {
 
 export function audienceBadges(post: Post, campuses: CampusLike[], { classNameMap, sectionNameMap }: NameMaps): { label: string; color: string }[] {
     const badges: { label: string; color: string }[] = [];
+    // The places are listed under the notice; 61 section badges would bury it.
+    const places = post.holiday && holidayPlacesLabel(post.holiday);
+    if (places) return [{ label: places, color: "bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300" }];
     if (post.student_ccs?.length) {
         badges.push({ label: `Targeted: ${post.student_ccs.length} student${post.student_ccs.length > 1 ? "s" : ""}`, color: "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300" });
     }

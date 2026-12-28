@@ -20,7 +20,7 @@ import { toggleId as toggleFilterId, serializeIds } from "@/components/filters/f
 import { useAppDispatch } from "@/store/hooks";
 import { fetchClasses } from "@/src/store/slices/classesSlice";
 import { fetchSections } from "@/src/store/slices/sectionsSlice";
-import { STATUS_OPTIONS, type Post, type NoticeEvent, buildNameMaps, audienceBadges, ReviewStatusBadge } from "./notice-shared";
+import { STATUS_OPTIONS, type Post, type NoticeEvent, buildNameMaps, audienceBadges, ReviewStatusBadge, HolidayPlaces, holidayPlacesLabel, holidayShortDates } from "./notice-shared";
 
 const DEFAULT_NOTICE_BOARD_DEMO_VIDEO_URL =
     "https://tafs-assets.sgp1.cdn.digitaloceanspaces.com/demos/notice-board/notice-board-demo.mp4";
@@ -78,10 +78,11 @@ function NoticeBoardContent() {
     // TAFSD-404: the poster may edit / delete their own notice until it is approved.
     const isOwnUnapproved = (p: Post) =>
         !!userId && p.posted_by === userId && p.status !== undefined && p.status !== "APPROVED";
-    const canEditContent = (p: Post) =>
-        (access.can("edit") && p.viewer_can_manage !== false) || (access.can("create") && isOwnUnapproved(p));
-    const canDeletePost = (p: Post) =>
-        (access.can("delete") && p.viewer_can_manage !== false) || (access.can("create") && isOwnUnapproved(p));
+    // A holiday's name and dates belong to the calendar; only its pin changes here.
+    const canEditContent = (p: Post) => !p.holiday && (
+        (access.can("edit") && p.viewer_can_manage !== false) || (access.can("create") && isOwnUnapproved(p)));
+    const canDeletePost = (p: Post) => p.holiday?.can_delete !== false && (
+        (access.can("delete") && p.viewer_can_manage !== false) || (access.can("create") && isOwnUnapproved(p)));
     // TAFSD-553: one grant per student status; a superadmin holds them all.
     const allowedStatusOptions = STATUS_OPTIONS.filter(
         (o) => access.isSuperAdmin || access.can(`target.${o.id.toLowerCase()}`),
@@ -498,6 +499,8 @@ function NoticeBoardContent() {
     const { classNameMap, sectionNameMap } = nameMaps;
 
     function scopeLabel(post: Post) {
+        const places = post.holiday && holidayPlacesLabel(post.holiday);
+        if (places) return places;
         if (post.student_ccs?.length) {
             return `${post.student_ccs.length} Student${post.student_ccs.length > 1 ? "s" : ""} Targeted`;
         }
@@ -723,7 +726,7 @@ function NoticeBoardContent() {
                                     <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5">{post.body}</p>
                                 </div>
                                 <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                                    <span className="text-xs text-zinc-400">{formatDistanceToNow(new Date(post.posted_at), { addSuffix: true })}</span>
+                                    <span className="text-xs text-zinc-400">{post.holiday ? holidayShortDates(post.holiday) : formatDistanceToNow(new Date(post.posted_at), { addSuffix: true })}</span>
                                     {typeof post.total_reached === "number" ? (
                                         <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
                                             {post._count?.post_reads ?? 0}/{post.total_reached} read
@@ -1193,7 +1196,7 @@ function NoticeBoardContent() {
                                     </>
                                 )}
                                 <p className="text-xs text-zinc-400 mt-2">
-                                    Posted by {selectedPost.users.full_name} · {formatDistanceToNow(new Date(selectedPost.posted_at), { addSuffix: true })}
+                                    Posted by {selectedPost.users.full_name}{selectedPost.holiday ? null : <> · {formatDistanceToNow(new Date(selectedPost.posted_at), { addSuffix: true })}</>}
                                 </p>
                                 {typeof selectedPost.id === "number" && (
                                     <ExpiryControl
@@ -1204,6 +1207,16 @@ function NoticeBoardContent() {
                                     />
                                 )}
                             </div>
+
+                            {selectedPost.holiday && (
+                                <HolidayPlaces holiday={selectedPost.holiday} campuses={campuses} names={nameMaps} />
+                            )}
+                            {selectedPost.holiday?.can_delete === false && access.can("delete") && (
+                                <p className="text-xs text-zinc-500">
+                                    To remove this holiday, or some of its days, use the{" "}
+                                    <Link href="/hr/calendar" className="font-semibold text-primary hover:underline">Calendar page</Link>.
+                                </p>
+                            )}
 
                             {/* Targeted Students list (shown only if read receipt list is not loaded yet) */}
                             {selectedPost.targeted_students && selectedPost.targeted_students.length > 0 && !readStats?.targeted_reads && (
