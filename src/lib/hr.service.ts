@@ -2110,10 +2110,6 @@ export const hrService = {
     const { data } = await api.get('/v1/hr/payroll/attendance-matrix/export', { params, responseType: 'blob' });
     downloadBlob(data, `attendance-${params.period_start}-to-${params.period_end}.xlsx`);
   },
-  async exportPayrollRun(id: number): Promise<void> {
-    const { data } = await api.get(`/v1/hr/payroll/runs/${id}/export`, { responseType: 'blob' });
-    downloadBlob(data, `payroll-run-${id}.xlsx`);
-  },
   async finalizePayrollRun(id: number): Promise<PayrollRun> {
     const { data } = await api.post<ApiEnvelope<PayrollRun>>(`/v1/hr/payroll/runs/${id}/finalize`);
     return data.data;

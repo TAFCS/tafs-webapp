@@ -38,6 +38,7 @@ function paymentStateOf(line: PayrollRunLine): PaymentState {
   return "pending";
 }
 import { usePayrollAccess } from "@/hooks/use-payroll-access";
+import { ReportExport } from "@/components/reports/report-export";
 import { PayrollLineDetailModal } from "../_components/PayrollLineDetailModal";
 import { PayrollMatrixView } from "../_components/PayrollMatrixView";
 import { AttendanceTagBadges } from "../_components/AttendanceTagBadges";
@@ -204,7 +205,6 @@ function PayrollRunDetail() {
   // TAFSD-726/727: by employee, so the modal reads the line fresh after each change.
   const [adjustingEmployeeId, setAdjustingEmployeeId] = useState<number | null>(null);
   const [npdEmployeeId, setNpdEmployeeId] = useState<number | null>(null);
-  const [exporting, setExporting] = useState(false);
   const saturdayAccess = useSaturdaySchedulesAccess();
 
   const fetchRun = async () => {
@@ -771,20 +771,6 @@ function PayrollRunDetail() {
     }
   };
 
-  const handleExport = async () => {
-    if (!run) return;
-    setExporting(true);
-    setError(null);
-    try {
-      await hrService.exportPayrollRun(run.id);
-    } catch (err: any) {
-      console.error(err);
-      setError("Failed to export payroll run.");
-    } finally {
-      setExporting(false);
-    }
-  };
-
   if (initialLoading) {
     return (
       <div className="mx-auto max-w-[1800px] space-y-6" aria-busy>
@@ -891,9 +877,15 @@ function PayrollRunDetail() {
         actions={
           <>
             {access.can("export") && (
-              <Button onClick={handleExport} disabled={exporting}>
-                {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} Excel
-              </Button>
+              <ReportExport
+                report="salary-sheet"
+                name="salary sheet"
+                description="Everyone on this run by staff type, with a subtotal for each. Columns nobody has an amount in are left out."
+                path={`/v1/hr/payroll/runs/${run.id}/export`}
+                params={{}}
+                fileName={`salary-sheet-${run.id}`}
+                button={{ label: "Export", icon: Download, title: "Salary sheet in Excel, PDF or CSV" }}
+              />
             )}
             <ActionMenu label="More actions for this run" text="More" items={runMenu} busy={regeneratingAll || unfinalizingAll || deleting || (releasing && !!run.released_to_staff_at)} />
             {canRelease && !run.released_to_staff_at && (
