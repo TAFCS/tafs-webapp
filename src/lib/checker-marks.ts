@@ -44,6 +44,7 @@ export type MarkRevision = {
 };
 export type EntryRole = "maker" | "checker" | "admin";
 export type Roster = {
+    tabulationVersions?: Record<string, string>;
     role: EntryRole;
     assignmentRevision: number;
     hasMaker: boolean;

@@ -9,6 +9,7 @@ import { isAxiosError } from "axios";
 import toast from "react-hot-toast";
 import { Button, buttonCls, Modal, PageHeader, Panel, rowCls, Select, td, th } from "@/components/ui";
 import { examRunsService, examErrMsg } from "@/lib/exam-runs.service";
+import { copyKey, DownloadTabulation } from "@/components/exams/CheckerTabulation";
 import { MarkInput } from "@/components/exams/MarkInput";
 import { AdminMarks, DecideMark } from "@/components/exams/MarkReview";
 import { juniorSemester } from "@/lib/junior-report";
@@ -87,7 +88,19 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
     const canSubmit = !stale && !wrongCeMax && progress.canSubmit;
     const roleLabel = maker ? "Maker" : "Checker";
     const zeroNote = zeros ? `${zeros} ${zeros === 1 ? "mark is" : "marks are"} zero. Verify against the papers before continuing.` : "";
-    const submitLabel = paired ? "Approve marks" : "Finalize marks";
+    const version = paired && !dirty ? roster?.tabulationVersions?.[group] : undefined;
+    const [changedCopy, setChangedCopy] = useState(false);
+    const [reviewedOnline, setReviewedOnline] = useState(false);
+    function review() {
+        let printed: string | null = null;
+        if (paired && paper) {
+            try { printed = sessionStorage.getItem(copyKey(id, paper, group)); } catch { /* Compare the visible copy number. */ }
+        }
+        setChangedCopy(!!printed && printed !== version);
+        setReviewedOnline(false);
+        setPreview(true);
+    }
+    const submitLabel = paired ? "Approve all" : "Finalize marks";
 
     useEffect(() => {
         if (!dirty) return;
@@ -262,7 +275,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
             const result = await examRunsService.saveMarks(id, role, {
                 nodeId: paper.id, campusId: paper.campusId, max: paper.max, finalize: submit && !maker, backfill,
                 assignmentRevision: roster.assignmentRevision, sectionKey: group || undefined,
-                approve: paired || undefined,
+                approve: paired || undefined, tabulationVersion: version,
                 rows: (submit ? filled : changes).map(({ cc, mark, revision, previous, makerRevision, sourceRevision }) => paired
                     ? { cc, revision, makerRevision, ...(mark !== previous && { mark }) }
                     : { cc, mark, revision, sourceRevision }),
@@ -309,6 +322,8 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                     </div>
                     {!admin && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
                         <p className="min-w-0 flex-1 basis-60">{allFinal ? maker ? "All marks are locked." : "All marks are final. Use Override to record a correction." : next}</p>
+                        {role === "checker" && !backfill && <DownloadTabulation id={id} roster={roster} group={group} sort={sort}
+                            disabled={working || dirty || stale || offline || !students.length} />}
                         {!paired && <>
                             <Button size="sm" disabled={working || dirty} onClick={() => { setEdits({}); setBackfill(!backfill); }}>
                                 {backfill ? "Show all marks" : "Missing only"}
@@ -344,8 +359,8 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                         <div className="flex flex-wrap gap-2">
                             {dirty && <Button disabled={working} onClick={() => { if (window.confirm("Discard all unsaved changes?")) setEdits({}); }}>Discard edits</Button>}
                             {!paired && dirty && <Button disabled={working || stale || invalid} onClick={() => save(false)}>{maker ? "Save changes" : "Save draft"}</Button>}
-                            {!maker && canSubmit && <Button variant="cta" disabled={working} onClick={() => setPreview(true)}>
-                                {paired ? "Review and approve" : "Review and finalize"} ({filled.length})
+                            {!maker && canSubmit && <Button variant="cta" disabled={working} onClick={review}>
+                                {paired ? "Approve all" : "Review and finalize"} ({filled.length})
                             </Button>}
                         </div>
                     </div>
@@ -403,8 +418,13 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                 {preview && <Modal title={`${submitLabel} (${filled.length})?`} subtitle={`${roster.name} · ${roster.className} · ${paper.name} · ${groups.get(group) || "All eligible students"}`}
                     onClose={() => { if (!busy) { setPreview(false); setSync(n => n + 1); } }}
                     footer={<><Button autoFocus disabled={busy} onClick={() => { setPreview(false); setSync(n => n + 1); }}>Go back</Button>
-                        <Button variant="primary" disabled={busy} onClick={() => save(true)}>{submitLabel}</Button></>}>
+                        <Button variant="primary" disabled={busy || (changedCopy && !reviewedOnline)} onClick={() => save(true)}>{submitLabel}</Button></>}>
                     <div className="space-y-3 text-sm">
+                        {version && <p>Using a printout? Check that its copy number is <strong>{version.slice(0, 8).toUpperCase()}</strong>.</p>}
+                        {changedCopy && <div className="space-y-2">
+                            <p className="text-warn" role="alert">Your downloaded copy is out of date. Download a new PDF or review the current marks below.</p>
+                            <label><input type="checkbox" checked={reviewedOnline} onChange={e => setReviewedOnline(e.target.checked)} /> I reviewed the current marks online.</label>
+                        </div>}
                         <p>Only these {filled.length} marks will become final. Blank and flagged rows stay open.</p>
                         <p>{filled.filter(r => r.mark === "AB").length} absent</p>
                         {zeroNote && <p className="font-semibold text-warn">{zeroNote}</p>}
