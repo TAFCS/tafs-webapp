@@ -34,8 +34,6 @@ import {
   EmptyState,
   Field,
   FieldLabel,
-  InkBand,
-  InkChip,
   Modal,
   PageHeader,
   Panel,
@@ -84,6 +82,7 @@ interface StudentProfile {
   section_id?: number;
   gender?: string;
   father_name?: string;
+  photograph_url?: string | null;
   classes?: { description: string };
   sections?: { description: string };
 }
@@ -1196,7 +1195,7 @@ export default function FeeChallanGenerator() {
               </div>
               {student && (
                 <div className="flex min-w-0 items-center gap-3 md:border-l md:border-line md:pl-5">
-                  <Avatar name={student.student_full_name} size={44} />
+                  <Avatar name={student.student_full_name} src={student.photograph_url} size={44} />
                   <div className="min-w-0">
                     <p className="truncate text-[15px] font-semibold text-ink">{student.student_full_name}</p>
                     <p className="text-[13px] tabular-nums text-ink-2">
@@ -1208,25 +1207,32 @@ export default function FeeChallanGenerator() {
             </div>
           </Panel>
         ) : (
-          <InkBand className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <Avatar name={student.student_full_name} size={44} />
+          <Panel className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+            <div className="flex min-w-0 items-center gap-4">
+              <Avatar name={student.student_full_name} src={student.photograph_url} size={64} />
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-[12px] text-on-brand">
-                  <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden /> Select student · Completed
+                <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
+                  <Check className="h-3.5 w-3.5 text-ok" strokeWidth={2.5} aria-hidden /> Select student · Completed
                 </p>
-                <h2 className="break-words text-[17px] font-semibold leading-6 text-white">{student.student_full_name}</h2>
+                <h2 className="break-words text-[17px] font-semibold leading-6 text-ink">{student.student_full_name}</h2>
               </div>
             </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <InkChip label="Campus">{student.campus}</InkChip>
-              <InkChip label="C.C. #">{student.cc}</InkChip>
-              <InkChip label="G.R. #">{student.gr_number}</InkChip>
-              <Button variant="onInk" onClick={() => setCurrentStep(1)}>
-                Change student
-              </Button>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
+              <dl className="flex min-w-0 flex-wrap gap-x-6 gap-y-3">
+                {[
+                  ["Campus", student.campus],
+                  ["C.C. #", student.cc],
+                  ["G.R. #", student.gr_number],
+                ].map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-[12px] text-ink-3">{label}</dt>
+                    <dd className="break-words text-[13px] font-semibold tabular-nums text-ink">{value || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+              <Button onClick={() => setCurrentStep(1)}>Change student</Button>
             </div>
-          </InkBand>
+          </Panel>
         )}
 
         {/* ── Step 2: the voucher's settings ─────────────────────────── */}

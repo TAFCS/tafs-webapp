@@ -4,8 +4,9 @@
 // from the design tokens, hairline borders, pill buttons, 8px fields and 12px
 // containers. No blur, no gradients, no glows, no dark: variants (the app is
 // forced light). Import from "@/components/ui".
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { ChevronsUpDown, X, type LucideIcon } from "lucide-react";
+import { directCdnUrl } from "@/lib/media-url";
 
 export function cx(...parts: Array<string | false | null | undefined>) {
     return parts.filter(Boolean).join(" ");
@@ -400,7 +401,23 @@ export function initialsOf(name: string) {
         .toUpperCase();
 }
 
-export function Avatar({ name, size = 32, tone = "brand" }: { name: string; size?: number; tone?: "brand" | "ink" | "highlight" }) {
+export function Avatar({ name, src, size = 32, tone = "brand" }: { name: string; /** Their photo; initials show without one, or when it fails to load. */ src?: string | null; size?: number; tone?: "brand" | "ink" | "highlight" }) {
+    const url = directCdnUrl(src);
+    const [failedUrl, setFailedUrl] = useState<string | null>(null);
+    if (url && url !== failedUrl) {
+        return (
+            // eslint-disable-next-line @next/next/no-img-element -- a CDN photo at a fixed small size
+            <img
+                src={url}
+                alt=""
+                width={size}
+                height={size}
+                style={{ width: size, height: size }}
+                className="shrink-0 rounded-full bg-fill object-cover"
+                onError={() => setFailedUrl(url)}
+            />
+        );
+    }
     return (
         <span
             aria-hidden

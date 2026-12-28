@@ -522,7 +522,7 @@ page, so the next page gets it too.
 | The thing a page is about (a student, a run) | `InkBand` with `InkChip` facts and `onInk` buttons |
 | Where things stand | `StatusPill` in a line; `Banner` only for a must-act warning |
 | Status in a row | `Status` (dot + word), `Tag` for categories and adjustments |
-| People | `Avatar`, `initialsOf` |
+| People | `Avatar` (`src` for their photo, initials without one), `initialsOf` |
 | Nothing to show | `EmptyState` (icon, line, action) |
 | Tables | `th` (`thNum` for money and counts), `td`, `num`, `rowCls` class constants inside a `Panel` |
 | Toolbar | `SearchPill`, `FilterPill`, `AllFiltersButton`, `FilterChips` |
@@ -557,8 +557,8 @@ open in a `Drawer`.
 
 **Workflow page** (Single Voucher Issuance): `PageHeader` → the steps stacked,
 each a `Panel` with its number, name, one line and buttons. Once the subject is
-picked it moves onto an `InkBand` (a student: name, campus, C.C. #, G.R. #,
-"Change student"). A finished step gets a tick and folds to a read-only grid of
+picked it moves onto a white `Panel` (a student: photo, name, campus, C.C. #,
+G.R. #, "Change student"), not an `InkBand`. A finished step gets a tick and folds to a read-only grid of
 its settings with one "Edit" button. The last step lists one row per output (a
 voucher per fee date) with its actions on the right. One `cta` at a time: the
 button to the next step, then "Generate all".
