@@ -20,7 +20,7 @@ import { toggleId as toggleFilterId, serializeIds } from "@/components/filters/f
 import { useAppDispatch } from "@/store/hooks";
 import { fetchClasses } from "@/src/store/slices/classesSlice";
 import { fetchSections } from "@/src/store/slices/sectionsSlice";
-import { STATUS_OPTIONS, type Post, type NoticeEvent, buildNameMaps, audienceBadges, ReviewStatusBadge, HolidayPlaces, holidayPlacesLabel, holidayShortDates } from "./notice-shared";
+import { STATUS_OPTIONS, type Post, type NoticeEvent, buildNameMaps, audienceBadges, ReviewStatusBadge, HolidayPlaces, holidayPlacesLabel, holidayShortDates, isWaiting, goesOutLabel, noticeShortTime } from "./notice-shared";
 
 const DEFAULT_NOTICE_BOARD_DEMO_VIDEO_URL =
     "https://tafs-assets.sgp1.cdn.digitaloceanspaces.com/demos/notice-board/notice-board-demo.mp4";
@@ -30,8 +30,8 @@ const noticeBoardDemoVideoUrl =
 
 const ACADEMIC_YEAR_OPTIONS = getAcademicYears(1, 2);
 
-/** Posts the list cursor pages through: real (not holiday) posts that aren't pinned. */
-const isPagedPost = (p: Post) => typeof p.id === "number" && !p.is_pinned;
+/** Posts the list cursor pages through: real (not holiday) posts that aren't pinned or waiting for their time (all on page 1). */
+const isPagedPost = (p: Post) => typeof p.id === "number" && !p.is_pinned && !isWaiting(p);
 
 /**
  * TAFSD-580: the next page starts after the last paged post the server sent
@@ -75,9 +75,10 @@ export default function NoticeBoardPage() {
 function NoticeBoardContent() {
     const access = useNoticeBoardAccess();
     const userId = useAppSelector((s) => s.auth.user?.id);
-    // TAFSD-404: the poster may edit / delete their own notice until it is approved.
+    // TAFSD-404: the poster may edit / delete their own notice until it is approved,
+    // or (TAFSD-880) until a scheduled one goes out.
     const isOwnUnapproved = (p: Post) =>
-        !!userId && p.posted_by === userId && p.status !== undefined && p.status !== "APPROVED";
+        !!userId && p.posted_by === userId && p.status !== undefined && (p.status !== "APPROVED" || !!p.scheduled_for);
     // A holiday's name and dates belong to the calendar; only its pin changes here.
     const canEditContent = (p: Post) => !p.holiday && (
         (access.can("edit") && p.viewer_can_manage !== false) || (access.can("create") && isOwnUnapproved(p)));
@@ -159,6 +160,11 @@ function NoticeBoardContent() {
     const [pendingCount, setPendingCount] = useState<number | null>(null);
     const needsApproval = !access.isSuperAdmin;
     const expiryMissing = expiryMode === "on" && (!expiresAt || new Date(expiresAt).getTime() <= Date.now());
+    const [sendMode, setSendMode] = useState<"now" | "later">("now");
+    const [sendAt, setSendAt] = useState("");
+    const sendAtMissing = sendMode === "later" && (!sendAt || new Date(sendAt).getTime() <= Date.now());
+    const expiresBeforeSend = sendMode === "later" && !sendAtMissing && expiryMode === "on" && !expiryMissing
+        && new Date(expiresAt).getTime() <= new Date(sendAt).getTime();
 
     useEffect(() => {
         fetchCampuses();
@@ -321,7 +327,7 @@ function NoticeBoardContent() {
     async function handleSubmit() {
         if (!body.trim()) return;
         if (!access.can("create")) return;
-        if (audienceMissing) return;
+        if (audienceMissing || expiryMissing || sendAtMissing || expiresBeforeSend) return;
         setSubmitting(true);
         try {
             const res = await api.post("v1/admin/notice-board", {
@@ -339,10 +345,13 @@ function NoticeBoardContent() {
                 notification_only: notificationOnly,
                 // datetime-local has no zone; send the instant as the poster meant it.
                 expires_at: expiryMode === "on" && expiresAt ? new Date(expiresAt).toISOString() : undefined,
+                ...(sendMode === "later" ? { scheduled_for: new Date(sendAt).toISOString() } : {}),
             });
             setPosts(prev => [res.data, ...prev]);
             resetCompose();
             setPanelMode("list");
+        } catch (err) {
+            alert((err as { response?: { data?: { message?: string } } }).response?.data?.message || "Could not post the notice.");
         } finally {
             setSubmitting(false);
         }
@@ -368,9 +377,23 @@ function NoticeBoardContent() {
         }
     }
 
+    /** TAFSD-880: move a waiting notice to another time; null = send now, or as soon as it is approved. */
+    async function saveSchedule(post: Post, scheduledFor: string | null) {
+        const mine = !(access.can("edit") && post.viewer_can_manage !== false) && isOwnUnapproved(post);
+        try {
+            const res = await api.patch(`v1/admin/notice-board/${post.id}${mine ? "/mine" : ""}`, { scheduled_for: scheduledFor });
+            const patch = { scheduled_for: res.data.scheduled_for as string | null, posted_at: res.data.posted_at as string, status: res.data.status as Post["status"] };
+            setPosts(prev => prev.map(p => p.id === post.id ? { ...p, ...patch } : p));
+            setSelectedPost(prev => prev && prev.id === post.id ? { ...prev, ...patch } : prev);
+            loadHistory(post);
+        } catch (err) {
+            alert((err as { response?: { data?: { message?: string } } }).response?.data?.message || "Could not change when it goes out.");
+        }
+    }
+
     async function deletePost(post: Post) {
         if (!canDeletePost(post)) return;
-        if (!confirm(`Delete "${post.title || "this post"}"?`)) return;
+        if (!confirm(`Delete "${post.title || "this post"}"?${isWaiting(post) ? " It won't be sent to families." : ""}`)) return;
         // Without the delete permission, your own unapproved notice goes through /mine.
         const mine = !access.can("delete") && isOwnUnapproved(post);
         await api.delete(`v1/admin/notice-board/${post.id}${mine ? "/mine" : ""}`);
@@ -434,7 +457,7 @@ function NoticeBoardContent() {
         setTitle(""); setBody(""); setSelectedCampusIds([]); setSelectedClassIds([]);
         setSelectedSectionIds([]); setSelectedStatuses([]); setSelectedAcademicYears([]);
         setIsPinned(false); setNotificationOnly(false);
-        setExpiryMode("never"); setExpiresAt(""); setUploadedMedia([]);
+        setExpiryMode("never"); setExpiresAt(""); setSendMode("now"); setSendAt(""); setUploadedMedia([]);
         setSelectedStudents([]); setStudentSearchQuery(""); setStudentSearchResults([]);
         setCcPasteText(""); setStudentTargetOpen(false);
     }
@@ -715,18 +738,19 @@ function NoticeBoardContent() {
                         >
                             <div className="flex items-start justify-between gap-2">
                                 <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-1.5 mb-1">
+                                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
                                         {post.is_pinned && <Pin className="h-3 w-3 text-primary flex-shrink-0" />}
                                         {isExpired(post) && <span className="text-[9px] font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 rounded px-1 py-px flex-shrink-0">EXPIRED</span>}
                                         {post.notification_only && <span className="text-[9px] font-bold text-orange-600 bg-orange-100 dark:bg-orange-900/40 dark:text-orange-300 rounded px-1 py-px flex-shrink-0">NOTIF ONLY</span>}
+                                        {isWaiting(post) && <span className="text-[9px] font-bold text-primary bg-primary/10 rounded px-1 py-px flex-shrink-0">SCHEDULED</span>}
                                         <ReviewStatusBadge status={post.status} size="xs" />
-                                        <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 truncate">{scopeLabel(post)}</span>
+                                        <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 min-w-0 truncate">{scopeLabel(post)}</span>
                                     </div>
                                     {post.title && <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100 truncate">{post.title}</p>}
                                     <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5">{post.body}</p>
                                 </div>
                                 <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                                    <span className="text-xs text-zinc-400">{post.holiday ? holidayShortDates(post.holiday) : formatDistanceToNow(new Date(post.posted_at), { addSuffix: true })}</span>
+                                    <span className="text-xs text-zinc-400">{post.holiday ? holidayShortDates(post.holiday) : isWaiting(post) ? noticeShortTime(post.scheduled_for!) : formatDistanceToNow(new Date(post.posted_at), { addSuffix: true })}</span>
                                     {typeof post.total_reached === "number" ? (
                                         <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
                                             {post._count?.post_reads ?? 0}/{post.total_reached} read
@@ -1009,6 +1033,36 @@ function NoticeBoardContent() {
                             </div>
 
                             {/* 4. Options */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <Clock className="h-4 w-4 text-zinc-400" />
+                                <label htmlFor="notice-send-mode" className="text-sm text-zinc-600 dark:text-zinc-400">Send</label>
+                                <select
+                                    id="notice-send-mode"
+                                    value={sendMode}
+                                    onChange={e => setSendMode(e.target.value as "now" | "later")}
+                                    className="text-xs border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 bg-transparent focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                >
+                                    <option value="now">{needsApproval ? "As soon as it is approved" : "Now"}</option>
+                                    <option value="later">Later, on a date…</option>
+                                </select>
+                                {sendMode === "later" && (
+                                    <input
+                                        type="datetime-local"
+                                        aria-label="Date and time to send"
+                                        value={sendAt}
+                                        min={toLocalInput(new Date())}
+                                        onChange={e => setSendAt(e.target.value)}
+                                        className="text-xs border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 bg-transparent focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                    />
+                                )}
+                                {sendAtMissing ? (
+                                    <span className="text-xs text-amber-600">Pick a future date and time.</span>
+                                ) : expiresBeforeSend ? (
+                                    <span className="text-xs text-amber-600">It would expire before it goes out. Change one of the dates.</span>
+                                ) : sendMode === "later" && (
+                                    <span className="text-xs text-zinc-500">Families see it and get the notification then, not before.</span>
+                                )}
+                            </div>
                             <div className="flex items-center gap-6 flex-wrap">
                                 <label className="flex items-center gap-2 cursor-pointer">
                                     <input
@@ -1070,11 +1124,11 @@ function NoticeBoardContent() {
                             )}
                             <button
                                 onClick={handleSubmit}
-                                disabled={submitting || !body.trim() || expiryMissing || audienceMissing}
+                                disabled={submitting || !body.trim() || expiryMissing || audienceMissing || sendAtMissing || expiresBeforeSend}
                                 className="w-full bg-primary text-white font-bold py-3 rounded-xl hover:opacity-90 transition-opacity disabled:opacity-40 flex items-center justify-center gap-2"
                             >
                                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                                {needsApproval ? "Submit for Approval" : "Post to Notice Board"}
+                                {needsApproval ? "Submit for Approval" : sendMode === "later" ? "Schedule Notice" : "Post to Notice Board"}
                             </button>
                         </div>
                     </div>
@@ -1101,7 +1155,7 @@ function NoticeBoardContent() {
                                     <button
                                         onClick={() => startEdit(selectedPost)}
                                         className="p-2 rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 transition-colors"
-                                        title={isOwnUnapproved(selectedPost) ? "Edit (you can change it until it is approved)" : "Edit"}
+                                        title={isOwnUnapproved(selectedPost) ? `Edit (you can change it until it ${isWaiting(selectedPost) ? "goes out" : "is approved"})` : "Edit"}
                                     >
                                         <Pencil className="h-4 w-4" />
                                     </button>
@@ -1196,8 +1250,16 @@ function NoticeBoardContent() {
                                     </>
                                 )}
                                 <p className="text-xs text-zinc-400 mt-2">
-                                    Posted by {selectedPost.users.full_name}{selectedPost.holiday ? null : <> · {formatDistanceToNow(new Date(selectedPost.posted_at), { addSuffix: true })}</>}
+                                    {isWaiting(selectedPost) ? "Written" : "Posted"} by {selectedPost.users.full_name}{selectedPost.holiday ? null : <> · {formatDistanceToNow(new Date(selectedPost.posted_at), { addSuffix: true })}</>}
                                 </p>
+                                {selectedPost.scheduled_for && (
+                                    <ScheduleControl
+                                        key={`send-${selectedPost.id}`}
+                                        post={selectedPost}
+                                        canEdit={canEditContent(selectedPost)}
+                                        onSave={(v) => saveSchedule(selectedPost, v)}
+                                    />
+                                )}
                                 {typeof selectedPost.id === "number" && (
                                     <ExpiryControl
                                         key={selectedPost.id}
@@ -1317,7 +1379,7 @@ function NoticeBoardContent() {
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-2">
                                                         <span className={`text-[9px] font-black uppercase tracking-wider rounded px-1.5 py-0.5 ${
-                                                            log.action === "CREATED" || log.action === "APPROVED" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                                            log.action === "CREATED" || log.action === "APPROVED" || log.action === "SENT" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
                                                             : log.action === "DELETED" || log.action === "REJECTED" ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
                                                             : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
                                                         }`}>{log.action}</span>
@@ -1382,6 +1444,66 @@ function WordingChange({ before, after }: { before: NonNullable<NoticeEvent["bef
 }
 
 /** TAFSD-457: shows when a notice leaves the parents' board, and lets an editor change it. */
+/** TAFSD-880: when a waiting notice goes out, with "Change" and "Send now". */
+function ScheduleControl({ post, canEdit, onSave }: { post: Post; canEdit: boolean; onSave: (scheduledFor: string | null) => Promise<void> }) {
+    const [editing, setEditing] = useState(false);
+    const [value, setValue] = useState(post.scheduled_for ? toLocalInput(new Date(post.scheduled_for)) : "");
+    const [saving, setSaving] = useState(false);
+    const valid = !!value && new Date(value).getTime() > Date.now();
+    const approved = post.status === "APPROVED";
+
+    async function save(scheduledFor: string | null) {
+        if (scheduledFor === null && approved && !confirm(`Send "${post.title || "this notice"}" to families now?`)) return;
+        setSaving(true);
+        try {
+            await onSave(scheduledFor);
+            setEditing(false);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    return (
+        <div className="mt-2 flex items-center gap-2 flex-wrap text-xs">
+            <Clock className="h-3.5 w-3.5 text-zinc-400" />
+            <span className="text-zinc-500 dark:text-zinc-400">{goesOutLabel(post)}</span>
+            {canEdit && !editing && (
+                <>
+                    <button type="button" onClick={() => setEditing(true)} className="font-semibold text-primary hover:underline">
+                        Change
+                    </button>
+                    <button type="button" disabled={saving} onClick={() => save(null)} className="font-semibold text-primary hover:underline disabled:opacity-40">
+                        {approved ? "Send now" : "Send once approved"}
+                    </button>
+                </>
+            )}
+            {editing && (
+                <>
+                    <input
+                        type="datetime-local"
+                        aria-label="Date and time to send"
+                        value={value}
+                        min={toLocalInput(new Date())}
+                        onChange={e => setValue(e.target.value)}
+                        className="border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 bg-transparent focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    />
+                    <button
+                        type="button"
+                        disabled={saving || !valid}
+                        onClick={() => save(new Date(value).toISOString())}
+                        className="font-semibold text-white bg-primary rounded-lg px-2 py-1 disabled:opacity-40"
+                    >
+                        Set time
+                    </button>
+                    <button type="button" onClick={() => setEditing(false)} className="text-zinc-400 hover:text-zinc-600">
+                        Cancel
+                    </button>
+                </>
+            )}
+        </div>
+    );
+}
+
 function ExpiryControl({ post, canEdit, onSave }: { post: Post; canEdit: boolean; onSave: (expires: string | null) => Promise<void> }) {
     const [editing, setEditing] = useState(false);
     const [value, setValue] = useState(post.expires_at ? toLocalInput(new Date(post.expires_at)) : "");

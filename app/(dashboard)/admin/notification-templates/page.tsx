@@ -215,6 +215,8 @@ const TEMPLATE_GROUPS: TemplateGroup[] = [
     templates: [
       { key: "notif_staff_notice_approved_title", label: "Notice Approved (to author)", audience: "Staff", field: "title", defaultValue: "Your {kind} was approved", variables: ["kind"] },
       { key: "notif_staff_notice_approved_body", label: "Notice Approved (to author)", audience: "Staff", field: "body", defaultValue: "\"{label}\" was approved and is now live.", variables: ["kind", "label"] },
+      { key: "notif_staff_notice_approved_scheduled_title", label: "Scheduled Notice Approved (to author)", audience: "Staff", field: "title", defaultValue: "Your {kind} was approved", variables: ["kind"] },
+      { key: "notif_staff_notice_approved_scheduled_body", label: "Scheduled Notice Approved (to author)", audience: "Staff", field: "body", defaultValue: "\"{label}\" was approved and goes out {time}.", variables: ["kind", "label", "time"] },
       { key: "notif_staff_notice_rejected_title", label: "Notice Rejected (to author)", audience: "Staff", field: "title", defaultValue: "Your {kind} was not approved", variables: ["kind"] },
       { key: "notif_staff_notice_rejected_body", label: "Notice Rejected (to author)", audience: "Staff", field: "body", defaultValue: "\"{label}\" was not approved. Reason: {reason}", variables: ["kind", "label", "reason"] },
       { key: "notif_staff_notice_edited_title", label: "Notice Edited (to author)", audience: "Staff", field: "title", defaultValue: "Your {kind} was edited", variables: ["kind"] },

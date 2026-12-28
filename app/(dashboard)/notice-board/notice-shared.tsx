@@ -29,6 +29,8 @@ export interface Post {
     notification_only: boolean;
     posted_at: string;
     expires_at: string | null;
+    /** TAFSD-880: when a waiting notice goes out; empty once it has. */
+    scheduled_for?: string | null;
     deleted_at: string | null;
     status?: NoticePostStatus;
     reviewed_at?: string | null;
@@ -188,6 +190,26 @@ export function audienceBadges(post: Post, campuses: CampusLike[], { classNameMa
         }
     }
     return badges;
+}
+
+/** Written, but its time hasn't come: no family sees it yet. */
+export const isWaiting = (p: Post) => !!p.scheduled_for && p.status !== "REJECTED";
+
+/** "29 Dec 2026, 8:00 am" */
+const noticeTime = (iso: string) =>
+    new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+
+/** "29 Dec, 8:00 am", for the list. */
+export const noticeShortTime = (iso: string) =>
+    new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+
+/** "Goes out 29 Dec 2026, 8:00 am", with what it still waits for. */
+export function goesOutLabel(p: Post): string {
+    if (!p.scheduled_for) return "";
+    const past = new Date(p.scheduled_for).getTime() <= Date.now();
+    if (p.status === "REJECTED") return `Was set to go out ${noticeTime(p.scheduled_for)}`;
+    if (p.status === "PENDING") return past ? "Goes out as soon as it is approved" : `Goes out ${noticeTime(p.scheduled_for)}, once approved`;
+    return past ? "Going out within a minute" : `Goes out ${noticeTime(p.scheduled_for)}`;
 }
 
 /** "Awaiting approval" / "Rejected" chip. Renders nothing for a live post. */

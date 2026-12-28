@@ -6,7 +6,7 @@ import api from "@/lib/api";
 import { Check, Ban, Loader2, Search, Pin, FileText, Users, ShieldCheck } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 import { useNoticeBoardAccess } from "@/hooks/use-notice-board-access";
-import { type Post, type NoticePostStatus, buildNameMaps, audienceBadges } from "../notice-shared";
+import { type Post, type NoticePostStatus, buildNameMaps, audienceBadges, goesOutLabel } from "../notice-shared";
 
 // Superadmin review queue for notice board posts. Every post by a
 // non-superadmin waits here as PENDING; nothing reaches families (feed or
@@ -235,6 +235,7 @@ export default function NoticeReviewPage() {
                                     {tab === "PENDING"
                                         ? ` · submitted ${formatDistanceToNow(new Date(post.posted_at), { addSuffix: true })}`
                                         : post.reviewed_at && ` · ${tab === "APPROVED" ? "approved" : "rejected"}${post.reviewer?.full_name ? ` by ${post.reviewer.full_name}` : ""} on ${format(new Date(post.reviewed_at), "d MMM yyyy, h:mm a")}`}
+                                    {post.scheduled_for && ` · ${goesOutLabel(post).replace(/^G/, "g").replace(/^W/, "w")}`}
                                     {post.expires_at && ` · expires ${format(new Date(post.expires_at), "d MMM yyyy")}`}
                                 </p>
 
@@ -294,7 +295,7 @@ export default function NoticeReviewPage() {
                                                 className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-40 flex items-center gap-1.5"
                                             >
                                                 {busyId === post.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                                                Approve &amp; publish
+                                                {post.scheduled_for && new Date(post.scheduled_for).getTime() > Date.now() ? "Approve & schedule" : "Approve & publish"}
                                             </button>
                                         </div>
                                     )}
