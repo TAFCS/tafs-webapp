@@ -14,6 +14,8 @@ export interface SimpleStudentSearchResult {
     full_name: string | null;
     gr_number: string | null;
     photograph_url?: string | null;
+    section_id?: number | null;
+    status?: string;
     classes?: { description: string | null } | null;
     sections?: { description: string | null } | null;
     campuses?: { campus_name: string | null } | null;

@@ -7,11 +7,19 @@ export interface SeparateGender {
     to_section_id: number;
 }
 
+/** TAFSD-881: one student picked by hand, and the section they go to. */
+export interface PickedMove {
+    student_id: number;
+    to_section_id: number;
+}
+
 export interface SectionBalanceScope {
     campus_id: number;
     class_id: number;
     section_ids: number[];
     separate?: SeparateGender;
+    /** Move exactly these students instead of evening the sections out. */
+    picks?: PickedMove[];
 }
 
 export interface BalancedSection {
@@ -43,6 +51,8 @@ export interface SectionBalancePreview {
     needs_gender_confirm?: boolean;
     /** Only with `separate`: they stay put because no gender is saved. */
     unknown_gender?: BalanceStudent[];
+    /** Only with `picks`: C.C. numbers going to a section marked for the other gender. */
+    gender_conflicts?: number[];
 }
 
 export const sectionBalancerService = {
@@ -54,10 +64,11 @@ export const sectionBalancerService = {
         return data.data;
     },
 
-    async apply(scope: SectionBalanceScope, preview: SectionBalancePreview, confirmGenderRule = false): Promise<{ moves_count: number }> {
+    async apply({ picks, ...scope }: SectionBalanceScope, preview: SectionBalancePreview, confirmGenderRule = false): Promise<{ moves_count: number }> {
         const { data } = await api.post<{ data: { moves_count: number } }>("/v1/section-balancer/apply", {
             ...scope,
             roster_fingerprint: preview.roster_fingerprint,
+            ...(picks ? { by_hand: true } : {}),
             ...(confirmGenderRule ? { confirm_gender_rule: true } : {}),
             moves: preview.moves.map((m) => ({ student_id: m.student_id, to_section_id: m.to_section_id })),
         });
