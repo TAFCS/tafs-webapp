@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Scale } from "lucide-react";
 import toast from "react-hot-toast";
-import { Banner, Button, Checkbox, Drawer, EmptyState, Panel, cx, num, rowCls, td, th, thNum, toggleIn } from "@/components/ui";
+import { Banner, Button, Checkbox, Drawer, EmptyState, Field, Modal, Panel, Select, cx, num, rowCls, td, th, thNum, toggleIn } from "@/components/ui";
 import type { OfferedSection } from "@/lib/campuses.service";
 import { extractApiErrorMessage } from "@/lib/section-allocation";
-import { sectionBalancerService, type SectionBalancePreview } from "@/lib/section-balancer.service";
+import { sectionBalancerService, type SectionBalancePreview, type SeparateGender } from "@/lib/section-balancer.service";
+import { useAppSelector } from "@/store/hooks";
 
 const GENDER_NOTE = { COED: "", BOYS_ONLY: " · boys only", GIRLS_ONLY: " · girls only" } as const;
 
@@ -14,6 +15,9 @@ const GENDER_NOTE = { COED: "", BOYS_ONLY: " · boys only", GIRLS_ONLY: " · gir
  * TAFSD-820: even out one class's sections. The server plans the fewest moves;
  * "Keep" leaves a student where they are and the plan picks someone else.
  * Nothing is saved until the move button.
+ *
+ * TAFSD-877: a super admin can instead move every girl, or every boy, of one
+ * section to another. It uses the same preview and move button.
  */
 export function BalanceSectionsModal({
     campusId,
@@ -37,6 +41,24 @@ export function BalanceSectionsModal({
     const [attempt, setAttempt] = useState(0);
     const [saving, setSaving] = useState(false);
 
+    const isSuperAdmin = useAppSelector((s) => s.auth.user?.role === "SUPER_ADMIN");
+    // Fullest to emptiest: the usual case is a new, empty section beside a full one.
+    const [fromId, setFromId] = useState(() => [...sections].sort((a, b) => (b.enrolled_count ?? 0) - (a.enrolled_count ?? 0))[0]?.id ?? 0);
+    const [toId, setToId] = useState(
+        () => [...sections].filter((s) => s.id !== fromId).sort((a, b) => (a.enrolled_count ?? 0) - (b.enrolled_count ?? 0))[0]?.id ?? 0,
+    );
+    const [separate, setSeparate] = useState<SeparateGender | null>(null);
+    const [confirming, setConfirming] = useState(false);
+
+    const scope = useMemo(
+        () => ({
+            campus_id: campusId,
+            class_id: classId,
+            ...(separate ? { section_ids: [separate.from_section_id, separate.to_section_id], separate } : { section_ids: sectionIds }),
+        }),
+        [campusId, classId, sectionIds, separate],
+    );
+
     // A changed choice drops the old plan at once, so it can never be applied.
     const replan = () => {
         setPreview(null);
@@ -44,16 +66,16 @@ export function BalanceSectionsModal({
     };
 
     useEffect(() => {
-        if (sectionIds.length < 2) return;
+        if (scope.section_ids.length < 2) return;
         let current = true;
         sectionBalancerService
-            .preview({ campus_id: campusId, class_id: classId, section_ids: sectionIds }, keepIds)
+            .preview(scope, keepIds)
             .then((plan) => current && setPreview(plan))
             .catch((err) => current && setError(extractApiErrorMessage(err, "Could not work out the moves.")));
         return () => {
             current = false;
         };
-    }, [campusId, classId, sectionIds, keepIds, attempt]);
+    }, [scope, keepIds, attempt]);
 
     const nameOf = (id: number) => sections.find((s) => s.id === id)?.description ?? `#${id}`;
     const setKept = (id: number) => {
@@ -61,13 +83,38 @@ export function BalanceSectionsModal({
         setKeepIds((ids) => toggleIn(ids, id));
     };
 
-    const apply = async () => {
+    const startSeparate = (gender: SeparateGender["gender"] | null, from = fromId, to = toId) => {
+        replan();
+        setKeepIds([]);
+        setSeparate(gender && { gender, from_section_id: from, to_section_id: to });
+    };
+    // Picking the section already chosen on the other side swaps the two.
+    const pickFrom = (id: number) => {
+        const to = id === toId ? fromId : toId;
+        setFromId(id);
+        setToId(to);
+        if (separate) startSeparate(separate.gender, id, to);
+    };
+    const pickTo = (id: number) => {
+        const from = id === fromId ? toId : fromId;
+        setToId(id);
+        setFromId(from);
+        if (separate) startSeparate(separate.gender, from, id);
+    };
+
+    const apply = async (confirmed = false) => {
         if (!preview) return;
+        if (preview.needs_gender_confirm && !confirmed) {
+            setConfirming(true);
+            return;
+        }
+        setConfirming(false);
         setSaving(true);
         try {
             const { moves_count } = await sectionBalancerService.apply(
-                { campus_id: campusId, class_id: classId, section_ids: sectionIds },
+                scope,
                 preview,
+                confirmed,
             );
             toast.success(`${moves_count} student${moves_count === 1 ? "" : "s"} moved.`);
             onClose();
@@ -81,6 +128,11 @@ export function BalanceSectionsModal({
     };
 
     const moveCount = preview?.moves.length ?? 0;
+    const overBy = preview?.over_by ?? 0;
+    const group = (count: number) => (separate?.gender === "FEMALE" ? (count === 1 ? "girl" : "girls") : count === 1 ? "boy" : "boys");
+    const moveLabel = separate ? `Move ${moveCount} ${group(moveCount)}` : `Move ${moveCount} student${moveCount === 1 ? "" : "s"}`;
+    const target = separate && sections.find((s) => s.id === separate.to_section_id);
+    const targetKind = target?.gender_mode === "GIRLS_ONLY" ? "girls-only" : "boys-only";
 
     return (
         <Drawer
@@ -88,18 +140,50 @@ export function BalanceSectionsModal({
             subtitle={title}
             width={720}
             closeOnBackdrop={false}
-            onClose={onClose}
+            // Escape on the question above closes only the question.
+            onClose={() => { if (!confirming) onClose(); }}
             footer={
                 <>
                     <Button onClick={onClose} disabled={saving}>Cancel</Button>
-                    <Button variant="primary" onClick={apply} disabled={saving || moveCount === 0}>
+                    <Button variant="primary" onClick={() => apply()} disabled={saving || moveCount === 0 || overBy > 0}>
                         {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                        Move {moveCount} student{moveCount === 1 ? "" : "s"}
+                        {moveLabel}
                     </Button>
                 </>
             }
         >
             <div className="space-y-5">
+                {isSuperAdmin && sections.length >= 2 && (
+                    <Panel className="space-y-3 p-4">
+                        <h3 className="text-[13px] font-semibold text-ink">Separate girls and boys</h3>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Move from section" htmlFor="separate-from">
+                                <Select id="separate-from" value={fromId} disabled={saving} onChange={(v) => pickFrom(Number(v))}>
+                                    {sections.map((s) => <option key={s.id} value={s.id}>{s.description}{GENDER_NOTE[s.gender_mode ?? "COED"]}</option>)}
+                                </Select>
+                            </Field>
+                            <Field label="Move to section" htmlFor="separate-to">
+                                <Select id="separate-to" value={toId} disabled={saving} onChange={(v) => pickTo(Number(v))}>
+                                    {sections.map((s) => <option key={s.id} value={s.id}>{s.description}{GENDER_NOTE[s.gender_mode ?? "COED"]}</option>)}
+                                </Select>
+                            </Field>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button variant={separate?.gender === "FEMALE" ? "ink" : "secondary"} aria-pressed={separate?.gender === "FEMALE"} disabled={saving} onClick={() => startSeparate("FEMALE")}>
+                                Move all girls
+                            </Button>
+                            <Button variant={separate?.gender === "MALE" ? "ink" : "secondary"} aria-pressed={separate?.gender === "MALE"} disabled={saving} onClick={() => startSeparate("MALE")}>
+                                Move all boys
+                            </Button>
+                            {separate && (
+                                <Button variant="ghost" disabled={saving} onClick={() => startSeparate(null)}>
+                                    Back to balancing
+                                </Button>
+                            )}
+                        </div>
+                    </Panel>
+                )}
+
                 <Panel>
                     <table className="w-full">
                         <thead>
@@ -113,14 +197,14 @@ export function BalanceSectionsModal({
                         </thead>
                         <tbody>
                             {sections.map((s) => {
-                                const on = sectionIds.includes(s.id);
+                                const on = scope.section_ids.includes(s.id);
                                 const planned = preview?.sections.find((p) => p.section_id === s.id);
                                 return (
                                     <tr key={s.id} className={rowCls}>
                                         <td className={td}>
                                             <Checkbox
                                                 checked={on}
-                                                disabled={saving}
+                                                disabled={saving || !!separate}
                                                 label={`Include section ${s.description}`}
                                                 onChange={() => {
                                                     replan();
@@ -142,7 +226,13 @@ export function BalanceSectionsModal({
                     </table>
                 </Panel>
 
-                {sectionIds.length < 2 ? (
+                {preview && overBy > 0 && target && (
+                    <Banner tone="bad" title={`Section ${target.description} does not have enough room`}>
+                        {overBy} too many: it holds {target.student_capacity}. Nobody will move. Keep some students where they are, or raise the section&apos;s capacity first.
+                    </Banner>
+                )}
+
+                {scope.section_ids.length < 2 ? (
                     <p className="text-[13px] text-ink-2">Tick at least two sections.</p>
                 ) : error ? (
                     <Banner tone="bad" title={error}>
@@ -163,7 +253,9 @@ export function BalanceSectionsModal({
                     </p>
                 ) : moveCount === 0 ? (
                     <EmptyState icon={Scale} title="No moves to make">
-                        The ticked sections are as even as their rules allow.
+                        {separate
+                            ? `Section ${nameOf(separate.from_section_id)} has no ${group(2)} to move.`
+                            : "The ticked sections are as even as their rules allow."}
                     </EmptyState>
                 ) : (
                     <section className="space-y-2">
@@ -196,7 +288,7 @@ export function BalanceSectionsModal({
                                                 <Button
                                                     size="sm"
                                                     disabled={saving}
-                                                    title="Leave this student where they are and pick someone else"
+                                                    title={separate ? "Leave this student where they are" : "Leave this student where they are and pick someone else"}
                                                     onClick={() => setKept(m.student_id)}
                                                 >
                                                     Keep in {nameOf(m.from_section_id)}
@@ -207,6 +299,19 @@ export function BalanceSectionsModal({
                                 </tbody>
                             </table>
                         </Panel>
+                    </section>
+                )}
+
+                {preview && !!preview.unknown_gender?.length && separate && (
+                    <section className="space-y-2">
+                        <h3 className="text-[13px] font-semibold text-ink">No gender saved, so they stay in {nameOf(separate.from_section_id)}</h3>
+                        <ul className="space-y-1">
+                            {preview.unknown_gender.map((s) => (
+                                <li key={s.student_id} className="text-[13px] text-ink-2">
+                                    {s.student_name} <span className="text-ink-3">· C.C. # {s.student_id}</span>
+                                </li>
+                            ))}
+                        </ul>
                     </section>
                 )}
 
@@ -228,6 +333,24 @@ export function BalanceSectionsModal({
                     </section>
                 )}
             </div>
+
+            {confirming && target && (
+                <Modal
+                    title={`Section ${target.description} is a ${targetKind} section`}
+                    onClose={() => setConfirming(false)}
+                    width={440}
+                    footer={
+                        <>
+                            <Button onClick={() => setConfirming(false)}>Cancel</Button>
+                            <Button variant="primary" onClick={() => apply(true)}>Yes, move them</Button>
+                        </>
+                    }
+                >
+                    <p className="text-[13px] text-ink-2">
+                        Do you really want to move {moveCount} {group(moveCount)} into it?
+                    </p>
+                </Modal>
+            )}
         </Drawer>
     );
 }

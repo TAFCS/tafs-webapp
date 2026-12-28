@@ -1,9 +1,17 @@
 import api from "./api";
 
+/** TAFSD-877: every girl, or every boy, from one section to another. Super admin only. */
+export interface SeparateGender {
+    gender: "MALE" | "FEMALE";
+    from_section_id: number;
+    to_section_id: number;
+}
+
 export interface SectionBalanceScope {
     campus_id: number;
     class_id: number;
     section_ids: number[];
+    separate?: SeparateGender;
 }
 
 export interface BalancedSection {
@@ -29,6 +37,12 @@ export interface SectionBalancePreview {
     sections: BalancedSection[];
     moves: Array<BalanceStudent & { to_section_id: number }>;
     kept: BalanceStudent[];
+    /** Only with `separate`: students there is no room for; the server refuses the move above 0. */
+    over_by?: number;
+    /** Only with `separate`: the target is marked for the other gender. */
+    needs_gender_confirm?: boolean;
+    /** Only with `separate`: they stay put because no gender is saved. */
+    unknown_gender?: BalanceStudent[];
 }
 
 export const sectionBalancerService = {
@@ -40,10 +54,11 @@ export const sectionBalancerService = {
         return data.data;
     },
 
-    async apply(scope: SectionBalanceScope, preview: SectionBalancePreview): Promise<{ moves_count: number }> {
+    async apply(scope: SectionBalanceScope, preview: SectionBalancePreview, confirmGenderRule = false): Promise<{ moves_count: number }> {
         const { data } = await api.post<{ data: { moves_count: number } }>("/v1/section-balancer/apply", {
             ...scope,
             roster_fingerprint: preview.roster_fingerprint,
+            ...(confirmGenderRule ? { confirm_gender_rule: true } : {}),
             moves: preview.moves.map((m) => ({ student_id: m.student_id, to_section_id: m.to_section_id })),
         });
         return data.data;
