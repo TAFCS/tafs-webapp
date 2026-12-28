@@ -12,6 +12,7 @@ import {
   ChevronDown, UserCheck, DoorOpen, Ban, Wallet, HandCoins, Layers, TrendingUp,
   Award, FileText, ScrollText, UserX,
 } from "lucide-react";
+import { TOP_ADMIN_ID, mayTouchTopAdmin } from "@/lib/top-admin";
 import { DeleteStaffAccountModal } from "@/components/staff/DeleteStaffAccountModal";
 import toast from "react-hot-toast";
 import {
@@ -286,8 +287,10 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
   const activityLogsAccess = useActivityLogsAccess();
   const [emp, setEmp] = useState<EmployeeProfile | null>(null);
   // Your own record is read-only unless you are a super admin; the API refuses
-  // the writes anyway (TAFSD-365).
-  const ownRecord = !isSuperAdmin && !!emp?.user_id && emp.user_id === user?.id;
+  // the writes anyway (TAFSD-365). The top admin's is read-only to everyone
+  // else, super admins included (TAFSD-875).
+  const ownRecord =
+    (!isSuperAdmin && !!emp?.user_id && emp.user_id === user?.id) || !mayTouchTopAdmin(user?.id, emp?.user_id);
   const access = useMemo(
     () => (ownRecord ? readOnlyEmployeeAccess(directoryAccess) : directoryAccess),
     [ownRecord, directoryAccess],
@@ -968,7 +971,7 @@ export function EmployeeDetailPanel({ employeeId, onClose, onUpdated, onDeleted 
                 {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserX className="h-3.5 w-3.5" />} Offboard
               </button>
             )}
-            {isSuperAdmin && emp && (
+            {isSuperAdmin && emp && (emp.users?.role !== "SUPER_ADMIN" || user?.id === TOP_ADMIN_ID) && (
               <button
                 type="button"
                 onClick={() => setConfirmPermanentDelete(true)}

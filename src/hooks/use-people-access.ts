@@ -3,6 +3,7 @@
 import { MANAGE_ASSIGNMENTS_KEY } from "@/lib/exam-access";
 import { useMemo } from "react";
 import { useAppSelector } from "@/store/hooks";
+import { mayTouchTopAdmin } from "@/lib/top-admin";
 import { ALL_ACTIONS_WILDCARD, useTileAccess } from "./use-tile-access";
 
 export const PEOPLE_ACCESS_TILE = "system.people_access";
@@ -31,9 +32,9 @@ export function usePeopleAccess() {
             can: (actionId: string) => isSuperAdmin || tile.can(actionId),
             hasTile: tile.hasTile,
             isSuperAdmin,
-            /** False for your own account and for a SUPER_ADMIN's, unless you are one. */
+            /** False for your own account and for a SUPER_ADMIN's, unless you are one; the top admin's is theirs alone. */
             mayChange: (target: { id: string; role: string } | null | undefined) =>
-                !target || isSuperAdmin || (target.id !== user?.id && target.role !== "SUPER_ADMIN"),
+                !target || (isSuperAdmin && mayTouchTopAdmin(user?.id, target.id)) || (target.id !== user?.id && target.role !== "SUPER_ADMIN"),
             /** You can only give a tile you hold yourself. */
             canGiveTile: (tileId: string) => isSuperAdmin || heldTiles.has(tileId),
             /** You can only give a sub-permission you hold yourself. */

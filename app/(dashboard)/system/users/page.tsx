@@ -5,6 +5,7 @@ import {
   Check, ChevronDown, ChevronRight, Copy, Eye, Link2, Pencil, Smartphone,
   Trash2, UserCheck, UserMinus, UserPlus, UserRoundCog, Users, X,
 } from "lucide-react";
+import { TOP_ADMIN_ID } from "@/lib/top-admin";
 import { DeleteStaffAccountModal } from "@/components/staff/DeleteStaffAccountModal";
 import axios from "axios";
 import Link from "next/link";
@@ -669,15 +670,17 @@ function PeopleAccess() {
   };
 
   // TAFSD-809: delete an account created by mistake. Super admin only,
-  // another super admin included; never their own login or the built-in system
-  // account (the backend refuses those too).
-  const canDeleteAccount = (u: StaffUser) => isSuperAdmin && u.id !== caller?.id && u.username !== "_seed_actor";
+  // never their own login or the built-in system account, and another super
+  // admin only for the top admin (TAFSD-875; the backend refuses those too).
+  const reachesSuperAdmins = isSuperAdmin && caller?.id === TOP_ADMIN_ID;
+  const canDeleteAccount = (u: StaffUser) =>
+    isSuperAdmin && u.id !== caller?.id && u.username !== "_seed_actor" && (u.role !== "SUPER_ADMIN" || reachesSuperAdmins);
   const deletingRef = useMemo(() => (deletingUser ? { kind: "user" as const, id: deletingUser.id } : null), [deletingUser]);
 
-  // TAFSD-361: super admin only, never another super admin or an inactive
+  // TAFSD-361: super admin only, another super admin only for the top admin, never an inactive
   // account (the backend refuses those too). Not while already impersonating.
   const canImpersonate = (u: StaffUser) =>
-    isSuperAdmin && !caller?.impersonator && u.id !== caller?.id && u.is_active && u.role !== "SUPER_ADMIN";
+    isSuperAdmin && !caller?.impersonator && u.id !== caller?.id && u.is_active && (u.role !== "SUPER_ADMIN" || reachesSuperAdmins);
 
   const startImpersonation = async (u: StaffUser) => {
     if (!window.confirm(`Sign in as ${u.full_name}? You will see exactly what they see until you exit. Everything you do is recorded under your name.`)) return;
@@ -1120,7 +1123,9 @@ function PeopleAccess() {
                 {!targetChangeable
                   ? selectedUser?.id === caller?.id
                     ? "This is your own account. Only a super admin can change it."
-                    : "This is a super admin's account. Only a super admin can change it."
+                    : selectedUser?.id === TOP_ADMIN_ID
+                      ? "This account is above other super admins. Only its owner can change it."
+                      : "This is a super admin's account. Only a super admin can change it."
                   : `Read-only. You do not have permission to change ${saveLabel}.`}
               </p>
             ) : (

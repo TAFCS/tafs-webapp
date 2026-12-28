@@ -7,6 +7,7 @@ import { Campus, campusesService } from "@/lib/campuses.service";
 import { CLASS_BANDS } from "@/lib/class-bands";
 import { useAuthState } from "@/context/AuthContext";
 import api from "@/lib/api";
+import { mayTouchTopAdmin } from "@/lib/top-admin";
 
 const ALL_STAFF_ROLES = [
   "SUPER_ADMIN",
@@ -85,7 +86,7 @@ export function EmployeePortalAccountTab({ employee, onUpdated, access }: Props)
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   const targetIsSuperAdmin = employee.users?.role === "SUPER_ADMIN";
   const can = (actionId: string) =>
-    (isSuperAdmin || !targetIsSuperAdmin) && (access ? access.can(actionId) : isSuperAdmin);
+    (isSuperAdmin || !targetIsSuperAdmin) && mayTouchTopAdmin(currentUser?.id, employee.users?.id ?? employee.user_id) && (access ? access.can(actionId) : isSuperAdmin);
   const canEditAccount = can("portal.edit");
   const canChangeUsername = can("portal.change_username");
   const canReveal = can("portal.reveal_password");
