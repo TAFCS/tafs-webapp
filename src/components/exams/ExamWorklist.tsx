@@ -8,6 +8,7 @@ import { choices, ReportToolbar } from "@/components/reports/report-toolbar";
 import { parseIds, parseList, useDebounced, useUrlSync } from "@/features/extracurricular/url-state";
 import { useExamsAccess } from "@/hooks/use-exams-access";
 import { examErrMsg, examRunsService, type AcademicRun } from "@/lib/exam-runs.service";
+import { CheckerTabulation } from "./CheckerTabulation";
 import { entryLinks } from "@/lib/subject-staff";
 import { SubjectStaffButton } from "./SubjectStaffButton";
 import { AssignmentList } from "./AssignmentList";
@@ -204,6 +205,7 @@ function Worklist({ mode }: Props) {
                                         {!results && entryLinks(r).map(({ path, label, role }) => access.entryRole(r.id, role) && (
                                             <div key={role} className="flex flex-wrap gap-2">
                                                 <Link className={buttonCls("primary")} href={path}>{label}</Link>
+                                                {role === "checker" && <CheckerTabulation id={r.id} />}
                                                 {(role === "maker" || r.has_checker_only) && <Link className={buttonCls()} href={path + "&backfill=1"}>
                                                     {r.is_maker && r.is_checker ? label + " · Backfill" : "Backfill"}
                                                 </Link>}
