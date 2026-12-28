@@ -2,7 +2,7 @@
 
 import { Suspense, useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Check, ChevronDown, ChevronRight, Copy, Eye, Link2, Smartphone,
+  Check, ChevronDown, ChevronRight, Copy, Eye, Link2, Pencil, Smartphone,
   Trash2, UserCheck, UserMinus, UserPlus, UserRoundCog, Users, X,
 } from "lucide-react";
 import { DeleteStaffAccountModal } from "@/components/staff/DeleteStaffAccountModal";
@@ -668,9 +668,10 @@ function PeopleAccess() {
     }
   };
 
-  // TAFSD-809: delete an account created by mistake. Super admin only, never
-  // their own login or another super admin (the backend refuses those too).
-  const canDeleteAccount = (u: StaffUser) => isSuperAdmin && u.id !== caller?.id && u.role !== "SUPER_ADMIN";
+  // TAFSD-809: delete an account created by mistake. Super admin only,
+  // another super admin included; never their own login or the built-in system
+  // account (the backend refuses those too).
+  const canDeleteAccount = (u: StaffUser) => isSuperAdmin && u.id !== caller?.id && u.username !== "_seed_actor";
   const deletingRef = useMemo(() => (deletingUser ? { kind: "user" as const, id: deletingUser.id } : null), [deletingUser]);
 
   // TAFSD-361: super admin only, never another super admin or an inactive
@@ -1080,6 +1081,9 @@ function PeopleAccess() {
                           <div className="flex justify-end gap-0.5">
                             {canImpersonate(u) && (
                               <IconButton icon={UserRoundCog} label="Impersonate" onClick={() => startImpersonation(u)} disabled={impersonatingId !== null} />
+                            )}
+                            {peopleAccess.can("identity.edit") && peopleAccess.mayChange(u) && (
+                              <IconButton icon={Pencil} label="Edit role and details" onClick={() => openEdit(u)} />
                             )}
                             {peopleAccess.can("reveal_password") && peopleAccess.mayChange(u) && (
                               <IconButton icon={Eye} label="Reveal password" onClick={() => openRevealPassword(u)} />

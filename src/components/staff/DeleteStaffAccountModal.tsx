@@ -101,6 +101,7 @@ export function DeleteStaffAccountModal({
             {login && (
               <li>
                 Login <span className="font-semibold text-ink">{login}</span>
+                {check.user?.role === "SUPER_ADMIN" ? " (super admin)" : ""}
               </li>
             )}
             {check.removed.map((r) => (
