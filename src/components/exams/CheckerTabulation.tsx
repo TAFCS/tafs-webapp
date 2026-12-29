@@ -5,13 +5,12 @@ import toast from "react-hot-toast";
 import { Button, Modal, Select } from "@/components/ui";
 import { examErrMsg, examRunsService } from "@/lib/exam-runs.service";
 import { blobErrorMessage, saveBlob } from "@/lib/guide.service";
-import type { MarkSort, Paper, Roster } from "@/lib/checker-marks";
+import { copyKey, printedCopies, type MarkSort, type Paper, type Roster, type TabulationOptions } from "@/lib/checker-marks";
 
 const paperKey = (paper: Paper) => [paper.id, paper.campusId ?? ""].join("/");
-export const copyKey = (id: number, paper: Paper, group: string) =>
-    ["tabulation", id, paperKey(paper), group].join(":");
+export { copyKey };
 
-export function DownloadTabulation({ id, roster, group, sort, disabled }: {
+function DownloadTabulation({ id, roster, group, sort, disabled }: {
     id: number; roster: Roster; group: string; sort: MarkSort; disabled?: boolean;
 }) {
     const [busy, setBusy] = useState(false);
@@ -38,17 +37,99 @@ export function DownloadTabulation({ id, roster, group, sort, disabled }: {
     </Button>;
 }
 
-export function CheckerTabulation({ id }: { id: number }) {
+type PickerProps = {
+    id: number;
+    initialGroup?: string;
+    initialPaper?: Paper;
+    sort?: MarkSort;
+};
+
+export function CheckerTabulation({ disabled, ...props }: PickerProps & { disabled?: boolean }) {
     const [open, setOpen] = useState(false);
     return <>
-        <Button onClick={() => setOpen(true)}>Tabulation PDF</Button>
-        {open && <Picker id={id} close={() => setOpen(false)} />}
+        <Button disabled={disabled} onClick={() => setOpen(true)}>Tabulation PDF</Button>
+        {open && <Picker {...props} close={() => setOpen(false)} />}
     </>;
 }
 
-function Picker({ id, close }: { id: number; close: () => void }) {
-    const [paper, setPaper] = useState<Paper>();
-    const [group, setGroup] = useState("");
+function Picker({ id, initialGroup = "", initialPaper, sort = "cc", close }: PickerProps & { close: () => void }) {
+    const [format, setFormat] = useState(initialPaper ? "subject" : "class");
+    const [busy, setBusy] = useState(false);
+    return <Modal title="Tabulation PDF" onClose={close}
+        footer={<Button disabled={busy} onClick={close}>Close</Button>}>
+        <div className="space-y-4 text-sm">
+            <label className="block">Print format
+                <Select value={format} disabled={busy} onChange={setFormat}>
+                    <option value="class">Whole class · All subjects · Landscape</option>
+                    <option value="section">One section · All subjects · Landscape</option>
+                    <option value="subject">One subject · Portrait</option>
+                </Select>
+            </label>
+            {format === "subject" ? <SubjectPicker id={id} initialPaper={initialPaper} initialGroup={initialGroup} sort={sort} /> :
+                <Landscape id={id} single={format === "section"} initialGroup={initialGroup} busy={busy} setBusy={setBusy} />}
+        </div>
+    </Modal>;
+}
+
+function Landscape({ id, single, initialGroup, busy, setBusy }: {
+    id: number; single: boolean; initialGroup: string; busy: boolean; setBusy: (value: boolean) => void;
+}) {
+    const [options, setOptions] = useState<TabulationOptions>();
+    const [group, setGroup] = useState(initialGroup);
+    const [error, setError] = useState("");
+    const [reload, setReload] = useState(0);
+    useEffect(() => {
+        let live = true;
+        examRunsService.tabulations(id).then(data => {
+            if (live) setOptions(data);
+        }).catch(err => {
+            if (live) setError(examErrMsg(err, "Unable to load the assigned papers."));
+        });
+        return () => { live = false; };
+    }, [id, reload]);
+    const selected = single ? options?.sections.find(s => s.key === group) : options?.whole;
+    async function download() {
+        if (!options || !selected || busy) return;
+        setBusy(true);
+        try {
+            const pdf = await examRunsService.classTabulation(id, {
+                version: selected.version, sectionKey: selected.key || undefined,
+            });
+            const code = selected.version.slice(0, 8).toUpperCase();
+            const filename = ["Tabulation", options.className, options.name, selected.label, code].join("-");
+            saveBlob(pdf, filename.replace(/[\\/:*?"<>|]/g, "-") + ".pdf");
+            try {
+                for (const [key, version] of printedCopies(id, options, selected)) sessionStorage.setItem(key, version);
+            } catch { toast.error("Compare the paper copy number before approval. Browser storage is unavailable."); }
+            toast.success("View-only copy " + code + " downloaded.");
+        } catch (err) {
+            setError(await blobErrorMessage(err, "Could not prepare this tabulation."));
+        } finally { setBusy(false); }
+    }
+    if (error) return <div className="space-y-3">
+        <p role="alert">{error}</p>
+        <Button onClick={() => { setError(""); setOptions(undefined); setReload(n => n + 1); }}>Reload options</Button>
+    </div>;
+    if (!options) return <p role="status">Loading assigned papers…</p>;
+    return <>
+        <p className="font-semibold">{options.className} · {options.name}</p>
+        {single ? <label className="block">Campus and section
+            <Select value={selected?.key ?? ""} onChange={setGroup} disabled={busy}>
+                <option value="">Choose a campus and section</option>
+                {options.sections.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </Select>
+        </label> : <p>Each campus and section starts on a new page.</p>}
+        {selected?.partial && <p className="text-warn">Only your assigned papers are available. Overall totals are hidden.</p>}
+        <p>View only. Compare each paper’s copy number in Marks before you approve it.</p>
+        <Button variant="primary" disabled={busy || !selected} onClick={download}>
+            {busy ? "Preparing PDF…" : single ? "Download section PDF" : "Download class PDF"}
+        </Button>
+    </>;
+}
+
+function SubjectPicker({ id, initialPaper, initialGroup = "", sort = "cc" }: PickerProps) {
+    const [paper, setPaper] = useState<Paper | undefined>(initialPaper);
+    const [group, setGroup] = useState(initialGroup);
     const [sheet, setSheet] = useState<Roster>();
     const [error, setError] = useState("");
     useEffect(() => {
@@ -61,9 +142,7 @@ function Picker({ id, close }: { id: number; close: () => void }) {
         return () => { live = false; };
     }, [id, paper]);
     const groups = new Map(sheet?.rows.map(row => [row.sectionKey, [row.campus, row.section].filter(Boolean).join(" / ")]));
-    return <Modal title="Tabulation PDF" onClose={close} subtitle={sheet && [sheet.className, sheet.name].join(" · ")}
-        footer={<><Button onClick={close}>Close</Button>
-            {sheet?.paper && <DownloadTabulation id={id} roster={sheet} group={group} sort="cc" />}</>}>
+    return <>
         {error ? <p role="alert">{error}</p> : !sheet ? <p role="status">Loading papers…</p>
             : !sheet.paper ? <p>No papers are available.</p> : <div className="space-y-3 text-sm">
                 <label className="block">Subject or paper
@@ -83,5 +162,6 @@ function Picker({ id, close }: { id: number; close: () => void }) {
                 </label>
                 <p>{!sheet.rows.length ? "No eligible students." : "Print this read-only copy. Open the same paper and section in Marks to check the copy number before approval."}</p>
             </div>}
-    </Modal>;
+        {sheet?.paper && <DownloadTabulation id={id} roster={sheet} group={group} sort={sort} />}
+    </>;
 }
