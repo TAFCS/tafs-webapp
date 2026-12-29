@@ -33,6 +33,7 @@ import {
 } from "@/lib/student-benefits";
 import { useUserScope } from "@/hooks/use-tile-access";
 import { StudentFeesPrintButton } from "@/components/student-fees/StudentFeesPrintButton";
+import { StudentFeeSummary } from "@/components/student-fees/StudentFeeSummary";
 import { SiblingDiscountNotice } from "@/components/student-fees/SiblingDiscountNotice";
 import { getSiblingDiscountForStudent, type SiblingDiscount } from "@/lib/sibling-discount.service";
 import type { StudentFeesLine } from "@/components/student-fees/StudentFeesPDF";
@@ -135,6 +136,18 @@ const getPreviousYear = (year: string) => {
     if (parts.length !== 2) return "";
     return `${parseInt(parts[0]) - 1}-${parseInt(parts[1]) - 1}`;
 };
+
+/**
+ * TAFSD-871: the grid's content as one string, order aside, so the page can
+ * tell when it no longer matches what was loaded (an unsaved edit).
+ */
+function rowsSignature(rows: SpreadsheetRow[]): string {
+    return JSON.stringify(
+        rows
+            .map((r) => [r.__id, r.dbId ?? null, r.feeId, r.month, r.amount, r.scholarshipPercentage ?? "", r.fee_date ?? "", r.status ?? ""])
+            .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    );
+}
 
 // Status words on the A4 print (TAFSD-755).
 const PRINT_STATUS: Record<string, string> = {
@@ -385,6 +398,10 @@ function StudentwiseFeeEditor() {
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
+    // TAFSD-871: bumped after each schedule load, so the fee summary re-reads the saved account.
+    const [summaryVersion, setSummaryVersion] = useState(0);
+    // TAFSD-871: the grid as last loaded, so Print A4 never mixes unsaved edits with saved balances.
+    const [loadedRowsKey, setLoadedRowsKey] = useState(() => rowsSignature([]));
     const [saveStatus, setSaveStatus] = useState<{ type: "success" | "error"; message: string } | null>(null);
     const [isTemplate, setIsTemplate] = useState(false);
     const [isTemplatePending, setIsTemplatePending] = useState(false);
@@ -597,7 +614,7 @@ function StudentwiseFeeEditor() {
     }, [searchQuery]);
 
     const fetchFeeSchedule = useCallback(async (classId: number, campusId: number | "", ccNumber: string, academicYear: string, signal?: AbortSignal, forceApplyTemplate?: boolean) => {
-        setIsLoading(true); setLoadError(null); setRows([]); setActiveCell(null); setIsTemplate(false);
+        setIsLoading(true); setLoadError(null); setRows([]); setLoadedRowsKey(rowsSignature([])); setActiveCell(null); setIsTemplate(false);
         setIsTemplatePending(false); if (!forceApplyTemplate) setPendingTemplateRows([]);
         try {
             // Template + (when a student is selected) schedule in parallel —
@@ -658,7 +675,9 @@ function StudentwiseFeeEditor() {
                         fee_date: calculateInitialFeeDate(month, academicYear, fee.fee_id, fee.fee_types, termStartMonth),
                     }));
                 });
-                setRows(sortSpreadsheetRows(expanded, termStartMonth));
+                const templateRows = sortSpreadsheetRows(expanded, termStartMonth);
+                setRows(templateRows);
+                setLoadedRowsKey(rowsSignature(templateRows));
                 return;
             }
 
@@ -793,7 +812,9 @@ function StudentwiseFeeEditor() {
                 setIsTemplatePending(true);
                 setDiscountRows([]);
             } else {
-                setRows(sortSpreadsheetRows(finalRows, termStartMonth));
+                const loadedRows = sortSpreadsheetRows(finalRows, termStartMonth);
+                setRows(loadedRows);
+                setLoadedRowsKey(rowsSignature(loadedRows));
                 setIsTemplatePending(false);
             }
             setIsTemplate(is_template);
@@ -801,7 +822,10 @@ function StudentwiseFeeEditor() {
             if (axios.isCancel(err) || err.name === "AbortError" || err?.code === "ERR_CANCELED") return;
             setLoadError(err.response?.data?.message || "Failed to load fee schedule.");
         } finally {
-            if (!signal?.aborted) setIsLoading(false);
+            if (!signal?.aborted) {
+                setIsLoading(false);
+                setSummaryVersion((v) => v + 1);
+            }
         }
     }, [classes, sortSpreadsheetRows, calculateInitialFeeDate]);
 
@@ -1233,6 +1257,7 @@ function StudentwiseFeeEditor() {
         const cc = m ? parseInt(m[0]) : NaN;
         return cc > 0 ? cc : null;
     }, [studentId]);
+    const hasUnsavedRows = useMemo(() => rowsSignature(rows) !== loadedRowsKey, [rows, loadedRowsKey]);
     const printLines = useCallback((): StudentFeesLine[] => rows.map((row) => {
         const amount = parseFloat(row.amount || "0") || 0;
         // Same rule as the grid's Final figure: MTF only, final rounded to a whole number.
@@ -2192,6 +2217,11 @@ function StudentwiseFeeEditor() {
                 />
             )}
 
+            {/* TAFSD-871: fees for the year, paid this year and due now, as the parent app shows them */}
+            {printCc != null && (
+                <StudentFeeSummary cc={printCc} academicYear={selectedYear} version={summaryVersion} />
+            )}
+
             {/* Annual Fee & Tuition Projection Stats */}
             {studentId && !projections?.isLoading && projections && (
                 <div className=" duration-500">
@@ -2277,8 +2307,10 @@ function StudentwiseFeeEditor() {
                             cc={printCc}
                             academicYear={selectedYear}
                             lines={printLines}
-                            disabled={isTemplate}
-                            disabledReason="Nothing is saved for this student and year yet. Save the schedule first."
+                            disabled={isTemplate || hasUnsavedRows}
+                            disabledReason={isTemplate
+                                ? "Nothing is saved for this student and year yet. Save the schedule first."
+                                : "Save your changes first, so the print matches the saved fees and balances."}
                         />
                     )}
                 </div>
@@ -2764,7 +2796,7 @@ function StudentwiseFeeEditor() {
                             )}
                         </div>
 
-                        <div className="text-right">
+                        <div className="text-right" title="The rows above, unsaved edits included, after discounts but before scholarship and waivers. Total fees for the year at the top is the saved figure after all three.">
                             <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Total Annual Charges</p>
                             <div className="flex items-baseline gap-2 justify-end">
                                 <span className="text-zinc-300 font-mono text-sm">PKR</span>
@@ -2772,6 +2804,7 @@ function StudentwiseFeeEditor() {
                                     {Math.round(grandTotal).toLocaleString()}
                                 </span>
                             </div>
+                            <p className="mt-0.5 text-[11px] text-ink-3">Before scholarship and waivers</p>
                         </div>
                     </div>
                 </div>
