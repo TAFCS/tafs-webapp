@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  cleanReportQuery,
   decodeParams,
   defaultsOf,
   encodeParams,
@@ -22,7 +23,8 @@ export function useReportUrlState<S extends Schema>(schema: S) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const qs = searchParams.toString();
+  const raw = searchParams.toString();
+  const qs = useMemo(() => cleanReportQuery(schema, raw), [schema, raw]);
 
   // Several setters can run in one tick (e.g. clearing classes then sections);
   // each must build on the previous one, not on the not-yet-updated URL.
@@ -42,6 +44,10 @@ export function useReportUrlState<S extends Schema>(schema: S) {
     },
     [pathname, router],
   );
+
+  useEffect(() => {
+    if (raw !== qs) navigate(qs);
+  }, [raw, qs, navigate]);
 
   const set = useCallback(
     (patch: Partial<ValuesOf<S>>) => {

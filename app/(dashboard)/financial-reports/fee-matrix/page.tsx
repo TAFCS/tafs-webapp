@@ -10,7 +10,6 @@ import { FinancialHeader } from "../_components/report-tabs";
 import { STUDENT_FILTER_SCHEMA, studentFilterParams, todayPk, type Schema } from "@/lib/report-url-params";
 import { ReportFilterBar, MonthsShown } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
-import { DEFAULTER_CRITERIA_SCHEMA, NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
 import { TotalTile } from "../_components/total-tile";
@@ -141,8 +140,6 @@ const FEE_MATRIX_SCHEMA = {
   to: { kind: "text" },
   fee_status: { kind: "list", allowed: FEE_STATUSES.map((s) => s.id) },
   cc: { kind: "text" },
-  // TAFSD-813: the Defaulters filters: who is behind, and by how much.
-  ...DEFAULTER_CRITERIA_SCHEMA,
   // TAFSD-853: a month to compare the totals with, and the order of the rows on the page.
   compare: { kind: "text" },
   sort: { kind: "text" },
@@ -188,7 +185,6 @@ function FeeMatrixReport() {
     to_month: toMonth,
     cc: selectedCc ?? undefined,
     status: f.fee_status.length ? f.fee_status.join(",") : undefined,
-    ...defaulterCriteriaParams(f),
   }), [f, fromMonth, toMonth, selectedCc]);
 
   useEffect(() => {
@@ -274,7 +270,6 @@ function FeeMatrixReport() {
         filters={[
           choices("Fee status", f.fee_status, FEE_STATUSES.map(({ id, label }) => ({ id, label })), (fee_status) => set({ fee_status }), "All statuses"),
           studentPickFilter(selectedCc == null ? [] : [selectedCc], studentNames, () => setSelectedCc(null)),
-          ...defaulterCriteriaFilters({ idPrefix: "fee-matrix-defaulters", values: f, set, today: todayPk() }),
         ]}
         search={
           <StudentSearch
@@ -285,7 +280,7 @@ function FeeMatrixReport() {
             }}
           />
         }
-        onClear={() => set({ fee_status: [], cc: "", ...NO_DEFAULTER_CRITERIA })}
+        onClear={() => set({ fee_status: [], cc: "" })}
         show={
           <>
             <SortBy options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />

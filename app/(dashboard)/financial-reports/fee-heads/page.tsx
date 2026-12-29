@@ -11,7 +11,6 @@ import { FinancialHeader } from "../_components/report-tabs";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar, Segmented } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
-import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
@@ -223,7 +222,6 @@ function FeeHeadsReport() {
     to_date: toDate,
     status: f.fee_status.length ? f.fee_status.join(",") : undefined,
     student_id: f.student.length ? f.student.join(",") : undefined,
-    ...defaulterCriteriaParams(f),
   }), [f, fromDate, toDate]);
   const buildParams = useCallback(() => ({ ...filterParams, view }), [filterParams, view]);
 
@@ -339,7 +337,6 @@ function FeeHeadsReport() {
         filters={[
           choices("Fee status", f.fee_status, FEE_STATUSES.map(({ id, label }) => ({ id, label })), (fee_status) => set({ fee_status }), "All statuses"),
           studentPickFilter(f.student, studentNames, (student) => set({ student })),
-          ...defaulterCriteriaFilters({ idPrefix: "fee-heads-defaulters", values: f, set, today: todayPk() }),
         ]}
         search={
           <StudentSearch
@@ -351,7 +348,7 @@ function FeeHeadsReport() {
             }}
           />
         }
-        onClear={() => set({ fee_status: [], student: [], ...NO_DEFAULTER_CRITERIA })}
+        onClear={() => set({ fee_status: [], student: [] })}
         show={
           <>
             <Segmented label="View" value={view} options={VIEW_OPTIONS} onChange={(v) => set({ view: v })} />

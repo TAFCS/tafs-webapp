@@ -118,6 +118,18 @@ export function decodeParams<S extends Schema>(
   return out as ValuesOf<S>;
 }
 
+// Retired URL fields on the financial tabs. Defaulters still declares its own
+// versions. Leave unrelated query parameters and aliases intact on old links.
+export function cleanReportQuery(schema: Schema, query: string): string {
+  const params = new URLSearchParams(query);
+  for (const key of ["min", "max", "severity", "arrear_month", "last_billed",
+    "defaulter_min_months", "defaulter_max_months", "defaulter_severity",
+    "defaulter_arrear_month", "defaulter_last_billed_month"]) {
+    if (!(key in schema)) params.delete(key);
+  }
+  return params.toString();
+}
+
 /** Schema order, defaults and empties left out. */
 export function encodeParams<S extends Schema>(
   schema: S,
