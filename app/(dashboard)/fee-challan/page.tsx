@@ -1,5 +1,6 @@
 "use client";
 
+import { voucherDateError } from "@/lib/voucher-date-order";
 import { useState, useEffect, type ReactNode } from "react";
 import {
   AlertCircle,
@@ -603,6 +604,7 @@ export default function FeeChallanGenerator() {
     reprintFeeAmount,
     balanceDisposition: "ISSUE_AND_NOTIFY",
   };
+  const dateError = voucherDateError(panelSettings);
   const handlePanelChange = (n: VoucherSettings) => {
     if ((n.bankAccountId ?? null) !== (selectedBank?.id ?? null)) {
       const b = banks.find((x) => x.id === n.bankAccountId);
@@ -790,6 +792,7 @@ export default function FeeChallanGenerator() {
   };
 
   const handleSaveVoucher = async () => {
+    if (dateError) return toast.error(dateError);
     if (!access.can("create"))
       return toast.error("You do not have permission to issue a voucher.");
     if (!student || !selectedBank)
@@ -927,6 +930,7 @@ export default function FeeChallanGenerator() {
     fee_date: string;
     fees: StudentFee[];
   }, includeReprintFee = false, checked?: NoticeChange) => {
+    if (dateError) return toast.error(dateError);
     if (!access.can("create")) {
       toast.error("You do not have permission to issue a voucher.");
       return;
@@ -1058,6 +1062,7 @@ export default function FeeChallanGenerator() {
   };
 
   const handleGenerateAllGroups = async () => {
+    if (dateError) return toast.error(dateError);
     const pending = feeGroupsByDate.filter((g) => !generatedGroupDates.has(g.fee_date));
     const notice = access.can("create") && selectedBank && student?.class_id ? await checkVoucherNotice(pending) : {};
     if (!notice) return;
@@ -1292,8 +1297,9 @@ export default function FeeChallanGenerator() {
                   <Button
                     variant="cta"
                     onClick={() => {
-                      if (selectedBank) setCurrentStep(3);
-                      else toast.error("Select bank");
+                      if (!selectedBank) return toast.error("Select bank");
+                      if (dateError) return toast.error(dateError);
+                      setCurrentStep(3);
                     }}
                   >
                     Preview & generate <ArrowRight className="h-4 w-4" aria-hidden />
