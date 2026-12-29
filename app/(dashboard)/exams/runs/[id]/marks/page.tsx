@@ -9,7 +9,7 @@ import { isAxiosError } from "axios";
 import toast from "react-hot-toast";
 import { Button, buttonCls, Modal, PageHeader, Panel, rowCls, Select, td, th } from "@/components/ui";
 import { examRunsService, examErrMsg } from "@/lib/exam-runs.service";
-import { copyKey, DownloadTabulation } from "@/components/exams/CheckerTabulation";
+import { copyKey, CheckerTabulation } from "@/components/exams/CheckerTabulation";
 import { MarkInput } from "@/components/exams/MarkInput";
 import { AdminMarks, DecideMark } from "@/components/exams/MarkReview";
 import { juniorSemester } from "@/lib/junior-report";
@@ -322,7 +322,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                     </div>
                     {!admin && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
                         <p className="min-w-0 flex-1 basis-60">{allFinal ? maker ? "All marks are locked." : "All marks are final. Use Override to record a correction." : next}</p>
-                        {role === "checker" && !backfill && <DownloadTabulation id={id} roster={roster} group={group} sort={sort}
+                        {role === "checker" && !backfill && <CheckerTabulation id={id} initialGroup={group} initialPaper={paper ?? undefined} sort={sort}
                             disabled={working || dirty || stale || offline || !students.length} />}
                         {!paired && <>
                             <Button size="sm" disabled={working || dirty} onClick={() => { setEdits({}); setBackfill(!backfill); }}>
