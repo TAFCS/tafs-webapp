@@ -14,6 +14,7 @@
  *   - links the new job to the original (source_job_id).
  */
 
+import { voucherDateError } from "@/lib/voucher-date-order";
 import { useEffect, useMemo, useState } from "react";
 import { Calendar, Loader2, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -119,6 +120,8 @@ export default function HeldBackJobDialog({ sourceJobId, banks, onClose, onStart
         if (selected.length === 0) return toast.error("Select at least one student.");
         if (!settings.bankAccountId) return toast.error("Choose a collection bank.");
         if (!feeDateFrom || !feeDateTo) return toast.error("The fee date range is required.");
+        const dateError = voucherDateError(settings);
+        if (dateError) return toast.error(dateError);
         if (!settings.issueDate || !settings.dueDate) return toast.error("Issue and due dates are required.");
         const notice = settings.sendNotification && !settings.holdForRelease
             ? await checkNotice({

@@ -16,6 +16,7 @@
  * /fee-challan.
  */
 
+import { voucherDateError } from "@/lib/voucher-date-order";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw, X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -127,6 +128,8 @@ export default function RegenerateVoucherModal({
     const handleConfirm = async () => {
         if (!settings.bankAccountId) return toast.error("Select the collection bank.");
         if (!settings.dueDate) return toast.error("Enter the due date.");
+        const dateError = voucherDateError(settings);
+        if (dateError) return toast.error(dateError);
         if (issueTooEarly) return toast.error(`The issue date can't be before ${oldIssue}.`);
         const notice = settings.sendNotification && !settings.holdForRelease
             ? await checkNotice({

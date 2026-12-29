@@ -1,5 +1,6 @@
 "use client";
 
+import { voucherDateError } from "@/lib/voucher-date-order";
 import { Fragment, useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState, AppDispatch } from "@/store/store";
@@ -345,7 +346,9 @@ export default function BulkVoucherPage() {
 
 
     const { checkNotice, noticeDialog } = useNoticeCheck();
+    const dateError = voucherDateError(filters);
     const handleNext = async () => {
+        if ((currentStep === 1 || currentStep === 2) && dateError) return toast.error(dateError);
         if (currentStep === 1) {
             if (filters.jobType === 'BATCH') {
                 if (!ccListInput.trim()) return toast.error("Please enter at least one C.C. #");
@@ -1036,6 +1039,7 @@ export default function BulkVoucherPage() {
                                 value={filters.validityDate}
                                 onChange={(e) => handleFilterChange({ validityDate: e.target.value })}
                             />
+                            {dateError && <p role="alert" className="mt-2 text-[12px] font-medium text-bad">{dateError}</p>}
                         </div>
                     </div>
 

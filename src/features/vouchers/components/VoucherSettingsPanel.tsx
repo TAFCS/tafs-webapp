@@ -32,6 +32,7 @@
  * ============================================================================
  */
 
+import { voucherDateError } from "@/lib/voucher-date-order";
 import { Bell, Building2, Calendar, FileText, Info, Lock, AlertCircle, Printer } from "lucide-react";
 import type { BankAccount } from "@/lib/bank-accounts.service";
 import { todayPk } from "@/lib/report-url-params";
@@ -169,6 +170,7 @@ export default function VoucherSettingsPanel({
 
     const doNotIssue =
         showBalanceDisposition && value.balanceDisposition === "DO_NOT_ISSUE";
+    const dateError = !doNotIssue && voucherDateError(value);
 
     // When the disposition control is shown it subsumes the standalone
     // notify / hold toggles — hide those to avoid a contradictory UI.
@@ -362,6 +364,7 @@ export default function VoucherSettingsPanel({
                             No balance voucher is issued, so these dates are unused.
                         </p>
                     )}
+                    {dateError && <p role="alert" className="text-[12px] font-medium text-bad">{dateError}</p>}
                     {!doNotIssue && datesNote}
                 </div>
 

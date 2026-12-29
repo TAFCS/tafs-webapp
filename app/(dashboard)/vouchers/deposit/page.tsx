@@ -1,5 +1,6 @@
 "use client";
 
+import { voucherDateError } from "@/lib/voucher-date-order";
 import { useState, useEffect, useRef, Fragment, Suspense } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -1138,6 +1139,8 @@ function PartiallyPaidModal({
 
     const { checkNotice, noticeDialog } = useNoticeCheck();
     const handleConfirm = async () => {
+        const dateError = issuesBalance && voucherDateError(settings);
+        if (dateError) return toast.error(dateError);
         if (issuesBalance && !settings.dueDate) {
             toast.error("Please enter the due date for the new balance voucher.");
             return;
