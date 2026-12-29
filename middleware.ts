@@ -22,6 +22,11 @@ export function middleware(request: NextRequest) {
         return NextResponse.next();
     }
 
+    // Only the public school design previews bypass the dashboard login.
+    if (/^\/landing(?:\/\d+)?$/.test(request.nextUrl.pathname)) {
+        return NextResponse.next();
+    }
+
     // Public portfolio: rebuilt demos on made-up data, no API calls.
     if (request.nextUrl.pathname === '/portfolio' || request.nextUrl.pathname.startsWith('/portfolio/')) {
         return NextResponse.next();
