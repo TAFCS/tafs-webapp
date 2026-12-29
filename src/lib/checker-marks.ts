@@ -214,3 +214,29 @@ export async function importMarks(file: ArrayBuffer, id: number, paper: Paper, r
     if (!Object.keys(updates).length) throw new Error("The sheet has no marks to import.");
     return updates;
 }
+
+export type TabulationOption = {
+    key: string;
+    label: string;
+    version: string;
+    partial: boolean;
+    copies: { id: number; campusId?: number; version: string }[];
+};
+
+export type TabulationOptions = {
+    name: string;
+    className: string;
+    whole: TabulationOption;
+    sections: TabulationOption[];
+};
+
+export const copyKey = (id: number, paper: Pick<Paper, "id" | "campusId">, group: string) =>
+    ["tabulation", id, [paper.id, paper.campusId ?? ""].join("/"), group].join(":");
+
+// A whole-class printout covers the individual section pages too. A section
+// printout never attests to the rest of the class or a different campus.
+export function printedCopies(id: number, options: TabulationOptions, selected: TabulationOption) {
+    const groups = selected.key ? [selected] : [options.whole, ...options.sections];
+    return groups.flatMap(group => group.copies.map(copy =>
+        [copyKey(id, copy, group.key), copy.version] as const));
+}
