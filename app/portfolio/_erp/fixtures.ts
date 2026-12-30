@@ -134,8 +134,8 @@ export function searchStudents(q: string): StudentMatch[] {
     const out: StudentMatch[] = [];
     for (const s of STUDENTS) {
         if (s.name.toLowerCase().includes(t)) out.push({ student: s, matchedOn: null });
-        else if (String(s.cc).startsWith(t)) out.push({ student: s, matchedOn: "CC" });
-        else if (s.gr.startsWith(t)) out.push({ student: s, matchedOn: "GR" });
+        else if (String(s.cc).startsWith(t)) out.push({ student: s, matchedOn: "C.C. #" });
+        else if (s.gr.startsWith(t)) out.push({ student: s, matchedOn: "G.R. #" });
         else if (digits.length >= 4 && s.phone.replace(/\D/g, "").includes(digits)) out.push({ student: s, matchedOn: "Phone" });
         else if (s.guardian.toLowerCase().includes(t)) out.push({ student: s, matchedOn: `Guardian: ${s.guardian}` });
     }
