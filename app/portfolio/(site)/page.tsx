@@ -89,7 +89,7 @@ export default function PortfolioOverview() {
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
                         <Eyebrow>Selected work</Eyebrow>
-                        <h2 className="mt-3 text-[32px] font-semibold leading-10 tracking-tight text-brand-ink">Five pages, each one you can use</h2>
+                        <h2 className="mt-3 text-[32px] font-semibold leading-10 tracking-tight text-brand-ink">Six pages, each one you can use</h2>
                     </div>
                     <p className="max-w-[420px] text-[15px] leading-6 text-ink-2">
                         Each case study opens with the real page running inside the mini ERP, then explains the problem, how it works and the details that make it hold up.

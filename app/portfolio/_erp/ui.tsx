@@ -904,7 +904,7 @@ export function DateField({ id, label, value, onChange }: { id: string; label: s
 
 // ─── Student search (GET /v1/students/search-simple in the real app) ─────────
 
-export const STUDENT_SEARCH_PLACEHOLDER = "Search name, CC, GR, phone or guardian…";
+export const STUDENT_SEARCH_PLACEHOLDER = "Search name, C.C. #, G.R. #, phone or guardian…";
 
 export function StudentSearch({
     onPick,
@@ -985,7 +985,7 @@ export function StudentSearch({
             {open && q.trim() !== "" && !typing && (
                 <div className="absolute left-0 right-0 top-full z-40 mt-1.5 rounded-xl bg-canvas p-1.5 shadow-float">
                     {results.length === 0 ? (
-                        <p className="px-2 py-2 text-[13px] text-ink-3">No student matches “{q.trim()}”. Try a CC, GR or guardian name.</p>
+                        <p className="px-2 py-2 text-[13px] text-ink-3">No student matches “{q.trim()}”. Try a C.C. #, G.R. # or guardian name.</p>
                     ) : (
                         <ul role="listbox" id={listId}>
                             {results.map((r, i) => (
@@ -1001,11 +1001,11 @@ export function StudentSearch({
                                         <span className="min-w-0">
                                             <span className={cx("block truncate text-[13px] font-medium", i === cursor ? "text-white" : "text-ink")}>{r.student.name}</span>
                                             <span className={cx("block truncate text-[12px]", i === cursor ? "text-on-brand" : "text-ink-3")}>
-                                                GR {r.student.gr} · {classById(r.student.class_id)?.description} {r.student.section} · {campusById(r.student.campus_id)?.code}
+                                                G.R. # {r.student.gr} · {classById(r.student.class_id)?.description} {r.student.section} · {campusById(r.student.campus_id)?.code}
                                                 {r.matchedOn && <span className={i === cursor ? "text-white" : "text-brand"}> · matched {r.matchedOn}</span>}
                                             </span>
                                         </span>
-                                        <span className={cx("shrink-0 text-[12px] tabular-nums", i === cursor ? "text-on-brand" : "text-ink-3")}>CC {r.student.cc}</span>
+                                        <span className={cx("shrink-0 text-[12px] tabular-nums", i === cursor ? "text-on-brand" : "text-ink-3")}>C.C. # {r.student.cc}</span>
                                     </button>
                                 </li>
                             ))}

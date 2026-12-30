@@ -1,47 +1,57 @@
 "use client";
 
-// Mirror of app/(dashboard)/fee-challan/page.tsx and the shared
-// VoucherSettingsPanel: pick a student, set the voucher once (which fees, bank
-// and dates, rules as switches), then review one card per fee date and issue.
-// The student and what the run will bill stay in view on the right.
-import { useMemo, useState, type ReactNode } from "react";
+// Mirror of app/(dashboard)/fee-challan/page.tsx (Single Voucher Issuance) and
+// the shared VoucherSettingsPanel: pick a student, set the voucher once, then
+// review one row per fee date and generate. Everything runs on fixtures.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+    AlertCircle,
     ArrowRight,
     Bell,
-    Building2,
-    Calendar,
+    BellRing,
     Check,
     ChevronLeft,
+    Download,
     FileSearch,
     FileText,
     Layers,
     Lock,
+    Pencil,
     Printer,
     RefreshCw,
-    Settings as SettingsIcon,
-    UserSearch,
-    type LucideIcon,
 } from "lucide-react";
-import { Button, Switch, Tag, cx, inputBox } from "../../_components/ui";
+import {
+    AmountInput,
+    Avatar,
+    Button,
+    Checkbox,
+    EmptyState,
+    Field,
+    FieldLabel,
+    Panel,
+    Segmented,
+    Select,
+    Status,
+    StatusPill,
+    cx,
+    inputBox,
+    inputCls,
+} from "@/components/ui/primitives";
 import {
     BANKS,
     CURRENT_YEAR,
     STUDENTS,
     TODAY,
     VOUCHERS,
-    balanceOf,
     campusById,
-    classById,
     feeRowsFor,
     feeTypeById,
-    fmtDate,
     fmtMoney,
-    monthOfDate,
     type FeeRow,
     type Student,
 } from "../fixtures";
 import { VoucherDoc } from "../voucher-doc";
-import { Checkbox, FieldLabel, Modal, PageHeader, Panel, Segmented, Select, StatCard, StudentSearch, useToast } from "../ui";
+import { Modal, PageHeader, StudentSearch, useToast } from "../ui";
 
 type Settings = {
     bankId: number | null;
@@ -49,92 +59,192 @@ type Settings = {
     dueDate: string;
     validityDate: string;
     applyLateFee: boolean;
-    lateFee: string;
+    lateFee: number;
     waiveSurcharge: boolean;
     sendNotification: boolean;
     holdForRelease: boolean;
     markRevised: boolean;
 };
+type Group = { date: string; fees: FeeRow[] };
+type Line = { label: string; amount: number; waived?: boolean };
 
 const SURCHARGE = 1000;
+const NOT_IN_DEMO = "Not part of this demo";
 let nextVoucher = 20601;
 
-const STEPS = [
-    { n: 1, label: "Student" },
-    { n: 2, label: "Voucher settings" },
-    { n: 3, label: "Review and issue" },
-] as const;
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-01" as "1 Dec 2026", read as written so no time zone can move it. */
+const fmtDay = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return y && m && d ? `${d} ${MON[m - 1]} ${y}` : "Not set";
+};
+const monthTag = (iso: string) => `${MON[Number(iso.slice(5, 7)) - 1].toUpperCase()} ${iso.slice(2, 4)}`;
+const pkr = (n: number) => `PKR ${fmtMoney(n)}`;
 
-/** The three steps as a strip: done steps go green, the current one is ink with an orange number. */
-function Stepper({ step, reachable, onGo }: { step: 1 | 2 | 3; reachable: (n: 1 | 2 | 3) => boolean; onGo: (n: 1 | 2 | 3) => void }) {
-    return (
-        <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
-            {STEPS.map((x, i) => {
-                const active = x.n === step;
-                const done = x.n < step;
-                return (
-                    <li key={x.n} className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            disabled={active || !reachable(x.n)}
-                            onClick={() => onGo(x.n)}
-                            aria-current={active ? "step" : undefined}
-                            className={cx(
-                                "flex h-10 items-center gap-2.5 rounded-full pl-1.5 pr-4 text-[13px] font-semibold transition-colors duration-100 disabled:cursor-default",
-                                active ? "bg-brand-ink text-white" : done ? "bg-ok-tint text-ink hover:bg-fill" : "bg-fill text-ink-3",
-                            )}
-                        >
-                            <span className={cx("flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold tabular-nums", active ? "bg-highlight-ink text-white" : done ? "bg-ok text-white" : "bg-canvas text-ink-3")}>
-                                {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden /> : x.n}
-                            </span>
-                            {x.label}
-                        </button>
-                        {i < STEPS.length - 1 && <span className="hidden h-px w-8 bg-line-strong sm:block" aria-hidden />}
-                    </li>
-                );
-            })}
-        </ol>
-    );
+/** PAY IMMEDIATELY dates: issue date + 4 days, moved to Monday if that is a Sunday. */
+function payImmediateDate(issue: string) {
+    const [y, m, d] = issue.split("-").map(Number);
+    if (!y || !m || !d) return "";
+    const at = new Date(Date.UTC(y, m - 1, d + 4));
+    if (at.getUTCDay() === 0) at.setUTCDate(at.getUTCDate() + 1);
+    return at.toISOString().slice(0, 10);
 }
 
-/** A card with a small icon tile and a title, for one block of settings. */
-function Block({ icon: Icon, title, aside, children }: { icon: LucideIcon; title: string; aside?: ReactNode; children: ReactNode }) {
-    return (
-        <Panel className="p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand-tint text-brand">
-                        <Icon className="h-4 w-4" aria-hidden />
-                    </span>
-                    {title}
-                </h2>
-                {aside}
-            </div>
-            {children}
-        </Panel>
-    );
+/** Has this student left their last two vouchers unpaid? */
+function owesLastTwo(cc: number, before: string) {
+    const last = VOUCHERS.filter((v) => v.cc === cc && v.fee_date < before && v.status !== "VOID")
+        .sort((a, b) => b.fee_date.localeCompare(a.fee_date))
+        .slice(0, 2);
+    return last.length === 2 && last.every((v) => ["UNPAID", "OVERDUE", "EXPIRED"].includes(v.status));
 }
 
-/** One rule: what it is, a few words on what it does, and its control on the right. */
-function SettingRow({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+const linesOf = (rows: FeeRow[]): Line[] =>
+    rows.map((r) => ({
+        label: feeTypeById(r.feeId).description,
+        amount: r.scholarship ? Math.round(r.amount * (1 - r.scholarship / 100)) : r.amount,
+        waived: r.status === "WAIVED",
+    }));
+const sum = (lines: Line[]) => lines.reduce((a, l) => a + (l.waived ? 0 : l.amount), 0);
+
+/** Everything still owed on earlier vouchers, one line per head, then its surcharge. */
+function arrearsFor(cc: number, date: string, waive: boolean): Line[] {
+    return VOUCHERS.filter((v) => v.cc === cc && v.fee_date < date && ["UNPAID", "PARTIALLY_PAID", "OVERDUE", "EXPIRED"].includes(v.status))
+        .sort((a, b) => a.fee_date.localeCompare(b.fee_date))
+        .flatMap((v) => [
+            ...v.heads
+                .filter((h) => h.net > h.deposited)
+                .map((h) => ({ label: `${h.deposited > 0 ? "BALANCE — " : ""}${h.fee} (${monthTag(h.feeDate)})`, amount: h.net - h.deposited })),
+            ...(waive || v.status === "UNPAID" ? [] : [{ label: `Late payment surcharge (${monthTag(v.fee_date)})`, amount: SURCHARGE }]),
+        ]);
+}
+
+/** A step's number, name and one line, with its own buttons on the right. */
+function StepHead({ n, title, note, done, children }: { n: number; title: string; note: string; done?: boolean; children?: ReactNode }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-3.5 first:pt-0 last:border-0 last:pb-0">
-            <div className="min-w-0">
-                <p className="text-[14px] font-medium text-ink">{title}</p>
-                <p className="text-[12px] text-ink-3">{hint}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+            <div className="flex min-w-0 items-center gap-3">
+                <span
+                    aria-hidden
+                    className={cx(
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold tabular-nums",
+                        done ? "bg-ok-tint text-ok" : "bg-brand-ink text-white",
+                    )}
+                >
+                    {done ? <Check className="h-4 w-4" strokeWidth={2.5} /> : n}
+                </span>
+                <div className="min-w-0">
+                    <h2 className="flex flex-wrap items-center gap-x-3 text-[15px] font-semibold leading-6 text-ink">
+                        <span>
+                            <span className="sr-only">Step {n}: </span>
+                            {title}
+                        </span>
+                        {done && <span className="text-[12px] font-medium text-ok">Completed</span>}
+                    </h2>
+                    <p className="text-[12px] text-ink-3">{note}</p>
+                </div>
             </div>
-            <div className="flex items-center gap-3">{children}</div>
+            {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
         </div>
     );
 }
 
-const initialsOf = (name: string) =>
-    name
-        .split(" ")
-        .map((w) => w[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase();
+/** One setting of a finished step, to read back. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="min-w-0">
+            <dt className="text-[12px] text-ink-3">{label}</dt>
+            <dd className="break-words text-[13px] tabular-nums text-ink">{children}</dd>
+        </div>
+    );
+}
+
+/** One voucher setting: its title over a two-way choice, with a note under it. */
+function Setting({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+    return (
+        <div className="min-w-0 space-y-2">
+            <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
+            {children}
+            {hint && <p className="text-[12px] text-ink-3">{hint}</p>}
+        </div>
+    );
+}
+
+function Choice({ label, on, onPick, words, disabled }: { label: string; on: boolean; onPick: (on: boolean) => void; words: [string, string]; disabled?: boolean }) {
+    return (
+        <Segmented
+            label={label}
+            value={on ? "on" : "off"}
+            disabled={disabled}
+            onChange={(v) => onPick(v === "on")}
+            options={[
+                { value: "off", label: words[0] },
+                { value: "on", label: words[1] },
+            ]}
+        />
+    );
+}
+
+function PreviewLine({ label, amount, tone }: { label: ReactNode; amount: ReactNode; tone?: "ok" }) {
+    return (
+        <div className="flex items-baseline justify-between gap-4 py-1.5 text-[13px]">
+            <span className={cx("min-w-0", tone === "ok" ? "text-ok" : "text-ink-2")}>{label}</span>
+            <span className={cx("shrink-0 font-medium tabular-nums", tone === "ok" ? "text-ok" : "text-ink")}>{amount}</span>
+        </div>
+    );
+}
+
+/** What already covers a fee date: nothing, a voucher, a part payment, a write-off. */
+function GenBadge({ fees }: { fees: FeeRow[] }) {
+    if (fees.every((f) => f.status === "WAIVED")) return <Status tone="ok">Waived</Status>;
+    if (!fees.some((f) => f.voucherId)) return null;
+    return (
+        <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+            {fees.some((f) => f.status === "PAID") ? (
+                <Status tone="ok">Already paid</Status>
+            ) : fees.some((f) => f.status === "PARTIALLY_PAID") ? (
+                <Status tone="warn">Partially paid</Status>
+            ) : (
+                <Status tone="info">Already generated</Status>
+            )}
+            {fees.some((f) => f.heldUnreleased) && (
+                <Status tone="warn" title="Held: not yet released to parents (invisible and silent until an admin releases it)">
+                    Unreleased
+                </Status>
+            )}
+        </span>
+    );
+}
+
+/** The message a family is about to get, checked against a real student before it goes. */
+function NoticeCheck({ student, groups, total, dueDate, onBack, onSend }: { student: Student; groups: Group[]; total: number; dueDate: string; onBack: () => void; onSend: () => void }) {
+    const [title, setTitle] = useState("New fee voucher");
+    const [body, setBody] = useState(`${student.name}'s fee voucher of ${pkr(total)} is ready. Please pay by ${fmtDay(dueDate)}.`);
+    return (
+        <Modal
+            title="Check the message to families"
+            subtitle={groups.length === 1 ? `Fee date ${fmtDay(groups[0].date)}` : `${groups.length} vouchers, one message each`}
+            icon={BellRing}
+            onClose={onBack}
+            footer={
+                <>
+                    <Button onClick={onBack}>Back</Button>
+                    <Button variant="primary" onClick={onSend} disabled={!title.trim() || !body.trim()} title={!title.trim() || !body.trim() ? "Write a title and a message first" : undefined}>
+                        Issue and send
+                    </Button>
+                </>
+            }
+        >
+            <div className="space-y-4">
+                <Field label="Title" htmlFor="fc-notice-title">
+                    <input id="fc-notice-title" value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+                </Field>
+                <Field label="Message" htmlFor="fc-notice-body">
+                    <textarea id="fc-notice-body" rows={3} value={body} onChange={(e) => setBody(e.target.value)} className={cx(inputBox, "w-full px-3 py-2")} />
+                </Field>
+            </div>
+        </Modal>
+    );
+}
 
 export function FeeChallanPage() {
     const toast = useToast();
@@ -143,457 +253,524 @@ export function FeeChallanPage() {
     const [dateFrom, setDateFrom] = useState("2027-01-01");
     const [dateTo, setDateTo] = useState("2027-03-31");
     const [range, setRange] = useState({ from: "2027-01-01", to: "2027-03-31" });
-    const [s, setS] = useState<Settings>({
-        bankId: null,
+    const [picked, setPicked] = useState<Settings>({
+        bankId: BANKS[0].id,
         issueDate: TODAY,
         dueDate: "2027-01-20",
         validityDate: "2027-01-31",
         applyLateFee: true,
-        lateFee: "1000",
+        lateFee: SURCHARGE,
         waiveSurcharge: false,
         sendNotification: true,
         holdForRelease: false,
         markRevised: false,
     });
-    const set = (p: Partial<Settings>) => setS((x) => ({ ...x, ...p }));
+    const set = (p: Partial<Settings>) => setPicked((x) => ({ ...x, ...p }));
+    const [ownDates, setOwnDates] = useState(false);
     const [generated, setGenerated] = useState<Record<string, number>>({});
-    const [reprint, setReprint] = useState<Record<string, { apply: boolean; amount: string }>>({});
-    const [preview, setPreview] = useState<{ date: string; rows: FeeRow[] } | null>(null);
-    const [pdf, setPdf] = useState<{ date: string; id: number; rows: FeeRow[] } | null>(null);
+    const [reprint, setReprint] = useState<Record<string, { apply: boolean; amount: number }>>({});
+    const [busy, setBusy] = useState<string[]>([]);
+    const [asking, setAsking] = useState<Group[] | null>(null);
+    const [preview, setPreview] = useState<Group | null>(null);
+    const [pdf, setPdf] = useState<{ group: Group; id: number } | null>(null);
 
-    const groups = useMemo(() => {
+    const groups = useMemo<Group[]>(() => {
         if (!student) return [];
-        const rows = feeRowsFor(student, CURRENT_YEAR).filter((r) => r.feeDate >= range.from && r.feeDate <= range.to && r.status !== "PAID" && r.status !== "WAIVED");
         const by = new Map<string, FeeRow[]>();
-        rows.forEach((r) => by.set(r.feeDate, [...(by.get(r.feeDate) ?? []), r]));
+        feeRowsFor(student, CURRENT_YEAR)
+            .filter((r) => (!range.from || r.feeDate >= range.from) && (!range.to || r.feeDate <= range.to))
+            .forEach((r) => by.set(r.feeDate, [...(by.get(r.feeDate) ?? []), r]));
         return [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, fees]) => ({ date, fees }));
     }, [student, range]);
 
-    const arrearsBefore = (date: string) =>
-        student
-            ? VOUCHERS.filter((v) => v.cc === student.cc && v.fee_date < date && ["UNPAID", "PARTIALLY_PAID", "OVERDUE", "EXPIRED"].includes(v.status)).map((v) => ({
-                  voucher: v,
-                  outstanding: balanceOf(v) + (s.waiveSurcharge || v.status === "UNPAID" ? 0 : SURCHARGE),
-              }))
-            : [];
+    // Two unpaid vouchers in a row make the next one PAY IMMEDIATELY, which sets
+    // both dates until the issuer asks to use their own.
+    const payNow = student != null && groups.length > 0 && owesLastTwo(student.cc, groups[0].date);
+    const payNowDate = payImmediateDate(picked.issueDate);
+    const lockDates = payNow && !ownDates;
+    const s: Settings = lockDates ? { ...picked, dueDate: payNowDate, validityDate: payNowDate } : picked;
+    const bank = BANKS.find((b) => b.id === s.bankId) ?? null;
 
-    const genState = (g: { date: string; fees: FeeRow[] }) => {
-        const existing = g.fees.find((f) => f.voucherId)?.voucherId ?? null;
-        const id = generated[g.date] ?? existing;
-        const partial = g.fees.some((f) => f.status === "PARTIALLY_PAID");
-        return { id, generated: id != null, partial };
+    // A short wait stands in for the server drawing the PDF.
+    useEffect(() => {
+        if (busy.length === 0 || !student) return;
+        const t = setTimeout(() => {
+            const made = Object.fromEntries(busy.map((date) => [date, nextVoucher++]));
+            setGenerated((x) => ({ ...x, ...made }));
+            setBusy([]);
+            if (busy.length === 1) {
+                const group = groups.find((g) => g.date === busy[0]);
+                if (group) setPdf({ group, id: made[group.date] });
+                toast(`Generated for ${fmtDay(busy[0])}`);
+            } else toast(`${busy.length} vouchers generated.`);
+        }, 700);
+        return () => clearTimeout(t);
+    }, [busy, groups, student, toast]);
+
+    const goTo = (n: 1 | 2 | 3) => {
+        setStep(n);
+        if (n < 3) setGenerated({});
     };
-
-    const generate = (date: string) => {
-        if (!student) return;
-        const id = nextVoucher++;
-        setGenerated((x) => ({ ...x, [date]: id }));
-        const extra = reprint[date]?.apply ? ` with a Rs ${fmtMoney(parseFloat(reprint[date].amount || "0"))} reprint fee` : "";
-        toast(
-            s.holdForRelease
-                ? `VCH-${id} generated and held. Parents see it once it is released from Pending Release.`
-                : `VCH-${id} generated for ${fmtDate(date)}${extra}.${s.sendNotification ? " Parents notified in the app." : ""}`,
-        );
-    };
-
-    const linesOf = (rows: FeeRow[]) =>
-        rows.map((r) => ({
-            label: `${feeTypeById(r.feeId).description} · ${r.month}`,
-            amount: r.scholarship ? Math.round(r.amount * (1 - r.scholarship / 100)) : r.amount,
-        }));
-
     const pick = (x: Student) => {
         setStudent(x);
-        setGenerated({});
-        setStep(2);
+        setOwnDates(false);
+        setReprint({});
+        goTo(2);
     };
-    const toBill = groups.reduce((a, g) => a + linesOf(g.fees).reduce((b, l) => b + l.amount, 0), 0);
-    const arrears = arrearsBefore(groups[0]?.date ?? range.from).reduce((a, x) => a + x.outstanding, 0);
-    const bank = BANKS.find((b) => b.id === s.bankId) ?? null;
-    const issuedCount = groups.filter((g) => genState(g).generated).length;
-    const toReview = () => {
-        if (!s.bankId) {
-            toast("Pick a collection bank first.", "bad");
-            return;
-        }
-        setStep(3);
+    /** Families hear about it unless it is held or quiet, so the message is checked first. */
+    const generate = (list: Group[]) => {
+        if (list.length === 0) return;
+        if (s.sendNotification && !s.holdForRelease) setAsking(list);
+        else setBusy(list.map((g) => g.date));
     };
+    const totalOf = (g: Group) => (student ? sum(arrearsFor(student.cc, g.date, s.waiveSurcharge)) : 0) + sum(linesOf(g.fees));
+
+    const pending = groups.filter((g) => !generated[g.date]);
+    const payNowNote = payNow && (
+        <div className="space-y-2 rounded-xl bg-bad-tint px-3 py-2.5 text-[12px] leading-snug text-ink">
+            <p>
+                <span className="font-semibold text-bad">PAY IMMEDIATELY.</span> This student hasn&apos;t paid their last two vouchers.{" "}
+                {ownDates
+                    ? `Using your own due and valid-till dates (default would be ${fmtDay(payNowDate)}).`
+                    : `By default this voucher is due and expires on ${fmtDay(payNowDate)}: issue date + 4 days, moved to Monday if that's a Sunday.`}
+            </p>
+            <label className="flex w-fit cursor-pointer select-none items-center gap-2">
+                <Checkbox checked={ownDates} disabled={step !== 2} onChange={setOwnDates} />
+                Use my own due and valid-till dates
+            </label>
+        </div>
+    );
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 pb-8">
             <PageHeader
-                title="Single Voucher Issuance"
-                subtitle="Pick a student, set the voucher once, and issue one voucher per fee date."
+                title="Fee Challan Generator"
+                subtitle="Issue and manage student fee vouchers with custom validity."
                 actions={
                     <>
-                        <Button onClick={() => toast("Fees reloaded.", "info")}>
+                        <Button onClick={() => toast("Refreshed.")}>
                             <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
                         </Button>
-                        <Button disabled title="Bulk Voucher Issuance is not part of this demo">
-                            <Layers className="h-4 w-4" aria-hidden /> Bulk issuance
+                        <Button disabled title={NOT_IN_DEMO}>
+                            <Layers className="h-4 w-4" aria-hidden /> Bulk voucher generation
                         </Button>
                     </>
                 }
             />
 
-            <Stepper step={step} reachable={(n) => n === 1 || (student != null && (n === 2 || s.bankId != null))} onGo={(n) => (n === 3 ? toReview() : setStep(n))} />
-
-            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-                <div className="min-w-0 space-y-4">
-                    {/* Step 1: who */}
-                    {step === 1 && (
-                        <Block icon={UserSearch} title="Who is this voucher for?">
-                            <StudentSearch id="fc-find" filled autoFocus onPick={pick} />
-                            <p className="mb-2 mt-5 text-[12px] font-medium text-ink-3">Recent students</p>
-                            <div className="grid gap-2 sm:grid-cols-2">
-                                {STUDENTS.slice(0, 6).map((x) => (
-                                    <button
-                                        key={x.cc}
-                                        type="button"
-                                        onClick={() => pick(x)}
-                                        className={cx("flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors duration-100", student?.cc === x.cc ? "border-brand-ink bg-brand-tint" : "border-line hover:bg-sunken")}
-                                    >
-                                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[12px] font-semibold text-brand">{initialsOf(x.name)}</span>
-                                        <span className="min-w-0">
-                                            <span className="block truncate text-[13px] font-semibold text-ink">{x.name}</span>
-                                            <span className="block truncate text-[12px] text-ink-3">
-                                                {classById(x.class_id)?.description} · {x.section} · {campusById(x.campus_id)?.code}
-                                            </span>
-                                        </span>
-                                    </button>
-                                ))}
+            <div className="max-w-[1200px] space-y-4">
+                {/* Step 1: who. Once picked, the student frames the rest of the page. */}
+                {step === 1 || !student ? (
+                    <Panel>
+                        <StepHead n={1} title="Select student" note="Search student profile to begin" />
+                        <div className="grid gap-5 border-t border-line p-4 sm:p-5 md:grid-cols-2">
+                            <div>
+                                <FieldLabel htmlFor="fc-find">Find student</FieldLabel>
+                                <StudentSearch id="fc-find" filled onPick={pick} />
                             </div>
-                        </Block>
-                    )}
-
-                    {/* Step 2: the voucher */}
-                    {step === 2 && student && (
-                        <>
-                            <Block
-                                icon={Calendar}
-                                title="Which fees"
-                                aside={
-                                    <span className="text-[12px] text-ink-3">
-                                        {groups.length} fee date{groups.length === 1 ? "" : "s"} · one voucher each
-                                    </span>
-                                }
-                            >
-                                <div className="flex flex-wrap items-end gap-3">
-                                    <div className="min-w-[132px] flex-1 sm:flex-none">
-                                        <FieldLabel htmlFor="fc-from">Fee dates from</FieldLabel>
-                                        <input id="fc-from" type="date" className={cx(inputBox, "h-8 w-full px-3 tabular-nums sm:w-44")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                            {student && (
+                                <div className="flex min-w-0 items-center gap-3 md:border-l md:border-line md:pl-5">
+                                    <Avatar name={student.name} size={44} />
+                                    <div className="min-w-0">
+                                        <p className="truncate text-[15px] font-semibold text-ink">{student.name}</p>
+                                        <p className="text-[13px] tabular-nums text-ink-2">
+                                            {campusById(student.campus_id)?.name} · C.C. # {student.cc} · G.R. # {student.gr}
+                                        </p>
                                     </div>
-                                    <ArrowRight className="mb-2 hidden h-4 w-4 text-ink-3 sm:block" aria-hidden />
-                                    <div className="min-w-[132px] flex-1 sm:flex-none">
-                                        <FieldLabel htmlFor="fc-to">To</FieldLabel>
-                                        <input id="fc-to" type="date" className={cx(inputBox, "h-8 w-full px-3 tabular-nums sm:w-44")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-                                    </div>
-                                    <Button
-                                        disabled={dateFrom === range.from && dateTo === range.to}
-                                        title={dateFrom === range.from && dateTo === range.to ? "These dates are already applied" : undefined}
-                                        onClick={() => setRange({ from: dateFrom, to: dateTo })}
-                                    >
-                                        Apply dates
-                                    </Button>
-                                </div>
-                                <div className="mt-4 flex flex-wrap gap-2">
-                                    {groups.length === 0 ? (
-                                        <span className="text-[13px] text-ink-3">No unpaid fees fall between these dates.</span>
-                                    ) : (
-                                        groups.map((g) => (
-                                            <span key={g.date} className="inline-flex h-8 items-center gap-2 rounded-full bg-highlight-tint pl-3 pr-3.5 text-[13px] text-ink">
-                                                <span className="font-semibold">{monthOfDate(g.date)}</span>
-                                                <span className="tabular-nums text-ink-2">Rs {fmtMoney(linesOf(g.fees).reduce((a, l) => a + l.amount, 0))}</span>
-                                            </span>
-                                        ))
-                                    )}
-                                </div>
-                            </Block>
-
-                            <Block icon={Building2} title="Bank and dates">
-                                <FieldLabel htmlFor="fc-bank">Collection bank</FieldLabel>
-                                <Select id="fc-bank" value={s.bankId ?? ""} onChange={(v) => set({ bankId: v ? Number(v) : null })}>
-                                    <option value="">Pick a bank account…</option>
-                                    {BANKS.map((b) => (
-                                        <option key={b.id} value={b.id}>
-                                            {b.bank_name} · {b.account_title} ({b.account_number})
-                                        </option>
-                                    ))}
-                                </Select>
-                                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                    {(
-                                        [
-                                            ["issueDate", "Issued", "bg-brand"],
-                                            ["dueDate", "Due", "bg-highlight"],
-                                            ["validityDate", "Valid till", "bg-bad"],
-                                        ] as const
-                                    ).map(([k, label, dot], i) => (
-                                        <div key={k} className="min-w-0">
-                                            <div className="mb-2 flex items-center gap-2">
-                                                <span className={cx("h-2.5 w-2.5 shrink-0 rounded-full", dot)} aria-hidden />
-                                                {i < 2 && <span className="hidden h-px flex-1 bg-line-strong sm:block" aria-hidden />}
-                                            </div>
-                                            <FieldLabel htmlFor={`fc-${k}`}>{label}</FieldLabel>
-                                            <input id={`fc-${k}`} type="date" className={cx(inputBox, "h-8 w-full px-2 tabular-nums")} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
-                                        </div>
-                                    ))}
-                                </div>
-                            </Block>
-
-                            <Block icon={SettingsIcon} title="Rules">
-                                <SettingRow title="Late fee after the due date" hint="Printed on the voucher, added if paid late">
-                                    {s.applyLateFee && (
-                                        <label className="flex items-center gap-2 text-[12px] text-ink-2">
-                                            Rs
-                                            <input aria-label="Late fee amount in rupees" type="number" className={cx(inputBox, "h-8 w-24 px-3 tabular-nums")} value={s.lateFee} onChange={(e) => set({ lateFee: e.target.value })} />
-                                        </label>
-                                    )}
-                                    <Switch label="Late fee after the due date" checked={s.applyLateFee} onChange={(v) => set({ applyLateFee: v })} />
-                                </SettingRow>
-                                <SettingRow title="Arrear surcharge" hint={`Rs ${fmtMoney(SURCHARGE)} on each unpaid past month`}>
-                                    <div className="w-40">
-                                        <Segmented label="Arrear surcharge" value={s.waiveSurcharge ? "waive" : "charge"} onChange={(v) => set({ waiveSurcharge: v === "waive" })} options={[{ value: "charge", label: "Charge" }, { value: "waive", label: "Waive" }]} />
-                                    </div>
-                                </SettingRow>
-                                <SettingRow title="Hold until released" hint="Parents can't see it until an admin releases it">
-                                    <Switch label="Hold until released" checked={s.holdForRelease} onChange={(v) => set({ holdForRelease: v })} />
-                                </SettingRow>
-                                <SettingRow title="Notify parents" hint={s.holdForRelease ? "Held vouchers notify parents on release" : "In the parent app, the moment it is issued"}>
-                                    <span title={s.holdForRelease ? "Held vouchers notify parents when they are released" : undefined}>
-                                        <Switch label="Notify parents" checked={s.sendNotification && !s.holdForRelease} onChange={(v) => !s.holdForRelease && set({ sendNotification: v })} />
-                                    </span>
-                                </SettingRow>
-                                <SettingRow title="Stamp as REVISED" hint="Shows this voucher replaces an earlier one">
-                                    <Switch label="Stamp as REVISED" checked={s.markRevised} onChange={(v) => set({ markRevised: v })} />
-                                </SettingRow>
-                            </Block>
-
-                            <div className="flex flex-wrap justify-between gap-2">
-                                <Button variant="ghost" onClick={() => setStep(1)}>
-                                    <ChevronLeft className="h-4 w-4" aria-hidden /> Change student
-                                </Button>
-                                <Button variant="cta" onClick={toReview} disabled={groups.length === 0} title={groups.length === 0 ? "No fees to bill in these dates" : undefined}>
-                                    Review {groups.length} voucher{groups.length === 1 ? "" : "s"} <ArrowRight className="h-4 w-4" aria-hidden />
-                                </Button>
-                            </div>
-                        </>
-                    )}
-
-                    {/* Step 3: one card per fee date */}
-                    {step === 3 && student && (
-                        <>
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <Button variant="ghost" onClick={() => setStep(2)}>
-                                    <ChevronLeft className="h-4 w-4" aria-hidden /> Back to settings
-                                </Button>
-                                <Button
-                                    variant="cta"
-                                    disabled={groups.every((g) => genState(g).generated)}
-                                    title={groups.every((g) => genState(g).generated) ? "Every fee date already has a voucher" : undefined}
-                                    onClick={() => groups.filter((g) => !genState(g).generated).forEach((g) => generate(g.date))}
-                                >
-                                    <Printer className="h-4 w-4" aria-hidden /> Issue all {groups.length - issuedCount > 0 ? groups.length - issuedCount : ""}
-                                </Button>
-                            </div>
-                            {groups.length === 0 ? (
-                                <Panel className="px-6 py-12 text-center">
-                                    <p className="text-[14px] font-semibold text-ink">No fees in these dates</p>
-                                    <Button className="mt-3" onClick={() => setStep(2)}>
-                                        Change the fee dates
-                                    </Button>
-                                </Panel>
-                            ) : (
-                                <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
-                                    {groups.map((g) => {
-                                        const st = genState(g);
-                                        const rp = reprint[g.date] ?? { apply: false, amount: "100" };
-                                        const lines = linesOf(g.fees);
-                                        const total = lines.reduce((a, l) => a + l.amount, 0);
-                                        return (
-                                            <Panel key={g.date} className={cx("flex flex-col overflow-hidden", st.generated && !st.partial && "border-ok")}>
-                                                <div className="flex items-start justify-between gap-3 px-5 pt-5">
-                                                    <div>
-                                                        <p className="text-[17px] font-semibold text-ink">{monthOfDate(g.date)}</p>
-                                                        <p className="text-[12px] tabular-nums text-ink-3">Fee date {fmtDate(g.date)}</p>
-                                                    </div>
-                                                    <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap text-[12px]", st.partial ? "text-brand" : st.generated ? "font-semibold text-ok" : "text-ink-3")}>
-                                                        <span className={cx("h-2 w-2 rounded-full", st.partial ? "bg-brand" : st.generated ? "bg-ok" : "bg-line-strong")} aria-hidden />
-                                                        {st.partial ? "Partially paid" : st.generated ? `VCH-${st.id}` : "Not issued"}
-                                                    </span>
-                                                </div>
-                                                <p className="px-5 pt-3 text-[26px] font-bold leading-8 tracking-[-0.02em] tabular-nums text-ink">Rs {fmtMoney(total)}</p>
-                                                <ul className="mx-5 mt-3 border-t border-line">
-                                                    {lines.map((l) => (
-                                                        <li key={l.label} className="flex justify-between gap-3 border-b border-line py-1.5 text-[13px] last:border-0">
-                                                            <span className="truncate text-ink-2">{l.label.split(" · ")[0]}</span>
-                                                            <span className="tabular-nums text-ink">{fmtMoney(l.amount)}</span>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                                {st.generated && !st.partial && (
-                                                    <div className="mx-5 mt-2 flex flex-wrap items-center gap-2 text-[12px] text-ink-2">
-                                                        <label className="flex items-center gap-2">
-                                                            <Checkbox checked={rp.apply} onChange={(v) => setReprint((x) => ({ ...x, [g.date]: { ...rp, apply: v } }))} label="Add a reprint fee when reissuing" />
-                                                            Reprint fee on reissue
-                                                        </label>
-                                                        {rp.apply && (
-                                                            <label className="flex items-center gap-1.5">
-                                                                Rs
-                                                                <input aria-label="Reprint fee in rupees" type="number" className={cx(inputBox, "h-7 w-20 px-2 tabular-nums")} value={rp.amount} onChange={(e) => setReprint((x) => ({ ...x, [g.date]: { ...rp, amount: e.target.value } }))} />
-                                                            </label>
-                                                        )}
-                                                    </div>
-                                                )}
-                                                <div className="min-h-4 flex-1" aria-hidden />
-                                                <div className="flex flex-wrap gap-2 border-t border-line bg-sunken px-5 py-3">
-                                                    <Button size="sm" onClick={() => setPreview({ date: g.date, rows: g.fees })}>
-                                                        <FileSearch className="h-3.5 w-3.5" aria-hidden /> Preview
-                                                    </Button>
-                                                    {st.generated && (
-                                                        <Button size="sm" onClick={() => setPdf({ date: g.date, id: st.id!, rows: g.fees })}>
-                                                            <FileText className="h-3.5 w-3.5" aria-hidden /> PDF
-                                                        </Button>
-                                                    )}
-                                                    <Button size="sm" variant={st.generated ? "secondary" : "primary"} className="ml-auto" disabled={st.partial} title={st.partial ? "Can't reissue: this voucher has part payments" : undefined} onClick={() => generate(g.date)}>
-                                                        <Printer className="h-3.5 w-3.5" aria-hidden /> {st.generated ? "Reissue" : "Issue"}
-                                                    </Button>
-                                                </div>
-                                            </Panel>
-                                        );
-                                    })}
                                 </div>
                             )}
-                        </>
-                    )}
-                </div>
-
-                {/* The student, and what this run will bill */}
-                <aside className="space-y-3 xl:sticky xl:top-0">
-                    {student && (
-                        <Panel className="p-5">
-                            <div className="flex items-start gap-3">
-                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[14px] font-semibold text-brand">{initialsOf(student.name)}</span>
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate text-[17px] font-semibold text-ink">{student.name}</p>
-                                    <p className="truncate text-[13px] text-ink-2">
-                                        {classById(student.class_id)?.description} · {student.section} · {campusById(student.campus_id)?.name}
-                                    </p>
-                                </div>
-                                {step !== 1 && (
-                                    <Button size="sm" variant="ghost" onClick={() => setStep(1)}>
-                                        Change
-                                    </Button>
-                                )}
-                            </div>
-                            <div className="mt-3 flex flex-wrap gap-1.5">
-                                <Tag>CC {student.cc}</Tag>
-                                <Tag>GR {student.gr}</Tag>
-                                <Tag>{student.guardian}</Tag>
-                            </div>
-                        </Panel>
-                    )}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <StatCard tone="peach" label="Vouchers" value={groups.length} sub={issuedCount ? `${issuedCount} issued` : "One per fee date"} />
-                        <StatCard tone="blue" label="To bill" value={`Rs ${fmtMoney(toBill)}`} sub="Current fees" />
-                        <StatCard label="Arrears" value={`Rs ${fmtMoney(arrears)}`} valueTone={arrears > 0 ? "bad" : undefined} sub={arrears > 0 ? (s.waiveSurcharge ? "Surcharge waived" : "Incl. surcharge") : "Nothing owed"} />
-                        <StatCard label="Due" value={fmtDate(s.dueDate).replace(/ \d{4}$/, "")} sub={s.applyLateFee ? `Then Rs ${fmtMoney(parseFloat(s.lateFee || "0"))} late fee` : "No late fee"} />
-                    </div>
-                    {step === 3 && (
-                        <Panel className="divide-y divide-line">
-                            {[
-                                { icon: Building2, text: bank ? `${bank.bank_name}, ${bank.account_number}` : "No bank picked" },
-                                { icon: s.holdForRelease ? Lock : Bell, text: s.holdForRelease ? "Held until released" : s.sendNotification ? "Parents notified on issue" : "Parents not notified" },
-                                ...(s.markRevised ? [{ icon: FileText, text: "Stamped REVISED" }] : []),
-                            ].map((r) => (
-                                <p key={r.text} className="flex items-center gap-2.5 px-4 py-2.5 text-[13px] text-ink-2">
-                                    <r.icon className="h-4 w-4 shrink-0 text-ink-3" aria-hidden /> {r.text}
+                        </div>
+                    </Panel>
+                ) : (
+                    <Panel className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+                        <div className="flex min-w-0 items-center gap-4">
+                            <Avatar name={student.name} size={64} />
+                            <div className="min-w-0">
+                                <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
+                                    <Check className="h-3.5 w-3.5 text-ok" strokeWidth={2.5} aria-hidden /> Select student · Completed
                                 </p>
-                            ))}
-                        </Panel>
-                    )}
-                </aside>
+                                <h2 className="break-words text-[17px] font-semibold leading-6 text-ink">{student.name}</h2>
+                            </div>
+                        </div>
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
+                            <dl className="flex min-w-0 flex-wrap gap-x-6 gap-y-3">
+                                {[
+                                    ["Campus", campusById(student.campus_id)?.name],
+                                    ["C.C. #", student.cc],
+                                    ["G.R. #", student.gr],
+                                ].map(([label, value]) => (
+                                    <div key={label} className="min-w-0">
+                                        <dt className="text-[12px] text-ink-3">{label}</dt>
+                                        <dd className="break-words text-[13px] font-semibold tabular-nums text-ink">{value || "—"}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            <Button onClick={() => goTo(1)}>Change student</Button>
+                        </div>
+                    </Panel>
+                )}
+
+                {/* Step 2: the voucher's settings */}
+                {student && (
+                    <Panel>
+                        <StepHead n={2} title="Define parameters" note="Configure voucher constraints and banking" done={step > 2}>
+                            {step !== 2 && (
+                                <Button size="sm" onClick={() => goTo(2)}>
+                                    <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit parameters
+                                </Button>
+                            )}
+                        </StepHead>
+
+                        {step === 2 ? (
+                            <>
+                                <div className="space-y-5 border-t border-line p-4 sm:p-5">
+                                    <fieldset>
+                                        <legend className="mb-2 text-[13px] font-semibold text-ink">Fee date range</legend>
+                                        <div className="flex flex-wrap items-end gap-3">
+                                            <div className="w-full sm:w-44">
+                                                <Field label="Start date" htmlFor="fc-from">
+                                                    <input id="fc-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={cx(inputCls, "tabular-nums")} />
+                                                </Field>
+                                            </div>
+                                            <div className="w-full sm:w-44">
+                                                <Field label="End date" htmlFor="fc-to">
+                                                    <input id="fc-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={cx(inputCls, "tabular-nums")} />
+                                                </Field>
+                                            </div>
+                                            <Button
+                                                onClick={() => {
+                                                    if (dateFrom && dateTo && dateFrom > dateTo) toast("Start date cannot be after end date.", "bad");
+                                                    else setRange({ from: dateFrom, to: dateTo });
+                                                }}
+                                            >
+                                                Apply
+                                            </Button>
+                                        </div>
+                                    </fieldset>
+
+                                    <div className="grid grid-cols-1 gap-x-6 gap-y-5 border-t border-line pt-5 sm:grid-cols-2 xl:grid-cols-4">
+                                        <div className="min-w-0 space-y-2 sm:col-span-2">
+                                            <h3 className="text-[13px] font-semibold text-ink">Collection bank</h3>
+                                            <Field label="Bank account" htmlFor="fc-bank">
+                                                <Select id="fc-bank" value={s.bankId ?? ""} onChange={(v) => set({ bankId: v ? Number(v) : null })}>
+                                                    <option value="">Select bank account…</option>
+                                                    {BANKS.map((b) => (
+                                                        <option key={b.id} value={b.id}>
+                                                            {b.bank_name} — {b.account_title} ({b.account_number})
+                                                        </option>
+                                                    ))}
+                                                </Select>
+                                            </Field>
+                                        </div>
+                                        <div className="min-w-0 space-y-2 sm:col-span-2">
+                                            <h3 className="text-[13px] font-semibold text-ink">Voucher timeline</h3>
+                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                                {(
+                                                    [
+                                                        ["issueDate", "Issue"],
+                                                        ["dueDate", "Due"],
+                                                        ["validityDate", "Valid till"],
+                                                    ] as const
+                                                ).map(([k, label]) => {
+                                                    const locked = lockDates && k !== "issueDate";
+                                                    return (
+                                                        <Field key={k} label={label} htmlFor={`fc-${k}`}>
+                                                            <input
+                                                                id={`fc-${k}`}
+                                                                type="date"
+                                                                value={s[k]}
+                                                                disabled={locked}
+                                                                title={locked ? "Set by the PAY IMMEDIATELY rule. Tick “Use my own” below to change it." : undefined}
+                                                                onChange={(e) => set({ [k]: e.target.value })}
+                                                                className={cx(inputCls, "tabular-nums")}
+                                                            />
+                                                        </Field>
+                                                    );
+                                                })}
+                                            </div>
+                                            {payNowNote}
+                                        </div>
+
+                                        <Setting title="Due-date late fee">
+                                            <Choice label="Due-date late fee" on={!s.applyLateFee} onPick={(none) => set({ applyLateFee: !none })} words={["Apply", "None"]} />
+                                            {s.applyLateFee && (
+                                                <Field label="Amount (PKR)" htmlFor="fc-late-fee">
+                                                    <AmountInput id="fc-late-fee" value={s.lateFee} onChange={(e) => set({ lateFee: Number(e.target.value) })} className={cx(inputCls, "tabular-nums")} />
+                                                </Field>
+                                            )}
+                                        </Setting>
+                                        <Setting
+                                            title="Arrear late-payment surcharge"
+                                            hint={s.waiveSurcharge ? "Every Rs. 1,000 late-payment surcharge on the arrears is forgiven on this voucher." : "Arrear months keep their Rs. 1,000 late-payment surcharge."}
+                                        >
+                                            <Choice label="Arrear late-payment surcharge" on={s.waiveSurcharge} onPick={(v) => set({ waiveSurcharge: v })} words={["Charge", "Waive"]} />
+                                        </Setting>
+                                        <Setting title="Parent notification">
+                                            <Choice label="Parent notification" on={!s.sendNotification} disabled={s.holdForRelease} onPick={(quiet) => set({ sendNotification: !quiet })} words={["Notify now", "Don't notify"]} />
+                                        </Setting>
+                                        <Setting title="Hold for release" hint={s.holdForRelease ? "Created in the system but invisible to parents until an admin releases it." : "Visible to parents immediately after generation."}>
+                                            <Choice label="Hold for release" on={s.holdForRelease} onPick={(v) => set({ holdForRelease: v })} words={["Release now", "Hold"]} />
+                                        </Setting>
+
+                                        <label className="col-span-full flex cursor-pointer items-start gap-2.5 border-t border-line pt-4">
+                                            <Checkbox checked={s.markRevised} onChange={(v) => set({ markRevised: v })} />
+                                            <span className="text-[12px] leading-snug text-ink-2">
+                                                <span className="font-semibold text-ink">Mark as REVISED.</span> Prints a diagonal REVISED stamp on this voucher and every reprint, to show it replaces an earlier one.
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div className="flex flex-wrap justify-end gap-2 rounded-b-xl border-t border-line bg-sunken px-4 py-3 sm:px-5">
+                                    <Button variant="ghost" onClick={() => goTo(1)}>
+                                        <ChevronLeft className="h-4 w-4" aria-hidden /> Change student
+                                    </Button>
+                                    <Button variant="cta" onClick={() => (bank ? goTo(3) : toast("Select bank", "bad"))}>
+                                        Preview & generate <ArrowRight className="h-4 w-4" aria-hidden />
+                                    </Button>
+                                </div>
+                            </>
+                        ) : (
+                            <div className="space-y-4 border-t border-line p-4 sm:p-5">
+                                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 lg:grid-cols-6">
+                                    <div className="col-span-2 min-w-0 md:col-span-3">
+                                        <Fact label="Collection bank">{bank ? `${bank.bank_name}, ${bank.account_title} (${bank.account_number})` : "Not set"}</Fact>
+                                    </div>
+                                    <Fact label="Issue">{fmtDay(s.issueDate)}</Fact>
+                                    <Fact label="Due">{fmtDay(s.dueDate)}</Fact>
+                                    <Fact label="Valid till">{fmtDay(s.validityDate)}</Fact>
+                                    <Fact label="Fee date range">
+                                        {range.from || range.to ? `${range.from ? fmtDay(range.from) : "Any"} to ${range.to ? fmtDay(range.to) : "any"}` : "Not set"}
+                                    </Fact>
+                                    <Fact label="Due-date late fee">{s.applyLateFee ? pkr(s.lateFee) : "None"}</Fact>
+                                    <Fact label="Arrear surcharge">{s.waiveSurcharge ? "Waive" : "Charge"}</Fact>
+                                    <Fact label="Parent notification">{s.sendNotification ? "Notify now" : "Don't notify"}</Fact>
+                                    <Fact label="Hold for release">{s.holdForRelease ? "Hold" : "Release now"}</Fact>
+                                    <Fact label="Marked as REVISED">{s.markRevised ? "Yes" : "No"}</Fact>
+                                </dl>
+                                {payNowNote}
+                            </div>
+                        )}
+                    </Panel>
+                )}
+
+                {/* Step 3: one row per voucher */}
+                {step === 3 && student && (
+                    <Panel>
+                        <StepHead n={3} title="Review & generate" note="Final verification and voucher generation">
+                            {s.holdForRelease ? (
+                                <StatusPill tone="highlight" icon={Lock}>
+                                    Held, pending release
+                                </StatusPill>
+                            ) : (
+                                <Button
+                                    variant={s.sendNotification ? "ink" : "secondary"}
+                                    aria-pressed={s.sendNotification}
+                                    onClick={() => set({ sendNotification: !s.sendNotification })}
+                                    title={
+                                        s.sendNotification
+                                            ? "Parents will be notified in the app the moment each voucher is generated"
+                                            : "No notification at generation. Due, overdue and expiry reminders are still sent on schedule."
+                                    }
+                                >
+                                    <Bell className="h-4 w-4" aria-hidden /> {s.sendNotification ? "Notify parents: On" : "Notify parents: Off"}
+                                </Button>
+                            )}
+                            <Button onClick={() => goTo(2)}>
+                                <ChevronLeft className="h-4 w-4" aria-hidden /> Back to parameters
+                            </Button>
+                        </StepHead>
+
+                        {groups.length === 0 ? (
+                            <div className="border-t border-line">
+                                <EmptyState icon={AlertCircle} title="No fees identified in range" />
+                            </div>
+                        ) : (
+                            <>
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-sunken px-4 py-3 sm:px-5">
+                                    <p className="text-[13px] text-ink-2">
+                                        <span className="font-semibold text-ink">
+                                            {groups.length} voucher group{groups.length === 1 ? "" : "s"} found.
+                                        </span>{" "}
+                                        Each fee date becomes a separate voucher.
+                                    </p>
+                                    <Button
+                                        variant="cta"
+                                        onClick={() => generate(pending)}
+                                        disabled={busy.length > 0 || pending.length === 0}
+                                        title={busy.length > 0 ? "Generating the vouchers…" : pending.length === 0 ? "Every voucher here is generated" : undefined}
+                                    >
+                                        <Printer className="h-4 w-4" aria-hidden /> Generate all
+                                    </Button>
+                                </div>
+                                <ul className="divide-y divide-line border-t border-line">
+                                    {groups.map((g) => {
+                                        const id = generated[g.date];
+                                        const generating = busy.includes(g.date);
+                                        const blocked = id != null && g.fees.some((f) => f.status === "PARTIALLY_PAID");
+                                        const rp = reprint[g.date] ?? { apply: false, amount: 100 };
+                                        return (
+                                            <li key={g.date} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5">
+                                                <div className="min-w-0 grow basis-60">
+                                                    <h3 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] font-semibold tabular-nums text-ink">
+                                                        Fee date: {fmtDay(g.date)}
+                                                        <span className="font-normal">
+                                                            <GenBadge fees={g.fees} />
+                                                        </span>
+                                                    </h3>
+                                                    <p className="text-[12px] text-ink-3">
+                                                        {g.fees.length} fee{g.fees.length === 1 ? "" : "s"}
+                                                    </p>
+                                                </div>
+                                                <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
+                                                    <label className="flex cursor-pointer select-none items-center gap-2 text-[13px] text-ink-2">
+                                                        <Checkbox checked={rp.apply} onChange={(apply) => setReprint((x) => ({ ...x, [g.date]: { ...rp, apply } }))} />
+                                                        Add reprint fee
+                                                    </label>
+                                                    {rp.apply && (
+                                                        <div className="flex items-center gap-2">
+                                                            <label htmlFor={`fc-reprint-${g.date}`} className="text-[12px] font-medium text-ink-2">
+                                                                Amount (PKR)
+                                                            </label>
+                                                            <AmountInput
+                                                                id={`fc-reprint-${g.date}`}
+                                                                value={rp.amount}
+                                                                placeholder="100"
+                                                                onChange={(e) => setReprint((x) => ({ ...x, [g.date]: { apply: true, amount: Number(e.target.value) } }))}
+                                                                className={cx(inputBox, "h-9 w-24 px-3 text-right tabular-nums")}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                                                    <Button onClick={() => setPreview(g)}>
+                                                        <FileSearch className="h-4 w-4" aria-hidden /> Preview
+                                                    </Button>
+                                                    <Button
+                                                        variant={id != null ? "secondary" : "primary"}
+                                                        onClick={() => generate([g])}
+                                                        disabled={busy.length > 0 || blocked}
+                                                        title={blocked ? "Cannot regenerate: this voucher has partial payments" : generating ? "Generating the voucher…" : undefined}
+                                                    >
+                                                        <Printer className="h-4 w-4" aria-hidden /> {generating ? "Generating…" : id != null ? "Regenerate" : "Generate"}
+                                                    </Button>
+                                                    {id != null && (
+                                                        <>
+                                                            <Button onClick={() => setPdf({ group: g, id })}>
+                                                                <FileText className="h-4 w-4" aria-hidden /> View PDF
+                                                            </Button>
+                                                            <Button disabled title={NOT_IN_DEMO}>
+                                                                <Download className="h-4 w-4" aria-hidden /> Download
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </>
+                        )}
+                    </Panel>
+                )}
             </div>
 
-            {preview && student && (
-                <Modal title="Voucher preview" subtitle="Not yet issued · review before generating" icon={FileSearch} onClose={() => setPreview(null)} width={620}>
-                    <p className="mb-3 flex flex-wrap gap-x-4 tabular-nums text-[12px] text-ink-3">
-                        <span>GR {student.gr}</span>
-                        <span>Fee date: {fmtDate(preview.date)}</span>
-                        <span>Year: {CURRENT_YEAR}</span>
-                    </p>
-                    {(() => {
-                        const arr = arrearsBefore(preview.date);
-                        const cur = linesOf(preview.rows);
-                        const total = arr.reduce((a, x) => a + x.outstanding, 0) + cur.reduce((a, l) => a + l.amount, 0);
-                        return (
-                            <div className="space-y-4">
-                                <div>
-                                    <p className="mb-1.5 text-[13px] font-semibold text-ink">Arrears</p>
-                                    {arr.length === 0 ? (
-                                        <p className="text-[13px] text-ink-3">No arrears.</p>
-                                    ) : (
-                                        <table className="w-full text-[13px]">
-                                            <tbody>
-                                                {arr.map(({ voucher, outstanding }) => (
-                                                    <tr key={voucher.id} className="border-b border-line">
-                                                        <td className="py-1.5 text-ink">
-                                                            {voucher.months.join(", ")} <span className="tabular-nums text-[12px] text-ink-3">VCH-{voucher.id}</span>
-                                                        </td>
-                                                        <td className="py-1.5 text-ink-3">
-                                                            {voucher.status === "UNPAID" ? "Unpaid, not yet due" : !s.waiveSurcharge ? "Incl. Rs 1,000 surcharge" : "Surcharge waived"}
-                                                        </td>
-                                                        <td className="py-1.5 text-right tabular-nums text-ink">{fmtMoney(outstanding)}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    )}
-                                </div>
-                                <div>
-                                    <p className="mb-1.5 text-[13px] font-semibold text-ink">Current fees</p>
-                                    <table className="w-full text-[13px]">
-                                        <tbody>
-                                            {cur.map((l) => (
-                                                <tr key={l.label} className="border-b border-line">
-                                                    <td className="py-1.5 text-ink">{l.label}</td>
-                                                    <td className="py-1.5 text-right tabular-nums text-ink">{fmtMoney(l.amount)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <div className="flex items-center justify-between rounded-lg bg-sunken px-3 py-2.5">
-                                    <span className="text-[13px] font-medium text-ink">Estimated total</span>
-                                    <span className="tabular-nums text-[16px] font-semibold tabular-nums text-ink">Rs {fmtMoney(total)}</span>
-                                </div>
-                            </div>
-                        );
-                    })()}
-                </Modal>
+            {asking && student && (
+                <NoticeCheck
+                    student={student}
+                    groups={asking}
+                    total={totalOf(asking[0])}
+                    dueDate={s.dueDate}
+                    onBack={() => setAsking(null)}
+                    onSend={() => {
+                        setBusy(asking.map((g) => g.date));
+                        setAsking(null);
+                    }}
+                />
             )}
 
+            {/* What the voucher will hold, before anything is issued */}
+            {preview && student && <ContentPreview student={student} group={preview} settings={s} onClose={() => setPreview(null)} />}
+
+            {/* The generated voucher */}
             {pdf && student && (
-                <Modal title={`VCH-${pdf.id}`} subtitle={`${student.name} · fee date ${fmtDate(pdf.date)}`} icon={FileText} onClose={() => setPdf(null)} width={560}>
+                <Modal
+                    icon={FileText}
+                    title="Voucher preview"
+                    width={620}
+                    onClose={() => setPdf(null)}
+                    footer={
+                        <Button variant="primary" disabled title={NOT_IN_DEMO}>
+                            <Download className="h-4 w-4" aria-hidden /> Download
+                        </Button>
+                    }
+                >
                     <VoucherDoc
                         id={pdf.id}
                         student={student}
-                        feeDate={pdf.date}
+                        feeDate={pdf.group.date}
                         issueDate={s.issueDate}
                         dueDate={s.dueDate}
                         validity={s.validityDate}
-                        bankId={s.bankId ?? 1}
+                        bankId={s.bankId ?? BANKS[0].id}
                         lines={[
-                            ...linesOf(pdf.rows),
-                            ...(reprint[pdf.date]?.apply ? [{ label: "Reprint fee", amount: parseFloat(reprint[pdf.date].amount || "0") }] : []),
+                            ...linesOf(pdf.group.fees).filter((l) => !l.waived),
+                            ...(reprint[pdf.group.date]?.apply ? [{ label: "Reprint fee", amount: reprint[pdf.group.date].amount }] : []),
                         ]}
-                        arrears={arrearsBefore(pdf.date).map((a) => ({ label: a.voucher.months.join(", "), amount: a.outstanding }))}
-                        lateFee={s.applyLateFee ? parseFloat(s.lateFee || "0") : 0}
+                        arrears={arrearsFor(student.cc, pdf.group.date, s.waiveSurcharge)}
+                        lateFee={s.applyLateFee ? s.lateFee : 0}
                         revised={s.markRevised}
                         held={s.holdForRelease}
                     />
-                    {!s.markRevised && <p className="mt-3 text-[12px] text-ink-3">Turn on Stamp as REVISED in step 2 and reissue to see the stamp.</p>}
                 </Modal>
             )}
         </div>
+    );
+}
+
+function ContentPreview({ student, group, settings: s, onClose }: { student: Student; group: Group; settings: Settings; onClose: () => void }) {
+    const arrears = arrearsFor(student.cc, group.date, s.waiveSurcharge);
+    const current = linesOf(group.fees);
+    const bank = BANKS.find((b) => b.id === s.bankId);
+    return (
+        <Modal icon={FileSearch} title="Voucher preview" subtitle="Not yet issued. Review before generating." onClose={onClose}>
+            <div className="border-b border-line pb-3">
+                <p className="text-[14px] font-semibold text-ink">{student.name}</p>
+                <p className="text-[13px] tabular-nums text-ink-2">
+                    G.R. # {student.gr} · Fee date {fmtDay(group.date)} · Year {CURRENT_YEAR}
+                </p>
+            </div>
+            {arrears.length > 0 && (
+                <section className="border-b border-line py-3">
+                    <h3 className="mb-1 text-[12px] font-medium text-warn">Arrears</h3>
+                    {arrears.map((l) => (
+                        <PreviewLine key={l.label} label={l.label} amount={pkr(l.amount)} />
+                    ))}
+                </section>
+            )}
+            <section className="border-b border-line py-3">
+                <h3 className="mb-1 text-[12px] font-medium text-ink-3">Current fees</h3>
+                {current.map((l) =>
+                    l.waived ? (
+                        <PreviewLine key={l.label} tone="ok" label={`${l.label} · Waived`} amount={<span className="line-through">{pkr(l.amount)}</span>} />
+                    ) : (
+                        <PreviewLine key={l.label} label={l.label} amount={pkr(l.amount)} />
+                    ),
+                )}
+            </section>
+            <div className="flex items-baseline justify-between gap-4 py-3">
+                <span className="text-[13px] font-semibold text-ink">Estimated total</span>
+                <span className="text-[18px] font-bold tabular-nums text-ink">{pkr(sum(arrears) + sum(current))}</span>
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 rounded-lg bg-sunken px-3 py-2.5 text-[13px] tabular-nums text-ink-2">
+                <div>
+                    <p className="font-medium text-ink">{bank?.bank_name}</p>
+                    <p>{bank?.account_number}</p>
+                </div>
+                <div className="sm:text-right">
+                    <p>Issued: {fmtDay(s.issueDate)}</p>
+                    <p>Due: {fmtDay(s.dueDate)}</p>
+                </div>
+            </div>
+        </Modal>
     );
 }
