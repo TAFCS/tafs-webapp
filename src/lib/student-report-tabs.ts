@@ -5,8 +5,8 @@ import type { StaffUser } from "@/store/slices/authSlice";
 export const STUDENT_REPORT_TABS = [
     { id: "strength", label: "Strength", tile: "student.directory" },
     { id: "categories", label: "Special categories", tile: "student.directory" },
+    // TAFSD-891: At a glance is a view of Admissions & withdrawals (its button sits beside the exports), not a report of its own.
     { id: "movement", label: "Admissions & withdrawals", tile: "student.directory" },
-    { id: "glance", label: "At a glance", tile: "student.directory" },
     { id: "funnel", label: "Admissions funnel", tile: "student.directory" },
     { id: "attendance", label: "Daily attendance", tile: "attendance.student_attendance" },
     { id: "cycle", label: "Attendance by cycle", tile: "attendance.student_attendance_cycle" },

@@ -5,13 +5,12 @@ import { studentReportTabs, studentReportHref } from "./student-report-tabs.ts";
 const viewer = { role: "STAFF", permissions: [] };
 const ids = (user) => studentReportTabs(user).map((tab) => tab.id);
 
-test("Directory access opens the five directory student reports and no attendance or document data", () => {
+test("Directory access opens the four directory student reports and no attendance or document data", () => {
     const tabs = studentReportTabs({ ...viewer, effectiveTileIds: ["student.directory"] });
     assert.deepEqual(tabs.map(studentReportHref), [
         "/student-reports",
         "/student-reports?report=categories",
         "/student-reports?report=movement",
-        "/student-reports?report=glance",
         "/student-reports?report=funnel",
     ]);
 });
@@ -23,10 +22,9 @@ test("TAFSD-811: the directory reports need the Student reports grant, not just 
         "strength",
         "categories",
         "movement",
-        "glance",
         "funnel",
     ]);
-    assert.deepEqual(ids({ ...directory, effectiveActions: ["student.directory#*"] }).length, 5);
+    assert.deepEqual(ids({ ...directory, effectiveActions: ["student.directory#*"] }).length, 4);
 });
 
 test("Individual attendance grants are independent and the first available report has its own address", () => {
@@ -48,13 +46,13 @@ test("Document reports require both the tile and view action, including compact 
     }
 });
 
-test("Denied tiles stay denied even with legacy capabilities, and a super admin sees all eleven unique destinations", () => {
+test("Denied tiles stay denied even with legacy capabilities, and a super admin sees all ten unique destinations", () => {
     const legacy = { ...viewer, permissions: ["students.directory.view"] };
-    assert.deepEqual(ids(legacy), ["strength", "categories", "movement", "glance", "funnel"]);
+    assert.deepEqual(ids(legacy), ["strength", "categories", "movement", "funnel"]);
     assert.deepEqual(ids({ ...legacy, effectiveTileIds: [] }), []);
     assert.deepEqual(ids(null), []);
     const all = studentReportTabs({ ...viewer, role: "SUPER_ADMIN", effectiveTileIds: [] });
-    assert.equal(new Set(all.map(studentReportHref)).size, 11);
+    assert.equal(new Set(all.map(studentReportHref)).size, 10);
 });
 
 test("Exam document reports follow the exam grant independently of document vault access", () => {

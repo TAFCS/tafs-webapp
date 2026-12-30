@@ -298,11 +298,21 @@ function StrengthReport() {
 }
 
 /** TAFSD-453 / TAFSD-730 / TAFSD-734: reports with their own filters, each its own component under the same tabs. */
-function OwnFiltersPage({ active, subtitle, children }: { active: "movement" | "glance" | "funnel"; subtitle: string; children: ReactNode }) {
+function OwnFiltersPage({
+    active,
+    subtitle,
+    activeLinksBack,
+    children,
+}: {
+    active: "movement" | "funnel";
+    subtitle: string;
+    activeLinksBack?: boolean;
+    children: ReactNode;
+}) {
     return (
         <div className="min-w-0 space-y-5">
             <StudentHeader subtitle={subtitle} />
-            <StudentNav active={active} />
+            <StudentNav active={active} activeLinksBack={activeLinksBack} />
             {children}
         </div>
     );
@@ -329,9 +339,11 @@ function ReportsRouter() {
                 <MovementReport />
             </OwnFiltersPage>
         );
+    // TAFSD-891: At a glance is a view of Admissions & withdrawals, opened from the button beside its exports.
+    // It keeps ?report=glance, so links to it still open it.
     if (report === "glance")
         return (
-            <OwnFiltersPage active="glance" subtitle="Review daily admissions, enrolments, departures and other actions by class, section or campus.">
+            <OwnFiltersPage active="movement" activeLinksBack subtitle="Review daily admissions, enrolments, departures and other actions by class, section or campus.">
                 <AtAGlance />
             </OwnFiltersPage>
         );
