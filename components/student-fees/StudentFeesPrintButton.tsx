@@ -8,12 +8,18 @@ import { useAuthState } from "@/context/AuthContext";
 import { schoolHeadingForClass } from "@/components/student-profile/school-heading";
 import { loadSchoolFont } from "@/lib/school-font";
 import { openPdfInTab, pdfFilename, reservePdfTab } from "@/lib/open-pdf";
+import { feeSummaryLabels, getStudentFeeSummary } from "@/lib/fee-summary.service";
 import type { StudentFeesLine, StudentFeesPrintData } from "./StudentFeesPDF";
 
 /**
  * TAFSD-755: Print button for Studentwise Fees. The fee lines are the rows the
  * page is showing (same student, same academic year), passed in by the caller;
  * the header details come from the student record, like the Student Profile print.
+ *
+ * TAFSD-871: the fees / paid / due now figures are read from the server at the
+ * moment of printing, for this student and year, so a print never carries
+ * another student's or an earlier load's figures. If they can't be read, nothing
+ * is printed: a statement without them could pass for nothing owed.
  */
 
 type Maybe = string | null | undefined;
@@ -73,8 +79,9 @@ export function StudentFeesPrintButton({
         const win = reservePdfTab();
         setBusy(true);
         try {
-            const [{ data: sRes }, { pdf }, { StudentFeesPDF }] = await Promise.all([
+            const [{ data: sRes }, summary, { pdf }, { StudentFeesPDF }] = await Promise.all([
                 api.get(`/v1/staff-editing/students/${cc}`),
+                getStudentFeeSummary(cc, academicYear),
                 import("@react-pdf/renderer"),
                 import("./StudentFeesPDF"),
             ]);
@@ -87,6 +94,7 @@ export function StudentFeesPrintButton({
                 photoUrl ? asDataUrl(`/api/photo-proxy?url=${encodeURIComponent(photoUrl)}`) : Promise.resolve(null),
             ]);
 
+            const labels = feeSummaryLabels(summary);
             const data: StudentFeesPrintData = {
                 schoolName: student.school_heading || schoolHeadingForClass({
                     class_id: student.class_id,
@@ -103,6 +111,18 @@ export function StudentFeesPrintButton({
                 klass: [student.class_name, student.section_name].filter(Boolean).join(" / ").toUpperCase(),
                 status: (student.status ?? "").replace(/_/g, " ").toUpperCase(),
                 academicYear: academicYear.toUpperCase(),
+                summary: {
+                    chargedLabel: labels.charged,
+                    paidLabel: labels.paid,
+                    charged: summary.totalCharged,
+                    paid: summary.totalPaid,
+                    due: summary.outstandingBalance,
+                    dueAsOf: labels.dueAsOf,
+                    notes: [
+                        ...(labels.unbilledNote ? [labels.unbilledNote] : []),
+                        "Total fees for the year is after discounts, scholarship and waivers. The schedule below lists each fee before scholarship.",
+                    ],
+                },
                 lines: lines(),
                 printedAt: new Date().toLocaleString("en-GB", {
                     day: "2-digit",
