@@ -7,9 +7,11 @@ import {
 import { useAuthState } from "@/context/AuthContext";
 import { campusesService, Campus } from "@/lib/campuses.service";
 import {
+  approverChoosesPaid,
   leavesService,
   LeaveRequest,
   LeaveRequestStatus,
+  paidChoiceHint,
 } from "@/lib/leaves.service";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { toggleId, serializeIds } from "@/components/filters/filter-params";
@@ -29,7 +31,8 @@ const STATUS_OPTIONS: { id: LeaveRequestStatus; label: string }[] = [
 const TYPE_OPTIONS: { id: string; label: string }[] = [
   { id: "SICK", label: "Sick" },
   { id: "CASUAL", label: "Casual" },
-  { id: "UNPAID", label: "Unpaid" },
+  // TAFSD-889: shown as "Leave"; the approver chooses paid or unpaid.
+  { id: "UNPAID", label: "Leave" },
 ];
 
 // TAFSD-621: shown with every casual leave request; the backend enforces it.
@@ -86,8 +89,9 @@ export default function LeavesReviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<LeaveRequest | null>(null);
   const [reviewReason, setReviewReason] = useState("");
-  // TAFSD-462: sick leave is approved as paid or unpaid — no default, the approver picks.
-  const [sickPaid, setSickPaid] = useState<boolean | null>(null);
+  // TAFSD-462 / TAFSD-889: sick leave and Leave are approved as paid or
+  // unpaid — no default, the approver picks.
+  const [approvePaid, setApprovePaid] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const { options: scopedCampuses, isLocked: campusLocked, lockedCampus } = useScopedCampusPicker(campuses);
@@ -144,9 +148,9 @@ export default function LeavesReviewPage() {
     setError(null);
     setSelected(item);
     setReviewReason("");
-    setSickPaid(null);
+    setApprovePaid(null);
   };
-  const selectedIsSick = selected?.leave_types.code === "SICK";
+  const selectedChoosesPaid = approverChoosesPaid(selected?.leave_types.code);
   const selectedIssues = selected?.rule_issues ?? [];
 
   const handleReview = async (decision: "APPROVED" | "REJECTED") => {
@@ -155,8 +159,8 @@ export default function LeavesReviewPage() {
       setError("Rejection reason is required.");
       return;
     }
-    if (decision === "APPROVED" && selectedIsSick && sickPaid === null) {
-      setError("Choose Paid or Unpaid to approve sick leave.");
+    if (decision === "APPROVED" && selectedChoosesPaid && approvePaid === null) {
+      setError("Choose Paid or Unpaid to approve this leave.");
       return;
     }
     setSubmitting(true);
@@ -165,11 +169,11 @@ export default function LeavesReviewPage() {
       await leavesService.review(selected.id, {
         status: decision,
         reviewReason: reviewReason.trim() || undefined,
-        ...(decision === "APPROVED" && selectedIsSick ? { isPaid: sickPaid! } : {}),
+        ...(decision === "APPROVED" && selectedChoosesPaid ? { isPaid: approvePaid! } : {}),
       });
       setSelected(null);
       setReviewReason("");
-      setSickPaid(null);
+      setApprovePaid(null);
       await load();
     } catch (err: unknown) {
       console.error(err);
@@ -457,28 +461,28 @@ export default function LeavesReviewPage() {
 
             {selected.status === "PENDING" && canApprove && (
               <>
-                {selectedIsSick && (
+                {selectedChoosesPaid && (
                   <fieldset className="rounded-lg border border-zinc-200 dark:border-zinc-700 p-3 space-y-2">
                     <legend className="px-1 text-sm font-medium">Approve as</legend>
                     <div className="grid grid-cols-2 gap-2">
                       {([
-                        { value: true, label: "Paid", hint: "Counts as sick leave" },
+                        { value: true, label: "Paid", hint: paidChoiceHint(selected.leave_types.code) },
                         { value: false, label: "Unpaid", hint: "Deducted in payroll" },
                       ] as const).map((opt) => (
                         <label
                           key={opt.label}
                           className={`cursor-pointer rounded-lg border px-3 py-2 text-sm transition-colors ${
-                            sickPaid === opt.value
+                            approvePaid === opt.value
                               ? "border-primary bg-primary/5"
                               : "border-zinc-200 dark:border-zinc-700 hover:border-primary/40"
                           }`}
                         >
                           <input
                             type="radio"
-                            name="sick-paid"
+                            name="approve-paid"
                             className="sr-only"
-                            checked={sickPaid === opt.value}
-                            onChange={() => setSickPaid(opt.value)}
+                            checked={approvePaid === opt.value}
+                            onChange={() => setApprovePaid(opt.value)}
                           />
                           <span className="block font-medium">{opt.label}</span>
                           <span className="block text-xs text-zinc-500">{opt.hint}</span>
@@ -496,11 +500,11 @@ export default function LeavesReviewPage() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={submitting || (selectedIsSick && sickPaid === null) || selectedIssues.length > 0}
+                    disabled={submitting || (selectedChoosesPaid && approvePaid === null) || selectedIssues.length > 0}
                     title={
                       selectedIssues.length > 0
                         ? "This request breaks the leave rules. Reject it instead."
-                        : selectedIsSick && sickPaid === null ? "Choose Paid or Unpaid first" : undefined
+                        : selectedChoosesPaid && approvePaid === null ? "Choose Paid or Unpaid first" : undefined
                     }
                     onClick={() => handleReview("APPROVED")}
                     className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 text-white py-2 text-sm font-medium disabled:opacity-50"
