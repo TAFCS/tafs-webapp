@@ -8,6 +8,7 @@ import LogoImage from "@/public/logo.png";
 import { ChevronLeft, ChevronRight, LogOut, Home, Loader2, Menu, X, type LucideIcon } from "lucide-react";
 import { BackButton } from "@/components/layout/back-button";
 import { isMainTab, pageHeading } from "@/lib/page-back";
+import { personName } from "@/lib/person-name";
 import { NotificationBell, useNotificationFeed } from "@/components/layout/notification-bell";
 import { PageChromeContext, SideSlotContext } from "@/components/ui";
 import { ImpersonationBanner } from "@/components/layout/impersonation-banner";
@@ -280,6 +281,7 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     const initials = user?.fullName
         ? user.fullName.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase()
         : "?";
+    const displayName = personName(user?.fullName ?? user?.username ?? "");
 
     // The logo sits straight on the frame: no tile or card behind it. `rail`
     // is the folded desktop sidebar: icons only, names in tooltips.
@@ -312,15 +314,19 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
             {/* Who is signed in, then sign out, at the foot of the sidebar. */}
             <div className="space-y-2">
                 {/* On the rail the card's white and hairline fade and the
-                    avatar glides 7px onto the icon column. */}
+                    avatar glides 7px onto the icon column. The name wraps
+                    rather than being cut off; its column keeps the open
+                    sidebar's 134px (232 − 24 padding − 26 card − 48 avatar
+                    and gap) so it doesn't reflow, and the card doesn't
+                    grow, while the sidebar folds. */}
                 <div
                     data-sidebar-keep
-                    title={rail ? `${user?.fullName ?? user?.username ?? ""} · ${roleName}` : undefined}
+                    title={rail ? `${displayName} · ${roleName}` : undefined}
                     className={`flex cursor-default items-center gap-3 overflow-hidden rounded-xl border p-3 ${rail ? "border-transparent bg-transparent" : "border-line bg-canvas"} ${foldMotion(foldMoves, "transition-[background-color,border-color]")}`}
                 >
                     <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[12px] font-semibold text-white ${rail ? "-translate-x-[7px]" : ""} ${foldMotion(foldMoves, "transition-transform")}`}>{initials}</span>
-                    <span className={`min-w-0 leading-tight ${rail ? "opacity-0" : ""} ${foldMotion(foldMoves, "transition-opacity")}`}>
-                        <span className="block truncate text-[13px] font-semibold text-ink">{user?.fullName ?? user?.username ?? ""}</span>
+                    <span className={`min-w-[134px] flex-1 leading-tight ${rail ? "opacity-0" : ""} ${foldMotion(foldMoves, "transition-opacity")}`}>
+                        <span className="block break-words text-[13px] font-semibold text-ink">{displayName}</span>
                         <span className="block truncate text-[12px] text-ink-3">{roleName}</span>
                     </span>
                 </div>
@@ -361,7 +367,7 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
                         <span className="truncate text-[15px] font-bold tracking-[-0.01em] text-ink">TAFSync</span>
                     </Link>
                     <span
-                        title={`${user?.fullName ?? ""} · ${ROLE_NAMES[user?.role ?? ""] ?? user?.role ?? ""}`}
+                        title={`${displayName} · ${roleName}`}
                         className="ml-auto mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-highlight-ink text-[11px] font-semibold text-white"
                     >
                         {initials}
