@@ -11,11 +11,14 @@ export function ReportNav({
     tabs,
     active,
     onPick,
+    activeLinksBack,
 }: {
     label: string;
     tabs: ReportLink[];
     active: string;
     onPick?: (id: string) => boolean;
+    /** The active report is showing another of its views: its pill goes back to the report. */
+    activeLinksBack?: boolean;
 }) {
     const router = useRouter();
     return (
@@ -46,7 +49,7 @@ export function ReportNav({
                         className={pillCls(active === tab.id)}
                         onClick={(event) => {
                             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                            if (active === tab.id || onPick?.(tab.id)) event.preventDefault();
+                            if ((active === tab.id && !activeLinksBack) || onPick?.(tab.id)) event.preventDefault();
                         }}
                     >
                         {tab.label}

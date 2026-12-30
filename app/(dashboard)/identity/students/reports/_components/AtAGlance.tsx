@@ -22,7 +22,7 @@ import {
     type StrengthColumn,
     type StrengthRow,
 } from "@/lib/student-reports.service";
-import { MovementStudentsPanel, pktToday, sessionStart } from "./MovementReport";
+import { GlanceToggle, MovementStudentsPanel, pktToday, sessionStart } from "./MovementReport";
 import { StrengthTable } from "./StrengthTable";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -139,17 +139,20 @@ export function AtAGlance() {
                 ]}
                 onClear={() => setFilters((f) => ({ ...f, campus_id: [], class_id: [], section_id: [], action: [] }))}
                 show={<Segmented label="Columns" value={filters.columns} options={COLUMNS} onChange={(v) => set("columns", v)} />}
-                exportSlot={access.can("export") && (
-                    <ReportExport
-                        report="glance"
-                        name="At a glance"
-                        path="/v1/student-reports/glance/export"
-                        params={glanceParams(filters)}
-                        fileName={`${one === "ADMITTED" ? "admissions" : one ? one.toLowerCase().replace(/_/g, "-") : "students"}-at-a-glance-${filters.from}-to-${filters.to}`}
-                        disabledReason={(!grid || loading || !!error) && "Wait for the report to load"}
-                        paperNote={filters.columns === "campus" ? "One column per campus fits on A4." : "With every class or section as a column, A3 is usually the better fit."}
-                    />
-                )}
+                exportSlot={<>
+                    <GlanceToggle on keep={filters} />
+                    {access.can("export") && (
+                        <ReportExport
+                            report="glance"
+                            name="At a glance"
+                            path="/v1/student-reports/glance/export"
+                            params={glanceParams(filters)}
+                            fileName={`${one === "ADMITTED" ? "admissions" : one ? one.toLowerCase().replace(/_/g, "-") : "students"}-at-a-glance-${filters.from}-to-${filters.to}`}
+                            disabledReason={(!grid || loading || !!error) && "Wait for the report to load"}
+                            paperNote={filters.columns === "campus" ? "One column per campus fits on A4." : "With every class or section as a column, A3 is usually the better fit."}
+                        />
+                    )}
+                </>}
             />
             {error && <p className="rounded-xl bg-bad-tint text-bad text-sm px-4 py-3">{error}</p>}
             {!grid && loading && (
