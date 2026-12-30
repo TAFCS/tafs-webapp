@@ -2,6 +2,17 @@ import api from "@/lib/api";
 
 export type LeaveRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 
+/**
+ * TAFSD-462 / TAFSD-889: the types whose pay the approver chooses when
+ * approving: sick leave, and "Leave" (code UNPAID, which was always unpaid).
+ * Mirrors paidChoice in the backend's leave-type-rules.ts.
+ */
+export const approverChoosesPaid = (code: string | undefined) => code === "SICK" || code === "UNPAID";
+
+/** What choosing Paid means for this type: sick leave stays sick leave; paid Leave is marked Excused. */
+export const paidChoiceHint = (code: string | undefined) =>
+  code === "SICK" ? "Counts as sick leave" : "Not deducted in payroll";
+
 export interface LeaveRequest {
   id: number;
   employee_id: number;
@@ -12,7 +23,7 @@ export interface LeaveRequest {
   attachment_url: string | null;
   attachment_type: string | null;
   status: LeaveRequestStatus;
-  /** TAFSD-462: set on approval. Sick leave: the approver's choice; other types: the type's is_paid. */
+  /** TAFSD-462: set on approval. Sick leave and Leave: the approver's choice; other types: the type's is_paid. */
   is_paid: boolean | null;
   reviewed_by: string | null;
   review_reason: string | null;
@@ -56,7 +67,7 @@ export interface MarkableLeaveType {
   code: string;
   name: string;
   is_paid: boolean;
-  /** Sick leave: HR chooses Paid or Unpaid. */
+  /** Sick leave and Leave: HR chooses Paid or Unpaid. */
   paid_choice: boolean;
   single_day: boolean;
   max_per_pay_cycle: number | null;

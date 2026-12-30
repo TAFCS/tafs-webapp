@@ -5,6 +5,7 @@ import { AlertTriangle, CalendarPlus, Loader2, Search, X, XCircle } from "lucide
 import { hrService } from "@/lib/hr.service";
 import {
   leavesService,
+  paidChoiceHint,
   MarkableLeaveType,
   MarkLeaveBody,
   MarkLeaveCheck,
@@ -342,7 +343,7 @@ export function MarkLeaveModal({
             <legend className="text-sm font-medium mb-1.5">Pay</legend>
             <div className="grid grid-cols-2 gap-2">
               {([
-                { value: true, label: "Paid", hint: "Counts as sick leave" },
+                { value: true, label: "Paid", hint: paidChoiceHint(type?.code) },
                 { value: false, label: "Unpaid", hint: "Deducted in payroll" },
               ] as const).map((opt) => (
                 <label
