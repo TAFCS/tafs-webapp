@@ -66,6 +66,7 @@ export interface RunBreakdownRow {
 }
 
 export interface RunJob {
+    job_type?: string;
     id: number;
     status: string;
     created_by: string;
