@@ -8,12 +8,14 @@ import { useAuthState } from "@/context/AuthContext";
 import { campusesService, Campus } from "@/lib/campuses.service";
 import {
   approverChoosesPaid,
+  handSetHold,
   leavesService,
   LeaveRequest,
   LeaveRequestStatus,
   paidChoiceHint,
 } from "@/lib/leaves.service";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
+import { HandSetDaysWarning } from "@/components/attendance/HandSetDaysWarning";
 import { toggleId, serializeIds } from "@/components/filters/filter-params";
 import { useScopedCampusPicker } from "@/hooks/use-scoped-campus-picker";
 import { useLeaveRequestsAccess } from "@/hooks/use-leave-requests-access";
@@ -92,6 +94,9 @@ export default function LeavesReviewPage() {
   // TAFSD-462 / TAFSD-889: sick leave and Leave are approved as paid or
   // unpaid — no default, the approver picks.
   const [approvePaid, setApprovePaid] = useState<boolean | null>(null);
+  // TAFSD-895: approving leaves days HR set by hand as they are; HR ticks that they mean it.
+  const [handSetOk, setHandSetOk] = useState(false);
+  const [handSetReason, setHandSetReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const { options: scopedCampuses, isLocked: campusLocked, lockedCampus } = useScopedCampusPicker(campuses);
@@ -149,9 +154,13 @@ export default function LeavesReviewPage() {
     setSelected(item);
     setReviewReason("");
     setApprovePaid(null);
+    setHandSetOk(false);
+    setHandSetReason("");
   };
   const selectedChoosesPaid = approverChoosesPaid(selected?.leave_types.code);
   const selectedIssues = selected?.rule_issues ?? [];
+  const selectedHandSet = selected?.status === "PENDING" ? (selected.hand_set_days ?? []) : [];
+  const handSetHeld = handSetHold(selectedHandSet, handSetOk, handSetReason, "approve");
 
   const handleReview = async (decision: "APPROVED" | "REJECTED") => {
     if (!selected || !canApprove) return;
@@ -163,6 +172,10 @@ export default function LeavesReviewPage() {
       setError("Choose Paid or Unpaid to approve this leave.");
       return;
     }
+    if (decision === "APPROVED" && handSetHeld) {
+      setError(`Some of these days were set by hand. ${handSetHeld}.`);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -170,10 +183,13 @@ export default function LeavesReviewPage() {
         status: decision,
         reviewReason: reviewReason.trim() || undefined,
         ...(decision === "APPROVED" && selectedChoosesPaid ? { isPaid: approvePaid! } : {}),
+        ...(decision === "APPROVED" && selectedHandSet.length ? { handSetReason: handSetReason.trim() } : {}),
       });
       setSelected(null);
       setReviewReason("");
       setApprovePaid(null);
+      setHandSetOk(false);
+      setHandSetReason("");
       await load();
     } catch (err: unknown) {
       console.error(err);
@@ -453,6 +469,15 @@ export default function LeavesReviewPage() {
               </div>
             )}
 
+            <HandSetDaysWarning
+              days={selectedHandSet}
+              confirmed={handSetOk}
+              onConfirm={canApprove && selectedIssues.length === 0 ? setHandSetOk : undefined}
+              reason={handSetReason}
+              onReason={setHandSetReason}
+              action="Approve"
+            />
+
             {error && (
               <div className="rounded-lg border border-rose-200 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">
                 {error}
@@ -500,11 +525,18 @@ export default function LeavesReviewPage() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={submitting || (selectedChoosesPaid && approvePaid === null) || selectedIssues.length > 0}
+                    disabled={
+                      submitting ||
+                      (selectedChoosesPaid && approvePaid === null) ||
+                      selectedIssues.length > 0 ||
+                      !!handSetHeld
+                    }
                     title={
                       selectedIssues.length > 0
                         ? "This request breaks the leave rules. Reject it instead."
-                        : selectedChoosesPaid && approvePaid === null ? "Choose Paid or Unpaid first" : undefined
+                        : selectedChoosesPaid && approvePaid === null
+                          ? "Choose Paid or Unpaid first"
+                          : (handSetHeld ?? undefined)
                     }
                     onClick={() => handleReview("APPROVED")}
                     className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 text-white py-2 text-sm font-medium disabled:opacity-50"
