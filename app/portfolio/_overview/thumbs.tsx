@@ -136,6 +136,36 @@ function Permissions() {
     );
 }
 
+function Directory() {
+    return (
+        <div className="w-full rounded-md border border-line bg-canvas p-3">
+            <div className="flex items-center gap-1.5">
+                <span className="h-4 flex-1 rounded-full bg-fill" />
+                <span className="h-4 w-9 rounded-full bg-brand-ink" />
+                <span className="h-4 w-9 rounded-full bg-fill" />
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                {["bg-ok", "bg-ok", "bg-warn", "bg-ok"].map((t, i) => (
+                    <span key={i} className={cx("flex items-start gap-1.5 rounded border p-1.5", i === 1 ? "border-brand" : "border-line")}>
+                        <span className="h-5 w-5 shrink-0 rounded-full bg-brand-tint" />
+                        <span className="flex-1">
+                            <span className="flex items-center gap-1">
+                                <Box className="h-1.5 w-10 bg-ink-3" />
+                                <Box className={cx("ml-auto h-1.5 w-1.5 rounded-full", t)} />
+                            </span>
+                            <Box className="mt-1.5 h-1 w-14 bg-line" />
+                            <span className="mt-1.5 flex gap-1">
+                                <Box className="h-2 w-5 bg-fill" />
+                                <Box className="h-2 w-6 bg-brand-tint" />
+                            </span>
+                        </span>
+                    </span>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 function Logs() {
     return (
         <div className="w-full rounded-md border border-line bg-canvas p-3">
@@ -176,6 +206,7 @@ export const THUMBS: Record<string, () => React.ReactElement> = {
     "student-fees": StudentFees,
     "fee-challan": FeeChallan,
     vouchers: Vouchers,
+    "student-directory": Directory,
     "people-access": Permissions,
     "activity-logs": Logs,
 };

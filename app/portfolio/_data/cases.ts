@@ -9,7 +9,7 @@ export const SITE = {
     links: [] as Array<{ label: string; href: string }>,
 };
 
-export type CaseGroup = "Finance" | "System";
+export type CaseGroup = "Finance" | "Students" | "System";
 
 export type Case = {
     slug: string;
@@ -18,7 +18,7 @@ export type Case = {
     /** The page's path in the real ERP, and in the mini ERP under /portfolio/erp. */
     route: string;
     /** The ERP module the page lives in (its rail item). */
-    module: "finance" | "system";
+    module: "finance" | "student" | "system";
     summary: string;
 };
 
@@ -33,11 +33,11 @@ export const CASES: Case[] = [
     },
     {
         slug: "fee-challan",
-        title: "Fee challan",
+        title: "Single voucher issuance",
         group: "Finance",
         route: "/fee-challan",
         module: "finance",
-        summary: "Issue a voucher for any run of months. Arrears roll in automatically, and a voucher can be held before parents see it.",
+        summary: "Set a voucher up once and issue one per fee date. Arrears roll in automatically, and a voucher can be held before parents see it.",
     },
     {
         slug: "vouchers",
@@ -46,6 +46,14 @@ export const CASES: Case[] = [
         route: "/vouchers",
         module: "finance",
         summary: "Every issued voucher in one list, with partial payments split into a paid and a balance voucher.",
+    },
+    {
+        slug: "student-directory",
+        title: "Student directory",
+        group: "Students",
+        route: "/identity/students",
+        module: "student",
+        summary: "Search every student, filter for incomplete records, and open a profile that keeps their full history.",
     },
     {
         slug: "people-access",

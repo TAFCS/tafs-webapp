@@ -11,7 +11,7 @@ import { ReportToolbar, choices } from "@/components/reports/report-toolbar";
 import { DateField, Segmented } from "@/app/(dashboard)/financial-reports/_components/report-filter-bar";
 import { OptionChoice, ReportExport } from "@/components/reports/report-export";
 import { useStudentAccess } from "@/hooks/use-student-access";
-import { Checkbox } from "@/components/ui";
+import { Button, Checkbox } from "@/components/ui";
 import { toggleId } from "@/components/filters/filter-params";
 import {
     movementParams,
@@ -151,25 +151,28 @@ export function MovementReport() {
                         </fieldset>
                     )}
                 </>}
-                exportSlot={access.can("export") && (
-                    <ReportExport
-                        report={part === "list" ? "movement-list" : "movement"}
-                        name="Admissions & withdrawals"
-                        path="/v1/student-reports/movement/export"
-                        params={{ ...movementParams(filters), part }}
-                        fileName={`admissions-withdrawals${part === "list" ? "-list" : ""}-${filters.from}-to-${filters.to}`}
-                        disabledReason={(!grid || loading || !!error) && "Wait for the report to load"}
-                        options={
-                            <OptionChoice
-                                label="What to download"
-                                value={part}
-                                options={[{ id: "summary", label: "Summary (counts)" }, { id: "list", label: "Student list" }]}
-                                columns={2}
-                                onChange={setPart}
-                            />
-                        }
-                    />
-                )}
+                exportSlot={<>
+                    <GlanceToggle on={false} keep={filters} />
+                    {access.can("export") && (
+                        <ReportExport
+                            report={part === "list" ? "movement-list" : "movement"}
+                            name="Admissions & withdrawals"
+                            path="/v1/student-reports/movement/export"
+                            params={{ ...movementParams(filters), part }}
+                            fileName={`admissions-withdrawals${part === "list" ? "-list" : ""}-${filters.from}-to-${filters.to}`}
+                            disabledReason={(!grid || loading || !!error) && "Wait for the report to load"}
+                            options={
+                                <OptionChoice
+                                    label="What to download"
+                                    value={part}
+                                    options={[{ id: "summary", label: "Summary (counts)" }, { id: "list", label: "Student list" }]}
+                                    columns={2}
+                                    onChange={setPart}
+                                />
+                            }
+                        />
+                    )}
+                </>}
             />
             {error && <p className="rounded-xl bg-bad-tint text-bad text-sm px-4 py-3">{error}</p>}
             {!grid && loading && (
@@ -199,6 +202,27 @@ export function MovementReport() {
                 <MovementStudentsPanel key={`${cell.row ?? ""}|${cell.column ?? ""}`} load={loadCell} title={cell.title} onClose={() => setCell(null)} />
             )}
         </div>
+    );
+}
+
+/**
+ * TAFSD-891: At a Glance is a view of Admissions & Withdrawals, not a report of its own. This
+ * button sits beside the exports in both views and swaps between them, keeping the dates,
+ * campuses and classes. It is pressed (ink) while At a Glance is open.
+ */
+export function GlanceToggle({ on, keep }: { on: boolean; keep: { from: string; to: string; campus_id: number[]; class_id: number[] } }) {
+    const router = useRouter();
+    const pathname = usePathname();
+    const swap = () => {
+        const p = new URLSearchParams({ report: on ? "movement" : "glance", from: keep.from, to: keep.to });
+        if (keep.campus_id.length) p.set("campus_id", keep.campus_id.join(","));
+        if (keep.class_id.length) p.set("class_id", keep.class_id.join(","));
+        router.push(`${pathname}?${p}`, { scroll: false });
+    };
+    return (
+        <Button variant={on ? "ink" : "secondary"} aria-pressed={on} onClick={swap}>
+            At a glance
+        </Button>
     );
 }
 

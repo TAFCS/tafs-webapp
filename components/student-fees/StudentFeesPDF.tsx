@@ -11,6 +11,10 @@ Font.registerHyphenationCallback((word) => [word]);
  * by class, title, campus, photo, then a CC / GR / STATUS / SESSION strip.
  * Five columns only: fee description, month, status, amount, scholarship.
  * The table header repeats on every page; the footer carries the page count.
+ *
+ * TAFSD-871: page one also carries the three figures the parent app shows:
+ * fees for the year, paid this year and due now, read from the server when
+ * the print is made.
  */
 
 export interface StudentFeesLine {
@@ -25,6 +29,19 @@ export interface StudentFeesLine {
     scholarshipAmount: number;
 }
 
+/** TAFSD-871: the saved account's three figures, labelled as on screen. */
+export interface StudentFeesPrintSummary {
+    chargedLabel: string;
+    paidLabel: string;
+    charged: number;
+    paid: number;
+    due: number;
+    /** "AS OF 29 DEC 2026", or "WHOLE ACCOUNT, AS OF …" for another year. */
+    dueAsOf: string;
+    /** Plain lines printed under the figures. */
+    notes: string[];
+}
+
 export interface StudentFeesPrintData {
     schoolName: string;
     campusName: string;
@@ -36,6 +53,7 @@ export interface StudentFeesPrintData {
     klass: string;
     status: string;
     academicYear: string;
+    summary: StudentFeesPrintSummary;
     lines: StudentFeesLine[];
     printedAt: string;
     printedBy: string;
@@ -119,6 +137,19 @@ const s = StyleSheet.create({
     totalRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 0.75, borderColor: '#000' },
     empty: { color: '#555', paddingVertical: 2.5, fontSize: 7.5, fontStyle: 'italic' },
     note: { fontSize: 7, color: '#444', marginTop: 3 },
+    sumRow: { flexDirection: 'row' },
+    sumBox: {
+        flex: 1,
+        borderWidth: 0.75,
+        borderColor: RULE,
+        paddingVertical: 4,
+        paddingHorizontal: 6,
+        marginRight: 6,
+    },
+    sumBoxDue: { borderWidth: 1.25, borderColor: '#000', marginRight: 0 },
+    sumLabel: { fontSize: 7, color: '#444' },
+    sumValue: { fontSize: 11, fontFamily: 'Helvetica-Bold', marginTop: 2 },
+    sumSub: { fontSize: 6.5, color: '#444', marginTop: 1 },
     footer: {
         position: 'absolute',
         bottom: 16,
@@ -209,9 +240,34 @@ export function StudentFeesPDF({ data }: { data: StudentFeesPrintData }) {
                     </View>
                 </View>
 
-                {/* ── 2. FEE SCHEDULE ── */}
+                {/* ── 2. FEES, PAYMENTS AND AMOUNT DUE (TAFSD-871), once, on page one ── */}
+                <View style={s.section} wrap={false}>
+                    <Text style={s.sectionTitle}>2. FEES, PAYMENTS AND AMOUNT DUE</Text>
+                    <View style={s.sumRow}>
+                        <View style={s.sumBox}>
+                            <Text style={s.sumLabel}>{toUpper(data.summary.chargedLabel)}</Text>
+                            <Text style={s.sumValue}>PKR {money(data.summary.charged)}</Text>
+                            <Text style={s.sumSub}>{toUpper(data.academicYear)}</Text>
+                        </View>
+                        <View style={s.sumBox}>
+                            <Text style={s.sumLabel}>{toUpper(data.summary.paidLabel)}</Text>
+                            <Text style={s.sumValue}>PKR {money(data.summary.paid)}</Text>
+                            <Text style={s.sumSub}>{toUpper(data.academicYear)}</Text>
+                        </View>
+                        <View style={[s.sumBox, s.sumBoxDue]}>
+                            <Text style={s.sumLabel}>DUE NOW</Text>
+                            <Text style={s.sumValue}>PKR {money(data.summary.due)}</Text>
+                            <Text style={s.sumSub}>{toUpper(data.summary.dueAsOf)}</Text>
+                        </View>
+                    </View>
+                    {data.summary.notes.map((n, i) => (
+                        <Text key={i} style={s.note}>{toUpper(n)}</Text>
+                    ))}
+                </View>
+
+                {/* ── 3. FEE SCHEDULE ── */}
                 <View style={s.section}>
-                    <Text style={s.sectionTitle}>2. FEE SCHEDULE, {toUpper(data.academicYear)}</Text>
+                    <Text style={s.sectionTitle}>3. FEE SCHEDULE, {toUpper(data.academicYear)}</Text>
                     <View style={s.table}>
                         {/* `fixed` repeats the column header on every page the table runs onto. */}
                         <View style={s.tr} fixed>

@@ -1,5 +1,5 @@
 // The ERP's navigation, mirrored from src/lib/nav-config.ts: the same
-// modules, tiles, names and descriptions. Six tiles are live in this mini
+// modules, tiles, names and descriptions. A few tiles are live in this mini
 // ERP; the rest are shown so the size of the real system is visible, and say
 // they are not part of the demo.
 import {
@@ -56,11 +56,12 @@ import {
 
 export const ERP_BASE = "/portfolio/erp";
 
-/** The six pages that run in this mini ERP, by their real path. */
+/** The pages that run in this mini ERP, by their real path. */
 export const LIVE_PATHS = new Set([
     "/studentwise-fees",
     "/fee-challan",
     "/vouchers",
+    "/identity/students",
     "/system/users",
     "/system/logs",
 ]);
