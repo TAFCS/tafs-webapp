@@ -2,7 +2,7 @@ name: Gitflow
 
 # Read event metadata only. Never check out or execute PR code with this token.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited, synchronize, ready_for_review, unlabeled]
   push:
     branches: [main, develop, stable, prod, production]
@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   policy:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -48,7 +48,15 @@ jobs:
               [[ $SOURCE == "$GITHUB_REPOSITORY" ]] || fail "Promote an internal branch only." ;;
             *) fail "Invalid promotion path. See GITFLOW.md." ;;
           esac
-          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f "labels[]=$kind" --silent
+          # Only internal branches can use the label-writing token.
+          # Fork and Dependabot PR tokens are read-only. Verify their labels instead.
+          if [[ $SOURCE == "$GITHUB_REPOSITORY" && $AUTHOR != 'dependabot[bot]' ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f "labels[]=$kind" --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" |
+              jq -e --arg kind "$kind" 'any(.[]; .name == $kind)' >/dev/null ||
+              fail "A maintainer must add the $kind label before rerunning."
+          fi
 
   audit:
     if: github.event_name == 'push'
