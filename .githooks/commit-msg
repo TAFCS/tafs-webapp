@@ -1,0 +1,15 @@
+#!/bin/sh
+# TAFS Gitflow commit-msg
+set -eu
+branch=$(git symbolic-ref --quiet --short HEAD || true)
+pattern='^(feature|bugfix|chore|release|hotfix|support)/tafsd-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$'
+if ! printf '%s\n' "$branch" | LC_ALL=C grep -Eq "$pattern"; then
+    echo 'Commit blocked. Start a ticketed branch from origin/develop. See GITFLOW.md.' >&2
+    exit 1
+fi
+number=${branch#*/tafsd-}
+ticket="TAFSD-${number%%-*}"
+if ! git stripspace --strip-comments <"$1" | LC_ALL=C grep -Eq "(^|[^[:alnum:]])$ticket([^[:alnum:]]|$)"; then
+    echo "Commit blocked. Include $ticket in your commit message." >&2
+    exit 1
+fi

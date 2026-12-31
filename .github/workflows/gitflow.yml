@@ -1,0 +1,79 @@
+name: Gitflow
+
+# Read event metadata only. Never check out or execute PR code with this token.
+on:
+  pull_request_target:
+    types: [opened, reopened, edited, synchronize, ready_for_review, unlabeled]
+  push:
+    branches: [main, develop, stable, prod, production]
+
+permissions: {}
+
+jobs:
+  policy:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - name: Check source, destination and ticket, then label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          SOURCE: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          pattern='^(feature|bugfix|chore|release|hotfix|support)/tafsd-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$'
+          if [[ $GITHUB_HEAD_REF == main && $SOURCE == "$GITHUB_REPOSITORY" ]]; then
+            kind=sync
+          elif [[ $GITHUB_HEAD_REF == dependabot/* && $AUTHOR == 'dependabot[bot]' ]]; then
+            kind=chore
+          else
+            [[ $GITHUB_HEAD_REF =~ $pattern ]] || fail "Use type/tafsd-123-description. See GITFLOW.md."
+            kind=${BASH_REMATCH[1]}
+            id=${GITHUB_HEAD_REF#*/tafsd-}
+            ticket="TAFSD-${id%%-*}"
+            [[ $TITLE =~ (^|[^[:alnum:]])$ticket([^[:alnum:]]|$) ]] || fail "Include $ticket in the title."
+          fi
+          case "$GITHUB_BASE_REF:$kind" in
+            develop:feature|develop:bugfix|develop:chore|develop:support|develop:sync) ;;
+            main:release|main:hotfix)
+              [[ $SOURCE == "$GITHUB_REPOSITORY" ]] || fail "Promote an internal branch only." ;;
+            *) fail "Invalid promotion path. See GITFLOW.md." ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f "labels[]=$kind" --silent
+
+  audit:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Verify the merge source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Compare the exact merge SHA, destination and source. A related PR is insufficient.
+          for delay in 0 3 8; do
+            sleep "$delay"
+            if gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --paginate |
+              jq -e --arg sha "$GITHUB_SHA" --arg base "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '
+                any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == $base
+                    and .base.repo.full_name == $repo and
+                    (if $base == "main" then .head.repo.full_name == $repo and (.head.ref | test("^(release|hotfix)/tafsd-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$"))
+                     elif $base == "stable" then .head.repo.full_name == $repo and .head.ref == "main"
+                     else $base == "develop" end))' >/dev/null; then
+              exit 0
+            fi
+          done
+          echo "::error::No matching merged pull request for this commit and branch."
+          exit 1

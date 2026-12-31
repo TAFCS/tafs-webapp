@@ -1,0 +1,16 @@
+#!/bin/sh
+# TAFS Gitflow pre-push
+set -eu
+while read -r local_ref _ remote_ref _; do
+    case "$remote_ref" in
+        refs/heads/main|refs/heads/develop|refs/heads/stable|refs/heads/prod|refs/heads/production)
+            echo "Pull request required for $remote_ref (including deletions)." >&2
+            exit 1 ;;
+        refs/heads/*)
+            [ "$local_ref" = "(delete)" ] && continue
+            if ! printf '%s\n' "${remote_ref#refs/heads/}" | LC_ALL=C grep -Eq '^(feature|bugfix|chore|release|hotfix|support)/tafsd-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$'; then
+                echo "Use a ticketed branch such as feature/tafsd-123-student-search. See GITFLOW.md." >&2
+                exit 1
+            fi ;;
+    esac
+done

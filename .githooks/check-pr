@@ -1,0 +1,32 @@
+#!/bin/sh
+# Query by explicit PR number in this repo. Never merge or modify a PR.
+set -eu
+case "${1-}" in ''|*[!0-9]*) echo 'Usage: sh .githooks/check-pr PR_NUMBER' >&2; exit 2;; esac
+repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+pr=$(gh api "repos/$repo/pulls/$1")
+field() { printf '%s' "$pr" | jq -er "$1"; }
+fail() { echo "$*" >&2; exit 1; }
+[ "$(field '.state')" = open ] || fail 'PR is not open.'
+head=$(field '.head.ref')
+base=$(field '.base.ref')
+source=$(field '.head.repo.full_name')
+sha=$(field '.head.sha')
+title=$(field '.title')
+if [ "$head" = main ] && [ "$source" = "$repo" ]; then
+    kind=sync
+else
+    printf '%s\n' "$head" | LC_ALL=C grep -Eq '^(feature|bugfix|chore|release|hotfix|support)/tafsd-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$' || fail 'Invalid Gitflow branch name.'
+    kind=${head%%/*}
+    id=${head#*/tafsd-}
+    ticket="TAFSD-${id%%-*}"
+    printf '%s\n' "$title" | LC_ALL=C grep -Eq "(^|[^[:alnum:]])$ticket([^[:alnum:]]|$)" || fail "PR title must contain $ticket."
+fi
+case "$base:$kind" in
+    develop:feature|develop:bugfix|develop:chore|develop:support|develop:sync) ;;
+    main:release|main:hotfix) [ "$source" = "$repo" ] || fail 'Promotions must come from this repository.' ;;
+    stable:sync) case "$repo" in TAFCS/tafs-flutter|TAFCS/tafs-staff-app) ;; *) fail 'Stable is for app releases only.' ;; esac ;;
+    *) fail "Invalid Gitflow route $head -> $base." ;;
+esac
+printf '%s' "$pr" | jq -e --arg label "$kind" 'any(.labels[]; .name == $label)' >/dev/null || fail "Missing $kind label."
+[ "$sha" = "$(git rev-parse HEAD)" ] || fail 'Reviewed checkout does not match the current PR head SHA.'
+printf 'Verified route, label and checkout for %s #%s (%s -> %s) at %s. Review CI, migration status and approval separately.\n' "$repo" "$1" "$head" "$base" "$sha"
