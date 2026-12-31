@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CalendarPlus, Loader2, Search, X, XCircle } from "lucide-react";
 import { hrService } from "@/lib/hr.service";
+import { HandSetDaysWarning } from "@/components/attendance/HandSetDaysWarning";
 import {
+  handSetDaysOf,
   leavesService,
   paidChoiceHint,
   MarkableLeaveType,
@@ -22,6 +24,9 @@ import {
  * nothing: it says which days will be marked, what refuses the leave outright
  * (an overlapping leave, a finalised payroll), and which leave-type rules it
  * breaks. Those rules HR may override, but only after ticking the warning.
+ *
+ * TAFSD-895: a leave never changes a day HR set by hand. Those days are listed
+ * with what they were set to, and saving needs a tick that HR means it.
  */
 
 type PickedEmployee = { id: number; full_name: string | null; employee_code: string | null };
@@ -76,6 +81,7 @@ export function MarkLeaveModal({
   const [isPaid, setIsPaid] = useState<boolean | null>(null);
   const [reason, setReason] = useState("");
   const [override, setOverride] = useState(false);
+  const [handSetOk, setHandSetOk] = useState(false);
 
   const [check, setCheck] = useState<MarkLeaveCheck | null>(null);
   const [checking, setChecking] = useState(false);
@@ -97,6 +103,7 @@ export function MarkLeaveModal({
     setIsPaid(null);
     setReason("");
     setOverride(false);
+    setHandSetOk(false);
     setCheck(null);
     setCheckError(null);
     setSaveError(null);
@@ -176,6 +183,7 @@ export function MarkLeaveModal({
     }
     let cancelled = false;
     setOverride(false);
+    setHandSetOk(false);
     const timer = setTimeout(async () => {
       setChecking(true);
       setCheckError(null);
@@ -200,6 +208,7 @@ export function MarkLeaveModal({
 
   const issues = check?.rule_issues ?? [];
   const blocking = check?.blocking ?? [];
+  const handSet = check ? handSetDaysOf(check) : [];
   const missing = !picked
     ? "Choose an employee"
     : !typeCode
@@ -212,7 +221,13 @@ export function MarkLeaveModal({
             ? "Write a reason"
             : null;
   const canSave =
-    !missing && !!check && !checking && !saving && blocking.length === 0 && (issues.length === 0 || override);
+    !missing &&
+    !!check &&
+    !checking &&
+    !saving &&
+    blocking.length === 0 &&
+    (issues.length === 0 || override) &&
+    (handSet.length === 0 || handSetOk);
 
   const save = async () => {
     if (!body || !canSave) return;
@@ -437,7 +452,9 @@ export function MarkLeaveModal({
               <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-sm">
                 {check.working_days.length === 0 ? (
                   <p className="text-zinc-600 dark:text-zinc-300">
-                    None of these dates is a working day for this employee, so no attendance day changes. The leave is still recorded.
+                    {handSet.length > 0
+                      ? "No attendance day changes, because every working day in these dates was already set by hand. The leave is still recorded."
+                      : "None of these dates is a working day for this employee, so no attendance day changes. The leave is still recorded."}
                   </p>
                 ) : (
                   <>
@@ -448,12 +465,11 @@ export function MarkLeaveModal({
                     <p className="text-xs text-zinc-500 mt-0.5">{check.working_days.map(fmtDay).join(", ")}</p>
                   </>
                 )}
-                {check.manual_days.length > 0 && (
-                  <p className="text-xs text-zinc-500 mt-2">
-                    Left as they are, because attendance was already set by hand: {check.manual_days.map(fmtDay).join(", ")}
-                  </p>
-                )}
               </div>
+            )}
+
+            {blocking.length === 0 && (
+              <HandSetDaysWarning days={handSet} confirmed={handSetOk} onConfirm={setHandSetOk} action="Mark the leave" />
             )}
 
             {blocking.length === 0 && issues.length > 0 && (
@@ -497,7 +513,14 @@ export function MarkLeaveModal({
             type="button"
             onClick={save}
             disabled={!canSave}
-            title={missing ?? (issues.length && !override ? "Tick the override to enter it anyway" : undefined)}
+            title={
+              missing ??
+              (issues.length && !override
+                ? "Tick the override to enter it anyway"
+                : handSet.length && !handSetOk
+                  ? "Tick the box about days set by hand to mark it anyway"
+                  : undefined)
+            }
             className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-primary text-primary-foreground py-2 text-sm font-medium disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
