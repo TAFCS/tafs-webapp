@@ -1,5 +1,6 @@
 "use client";
 
+import { Button, buttonCls } from "@/components/ui";
 import { voucherDateError } from "@/lib/voucher-date-order";
 import { Fragment, useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -743,27 +744,25 @@ export default function BulkVoucherPage() {
                                                             <a 
                                                                 href={job.merged_pdf_url}
                                                                 target="_blank"
-                                                                className="h-9 px-4 bg-emerald-500 text-white rounded-xl flex items-center gap-2 text-[11px] font-black hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/10"
+                                                                className={buttonCls("secondary")}
                                                             >
                                                                 <Download className="h-3.5 w-3.5" />
-                                                                MERGED PDF
+                                                                Merged PDF
                                                             </a>
                                                         )}
-                                                        <button 
+                                                        <Button
                                                             onClick={() => handleDownloadZip(job)}
                                                             disabled={isExportingZip === job.id}
-                                                            className={`h-9 px-4 bg-zinc-900 text-white rounded-xl flex items-center gap-2 text-[11px] font-black hover:bg-zinc-800 transition-all shadow-lg ${isExportingZip === job.id ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                         >
                                                             {isExportingZip === job.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
-                                                            ZIP BUNDLE
-                                                        </button>
-                                                        <button 
+                                                            ZIP bundle
+                                                        </Button>
+                                                        <Button
                                                             onClick={() => handleDownloadUrls(job)}
-                                                            className="h-9 px-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl flex items-center gap-2 text-[11px] font-black hover:bg-zinc-50 transition-all"
                                                         >
                                                             <ExternalLink className="h-3.5 w-3.5" />
-                                                            URLS CSV
-                                                        </button>
+                                                            URLs CSV
+                                                        </Button>
                                                     </div>
                                                 </td>
                                             </tr>
@@ -785,16 +784,15 @@ export default function BulkVoucherPage() {
                                                                 </div>
                                                                 <div className="flex items-end gap-2">
                                                                     {resultFilterControl}
-                                                                    <button
+                                                                    <Button
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
                                                                             downloadJobReportCsv(job.id, filteredReport, (r) => getFriendlyStatus(r).label, (r) => getFriendlyNote(r));
                                                                         }}
-                                                                        className="h-11 px-4 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl flex items-center gap-2 text-[11px] font-black hover:opacity-80 transition-all"
                                                                     >
                                                                         <Download className="h-3.5 w-3.5" />
-                                                                        REPORT CSV
-                                                                    </button>
+                                                                        Report CSV
+                                                                    </Button>
                                                                 </div>
                                                             </div>
                                                             <div className="max-h-[400px] overflow-y-auto">
@@ -1635,14 +1633,13 @@ export default function BulkVoucherPage() {
                                 </p>
                             </div>
                             <div className="flex items-center gap-3">
-                                <button
+                                <Button
                                     onClick={() => modalReport && doDownloadReportCsv(modalReport.filter(item => matchesResultFilter(item, resultFilter) && matchesSearch(item, modalSearch)))}
                                     disabled={!modalReport}
-                                    className="h-9 px-4 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl flex items-center gap-2 text-[11px] font-black hover:opacity-80 transition-all disabled:opacity-40"
                                 >
                                     <Download className="h-3.5 w-3.5" />
-                                    DOWNLOAD CSV
-                                </button>
+                                    Download CSV
+                                </Button>
                                 <button
                                     onClick={() => setShowReportModal(false)}
                                     className="h-9 w-9 bg-zinc-100 dark:bg-zinc-900 rounded-xl flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-all"
