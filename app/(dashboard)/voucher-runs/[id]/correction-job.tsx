@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { Button, Panel, SearchPill, Select, Status, Tag, cx, inputCls, num, rowCls, th, thNum } from "@/components/ui";
 import api from "@/lib/api";
 import { useBulkVoucherAccess } from "@/hooks/use-bulk-voucher-access";
 import { runErrMsg } from "@/lib/voucher-runs.service";
@@ -61,13 +62,110 @@ type Plan = {
   rows: Row[];
   settings: { fee_date: string; bank_name: string; apply_late_fee: boolean; late_fee_amount: number };
 };
-const money = (n: number) => "Rs " + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-const field =
-  "block w-full mt-1 rounded-lg border border-zinc-300 bg-white p-2 text-sm font-normal dark:border-zinc-700 dark:bg-zinc-900";
-const button =
-  "rounded-lg border border-zinc-300 px-3 py-2 text-sm font-semibold disabled:opacity-50 dark:border-zinc-600";
-const primary =
-  "rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900";
+const amount = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const money = (n: number) => "Rs " + amount(n);
+const field = cx(inputCls, "mt-1 block min-w-0 font-normal focus:border-highlight-ink! focus:ring-highlight/20!");
+const ccNumber = (cc: number) => String(cc).padStart(5, "0");
+
+function CorrectionTable({
+  rows, selection, onSelect,
+}: {
+  rows: Row[];
+  selection: number[];
+  onSelect: (cc: number, checked: boolean) => void;
+}) {
+  if (!rows.length) {
+    return <p className="py-8 text-center text-sm text-ink-2">No matching students</p>;
+  }
+
+  return (
+    <Panel className="@container max-h-[min(55vh,34rem)] overflow-auto">
+      <table aria-label="Voucher corrections by student" className="w-full table-fixed text-left text-ink-2">
+        <thead className="sticky top-0 z-10 @max-3xl:sr-only">
+          <tr>
+            <th scope="col" className={cx(th, "w-[23%]")}>Student</th>
+            <th scope="col" className={cx(th, "w-[22%]")}>Decision</th>
+            <th scope="col" className={cx(th, "w-[16%]")}>Previous voucher</th>
+            <th scope="col" className={th}>Fee heads (Rs)</th>
+            <th scope="col" className={cx(thNum, "w-[14%]")}>Before due</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const checked = selection.includes(r.cc);
+            const allNew = r.heads.length > 0 && r.heads.every((h) => h.added);
+            return (
+              <tr
+                key={r.cc}
+                className={cx(
+                  "border-b border-line last:border-0 @max-3xl:grid @max-3xl:grid-cols-[1fr_auto] @max-3xl:gap-y-2 @max-3xl:py-3",
+                  checked ? "bg-highlight-tint" : rowCls,
+                )}
+              >
+                <td className="px-3 text-[13px] @3xl:py-2.5">
+                  <label className={cx("flex items-start gap-2.5", r.eligible && "cursor-pointer")}>
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 shrink-0 cursor-pointer accent-highlight-ink disabled:cursor-not-allowed"
+                      aria-label={`Select ${r.name}, C.C. # ${ccNumber(r.cc)}`}
+                      disabled={!r.eligible}
+                      checked={checked}
+                      onChange={(e) => onSelect(r.cc, e.target.checked)}
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-semibold wrap-anywhere">{r.name}</span>
+                      <span className="text-xs tabular-nums text-ink-2">
+                        C.C. # {ccNumber(r.cc)}{r.section && ` · Sec. ${r.section}`}
+                      </span>
+                    </span>
+                  </label>
+                </td>
+                <td className="px-3 text-xs @max-3xl:col-span-full @3xl:py-2.5">
+                  <Status tone={r.eligible ? "ok" : r.action === "SKIP" ? "muted" : "warn"}>
+                    {actions[r.action]}
+                  </Status>
+                  <p className="mt-0.5 text-ink-2">
+                    {r.action === "REISSUE" ? "Reissue outstanding fees" : r.reason}
+                  </p>
+                  {r.paid_amount > 0 && <p className="mt-1 font-medium">Paid this month {money(r.paid_amount)}</p>}
+                  {r.arrears > 0 && <p className="mt-1 font-medium text-warn">Earlier dues {money(r.arrears)}</p>}
+                </td>
+                <td className="wrap-anywhere px-3 text-xs tabular-nums @max-3xl:col-span-full @3xl:py-2.5">
+                  <span className="text-ink-3 @3xl:hidden">Previous voucher </span>
+                  {r.previous_id ? (
+                    <>
+                      <span className="font-medium">#{r.previous_id}</span>{" "}
+                      <span className="text-ink-2 @3xl:block">{r.previous_status?.replaceAll("_", " ") ?? "Missing"}</span>
+                      {r.previous_amount !== null && <span className="block">{money(r.previous_amount)}</span>}
+                    </>
+                  ) : "—"}
+                </td>
+                <td className="px-3 text-xs @max-3xl:col-span-full @3xl:py-2.5">
+                  <div className="space-y-0.5">
+                    {r.heads.map((h) => (
+                      <div key={h.id} className="flex items-baseline justify-between gap-2">
+                        <span className="wrap-anywhere">
+                          {h.label}{h.added && !allNew && <> <Tag>Unissued</Tag></>}
+                        </span>
+                        <span className="shrink-0 tabular-nums">{amount(h.amount)}</span>
+                      </div>
+                    ))}
+                    {!r.heads.length && <span className="text-ink-3">No outstanding fees</span>}
+                    {allNew && <span className="block text-ink-2">All fees unissued</span>}
+                  </div>
+                </td>
+                <td className={cx(num, "px-3 text-[13px] font-semibold @max-3xl:col-start-2 @max-3xl:row-start-1 @3xl:py-2.5")}>
+                  <span className="block text-xs font-normal text-ink-3 @3xl:hidden">Before due</span>
+                  {r.amount === null ? "—" : money(r.amount)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
 
 export function CorrectionJob({ runId, month }: { runId: number; month: string }) {
   const access = useBulkVoucherAccess();
@@ -148,14 +246,16 @@ export function CorrectionJob({ runId, month }: { runId: number; month: string }
   }
   const source = options?.jobs.find((j) => j.id === form.source_job_id);
   const rows = plan?.rows ?? [];
+  const term = query.trim().toLowerCase();
   const visible = rows.filter(
     (r) =>
       (!filter || filter === r.action) &&
       (!section || section === r.section) &&
-      `${r.cc} ${r.name}`.toLowerCase().includes(query.trim().toLowerCase()),
+      `${ccNumber(r.cc)} ${r.name}`.toLowerCase().includes(term),
   );
   const missing = visible.filter((r) => r.action === "REISSUE" && r.eligible);
   const selected = rows.filter((r) => selection.includes(r.cc));
+  const hidden = selected.length - visible.filter((r) => selection.includes(r.cc)).length;
   const total = selected.reduce((sum, r) => sum + Math.round((r.amount ?? 0) * 100), 0) / 100;
   const replaces = selected.filter((r) => r.action === "REVISE").length;
   const extra = selected.filter((r) => r.action === "SUPPLEMENT").length;
@@ -209,21 +309,21 @@ export function CorrectionJob({ runId, month }: { runId: number; month: string }
     }
   }
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white p-4 text-sm text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
+    <section className="min-w-0 rounded-xl border border-line bg-canvas p-4 text-sm text-ink-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-bold">Correct {month} vouchers</h2>
-          <p className="mt-1 text-zinc-500">
-            Review missing vouchers and new fee heads while this Run stays closed.
+          <h2 className="text-base font-semibold">Correct {month} vouchers</h2>
+          <p className="mt-1 text-[13px] text-ink-2">
+            Review missing vouchers and new fee heads without reopening the run.
           </p>
         </div>
-        <button className={button} disabled={busy} onClick={open}>
+        <Button variant={options ? "secondary" : "cta"} disabled={busy} onClick={open} aria-expanded={!!options}>
           {options ? "Close correction" : "New correction job"}
-        </button>
+        </Button>
       </div>
       {options && (
-        <fieldset disabled={busy} className="mt-4 min-w-0 space-y-4 border-t pt-4">
-          <div className="grid gap-3 font-medium sm:grid-cols-2 lg:grid-cols-4">
+        <fieldset disabled={busy} className="mt-4 min-w-0 space-y-4 border-t border-line pt-4">
+          <div className="grid gap-3 text-[13px] font-medium sm:grid-cols-2 lg:grid-cols-4">
             <label>
               Original job
               <select
@@ -316,9 +416,10 @@ export function CorrectionJob({ runId, month }: { runId: number; month: string }
               </label>
             ))}
             {options.stamp && (
-              <label className="self-center">
+              <label className="flex items-center gap-2 self-center">
                 <input
                   type="checkbox"
+                  className="size-4 accent-highlight-ink"
                   checked={form.is_revised}
                   onChange={(e) => change({ is_revised: e.target.checked })}
                 />{" "}
@@ -326,148 +427,104 @@ export function CorrectionJob({ runId, month }: { runId: number; month: string }
               </label>
             )}
           </div>
-          <button
-            className={primary}
+          <Button
+            variant={plan ? "secondary" : "cta"}
             disabled={
               !source || !form.class_id || !options.banks.some((b) => b.id === form.bank_account_id) || busy
             }
             onClick={preview}
           >
             Preview only
-          </button>
+          </Button>
           {busy && <span role="status"> Working…</span>}
           {plan && (
-            <>
-              <p role="status">
-                {rows.length} students · {plan.settings.bank_name} ·{" "}
-                {plan.settings.apply_late_fee
-                  ? money(plan.settings.late_fee_amount) + " late fee per voucher"
-                  : "No late fee"}{" "}
-                · {delivery[form.delivery]}
-              </p>
-              <div className="flex flex-wrap items-end gap-2">
-                <label>
-                  Student
-                  <input
-                    className={field}
-                    placeholder="C.C. # or name"
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Section
-                  <select className={field} value={section} onChange={(e) => setSection(e.target.value)}>
-                    <option value="">All sections</option>
-                    {[...new Set(rows.map((r) => r.section).filter(Boolean))].map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Decision
-                  <select className={field} value={filter} onChange={(e) => setFilter(e.target.value)}>
-                    <option value="">All decisions</option>
-                    {Object.entries(actions).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v} ({rows.filter((r) => r.action === k).length})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  className={button}
-                  disabled={!missing.length}
-                  onClick={() => select(missing.map((r) => r.cc))}
-                >
-                  Select only visible missing vouchers ({missing.length})
-                </button>
-                <button className={button} onClick={() => select([])}>
-                  Clear selection
-                </button>
+            <div className="space-y-3 border-t border-line pt-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-base font-semibold">Review students</h3>
+                <span role="status" className="text-[13px] tabular-nums text-ink-2">
+                  Showing {visible.length} of {rows.length} students
+                </span>
               </div>
-              <div className="max-h-96 overflow-auto rounded-lg border">
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-zinc-100 dark:bg-zinc-800">
-                    <tr>
-                      {["Student", "Decision", "Previous voucher", "Fee heads", "Before due"].map((s) => (
-                        <th key={s} className="p-3">
-                          {s}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((r) => (
-                      <tr key={r.cc} className="border-t align-top">
-                        <td className="p-3">
-                          <label>
-                            <input
-                              type="checkbox"
-                              disabled={!r.eligible}
-                              checked={selection.includes(r.cc)}
-                              onChange={(e) =>
-                                select(
-                                  e.target.checked
-                                    ? [...selection, r.cc]
-                                    : selection.filter((cc) => cc !== r.cc),
-                                )
-                              }
-                            />{" "}
-                            <strong>{r.name}</strong>
-                            <br />
-                            C.C. # {r.cc} · {r.section}
-                          </label>
-                        </td>
-                        <td className="max-w-64 p-3">
-                          <strong>{actions[r.action]}</strong>
-                          <br />
-                          {r.reason}
-                          {r.paid_amount > 0 && <p>Paid this month {money(r.paid_amount)}</p>}
-                          {r.arrears > 0 && <p>Earlier dues {money(r.arrears)}</p>}
-                        </td>
-                        <td className="p-3">
-                          {r.previous_id ? `#${r.previous_id} · ${r.previous_status ?? "Missing"}` : "—"}
-                          {r.previous_amount !== null && <p>{money(r.previous_amount)}</p>}
-                        </td>
-                        <td className="p-3">
-                          {r.heads.map((h) => (
-                            <p key={h.id}>
-                              {h.label} · {money(h.amount)}
-                              {h.added ? " · Unissued" : ""}
-                            </p>
-                          ))}
-                        </td>
-                        <td className="whitespace-nowrap p-3 font-bold">
-                          {r.amount === null ? "—" : money(r.amount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!visible.length && <p className="p-3">No matching students</p>}
+              <div className="flex flex-wrap items-center gap-2">
+                <SearchPill label="Find a student" placeholder="Search name or C.C. #" value={query} onChange={search} />
+                <Select aria-label="Section" value={section} onChange={setSection}>
+                  <option value="">All sections</option>
+                  {[...new Set(rows.map((r) => r.section).filter(Boolean))].sort().map((s) => (
+                    <option key={s} value={s}>Section {s}</option>
+                  ))}
+                </Select>
+                <Select aria-label="Decision" value={filter} onChange={setFilter}>
+                  <option value="">All decisions</option>
+                  {Object.entries(actions).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v} ({rows.filter((r) => r.action === k).length})
+                    </option>
+                  ))}
+                </Select>
+                <div className="flex flex-wrap gap-1 sm:ml-auto">
+                  <Button
+                    disabled={!missing.length}
+                    title="Replace the selection with only the missing vouchers shown"
+                    onClick={() => select(missing.map((r) => r.cc))}
+                  >
+                    Select missing only ({missing.length})
+                  </Button>
+                  <Button variant="ghost" size="sm" className="self-center" disabled={!selection.length} onClick={() => select([])}>
+                    Clear selection
+                  </Button>
+                </div>
               </div>
-              <p className="font-semibold">{summary}</p>
-              {selected.some((r) => !visible.includes(r)) && (
-                <p>Some selected students are outside the current filters.</p>
-              )}
-              <label className="block">
-                Reason for correction
-                <input
-                  maxLength={500}
-                  className={field}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </label>
-              <button
-                className={primary}
-                onClick={issue}
-                disabled={busy || !selected.length || selected.length > 500 || !reason.trim()}
-              >
-                Review and issue selected
-              </button>
-            </>
+              <CorrectionTable
+                rows={visible}
+                selection={selection}
+                onSelect={(cc, checked) =>
+                  select((prev) => checked ? [...prev, cc] : prev.filter((id) => id !== cc))
+                }
+              />
+              <div className="space-y-3 rounded-xl bg-sunken p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2" role="status">
+                  <div>
+                    <p className="font-semibold">{selected.length} selected</p>
+                    <p className="mt-0.5 text-xs text-ink-2">
+                      {replaces} unpaid replacements · {extra} outside the original run
+                    </p>
+                  </div>
+                  <div className="sm:text-right">
+                    <p className="text-xs text-ink-2">Total before due</p>
+                    <p className="text-lg font-semibold tabular-nums">{money(total)}</p>
+                  </div>
+                </div>
+                {hidden > 0 && (
+                  <p role="alert" className="text-[13px] font-medium text-warn">
+                    {hidden} selected outside the current filters and included in this total.
+                  </p>
+                )}
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="min-w-0 grow basis-64 text-[13px] font-medium">
+                    Reason for correction
+                    <input
+                      maxLength={500}
+                      className={field}
+                      value={reason}
+                      placeholder="Explain why these vouchers need correcting"
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </label>
+                  <Button
+                    variant="cta"
+                    onClick={issue}
+                    disabled={busy || !selected.length || selected.length > 500 || !reason.trim()}
+                  >
+                    Review and issue selected
+                  </Button>
+                </div>
+                <p className="text-xs text-ink-2">
+                  {plan.settings.bank_name} · {plan.settings.apply_late_fee
+                    ? money(plan.settings.late_fee_amount) + " late fee per voucher"
+                    : "No late fee"} · {delivery[form.delivery]}
+                </p>
+              </div>
+            </div>
           )}
         </fieldset>
       )}
