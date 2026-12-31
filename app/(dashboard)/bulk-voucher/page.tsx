@@ -119,6 +119,11 @@ export default function BulkVoucherPage() {
     const [resultFilter, setResultFilter] = useState<JobResultType[]>([]);
     useEffect(() => {
         setResultFilter(parseResultFilter(window.location.search));
+        const linkedJob = Number(new URLSearchParams(window.location.search).get("job"));
+        if (Number.isSafeInteger(linkedJob) && linkedJob > 0) {
+            setIsHistoryView(true);
+            setExpandedJobId(linkedJob);
+        }
     }, []);
     const updateResultFilter = (next: JobResultType[]) => {
         setResultFilter(next);
@@ -640,6 +645,7 @@ export default function BulkVoucherPage() {
                                 </tr>
                             ) : (
                                 history.map(job => {
+                                    const isCorrection = job.job_type === "RUN_CORRECTION";
                                     const isExpanded = expandedJobId === job.id;
                                     const report = (job.report as any[]) || [];
                                     const filteredReport = report.filter(item =>
@@ -664,8 +670,8 @@ export default function BulkVoucherPage() {
                                                 </td>
                                                 <td className="px-8 py-6">
                                                     <div className="flex items-center gap-2 mb-1">
-                                                        <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${job.job_type === 'BATCH' ? 'bg-purple-50 text-purple-600' : 'bg-blue-50 text-blue-600'}`}>
-                                                            {job.job_type || 'BULK'}
+                                                        <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${isCorrection ? 'bg-zinc-100 text-zinc-800' : job.job_type === 'BATCH' ? 'bg-purple-50 text-purple-600' : 'bg-blue-50 text-blue-600'}`}>
+                                                            {isCorrection ? 'Correction' : job.job_type || 'BULK'}
                                                         </span>
                                                         <p className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100">{job.campuses?.campus_name || "Multiple/C.C. # List"}</p>
                                                     </div>
@@ -677,12 +683,12 @@ export default function BulkVoucherPage() {
                                                             )}
                                                             {job.source_job_id && (
                                                                 <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 flex items-center gap-1">
-                                                                    <Link2 className="h-3 w-3" /> Held-back students of #{job.source_job_id}
+                                                                    <Link2 className="h-3 w-3" /> {isCorrection ? "Correction of" : "Held-back students of"} #{job.source_job_id}
                                                                 </span>
                                                             )}
                                                             {followUps.length > 0 && (
                                                                 <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 flex items-center gap-1">
-                                                                    <Link2 className="h-3 w-3" /> Issued later by {followUps.map(id => `#${id}`).join(', ')}
+                                                                    <Link2 className="h-3 w-3" /> Follow-up jobs {followUps.map(id => `#${id}`).join(', ')}
                                                                 </span>
                                                             )}
                                                         </div>
@@ -711,7 +717,7 @@ export default function BulkVoucherPage() {
                                                 </td>
                                                 <td className="px-8 py-6">
                                                     <div className="flex items-center gap-2 flex-wrap" onClick={(e) => e.stopPropagation()}>
-                                                        {isFinished && jobHeldBack > 0 && access.can("start") && (
+                                                        {!isCorrection && isFinished && jobHeldBack > 0 && access.can("start") && (
                                                             <button
                                                                 onClick={() => setHeldBackDialogJobId(job.id)}
                                                                 className="h-9 px-4 bg-violet-600 text-white rounded-xl flex items-center gap-2 text-[11px] font-black hover:bg-violet-700 transition-all shadow-lg shadow-violet-600/10"
@@ -720,7 +726,8 @@ export default function BulkVoucherPage() {
                                                                 GENERATE FOR HELD-BACK ({jobHeldBack})
                                                             </button>
                                                         )}
-                                                        {job.status === 'INTERRUPTED' && (
+                                                        {isCorrection && job.status === 'INTERRUPTED' && <span>Preview remaining corrections from the closed Run.</span>}
+                                                        {!isCorrection && job.status === 'INTERRUPTED' && (
                                                             <button 
                                                                 onClick={() => handleResumeJob(job.id)}
                                                                 className="h-9 px-4 bg-amber-500 text-white rounded-xl flex items-center gap-2 text-[11px] font-black hover:bg-amber-600 transition-all shadow-lg shadow-amber-500/10"

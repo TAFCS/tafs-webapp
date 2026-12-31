@@ -17,6 +17,7 @@ import {
     UserMinus,
     UserPlus,
 } from "lucide-react";
+import { CorrectionJob } from "./correction-job";
 import toast from "react-hot-toast";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { serializeIds, toggleId } from "@/components/filters/filter-params";
@@ -194,7 +195,7 @@ function RunDetail() {
         const held = run.counts.held;
         if (!window.confirm(
             `Close the ${run.month} Run?\n\n` +
-            `• No more bulk jobs for ${run.month}.\n` +
+            `• Only reviewed corrections and late issues can run for ${run.month}.\n` +
             `• ${held} held student(s) get the "voucher on hold" notice in the app (text: Notification Templates → Voucher Held).\n` +
             `• From now on, each held student's voucher is issued as soon as their dues are paid.`,
         )) return;
@@ -256,6 +257,10 @@ function RunDetail() {
                 </div>
             </div>
 
+            {run.status === "CLOSED" && access.can("manage") && (
+                <CorrectionJob key={runId} runId={runId} month={run.month} />
+            )}
+
             {/* Totals and the GOOD / HELD ratio */}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
                 {[
@@ -316,7 +321,7 @@ function RunDetail() {
                     <div className="flex flex-wrap gap-2">
                         {run.jobs.map((j) => (
                             <Link key={j.id} href={`/bulk-voucher?job=${j.id}`} className="rounded-xl border border-zinc-200 px-3 py-2 text-xs hover:border-primary dark:border-zinc-700">
-                                <span className="font-bold">Job #{j.id}</span> · {j.status} · {j.success_count} issued · <span className="text-amber-600">{j.held_back_count} held</span> · due {j.due_date.slice(0, 10)}
+                                <span className="font-bold">{j.job_type === "RUN_CORRECTION" ? "Correction" : "Job"} #{j.id}</span> · {j.status} · {j.success_count} issued · <span className="text-amber-600">{j.held_back_count} held</span> · due {j.due_date.slice(0, 10)}
                             </Link>
                         ))}
                     </div>
