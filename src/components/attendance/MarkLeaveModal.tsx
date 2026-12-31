@@ -6,6 +6,7 @@ import { hrService } from "@/lib/hr.service";
 import { HandSetDaysWarning } from "@/components/attendance/HandSetDaysWarning";
 import {
   handSetDaysOf,
+  handSetHold,
   leavesService,
   paidChoiceHint,
   MarkableLeaveType,
@@ -82,6 +83,7 @@ export function MarkLeaveModal({
   const [reason, setReason] = useState("");
   const [override, setOverride] = useState(false);
   const [handSetOk, setHandSetOk] = useState(false);
+  const [handSetReason, setHandSetReason] = useState("");
 
   const [check, setCheck] = useState<MarkLeaveCheck | null>(null);
   const [checking, setChecking] = useState(false);
@@ -104,6 +106,7 @@ export function MarkLeaveModal({
     setReason("");
     setOverride(false);
     setHandSetOk(false);
+    setHandSetReason("");
     setCheck(null);
     setCheckError(null);
     setSaveError(null);
@@ -209,6 +212,9 @@ export function MarkLeaveModal({
   const issues = check?.rule_issues ?? [];
   const blocking = check?.blocking ?? [];
   const handSet = check ? handSetDaysOf(check) : [];
+  // An older backend sends only manual_days and cannot save the reason.
+  const askHandSetReason = !!check?.hand_set_days;
+  const handSetHeld = handSetHold(handSet, handSetOk, handSetReason, "mark it", askHandSetReason);
   const missing = !picked
     ? "Choose an employee"
     : !typeCode
@@ -227,14 +233,18 @@ export function MarkLeaveModal({
     !saving &&
     blocking.length === 0 &&
     (issues.length === 0 || override) &&
-    (handSet.length === 0 || handSetOk);
+    !handSetHeld;
 
   const save = async () => {
     if (!body || !canSave) return;
     setSaving(true);
     setSaveError(null);
     try {
-      const result = await leavesService.mark({ ...body, ...(issues.length ? { overrideRules: true } : {}) });
+      const result = await leavesService.mark({
+        ...body,
+        ...(issues.length ? { overrideRules: true } : {}),
+        ...(handSet.length && askHandSetReason ? { handSetReason: handSetReason.trim() } : {}),
+      });
       onSaved(result);
     } catch (err) {
       setSaveError(parseApiError(err, "Could not mark the leave."));
@@ -469,7 +479,14 @@ export function MarkLeaveModal({
             )}
 
             {blocking.length === 0 && (
-              <HandSetDaysWarning days={handSet} confirmed={handSetOk} onConfirm={setHandSetOk} action="Mark the leave" />
+              <HandSetDaysWarning
+                days={handSet}
+                confirmed={handSetOk}
+                onConfirm={setHandSetOk}
+                reason={handSetReason}
+                onReason={askHandSetReason ? setHandSetReason : undefined}
+                action="Mark the leave"
+              />
             )}
 
             {blocking.length === 0 && issues.length > 0 && (
@@ -517,9 +534,7 @@ export function MarkLeaveModal({
               missing ??
               (issues.length && !override
                 ? "Tick the override to enter it anyway"
-                : handSet.length && !handSetOk
-                  ? "Tick the box about days set by hand to mark it anyway"
-                  : undefined)
+                : (handSetHeld ?? undefined))
             }
             className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-primary text-primary-foreground py-2 text-sm font-medium disabled:opacity-50"
           >

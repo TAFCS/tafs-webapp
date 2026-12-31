@@ -84,6 +84,24 @@ export function handSetDayLabel(day: HandSetDay): string {
 }
 
 /** The hand-set days a Mark leave check found, with their status where the API sends it. */
+/**
+ * TAFSD-895: what still stops HR going ahead past days set by hand, or null.
+ * Going ahead takes the tick and then a reason. `askReason` is false only
+ * against an older backend, which has nowhere to save the reason.
+ */
+export function handSetHold(
+  days: HandSetDay[],
+  ticked: boolean,
+  reason: string,
+  verb: string,
+  askReason = true,
+): string | null {
+  if (!days.length) return null;
+  if (!ticked) return `Tick the box about days set by hand to ${verb} anyway`;
+  if (askReason && !reason.trim()) return "Write why you're going ahead with the days set by hand";
+  return null;
+}
+
 export function handSetDaysOf(check: MarkLeaveCheck): HandSetDay[] {
   return check.hand_set_days ?? check.manual_days.map((date) => ({ date, status: null }));
 }
@@ -122,6 +140,8 @@ export interface MarkLeaveBody {
   isPaid?: boolean;
   /** Enter it even though it breaks a leave-type rule (after the warning). */
   overrideRules?: boolean;
+  /** TAFSD-895: why HR goes ahead past days set by hand. Saved in the audit log. */
+  handSetReason?: string;
 }
 
 /** TAFSD-624: what marking a leave would do. Nothing is saved. */
@@ -184,12 +204,13 @@ export const leavesService = {
 
   async review(
     id: number,
-    body: { status: "APPROVED" | "REJECTED"; reviewReason?: string; isPaid?: boolean },
+    body: { status: "APPROVED" | "REJECTED"; reviewReason?: string; isPaid?: boolean; handSetReason?: string },
   ): Promise<LeaveRequest> {
     const { data } = await api.patch<ApiEnvelope<LeaveRequest>>(`/v1/hr/leaves/${id}/review`, {
       status: body.status,
       reviewReason: body.reviewReason,
       isPaid: body.isPaid,
+      handSetReason: body.handSetReason,
     });
     return data.data;
   },
