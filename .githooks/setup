@@ -1,0 +1,24 @@
+#!/bin/sh
+# Install the shared guards for this clone without replacing third-party hooks.
+set -eu
+if git config --get core.hooksPath >/dev/null; then
+    echo 'Custom hooksPath detected. Chain both TAFS hooks into the existing hooks.' >&2
+    exit 1
+fi
+hooks="$(git rev-parse --git-common-dir)/hooks"
+mkdir -p "$hooks"
+for name in commit-msg pre-push; do
+    if [ -L "$hooks/$name" ] || { [ -e "$hooks/$name" ] && ! grep -Fxq "# TAFS Gitflow $name" "$hooks/$name"; }; then
+        echo "Existing $name hook detected. Chain .githooks/$name into it." >&2
+        exit 1
+    fi
+done
+git config gitflow.branch.master main
+git config gitflow.branch.develop develop
+for kind in feature bugfix chore release hotfix support; do
+    git config "gitflow.prefix.$kind" "$kind/"
+done
+git config gitflow.prefix.versiontag ''
+for name in commit-msg pre-push; do
+    install -m 755 ".githooks/$name" "$hooks/$name"
+done
