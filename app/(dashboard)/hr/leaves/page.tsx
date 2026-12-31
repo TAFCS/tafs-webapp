@@ -9,10 +9,12 @@ import { campusesService, Campus } from "@/lib/campuses.service";
 import {
   approverChoosesPaid,
   handSetHold,
+  leaveDayLabel,
   leavesService,
   LeaveRequest,
   LeaveRequestStatus,
   paidChoiceHint,
+  type HandSetChoice,
 } from "@/lib/leaves.service";
 import { FilterDropdown } from "@/components/filters/FilterDropdown";
 import { HandSetDaysWarning } from "@/components/attendance/HandSetDaysWarning";
@@ -94,8 +96,8 @@ export default function LeavesReviewPage() {
   // TAFSD-462 / TAFSD-889: sick leave and Leave are approved as paid or
   // unpaid — no default, the approver picks.
   const [approvePaid, setApprovePaid] = useState<boolean | null>(null);
-  // TAFSD-895: approving leaves days HR set by hand as they are; HR ticks that they mean it.
-  const [handSetOk, setHandSetOk] = useState(false);
+  // TAFSD-895: approving over days HR set by hand: change them to the leave, or keep them.
+  const [handSetChoice, setHandSetChoice] = useState<HandSetChoice | null>(null);
   const [handSetReason, setHandSetReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [campuses, setCampuses] = useState<Campus[]>([]);
@@ -154,13 +156,13 @@ export default function LeavesReviewPage() {
     setSelected(item);
     setReviewReason("");
     setApprovePaid(null);
-    setHandSetOk(false);
+    setHandSetChoice(null);
     setHandSetReason("");
   };
   const selectedChoosesPaid = approverChoosesPaid(selected?.leave_types.code);
   const selectedIssues = selected?.rule_issues ?? [];
   const selectedHandSet = selected?.status === "PENDING" ? (selected.hand_set_days ?? []) : [];
-  const handSetHeld = handSetHold(selectedHandSet, handSetOk, handSetReason, "approve");
+  const handSetHeld = handSetHold(selectedHandSet, handSetChoice, handSetReason);
 
   const handleReview = async (decision: "APPROVED" | "REJECTED") => {
     if (!selected || !canApprove) return;
@@ -183,12 +185,14 @@ export default function LeavesReviewPage() {
         status: decision,
         reviewReason: reviewReason.trim() || undefined,
         ...(decision === "APPROVED" && selectedChoosesPaid ? { isPaid: approvePaid! } : {}),
-        ...(decision === "APPROVED" && selectedHandSet.length ? { handSetReason: handSetReason.trim() } : {}),
+        ...(decision === "APPROVED" && selectedHandSet.length
+          ? { handSetReason: handSetReason.trim(), overrideHandSet: handSetChoice === "change" }
+          : {}),
       });
       setSelected(null);
       setReviewReason("");
       setApprovePaid(null);
-      setHandSetOk(false);
+      setHandSetChoice(null);
       setHandSetReason("");
       await load();
     } catch (err: unknown) {
@@ -471,11 +475,14 @@ export default function LeavesReviewPage() {
 
             <HandSetDaysWarning
               days={selectedHandSet}
-              confirmed={handSetOk}
-              onConfirm={canApprove && selectedIssues.length === 0 ? setHandSetOk : undefined}
+              choice={handSetChoice}
+              onChoice={canApprove && selectedIssues.length === 0 ? setHandSetChoice : undefined}
+              changeTo={leaveDayLabel(
+                selected?.leave_types.code,
+                selectedChoosesPaid ? approvePaid : selected?.leave_types.is_paid,
+              )}
               reason={handSetReason}
               onReason={setHandSetReason}
-              action="Approve"
             />
 
             {error && (
