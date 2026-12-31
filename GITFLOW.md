@@ -2,11 +2,13 @@
 
 ## Start work
 
-Run `git fetch origin` and `sh .githooks/setup` from a clean checkout containing this policy. The setup configures Gitflow and installs a shared pre-push hook for this clone and its worktrees. Repeat after hook changes. If another hook exists, chain both checks. On a fresh clone, track the integration branch with `git branch --track develop origin/develop` if missing.
+Run `git fetch origin` and `sh .githooks/setup` from a clean checkout containing this policy. The setup configures Gitflow and installs shared commit-msg and pre-push hooks for this clone and its worktrees. Repeat after hook changes. If another hook exists, chain both checks without removing the existing hook. On a fresh clone, track the integration branch with `git branch --track develop origin/develop` if missing.
 
     git switch -c feature/tafsd-123-student-search origin/develop
     git push -u origin HEAD
     gh pr create --base develop --title "TAFSD-123 Add student search" --label feature
+
+The commit hook rejects detached HEAD, shared branches, untyped names and a missing or mismatched ticket. The push hook checks the destination ref, including deletions. Explicitly supply the PR base even if the repository defaults to main. After creating the PR, run `sh .githooks/check-pr NUMBER` from a checkout of the PR head with GitHub CLI and jq installed. It checks the live route, label, branch ticket and SHA without writing to GitHub. Recheck the exact revision before merging. Local hooks cannot control a merge on GitHub.
 
 ## Branch contract
 
