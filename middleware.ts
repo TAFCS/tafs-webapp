@@ -27,6 +27,12 @@ export function middleware(request: NextRequest) {
         return NextResponse.next();
     }
 
+    // Public school website (TAFSD-894). Whole segment only, so a route such as
+    // /schools-report would still need a session.
+    if (request.nextUrl.pathname === '/school' || request.nextUrl.pathname.startsWith('/school/')) {
+        return NextResponse.next();
+    }
+
     if (isRoot) {
         if (session) {
             return NextResponse.redirect(new URL('/dashboard', request.url));
