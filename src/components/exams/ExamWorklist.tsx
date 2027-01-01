@@ -1,5 +1,6 @@
 "use client";
 
+import { JuniorTabulation } from "@/components/exams/JuniorTabulation";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -201,6 +202,7 @@ function Worklist({ mode }: Props) {
                                     )}
                                     <div className="flex flex-wrap gap-2">
                                         {admin && <Link className={buttonCls("primary")} href={`/exams/runs/${r.id}/marks?admin=1`}>Review marks</Link>}
+                                        {admin && <JuniorTabulation id={r.id} level={r.className} name={r.name} year={r.year} />}
                                         {!results && access.canManageAssignments && <ExamStaffButton id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
                                         {!results && entryLinks(r).map(({ path, label, role }) => access.entryRole(r.id, role) && (
                                             <div key={role} className="flex flex-wrap gap-2">
