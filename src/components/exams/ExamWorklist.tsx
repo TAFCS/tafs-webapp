@@ -206,9 +206,9 @@ function Worklist({ mode }: Props) {
                                         {!results && access.canManageAssignments && <ExamStaffButton id={r.id} label={r.className + " · " + r.name} onSaved={refresh} />}
                                         {!results && entryLinks(r).map(({ path, label, role }) => access.entryRole(r.id, role) && (
                                             <div key={role} className="flex flex-wrap gap-2">
-                                                <Link className={buttonCls("primary")} href={path}>{label}</Link>
-                                                {role === "checker" && <CheckerTabulation id={r.id} />}
-                                                {(role === "maker" || r.has_checker_only) && <Link className={buttonCls()} href={path + "&backfill=1"}>
+                                                <Link className={buttonCls("primary")} href={path}>{r.className.startsWith("EARLY YEARS") ? (role==="maker"?"Enter evaluation":"Check evaluation") : label}</Link>
+                                                {!r.className.startsWith("EARLY YEARS") && role === "checker" && <CheckerTabulation id={r.id} />}
+                                                {!r.className.startsWith("EARLY YEARS") && (role === "maker" || r.has_checker_only) && <Link className={buttonCls()} href={path + "&backfill=1"}>
                                                     {r.is_maker && r.is_checker ? label + " · Backfill" : "Backfill"}
                                                 </Link>}
                                             </div>

@@ -63,7 +63,7 @@ function Results({ id }: { id: number }) {
             <PageHeader
                 eyebrow="Academics / Results"
                 title={data?.name ?? "Final results"}
-                subtitle={data ? data.className + " · " + data.year + " · Finalized paper marks only" : "Finalized paper marks only"}
+                subtitle={data ? data.className + " · " + data.year + (data.qualitative ? " · Approved responses only" : " · Finalized paper marks only") : "Finalized paper marks only"}
                 actions={
                     <Link href="/exams/results" className={buttonCls()}>
                         All results
@@ -124,13 +124,13 @@ function Results({ id }: { id: number }) {
             ) : !data ? (
                 <p role="status">Loading results…</p>
             ) : !shown.length ? (
-                <p className="text-sm text-ink-2">No finalized marks match this view.</p>
+                <p className="text-sm text-ink-2">{data.qualitative ? "No approved responses match this view." : "No finalized marks match this view."}</p>
             ) : (
                 <Panel className="overflow-x-auto">
                     <table className="w-full text-left max-sm:block">
                         <thead className="max-sm:sr-only">
                             <tr>
-                                {["Student", "Campus", "Section", "Paper", "Mark", "Maximum", "Percentage"].map((h) => (
+                                {(data.qualitative ? ["Student", "Campus", "Section", "Skill", "Response"] : ["Student", "Campus", "Section", "Paper", "Mark", "Maximum", "Percentage"]).map((h) => (
                                     <th key={h} className={th}>
                                         {h}
                                     </th>
@@ -161,16 +161,16 @@ function Results({ id }: { id: number }) {
                                     <td className={td + " max-sm:hidden"}>{r.section || "—"}</td>
                                     <td className={cell + " max-sm:row-span-2 max-sm:break-words"}>{r.paper}</td>
                                     <td className={cell + " max-sm:text-right max-sm:font-semibold"}>
-                                        {r.mark === "AB" ? "Absent" : r.mark}
-                                        <span className="sm:hidden"> / {r.max}</span>
+                                        {data.qualitative ? <span dir="auto" className="whitespace-pre-wrap break-words">{r.mark}</span> : r.mark === "AB" ? "Absent" : r.mark}
+                                        {!data.qualitative && <span className="sm:hidden"> / {r.max}</span>}
                                     </td>
-                                    <td className={td + " max-sm:hidden"}>{r.max}</td>
+                                    {!data.qualitative && <><td className={td + " max-sm:hidden"}>{r.max}</td>
                                     <td className={cell + " max-sm:text-right max-sm:text-ink-2"}>
                                         {r.mark === "AB"
                                             ? "0%"
                                             : ((Number(r.mark) * 100) / r.max).toLocaleString("en", { maximumFractionDigits: 2 }) +
                                               "%"}
-                                    </td>
+                                    </td></>}
                                 </tr>
                             ))}
                         </tbody>

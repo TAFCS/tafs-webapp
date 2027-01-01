@@ -44,6 +44,7 @@ export type MarkRevision = {
 };
 export type EntryRole = "maker" | "checker" | "admin";
 export type Roster = {
+    evaluation?: import("./early-years").Evaluation;
     tabulationVersions?: Record<string, string>;
     role: EntryRole;
     assignmentRevision: number;

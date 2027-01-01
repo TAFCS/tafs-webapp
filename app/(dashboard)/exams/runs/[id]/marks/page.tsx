@@ -1,5 +1,6 @@
 "use client";
 
+import { EarlyEvaluation } from "@/components/exams/EarlyEvaluation";
 import { JuniorTabulation } from "@/components/exams/JuniorTabulation";
 import { use, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useSocket } from "@/context/SocketContext";
@@ -291,6 +292,8 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
             toast.error(examErrMsg(err, "Could not save marks. Check your connection and try again."), { duration: 6500 });
         } finally { setBusy(false); }
     }
+
+    if (roster?.evaluation) return <EarlyEvaluation id={id} role={role} roster={roster} initial={roster.evaluation} />;
 
     const back = <Link href="/exams/marks" className={buttonCls()} onClick={e => {
         if (!guard()) e.preventDefault();
