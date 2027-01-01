@@ -1,5 +1,6 @@
 "use client";
 
+import { JuniorTabulation } from "@/components/exams/JuniorTabulation";
 import { use, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useSocket } from "@/context/SocketContext";
 import { useExamsAccess } from "@/hooks/use-exams-access";
@@ -297,7 +298,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
 
     return <div className="space-y-5">
         <PageHeader eyebrow={admin ? "Marks / Admin" : maker ? "Marks / Maker" : "Marks / Checker"}
-            title={roster ? roster.name : "Marks"} actions={back}
+            title={roster ? roster.name : "Marks"} actions={<>{admin && roster && <JuniorTabulation id={id} level={roster.className} name={roster.name} year={roster.year} disabled={working || dirty || stale || offline} />}{back}</>}
             subtitle={roster ? `${roster.className} · ${roster.year}` : "Student marks"} />
         {!!roster?.incompleteSubjects?.length && <p role="alert" className="text-sm text-warn">
             Marks entry is blocked for {roster.incompleteSubjects.join(", ")}. In exam setup, set a maximum for every examined part or use one subject total.
