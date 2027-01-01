@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import type { StaffAttendanceStatus } from "@/lib/attendance.service";
 
 export type LeaveRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 
@@ -47,6 +48,87 @@ export interface LeaveRequest {
    * refuses to approve it while any are listed. Absent on older API builds.
    */
   rule_issues?: string[];
+  /**
+   * TAFSD-895: for a pending request, the working days in its dates that HR
+   * already set by hand. Approving asks HR whether to change them to the leave
+   * or keep them. Absent on older API builds.
+   */
+  hand_set_days?: HandSetDay[];
+}
+
+/** TAFSD-895: a working day HR set by hand, and what they set it to. A leave changes it only if HR chooses to. */
+export interface HandSetDay {
+  date: string;
+  /** Null when an older API build sent only the date. */
+  status: StaffAttendanceStatus | null;
+}
+
+const DAY_STATUS_LABEL: Record<StaffAttendanceStatus, string> = {
+  PRESENT: "Present",
+  LATE: "Late",
+  ABSENT: "Absent",
+  HALF_DAY: "Half Day",
+  EXCUSED: "Excused",
+  SICK_LEAVE: "Sick Leave",
+  CASUAL_LEAVE: "Casual Leave",
+  ANNUAL_LEAVE: "Annual Leave",
+  UNPAID_LEAVE: "Unpaid Leave",
+};
+
+/** TAFSD-895: what HR does with the days set by hand when going ahead. */
+export type HandSetChoice = "change" | "keep";
+
+/**
+ * TAFSD-895: what a leave's days become in attendance, as the backend writes
+ * them (leaveCodeToStatus): "Sick Leave", "Excused"… Null until the pay is
+ * chosen for a type that needs it.
+ */
+export function leaveDayLabel(code: string | null | undefined, isPaid: boolean | null | undefined): string | null {
+  if (approverChoosesPaid(code ?? undefined) && (isPaid === null || isPaid === undefined)) return null;
+  const status: StaffAttendanceStatus =
+    code === "SICK"
+      ? isPaid === false ? "UNPAID_LEAVE" : "SICK_LEAVE"
+      : code === "CASUAL"
+        ? "CASUAL_LEAVE"
+        : code === "ANNUAL"
+          ? "ANNUAL_LEAVE"
+          : code === "UNPAID"
+            ? isPaid === true ? "EXCUSED" : "UNPAID_LEAVE"
+            : "EXCUSED";
+  return DAY_STATUS_LABEL[status];
+}
+
+/** "Fri, Dec 5: Absent" */
+export function handSetDayLabel(day: HandSetDay): string {
+  const when = new Date(`${day.date}T00:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+  });
+  return day.status ? `${when}: ${DAY_STATUS_LABEL[day.status] ?? day.status}` : when;
+}
+
+/**
+ * TAFSD-895: what still stops HR going ahead past days set by hand, or null.
+ * Going ahead takes a choice (change them to the leave, or keep them) and
+ * then a reason. `askReason` is false only against an older backend, which
+ * has nowhere to save the reason.
+ */
+export function handSetHold(
+  days: HandSetDay[],
+  choice: HandSetChoice | null,
+  reason: string,
+  askReason = true,
+): string | null {
+  if (!days.length) return null;
+  if (!choice) return "Choose whether to change the days set by hand or keep them";
+  if (askReason && !reason.trim()) {
+    return choice === "change" ? "Write why you're changing the days set by hand" : "Write why you're keeping the days set by hand";
+  }
+  return null;
+}
+
+/** The hand-set days a Mark leave check found, with their status where the API sends it. */
+export function handSetDaysOf(check: MarkLeaveCheck): HandSetDay[] {
+  return check.hand_set_days ?? check.manual_days.map((date) => ({ date, status: null }));
 }
 
 interface ApiEnvelope<T> {
@@ -83,6 +165,10 @@ export interface MarkLeaveBody {
   isPaid?: boolean;
   /** Enter it even though it breaks a leave-type rule (after the warning). */
   overrideRules?: boolean;
+  /** TAFSD-895: why HR goes ahead past days set by hand. Saved in the audit log. */
+  handSetReason?: string;
+  /** TAFSD-895: true changes the days set by hand to this leave; otherwise they stay as set. */
+  overrideHandSet?: boolean;
 }
 
 /** TAFSD-624: what marking a leave would do. Nothing is saved. */
@@ -94,8 +180,10 @@ export interface MarkLeaveCheck {
   is_paid: boolean | null;
   /** Working days that will be marked as leave. */
   working_days: string[];
-  /** Working days HR already set by hand; the leave leaves them as they are. */
+  /** Working days HR already set by hand; the leave changes them only if HR chooses to. */
   manual_days: string[];
+  /** TAFSD-895: the same days with what HR set them to. Absent on older API builds. */
+  hand_set_days?: HandSetDay[];
   /** Refused outright. */
   blocking: string[];
   /** Leave-type rules it breaks; HR may enter it anyway. */
@@ -143,12 +231,20 @@ export const leavesService = {
 
   async review(
     id: number,
-    body: { status: "APPROVED" | "REJECTED"; reviewReason?: string; isPaid?: boolean },
+    body: {
+      status: "APPROVED" | "REJECTED";
+      reviewReason?: string;
+      isPaid?: boolean;
+      handSetReason?: string;
+      overrideHandSet?: boolean;
+    },
   ): Promise<LeaveRequest> {
     const { data } = await api.patch<ApiEnvelope<LeaveRequest>>(`/v1/hr/leaves/${id}/review`, {
       status: body.status,
       reviewReason: body.reviewReason,
       isPaid: body.isPaid,
+      handSetReason: body.handSetReason,
+      overrideHandSet: body.overrideHandSet,
     });
     return data.data;
   },
