@@ -1,3 +1,4 @@
+import type { HolidayEmployee } from "./staff-holidays";
 import api from './api';
 import { serializeIds } from '@/components/filters/filter-params';
 import { todayPk } from "@/lib/report-url-params";
@@ -1907,6 +1908,17 @@ export const hrService = {
     description?: string;
   } & ChangedNotice): Promise<ScopedCalendarCreateResult> {
     const { data } = await api.post<ApiEnvelope<ScopedCalendarCreateResult>>('/v1/hr/calendar/bulk-scoped', payload);
+    return data.data;
+  },
+  async staffCalendarTargets() {
+    const { data } = await api.get<ApiEnvelope<{ staff: HolidayEmployee[]; restricted: boolean }>>('/v1/hr/calendar/staff-targets');
+    return data.data;
+  },
+  async createStaffCalendarDays(payload: {
+    campus_ids: number[]; department_ids: number[]; staff_category_ids: number[]; employee_ids: number[];
+    individual: boolean; day_type: "HOLIDAY" | "WORKDAY"; date: string; end_date: string; description: string;
+  }) {
+    const { data } = await api.post<ApiEnvelope<{ created: number; skipped: number }>>('/v1/hr/calendar/bulk-staff', payload);
     return data.data;
   },
   async createEmployeeCalendarDays(payload: {

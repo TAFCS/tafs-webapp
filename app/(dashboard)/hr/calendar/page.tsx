@@ -22,6 +22,7 @@ import { useAuthState } from "@/context/AuthContext";
 import { useAppSelector } from "@/store/hooks";
 import type { CampusClass } from "@/store/slices/campusesSlice";
 import { useAcademicCalendarAccess } from "@/hooks/use-academic-calendar-access";
+import { StaffHolidayDialog } from "./_components/staff-holiday-dialog";
 import { todayPk } from "@/lib/report-url-params";
 import { NoticePreviewStep } from "./_components/notice-preview-step";
 import { holidayRangeDays, holidayRangeLabel, holidayRangeProblem } from "@/lib/holiday-range";
@@ -154,7 +155,6 @@ export default function CalendarPage() {
   const [formData, setFormData] = useState<FormState>(emptyForm());
   const [syncDate, setSyncDate] = useState(todayPk());
   const [syncing, setSyncing] = useState(false);
-  const [applyToAllCampuses, setApplyToAllCampuses] = useState(false);
   // TAFSD-761: a new student entry can cover several campuses, classes and
   // sections at once. Empty classes = whole campus; empty sections = whole class.
   const [pickCampusIds, setPickCampusIds] = useState<number[]>([]);
@@ -311,7 +311,6 @@ export default function CalendarPage() {
     if (!canManage) return;
     setEditingDay(null);
     setModalMode(mode);
-    setApplyToAllCampuses(false);
     setPickCampusIds(selectedCampusId != null ? [selectedCampusId] : []);
     setPickClassIds([]);
     setPickSectionIds([]);
@@ -330,7 +329,6 @@ export default function CalendarPage() {
   const openEdit = (day: CalendarDay) => {
     if (!canManage) return;
     setEditingDay(day);
-    setApplyToAllCampuses(false);
     setModalMode(day.day_type === "WORKDAY" ? "weekend-open" : "holiday");
     setEmployeeSearch(day.employee?.full_name ?? day.employee?.employee_code ?? "");
     setShowEmployeeDropdown(false);
@@ -355,7 +353,7 @@ export default function CalendarPage() {
         setError("Pick at least one campus.");
         return;
       }
-    } else if (!applyToAllCampuses && selectedCampusId === null) return;
+    } else if (selectedCampusId === null) return;
     if (rangeProblem) {
       setError(rangeProblem);
       return;
@@ -462,56 +460,6 @@ export default function CalendarPage() {
             notification_report: result.notification_report,
           },
         );
-      } else if (applyToAllCampuses) {
-        const result = await hrService.createBulkCalendarDays({
-          date: formData.date,
-          day_type: formData.day_type,
-          description: formData.description.trim() || undefined,
-          applies_to: activeTab,
-        });
-        applyCalendarSaveFeedback(
-          setSuccess,
-          setWarning,
-          `Holiday added on ${result.created} of ${result.campuses_total} campuses` +
-            (result.skipped > 0 ? ` (${result.skipped} already had an entry)` : "") +
-            (result.failed > 0 ? `; ${result.failed} failed` : "") +
-            ". Attendance synced per campus.",
-          {
-            sync_warning:
-              result.sync_failed > 0
-                ? `Attendance re-sync failed on ${result.sync_failed} campus(es) — use "Apply holiday attendance manually" to retry.`
-                : null,
-            notification_warning: result.notification_warning,
-            notification_report: result.notification_report,
-          },
-        );
-      } else {
-        const payload = {
-          campus_id: selectedCampusId!,
-          date: formData.date,
-          day_type: formData.day_type,
-          description: formData.description.trim() || undefined,
-          applies_to: activeTab,
-          ...(activeTab === "STUDENT"
-            ? {
-                class_id: formData.class_id ? parseInt(formData.class_id, 10) : undefined,
-                section_id: formData.section_id ? parseInt(formData.section_id, 10) : undefined,
-              }
-            : {
-                department_id: formData.department_id ? parseInt(formData.department_id, 10) : undefined,
-                staff_category_id: formData.staff_category_id ? parseInt(formData.staff_category_id, 10) : undefined,
-                employee_id: formData.employee_id ? parseInt(formData.employee_id, 10) : undefined,
-              }),
-        };
-        const created = await hrService.createCalendarDay(payload);
-        applyCalendarSaveFeedback(
-          setSuccess,
-          setWarning,
-          modalMode === "weekend-open"
-            ? "Weekend marked as open. Attendance synced for that date."
-            : "Calendar entry added. Attendance synced for that date.",
-          created,
-        );
       }
       setNoticePreview(null);
       setShowModal(false);
@@ -613,7 +561,7 @@ export default function CalendarPage() {
             className={`p-2.5 rounded-2xl transition-colors duration-200 ${
               isStudentTab
                 ? "bg-purple-50 text-purple-600 dark:bg-purple-950/30 dark:text-purple-400"
-                : "bg-blue-50 text-blue-600 dark:bg-blue-950/30 dark:text-blue-400"
+                : "bg-purple-50 text-purple-600 dark:bg-purple-950/30 dark:text-purple-400"
             }`}
           >
             <CalendarDays className="h-6 w-6" />
@@ -666,14 +614,14 @@ export default function CalendarPage() {
             onClick={() => setActiveTab("STAFF")}
             className={`flex items-center gap-2 pb-3.5 text-sm font-bold transition-all relative ${
               activeTab === "STAFF"
-                ? "text-blue-600 dark:text-blue-400"
+                ? "text-purple-600 dark:text-purple-400"
                 : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
             }`}
           >
             <Coffee className="h-4 w-4" />
             Staff Calendar
             {activeTab === "STAFF" && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-purple-600 dark:bg-purple-400 rounded-full" />
             )}
           </button>
         </div>
@@ -702,7 +650,7 @@ export default function CalendarPage() {
             <button
               onClick={openCreate}
               disabled={selectedCampusId === null || !canManage}
-              className="inline-flex items-center justify-center h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs active:scale-95 transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none shadow-sm shadow-blue-500/10"
+              className="inline-flex items-center justify-center h-9 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-xl text-xs active:scale-95 transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none shadow-sm shadow-purple-500/10"
             >
               <Plus className="h-4 w-4 mr-1.5" />
               Add Holiday
@@ -943,7 +891,7 @@ export default function CalendarPage() {
 
       {loading ? (
         <div className="p-12 flex flex-col items-center justify-center gap-3">
-          <Loader2 className={`h-8 w-8 animate-spin ${isStudentTab ? "text-purple-500" : "text-blue-500"}`} />
+          <Loader2 className={`h-8 w-8 animate-spin ${isStudentTab ? "text-purple-500" : "text-purple-500"}`} />
           <p className="text-sm text-zinc-500">Loading calendar entries...</p>
         </div>
       ) : (
@@ -1013,7 +961,20 @@ export default function CalendarPage() {
         </div>
       )}
 
-      {showModal && (
+      {showModal && !isStudentTab && !editingDay ? (
+        <StaffHolidayDialog campuses={campuses} initialCampus={selectedCampusId}
+          onClose={() => setShowModal(false)}
+          onSaved={(campus, date, created, skipped) => {
+            setShowModal(false);
+            setError(null);
+            setSuccess(created ? `Saved ${created} staff calendar ${created === 1 ? "entry" : "entries"}. Attendance sync is running.` : null);
+            setWarning(skipped ? `Kept ${skipped} existing ${skipped === 1 ? "entry" : "entries"} unchanged.` : null);
+            setViewMonth(date.slice(0, 7));
+            if (campus !== selectedCampusId) setSelectedCampusId(campus);
+            else fetchCalendar(campus, "STAFF");
+          }}
+        />
+      ) : showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-sm">
           <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-lg shadow-2xl">
             <form onSubmit={handleSave}>
@@ -1032,35 +993,6 @@ export default function CalendarPage() {
                 </p>
               </div>
               <div className="p-6 space-y-4">
-                {!editingDay && !usesScopedPick && (
-                  <label className="flex items-start gap-3 p-3 rounded-xl border border-purple-100 bg-purple-50/50 dark:border-purple-900/40 dark:bg-purple-950/20 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={applyToAllCampuses}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setApplyToAllCampuses(checked);
-                        if (checked) {
-                          setFormData((prev) => ({
-                            ...prev,
-                            class_id: "",
-                            section_id: "",
-                            department_id: "",
-                            staff_category_id: "",
-                            employee_id: "",
-                          }));
-                        }
-                      }}
-                      className="mt-0.5 rounded border-purple-300 text-purple-600 focus:ring-purple-500"
-                    />
-                    <span className="text-sm">
-                      <span className="font-semibold text-purple-900 dark:text-purple-200">Apply to all campuses</span>
-                      <span className="block text-xs text-purple-800/80 dark:text-purple-300/80 mt-0.5">
-                        Creates the same whole-campus entry on every campus. Class, section, department, and category scoping is not available for bulk add.
-                      </span>
-                    </span>
-                  </label>
-                )}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="calendar-date" className="text-xs font-bold text-zinc-400 uppercase">
@@ -1169,7 +1101,7 @@ export default function CalendarPage() {
                       disabledHint="Pick a class to narrow to sections."
                     />
                   </div>
-                ) : activeTab === "STUDENT" && !applyToAllCampuses ? (
+                ) : activeTab === "STUDENT" ? (
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="text-xs font-bold text-zinc-400 uppercase">Class (optional)</label>
@@ -1205,7 +1137,7 @@ export default function CalendarPage() {
                       </select>
                     </div>
                   </div>
-                ) : activeTab === "STAFF" && !applyToAllCampuses ? (
+                ) : activeTab === "STAFF" ? (
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
                       <div>
@@ -1243,11 +1175,11 @@ export default function CalendarPage() {
                     <div className="relative">
                       <label className="text-xs font-bold text-zinc-400 uppercase">Employee (optional)</label>
                       {selectedEmployee ? (
-                        <div className="flex items-center justify-between mt-1 h-10 px-3 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/20 text-sm">
-                          <span className="font-medium text-blue-900 dark:text-blue-200 truncate">
+                        <div className="flex items-center justify-between mt-1 h-10 px-3 rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50 dark:bg-purple-950/20 text-sm">
+                          <span className="font-medium text-purple-900 dark:text-purple-200 truncate">
                             {selectedEmployee.full_name ?? selectedEmployee.employee_code ?? `Employee #${selectedEmployee.id}`}
                             {selectedEmployee.employee_code ? (
-                              <span className="text-blue-600/70 dark:text-blue-400/70 font-normal"> · {selectedEmployee.employee_code}</span>
+                              <span className="text-purple-600/70 dark:text-purple-400/70 font-normal"> · {selectedEmployee.employee_code}</span>
                             ) : null}
                           </span>
                           <button
@@ -1256,7 +1188,7 @@ export default function CalendarPage() {
                               setFormData({ ...formData, employee_id: "" });
                               setEmployeeSearch("");
                             }}
-                            className="text-blue-600 hover:text-blue-800 dark:text-blue-400 text-xs font-semibold ml-2 shrink-0"
+                            className="text-purple-600 hover:text-purple-800 dark:text-purple-400 text-xs font-semibold ml-2 shrink-0"
                           >
                             Clear
                           </button>
@@ -1328,8 +1260,6 @@ export default function CalendarPage() {
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : editingDay ? (
                     "Save Changes"
-                  ) : applyToAllCampuses ? (
-                    "Save for all campuses"
                   ) : modalMode === "weekend-open" ? (
                     "Save Open Weekend"
                   ) : (
