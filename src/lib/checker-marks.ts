@@ -241,3 +241,32 @@ export function printedCopies(id: number, options: TabulationOptions, selected: 
     return groups.flatMap(group => group.copies.map(copy =>
         [copyKey(id, copy, group.key), copy.version] as const));
 }
+
+// A campus override changes the save target, not the identity of a paper.
+// Retain the exact sheet (including its assignment revision) on each cell.
+export type ReviewCell = { sheet: Roster; row: MarkRow };
+export function marksGrid(sheets: Roster[]) {
+    const papers = new Map<number, Paper>();
+    const students = new Map<number, { student: MarkRow; cells: Map<number, ReviewCell> }>();
+    const sections = new Map<string, string>();
+    for (const sheet of sheets) {
+        if (sheet.role !== "admin" || !sheet.paper) throw new Error("Invalid admin sheet");
+        const paper = sheet.paper;
+        papers.set(paper.id, { ...paper, name: paper.campusId == null ? paper.name : paper.name.split(" · ")[0] });
+        for (const row of sheet.rows) {
+            const person = students.get(row.cc) ?? { student: row, cells: new Map<number, ReviewCell>() };
+            if (person.cells.has(paper.id)) throw new Error("Overlapping mark assignments");
+            person.cells.set(paper.id, { sheet, row });
+            students.set(row.cc, person);
+            sections.set(row.sectionKey, [row.campus, row.section].filter(Boolean).join(" / "));
+        }
+    }
+    return { papers: [...papers.values()], students: [...students.values()].sort((a,b) => a.student.cc - b.student.cc), sections };
+}
+
+export function reviewState(row: MarkRow) {
+    const status = markStatus(row);
+    if (status === "Final" || status === "Missing") return status;
+    if (status === "Previous assignment" || status === "Needs review") return "Review";
+    return "In progress";
+}

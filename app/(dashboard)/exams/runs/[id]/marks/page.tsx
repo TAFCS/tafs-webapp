@@ -13,6 +13,7 @@ import { Button, buttonCls, Modal, PageHeader, Panel, rowCls, Select, td, th } f
 import { examRunsService, examErrMsg } from "@/lib/exam-runs.service";
 import { copyKey, CheckerTabulation } from "@/components/exams/CheckerTabulation";
 import { MarkInput } from "@/components/exams/MarkInput";
+import { AdminOverview } from "@/components/exams/AdminOverview";
 import { AdminMarks, DecideMark } from "@/components/exams/MarkReview";
 import { juniorSemester } from "@/lib/junior-report";
 import { conceptualPapers, entryProgress, importMarks, sortMarks, validMark, workbook, type EntryRole, type MarkRow, type MarkSort, type Paper, type Roster } from "@/lib/checker-marks";
@@ -23,7 +24,7 @@ export default function MarksPage({ params, searchParams }: { params: Promise<{ 
     const access = useExamsAccess();
     // A mixed assignment can link to either role. Only the access resolver can grant it.
     const entryRole: (id: number, requested?: string) => EntryRole | null = access.entryRole;
-    const adminReview = access.isSuperAdmin && query.admin === "1";
+    const adminReview = access.isSuperAdmin && (query.admin === "1" || !query.role);
     const role = adminReview ? "admin" : entryRole(id, query.role);
     const backfill = role !== "admin" && query.backfill === "1";
     if (!role || (!adminReview && query.role && query.role !== role)) {
@@ -39,6 +40,7 @@ const cell = td + " max-sm:block max-sm:h-auto max-sm:min-w-0 max-sm:border-0 ma
 function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryRole; initialBackfill?: boolean }) {
     const maker = role === "maker";
     const admin = role === "admin";
+    const [overview, setOverview] = useState(admin);
     const [resolve, setResolve] = useState<Roster["rows"][number]>();
     const [wantBackfill, setBackfill] = useState(initialBackfill);
     const [node, setNode] = useState<Paper>();
@@ -209,7 +211,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
     });
     const paperId = paper?.id;
     useEffect(() => {
-        if (!paperId) return;
+        if (!paperId || overview) return;
         let timer: ReturnType<typeof setTimeout>;
         const schedule = () => {
             clearTimeout(timer);
@@ -232,7 +234,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
             document.removeEventListener("visibilitychange", schedule);
             window.removeEventListener("focus", schedule);
         };
-    }, [id, paperId, paper?.campusId, socket, isConnected, admin, sync]);
+    }, [id, paperId, paper?.campusId, socket, isConnected, admin, sync, overview]);
 
     async function saveRow(row: MarkRow, mark: string) {
         if (!paper || !roster || busy || stale || wrongCeMax || row.finalized || row.pending ||
@@ -303,11 +305,16 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
         <PageHeader eyebrow={admin ? "Marks / Admin" : maker ? "Marks / Maker" : "Marks / Checker"}
             title={roster ? roster.name : "Marks"} actions={<>{admin && roster && <JuniorTabulation id={id} level={roster.className} name={roster.name} year={roster.year} disabled={working || dirty || stale || offline} />}{back}</>}
             subtitle={roster ? `${roster.className} · ${roster.year}` : "Student marks"} />
+        {admin && paper && <div className="flex gap-2">
+            <Button size="sm" variant={overview ? "primary" : "secondary"} onClick={() => setOverview(true)}>All papers</Button>
+            <Button size="sm" variant={!overview ? "primary" : "secondary"} onClick={() => { if (overview) { setOverview(false); load(paper); } }}>Single paper</Button>
+        </div>}
         {!!roster?.incompleteSubjects?.length && <p role="alert" className="text-sm text-warn">
             Marks entry is blocked for {roster.incompleteSubjects.join(", ")}. In exam setup, set a maximum for every examined part or use one subject total.
         </p>}
         {error ? <p role="alert">{error} <Button onClick={() => load()}>Reload</Button></p>
             : !roster ? <p role="status">Loading roster…</p>
+            : overview ? <AdminOverview id={id} />
             : !paper ? roster.incompleteSubjects?.length ? null : <p>Set a maximum mark on an examined subject or paper to start entering marks.</p>
             : <>
                 <Panel className="space-y-3 p-4">

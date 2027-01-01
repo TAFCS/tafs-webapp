@@ -89,3 +89,26 @@ test("the numeric editor refuses letters, exponents, negative signs and excess p
     for (const value of ["", "0", "1.", "0.2", "14.75"]) assert.ok(markInputPattern.test(value));
     for (const value of ["AB", "N", "2a", "-1", "3e1", "1.999", " ", "2.5.3"]) assert.ok(!markInputPattern.test(value));
 });
+
+import { marksGrid, reviewState } from "./checker-marks.ts";
+
+test("admin grid combines campus papers and keeps each entry's own save revision", () => {
+    const east = { ...roster, role: "admin", paper: { ...paper, campusId: 1, name: "English · East" },
+        assignmentRevision: 14, rows: [{...rows[0], mark: "0", makerEntered: true, sectionKey: "1/1"}] };
+    const west = { ...east, paper: { ...paper, campusId: 2, name: "English · West" },
+        assignmentRevision: 17, rows: [{...rows[1], campus: "West", sectionKey: "2/1", mark: "AB", finalized: true}] };
+    const maths = { ...east, paper: {id: 9, name: "Maths", max: 50}, rows: [{...east.rows[0], mark:"", makerEntered: false}] };
+    const grid = marksGrid([maths, east, west]);
+    assert.deepEqual(grid.papers.map(p => p.name), ["Maths","English"]);
+    assert.equal(grid.students.length, 2);
+    const [a,b] = grid.students;
+    assert.equal(a.cells.get(7).sheet.assignmentRevision,14);
+    assert.equal(b.cells.get(7).sheet.assignmentRevision,17);
+    assert.equal(b.cells.has(9),false);
+    assert.equal(reviewState(a.cells.get(9).row),"Missing");
+    assert.equal(reviewState(a.cells.get(7).row),"In progress");
+    assert.equal(reviewState(b.cells.get(7).row),"Final");
+    assert.equal(reviewState({...a.student, conflict:true}),"Review");
+    assert.throws(() => marksGrid([east, east]));
+    assert.throws(() => marksGrid([{...east,role:"maker"}]));
+});

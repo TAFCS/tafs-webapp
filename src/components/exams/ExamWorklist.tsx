@@ -174,6 +174,9 @@ function Worklist({ mode }: Props) {
                                         >
                                             {r.name}
                                         </Link>
+                                        {admin && r.activity && <p className="mt-1 text-xs text-ink-2 tabular-nums">
+                                            {r.activity.recorded ? <>{r.activity.recorded} recorded · {r.activity.final} final · {r.activity.recorded - r.activity.final} not final</> : "No entries yet"}
+                                        </p>}
                                         {admin && <button type="button" className="text-xs font-semibold text-brand hover:underline"
                                             aria-expanded={expanded === r.id} onClick={() => setExpanded(expanded === r.id ? undefined : r.id)}>
                                             {expanded === r.id ? "Hide subjects" : "View subjects"}
