@@ -28,6 +28,7 @@ const COMPONENT_LABEL: Record<keyof LineCorrectionComponents, string> = {
   late_deduction: "Late arrival",
   early_leave_deduction: "Early leaving",
   break_deduction: "Break",
+  vacation_deduction: "Vacation",
 };
 
 function formatPkr(value: number): string {
