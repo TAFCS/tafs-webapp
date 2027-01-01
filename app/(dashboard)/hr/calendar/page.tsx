@@ -23,6 +23,7 @@ import { useAppSelector } from "@/store/hooks";
 import type { CampusClass } from "@/store/slices/campusesSlice";
 import { useAcademicCalendarAccess } from "@/hooks/use-academic-calendar-access";
 import { StaffHolidayDialog } from "./_components/staff-holiday-dialog";
+import { Checkbox, Tag } from "@/components/ui";
 import { todayPk } from "@/lib/report-url-params";
 import { NoticePreviewStep } from "./_components/notice-preview-step";
 import { holidayRangeDays, holidayRangeLabel, holidayRangeProblem } from "@/lib/holiday-range";
@@ -41,6 +42,8 @@ type FormState = {
   department_id: string;
   staff_category_id: string;
   employee_id: string;
+  /** TAFSD-919: a staff holiday that is part of the summer or winter vacation. */
+  is_vacation: boolean;
 };
 
 const emptyForm = (): FormState => ({
@@ -53,6 +56,7 @@ const emptyForm = (): FormState => ({
   department_id: "",
   staff_category_id: "",
   employee_id: "",
+  is_vacation: false,
 });
 
 type ModalMode = "holiday" | "weekend-open";
@@ -342,6 +346,7 @@ export default function CalendarPage() {
       department_id: day.department_id ? String(day.department_id) : "",
       staff_category_id: day.staff_category_id ? String(day.staff_category_id) : "",
       employee_id: day.employee_id ? String(day.employee_id) : "",
+      is_vacation: day.is_vacation === true,
     });
     setShowModal(true);
   };
@@ -429,6 +434,7 @@ export default function CalendarPage() {
                 department_id: formData.department_id ? parseInt(formData.department_id, 10) : undefined,
                 staff_category_id: formData.staff_category_id ? parseInt(formData.staff_category_id, 10) : undefined,
                 employee_id: formData.employee_id ? parseInt(formData.employee_id, 10) : undefined,
+                is_vacation: formData.day_type === "HOLIDAY" && formData.is_vacation,
               }),
         };
         const updated = await hrService.updateCalendarDay(editingDay.id, { ...payload, ...notice });
@@ -933,6 +939,7 @@ export default function CalendarPage() {
                     </td>
                     <td className="px-6 py-4 text-sm">
                       {day.description || (day.day_type === "WORKDAY" ? "School Open" : "Holiday")}
+                      {day.is_vacation && <span className="ml-2"><Tag tone="brand" title="Staff under 10 months of service are paid only part of this day">Vacation</Tag></span>}
                     </td>
                     <td className="px-6 py-4 text-sm text-zinc-500">{scopeLabel(day)}</td>
                     <td className="px-6 py-4 text-right space-x-1">
@@ -964,10 +971,13 @@ export default function CalendarPage() {
       {showModal && !isStudentTab && !editingDay ? (
         <StaffHolidayDialog campuses={campuses} initialCampus={selectedCampusId}
           onClose={() => setShowModal(false)}
-          onSaved={(campus, date, created, skipped) => {
+          onSaved={(campus, date, created, skipped, vacationJoined) => {
             setShowModal(false);
             setError(null);
-            setSuccess(created ? `Saved ${created} staff calendar ${created === 1 ? "entry" : "entries"}. Attendance sync is running.` : null);
+            setSuccess(created || vacationJoined
+              ? [created ? `Saved ${created} staff calendar ${created === 1 ? "entry" : "entries"}. Attendance sync is running.` : "",
+                vacationJoined ? `${vacationJoined} existing ${vacationJoined === 1 ? "holiday is" : "holidays are"} now part of the vacation.` : ""].filter(Boolean).join(" ")
+              : null);
             setWarning(skipped ? `Kept ${skipped} existing ${skipped === 1 ? "entry" : "entries"} unchanged.` : null);
             setViewMonth(date.slice(0, 7));
             if (campus !== selectedCampusId) setSelectedCampusId(campus);
@@ -1236,6 +1246,22 @@ export default function CalendarPage() {
                         </div>
                       )}
                     </div>
+                    {formData.day_type === "HOLIDAY" && (
+                      <label className="flex items-start gap-2 text-sm">
+                        <span className="mt-0.5">
+                          <Checkbox
+                            checked={formData.is_vacation}
+                            onChange={(v) => setFormData({ ...formData, is_vacation: v })}
+                            label="Summer or winter vacation"
+                          />
+                        </span>
+                        <span>
+                          <span className="font-medium">Summer or winter vacation</span>
+                          <br />
+                          <span className="text-xs text-zinc-500">Staff with under 10 months of service are paid only part of this day.</span>
+                        </span>
+                      </label>
+                    )}
                   </div>
                 ) : null}
               </div>
