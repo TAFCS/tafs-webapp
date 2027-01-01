@@ -6,7 +6,8 @@ import {
   CheckCircle2, Clock, AlertCircle, Timer, History, MapPin, UserCog, Plus, Trash2,
 } from "lucide-react";
 import { hrService, PayrollRun, PayrollRunLine, AttendanceLineBase, DayBreakdownEntry, DayClassification, DeductionKind, DeductionWaivers, CycleTenure } from "@/lib/hr.service";
-import { CycleDeductionSwitches, DayDeductionLetOff, applyWaiverChange, emptyWaivers } from "./DeductionWaivers";
+import { BASE_KINDS, CycleDeductionSwitches, DayDeductionLetOff, applyWaiverChange, emptyWaivers } from "./DeductionWaivers";
+import { Tag } from "@/components/ui";
 import { attendanceService, StaffAttendanceStatus, StaffDayHistory } from "@/lib/attendance.service";
 import { AttendanceTagBadges } from "./AttendanceTagBadges";
 import { PayrollRecoveryCyclePanel } from "./PayrollRecoveryCyclePanel";
@@ -194,6 +195,9 @@ type PayFields = Partial<
     | "early_leave_deduction"
     | "break_deduction"
     | "sandwich_deduction"
+    | "vacation_deduction"
+    | "vacation_days"
+    | "vacation_pay_percent"
     | "after_leaving_deduction"
     | "consecutive_late_deduction"
     | "eobi_deduction"
@@ -606,6 +610,12 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
                     <span className="sm:block font-semibold text-rose-600">-{formatPkr(line.sandwich_deduction!)}</span>
                   </div>
                 )}
+                {Number(line.vacation_deduction) > 0 && (
+                  <div className="flex justify-between sm:block" title={`${line.vacation_days ?? 0} vacation ${line.vacation_days === 1 ? "day" : "days"} paid at part pay: under 10 months of service`}>
+                    <span className="text-zinc-400">Vacation{line.vacation_pay_percent != null ? ` (${line.vacation_pay_percent}%)` : ""}</span>
+                    <span className="sm:block font-semibold text-rose-600">-{formatPkr(line.vacation_deduction!)}</span>
+                  </div>
+                )}
                 {Number(line.consecutive_late_deduction) > 0 && (
                   <div className="flex justify-between sm:block">
                     <span className="text-zinc-400">3 Consecutive Lates</span>
@@ -667,6 +677,7 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
                 <CycleDeductionSwitches
                   waivers={waivers}
                   disabled={waiveBusy}
+                  kinds={(line.vacation_days ?? 0) > 0 || waivers.types.includes("VACATION") ? [...BASE_KINDS, "VACATION"] : BASE_KINDS}
                   onChange={(types) => saveWaivers({ types }).catch(() => undefined)}
                 />
               )}
@@ -837,6 +848,11 @@ export function PayrollLineDetailModal({ campusId, isFinal, line, onClose, onRes
                       )}
                       {day.day_description && (
                         <span className="text-[11px] text-zinc-400 italic truncate">{day.day_description}</span>
+                      )}
+                      {day.vacation_pay_percent != null && (
+                        <Tag tone="brand" title="Vacation day: under 10 months of service, so paid at part of a normal day">
+                          Vacation · paid {day.vacation_pay_percent}%
+                        </Tag>
                       )}
                       {cameOnOff && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
