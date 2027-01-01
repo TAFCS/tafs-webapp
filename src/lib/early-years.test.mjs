@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validRange, editBody, skillTitle } from "./early-years.ts";
+import { isTracing, legacyTracing, validRange, editBody, skillTitle } from "./early-years.ts";
 
 test("range order follows the individual skill", () => {
     assert.equal(validRange("numbers", "1", "100"), true);
@@ -21,4 +21,15 @@ test("approval keeps every reviewed value and both concurrency checks", () => {
     ]);
     assert.equal(editBody("save", [targets[0]], "").cells[0].value, "");
     assert.equal(skillTitle({ group: "Reading", label: "Picture discussion" }), "Reading / Picture discussion");
+});
+
+test("tracing keeps ordered noncontiguous selections, including individual Urdu letters", () => {
+    const t = {child:{cc:1},skill:{code:"EY1-english-4-3",kind:"english"},cell:{value:"C, A, M",revision:3,assignment:1}};
+    assert.deepEqual(editBody("approve",[t]).cells[0].selectedLetters,["C","A","M"]);
+    assert.deepEqual(editBody("save",[t],"").cells[0].selectedLetters,[]);
+    const u = {...t,skill:{code:"EY2-urdu-4-3",kind:"urdu",tracing:true}};
+    assert.deepEqual(editBody("correct",[u],"ت, آ","Reviewed").cells[0].selectedLetters,["ت","آ"]);
+    assert.equal(legacyTracing({...u,cell:{value:"ا – ڈ"}}),true);
+    assert.equal(isTracing({code:"EY2-urdu-4-2",kind:"urdu"}),false);
+    assert.equal(isTracing({code:"EY1-maths-1-5",kind:"numbers"}),false);
 });

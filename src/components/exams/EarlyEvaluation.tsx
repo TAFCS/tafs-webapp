@@ -6,7 +6,7 @@ import { useSocket } from "@/context/SocketContext";
 import { useBackGuard } from "@/hooks/use-back-guard";
 import { examRunsService, examErrMsg } from "@/lib/exam-runs.service";
 import type { EntryRole, Roster } from "@/lib/checker-marks";
-import { editBody, skillTitle, type Action, type Evaluation, type Target } from "@/lib/early-years";
+import { editBody, isTracing, legacyTracing, skillTitle, type Action, type Evaluation, type Target } from "@/lib/early-years";
 import { EvaluationEditor, ratingLabels } from "./EvaluationEditor";
 
 export function EarlyEvaluation({
@@ -88,7 +88,7 @@ export function EarlyEvaluation({
         mode === "skill"
             ? children.filter((c) => c.cells[skill?.id]).map((c) => ({ child: c, skill, cell: c.cells[skill.id] }))
             : (mode === "child" ? skills : fields).map((s) => ({ child, skill: s, cell: child.cells[s.id] }));
-    const waiting = targets.filter((t) => t.cell.value && !t.cell.final);
+    const waiting = targets.filter((t) => t.cell.value && !t.cell.final && !legacyTracing(t));
     const score = (rows: Target[]) => rows.filter((r) => r.cell.value).length + " / " + rows.length;
     const firstGap = children.flatMap((c) =>
         data.fields.filter((f) => c.cells[f.id] && !c.cells[f.id].value).map((s) => ({ c, s })),
@@ -362,6 +362,7 @@ export function EarlyEvaluation({
                                             <p className="text-xs text-ink-3">
                                                 {mode === "skill" ? c.cc + " · " : ""}
                                                 {v.final ? "Approved" : v.value ? "Draft" : "Blank"}
+                                                {legacyTracing(t) && <span className="font-semibold text-warn"> · Confirm individual letters</span>}
                                             </p>
                                         </div>
                                         {preview || locked(t) ? (
@@ -399,7 +400,7 @@ export function EarlyEvaluation({
                                                                 ? "Add note"
                                                                 : s.kind === "promotion"
                                                                   ? "Select status"
-                                                                  : "Set range")}
+                                                                  : isTracing(s) ? "Select letters" : "Set range")}
                                                     </button>
                                                 )}
                                                 {v.value && (
@@ -417,7 +418,7 @@ export function EarlyEvaluation({
                                                 )}
                                             </div>
                                         )}
-                                        {!preview && checker && v.value && !v.final && (
+                                        {!preview && checker && v.value && !v.final && !legacyTracing(t) && (
                                             <Button disabled={busy} size="sm" onClick={() => commit("approve", [t])}>
                                                 Approve
                                             </Button>
