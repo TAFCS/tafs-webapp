@@ -38,6 +38,7 @@ export type AcademicRun = {
     is_maker: boolean;
     is_checker: boolean;
     has_checker_only?: boolean;
+    activity?: { recorded: number; final: number };
     subjectExceptions?: number;
     makerCount?: number;
     checkerCount?: number;
@@ -212,6 +213,10 @@ export const examRunsService = {
     results: (id: number, q: string) => data<FinalMarks>(api.get(`/v1/exam-runs/${id}/results`, { params: { q: q || undefined } })),
     staff: (id: number, params: StaffTarget = {}) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`, { params })),
     setStaff: (id: number, assignment: StaffTarget & Pick<StaffAssignment, "revision" | "makerIds" | "checkerIds"> & { grantCheckerAccess?: boolean; grantMakerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
+    adminOverview: (id: number) => data<{ sheets: Roster[]; partial: number[];
+        archive: { cc: number; node: number; paper: string; mark: string; actor: string;
+            role: string; revision: number; at: string; reason?: string | null }[] }>(
+        api.get(sheetPath(id, "admin") + "/overview", { timeout: 65000 })),
     marks: (id: number, role: EntryRole, node?: number, campusId?: number) => data<Roster>(api.get(sheetPath(id, role), { params: { node, campusId } })),
     juniorTabulation: async (id: number) =>
         (await api.get<Blob>(`/v1/exam-runs/${id}/admin-marks/tabulation.pdf`, { responseType: "blob", timeout: 120000 })).data,

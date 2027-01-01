@@ -12,12 +12,14 @@ type ReviewProps = { id: number; roster: Roster; refresh: () => void };
 
 export function DecideMark({ id, roster, row, refresh, close }: ReviewProps & { row: MarkRow; close: () => void }) {
     const [mark, setMark] = useState(row.finalized || row.conflict || row.pending ? "" : row.mark);
-    const choices = row.choices ?? (row.pending ? [row.difference!, row.mark] : undefined);
+    const choices = roster.role === "admin" ? undefined : row.choices ?? (row.pending ? [row.difference!, row.mark] : undefined);
     const [reason, setReason] = useState("");
     const [saving, setSaving] = useState(false);
     const admin = roster.role === "admin";
     const paper = roster.paper!;
-    const ready = validMark(mark, paper.max) && (!row.finalized || (!!reason.trim() && String(mark === "AB" ? mark : Number(mark)) !== row.mark));
+    const locked = admin && row.canCorrect !== true;
+    const history = admin ? markHistory(row) : [];
+    const ready = !locked && (!admin || !!reason.trim()) && validMark(mark, paper.max) && (!row.finalized || (!!reason.trim() && String(mark === "AB" ? mark : Number(mark)) !== row.mark));
     async function save() {
         if (!ready || saving) return;
         setSaving(true);
@@ -25,7 +27,7 @@ export function DecideMark({ id, roster, row, refresh, close }: ReviewProps & { 
             await examRunsService.saveMarks(id, roster.role, {
                 nodeId: paper.id, campusId: paper.campusId, max: paper.max, finalize: true, assignmentRevision: roster.assignmentRevision,
                 override: !admin, reason: reason.trim() || undefined,
-                rows: [{ cc: row.cc, revision: row.revision, makerRevision: admin ? undefined : row.makerRevision, mark }],
+                rows: [{ cc: row.cc, revision: row.revision, makerRevision: row.makerRevision, mark }],
             });
             toast.success(admin ? "Correction recorded." : "Final mark saved.");
             close();
@@ -38,13 +40,15 @@ export function DecideMark({ id, roster, row, refresh, close }: ReviewProps & { 
             }
         } finally { setSaving(false); }
     }
-    return <Modal title={admin ? "Correct final mark" : "Override mark"} subtitle={`${row.name} · C.C. # ${row.cc} · ${paper.name}`}
+    return <Modal title={locked ? "Mark history" : "Override mark"} subtitle={`${row.name} · C.C. # ${row.cc} · ${paper.name}`}
         onClose={() => { if (!saving) close(); }} footer={<>
             <Button disabled={saving} onClick={close}>Cancel</Button>
-            <Button variant="primary" disabled={!ready || saving} onClick={save}>{admin ? "Save correction" : "Confirm final mark"}</Button>
+            {!locked && <Button variant="primary" disabled={!ready || saving} onClick={save}>{admin ? "Save override" : "Confirm final mark"}</Button>}
         </>}>
         <div className="space-y-4 p-4 text-sm">
-            {row.finalized && <p>Current final <strong>{row.mark} / {paper.max}</strong></p>}
+            {admin && <p>{row.campus} · {row.section} · {markStatus(row)} · <strong>{row.mark === "AB" ? "Absent" : row.mark || "—"}</strong></p>}
+            {locked ? <p>Another Super Admin must override your maker work.</p> : <>
+            {!admin && row.finalized && <p>Current final <strong>{row.mark} / {paper.max}</strong></p>}
             <p>This updates results and locks the mark for makers. Earlier entries stay in history.</p>
             {choices && <div className="flex flex-wrap gap-2">
                 {choices.map((value, i) => <Button key={i} disabled={saving} onClick={() => setMark(value)}>
@@ -54,9 +58,18 @@ export function DecideMark({ id, roster, row, refresh, close }: ReviewProps & { 
             <div><p className="mb-1 font-medium">Final mark / {paper.max}</p>
                 <MarkInput value={mark} label={row.name} max={paper.max} disabled={saving} required={false} onChange={setMark} />
             </div>
-            {row.finalized && <label className="block">Reason for correction
+            {(admin || row.finalized) && <label className="block">Reason for correction
                 <input className={inputCls} maxLength={300} value={reason} disabled={saving} onChange={e => setReason(e.target.value)} />
             </label>}
+            </>}
+            {admin && <div className="space-y-2 border-t border-line pt-3">
+                <h3 className="font-semibold">History ({history.length})</h3>
+                {history.map((h,i) => <div key={i} className="break-words text-sm">
+                    <strong>{h.mark === "AB" ? "Absent" : h.mark}</strong> · {h.label} · Rev {h.revision}{h.archived && " · Previous assignment"}
+                    <p className="text-xs text-ink-2">{h.actor} · {new Date(h.recordedAt).toLocaleString()}</p>
+                    {h.reason && <p>{h.reason}</p>}
+                </div>)}
+            </div>}
         </div>
     </Modal>;
 }
@@ -100,7 +113,7 @@ export function AdminMarks({ id, roster, students, refresh }: ReviewProps & { st
                             <td className={cell + " font-semibold tabular-nums max-sm:text-right"}>{r.mark || "—"}<span className="sm:hidden"> / {roster.paper!.max}</span></td>
                             <td className={cell + " max-sm:text-right"}>
                                 <span className={status === "Needs review" ? "font-semibold text-warn" : ""}>{status}</span>
-                                {r.finalized && r.canCorrect !== false && <Button className="ml-2" size="sm" onClick={() => setCorrect({ row: r, sheet: roster })}>Correct mark</Button>}
+                                {r.canCorrect === true && <Button className="ml-2" size="sm" onClick={() => setCorrect({ row: r, sheet: roster })}>Override</Button>}
                             </td>
                             <td className={cell + " max-sm:col-span-2"}>
                                 {!!history.length && <p className="text-xs text-ink-2">{history[0].actor} · {history[0].label}</p>}
