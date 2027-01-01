@@ -1,5 +1,6 @@
 "use client";
 
+import { JuniorTabulation } from "@/components/exams/JuniorTabulation";
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { buttonCls } from "@/components/ui";
@@ -142,6 +143,7 @@ export default function ClassExamsPage({ params }: { params: Promise<{ treeId: s
                                     {showMarks && <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                                         <div className="flex flex-wrap gap-2">
                                             <ExamStaffButton id={r.id} label={data.tree.class.description + " · " + r.name} onSaved={() => void load()} />
+                                            {access.isSuperAdmin && <JuniorTabulation id={r.id} level={data.tree.class.description} name={r.name} year={data.tree.academic_year} />}
                                             {access.entryRole(r.id) && <Link className={buttonCls("secondary", "sm")} href={`/exams/runs/${r.id}/marks`}>{access.entryRole(r.id) === "admin" ? "Review marks" : access.entryRole(r.id) === "maker" ? "Maker entry" : "Checker marks"}</Link>}
                                         </div>
                                     </td>}

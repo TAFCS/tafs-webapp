@@ -1,5 +1,6 @@
 "use client";
 
+import { JuniorTabulation } from "@/components/exams/JuniorTabulation";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -192,6 +193,7 @@ export default function ExamRunPage({ params }: { params: Promise<{ id: string }
                 <div className="flex flex-wrap items-center gap-2">
                     <ExamStaffButton id={id} label={detail.tree.class.description + " · " + detail.run.name} onSaved={() => void load(campusId)} />
                     {access.entryRole(id) && <Link href={`/exams/runs/${id}/marks`} className={btnGhost}>{access.entryRole(id) === "admin" ? "Review marks" : access.entryRole(id) === "maker" ? "Maker entry" : "Checker marks"}</Link>}
+                    {access.isSuperAdmin && <JuniorTabulation id={id} level={detail.tree.class.description} name={detail.run.name} year={detail.tree.academic_year} disabled={saving} />}
                     {access.can("results.view") && <Link href={`/exams/runs/${id}/results`} className={btnGhost}>View results</Link>}
                     <Link href={`/exams/runs/${id}/timetable`} className={btnGhost}>
                         <CalendarDays className="h-4 w-4" /> Timetable

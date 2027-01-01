@@ -212,6 +212,8 @@ export const examRunsService = {
     staff: (id: number, params: StaffTarget = {}) => data<StaffChoices>(api.get(`/v1/exam-runs/${id}/staff`, { params })),
     setStaff: (id: number, assignment: StaffTarget & Pick<StaffAssignment, "revision" | "makerIds" | "checkerIds"> & { grantCheckerAccess?: boolean; grantMakerAccess?: boolean }) => data<StaffChoices>(api.put(`/v1/exam-runs/${id}/staff`, assignment)),
     marks: (id: number, role: EntryRole, node?: number, campusId?: number) => data<Roster>(api.get(sheetPath(id, role), { params: { node, campusId } })),
+    juniorTabulation: async (id: number) =>
+        (await api.get<Blob>(`/v1/exam-runs/${id}/admin-marks/tabulation.pdf`, { responseType: "blob", timeout: 120000 })).data,
     tabulations: (id: number) => data<TabulationOptions>(api.get(`/v1/exam-runs/${id}/marks/tabulations`, { timeout: 90000 })),
     classTabulation: async (id: number, params: { version: string; sectionKey?: string }) =>
         (await api.get<Blob>(`/v1/exam-runs/${id}/marks/class-tabulation.pdf`, { params, responseType: "blob", timeout: 120000 })).data,
