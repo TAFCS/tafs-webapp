@@ -45,6 +45,7 @@ export type AcademicRun = {
     checker?: { full_name: string; username: string } | null;
 };
 export type FinalMarks = {
+    qualitative?: boolean;
     name: string;
     year: string;
     className: string;
@@ -219,6 +220,8 @@ export const examRunsService = {
         (await api.get<Blob>(`/v1/exam-runs/${id}/marks/class-tabulation.pdf`, { params, responseType: "blob", timeout: 120000 })).data,
     tabulation: async (id: number, params: { node: number; campusId?: number; sectionKey?: string; version: string; sort: "cc" | "gr" }) =>
         (await api.get<Blob>(`/v1/exam-runs/${id}/marks/tabulation.pdf`, { params, responseType: "blob" })).data,
+    evaluate: (id:number,role:EntryRole,body:ReturnType<typeof import("./early-years").editBody>) =>
+        data<{saved:number}>(api.put(sheetPath(id,role)+"/evaluation",body)),
     saveMarks: (id: number, role: EntryRole, body: {
         nodeId: number; max: number; tabulationVersion?: string; assignmentRevision: number; finalize: boolean; backfill?: boolean;
         campusId?: number; override?: boolean; sectionKey?: string; submitMaker?: boolean; approve?: boolean; resolve?: boolean; reason?: string;
