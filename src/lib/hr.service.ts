@@ -515,6 +515,8 @@ export interface CalendarDay {
   departments?: { id: number; name: string } | null;
   staff_categories?: StaffCategory | null;
   employee?: { id: number; full_name: string | null; employee_code: string | null } | null;
+  /** TAFSD-919: a staff holiday that is part of the summer or winter vacation. */
+  is_vacation?: boolean;
   /** Present on create/update/delete responses only, when the follow-up attendance re-sync failed. */
   sync_warning?: string | null;
   /** Present on create/update responses only, when this entry has no effect due to a mandatory Saturday override. */
@@ -636,7 +638,7 @@ export type PayrollRunStatus = 'DRAFT' | 'FINALIZED';
 export type DayClassification = 'PRESENT' | 'LATE' | 'HALF_DAY' | 'ABSENT' | 'EXCUSED' | 'SICK_LEAVE' | 'CASUAL_LEAVE' | 'ANNUAL_LEAVE' | 'UNPAID_LEAVE' | 'UNRESOLVED' | 'DAY_OFF';
 
 /** TAFSD-471/472: deduction types that can be switched off on a payroll run. */
-export type DeductionKind = 'ABSENCE' | 'HALF_DAY' | 'LATE' | 'EARLY_LEAVE' | 'BREAK';
+export type DeductionKind = 'ABSENCE' | 'HALF_DAY' | 'LATE' | 'EARLY_LEAVE' | 'BREAK' | 'VACATION';
 
 export interface DeductionWaivers {
   types: DeductionKind[];
@@ -649,6 +651,8 @@ export interface DayBreakdownEntry {
   /** TAFSD-472: deductions switched off on this day, on this payroll run only. */
   waived_deductions?: DeductionKind[];
   waiver_reason?: string;
+  /** TAFSD-919: a vacation day paid at this share of a normal day (under 10 months of service). */
+  vacation_pay_percent?: number;
   is_working_day: boolean;
   day_type: string | null;
   day_description: string | null;
@@ -808,6 +812,11 @@ export interface PayrollRunLine extends AttendanceLineBase {
   early_leave_deduction?: number;
   break_deduction: number;
   sandwich_deduction: number;
+  /** TAFSD-919: the share of vacation days not paid while under 10 months of service. */
+  vacation_deduction?: number;
+  vacation_days?: number;
+  /** The share those days were paid at (10-90); null when none, or when they differ. */
+  vacation_pay_percent?: number | null;
   /** Pay for the cycle's days off staff: before joining, after leaving, or between leaving and rejoining. */
   after_leaving_deduction?: number;
   /** "Pay full salary": attendance-based deductions are waived for this line. */
@@ -919,6 +928,8 @@ export interface LineCorrectionComponents {
   late_deduction: number;
   early_leave_deduction: number;
   break_deduction: number;
+  /** TAFSD-919. */
+  vacation_deduction: number;
 }
 
 /** TAFSD-745: a finalized line worked out again from today's attendance and the let-offs tried. Nothing is saved. */
@@ -1917,8 +1928,11 @@ export const hrService = {
   async createStaffCalendarDays(payload: {
     campus_ids: number[]; department_ids: number[]; staff_category_ids: number[]; employee_ids: number[];
     individual: boolean; day_type: "HOLIDAY" | "WORKDAY"; date: string; end_date: string; description: string;
+    /** TAFSD-919: part of the summer or winter vacation. */
+    is_vacation?: boolean;
   }) {
-    const { data } = await api.post<ApiEnvelope<{ created: number; skipped: number }>>('/v1/hr/calendar/bulk-staff', payload);
+    // vacation_joined: holidays already saved for these staff that became part of the vacation.
+    const { data } = await api.post<ApiEnvelope<{ created: number; skipped: number; vacation_joined?: number }>>('/v1/hr/calendar/bulk-staff', payload);
     return data.data;
   },
   async createEmployeeCalendarDays(payload: {

@@ -10,8 +10,10 @@ export const DEDUCTION_KIND_LABEL: Record<DeductionKind, string> = {
   LATE: "Late arrival",
   EARLY_LEAVE: "Early leaving",
   BREAK: "Break",
+  VACATION: "Vacation",
 };
-const KINDS: DeductionKind[] = ["ABSENCE", "HALF_DAY", "LATE", "EARLY_LEAVE", "BREAK"];
+/** The switches every line shows. Vacation (TAFSD-919) shows only on a line that has vacation days. */
+export const BASE_KINDS: DeductionKind[] = ["ABSENCE", "HALF_DAY", "LATE", "EARLY_LEAVE", "BREAK"];
 
 export function emptyWaivers(w?: DeductionWaivers): DeductionWaivers {
   return { types: w?.types ?? [], days: w?.days ?? {}, reasons: w?.reasons ?? {} };
@@ -53,6 +55,7 @@ export function deductibleKinds(day: DayBreakdownEntry): DeductionKind[] {
   if (day.late_minutes > 0) kinds.push("LATE");
   if ((day.early_leave_minutes ?? 0) > 0) kinds.push("EARLY_LEAVE");
   if (day.break_minutes > 0) kinds.push("BREAK");
+  if (day.vacation_pay_percent != null || day.waived_deductions?.includes("VACATION")) kinds.push("VACATION");
   return kinds;
 }
 
@@ -64,10 +67,12 @@ export function CycleDeductionSwitches({
   waivers,
   disabled,
   onChange,
+  kinds = BASE_KINDS,
 }: {
   waivers: DeductionWaivers;
   disabled: boolean;
   onChange: (types: DeductionKind[]) => Promise<void>;
+  kinds?: DeductionKind[];
 }) {
   const [busy, setBusy] = useState<DeductionKind | null>(null);
   const toggle = async (kind: DeductionKind) => {
@@ -85,7 +90,7 @@ export function CycleDeductionSwitches({
         Deduct this cycle <span className="normal-case tracking-normal font-normal">· click to switch off for this payroll only</span>
       </p>
       <div className="flex flex-wrap gap-1.5">
-        {KINDS.map((kind) => {
+        {kinds.map((kind) => {
           const off = waivers.types.includes(kind);
           return (
             <button
