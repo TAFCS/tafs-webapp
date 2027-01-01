@@ -21,6 +21,7 @@ export function EarlyEvaluation({
     initial: Evaluation;
 }) {
     const [data, setData] = useState(initial);
+    const [overview, setOverview] = useState(role === "admin");
     const [section, setSection] = useState("");
     const [cc, setCC] = useState(0);
     const [mode, setMode] = useState<"child" | "skill" | "preview">("child");
@@ -148,6 +149,16 @@ export function EarlyEvaluation({
                 </p>
             </div>
         );
+    if (admin && overview && data.rows.length) return <div className="space-y-4">
+        {header}
+        <EvaluationOverview data={data} open={(student, domain) => {
+            setSection(student.sectionKey);
+            setCC(student.cc);
+            setMode("child");
+            setArea(domain);
+            setOverview(false);
+        }} />
+    </div>;
     if (!child || !fields.length)
         return (
             <div>
@@ -158,6 +169,7 @@ export function EarlyEvaluation({
     return (
         <div className="space-y-4">
             {header}
+            {admin && <Button disabled={busy} onClick={() => setOverview(true)}>All students and areas</Button>}
             <Panel className="space-y-4 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap gap-1">
@@ -456,4 +468,52 @@ export function EarlyEvaluation({
             )}
         </div>
     );
+}
+
+function EvaluationOverview({ data, open }: {
+    data: Evaluation;
+    open: (student: Evaluation["rows"][number], domain: string) => void;
+}) {
+    const [query, setQuery] = useState("");
+    const [section, setSection] = useState("");
+    const areas = [...new Set(data.fields.map(f => f.domain))].map(domain => ({
+        domain, skills: data.fields.filter(f => f.domain === domain),
+    }));
+    const sections = new Map(data.rows.map(r => [r.sectionKey, r.campus + " · " + r.section]));
+    const students = data.rows.filter(s => (!section || s.sectionKey === section) &&
+        (s.cc + " " + s.name).toLowerCase().includes(query.trim().toLowerCase()));
+    return <>
+        <div className="grid gap-3 sm:grid-cols-2">
+            <input type="search" aria-label="Find student" className={inputCls} placeholder="Student name or C.C. #" value={query} onChange={e => setQuery(e.target.value)} />
+            <select className={inputCls} aria-label="Campus and section" value={section} onChange={e => setSection(e.target.value)}>
+                <option value="">All campuses and sections</option>
+                {[...sections].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+        </div>
+        <p className="text-sm text-ink-2">{students.length} students · Select an area to review responses, view history or override an entry.</p>
+        <Panel className="max-h-[65vh] overflow-auto">
+            <table className="w-full border-separate border-spacing-0 text-left text-sm">
+                <thead className="sticky top-0 z-20 bg-white"><tr>
+                    <th scope="col" className="sticky left-0 z-10 min-w-40 border-b border-r border-line bg-white p-3">Student</th>
+                    {areas.map(a => <th key={a.domain} scope="col" className="min-w-40 border-b border-line p-3 text-center">{a.domain}</th>)}
+                </tr></thead>
+                <tbody>{students.map(s => <tr key={s.cc}>
+                    <th scope="row" className="sticky left-0 z-10 border-b border-r border-line bg-white p-3">
+                        {s.name}<span className="block text-xs font-normal text-ink-2">C.C. # {s.cc} · {s.campus} {s.section}</span>
+                    </th>
+                    {areas.map(a => {
+                        const cells = a.skills.map(f => s.cells[f.id]).filter(Boolean);
+                        const count = cells.filter(c => c.value).length;
+                        return <td key={a.domain} className="border-b border-line p-1 text-center">
+                            {!cells.length ? "N/A" : <button type="button" onClick={() => open(s,a.domain)}
+                                className="w-full rounded-lg p-2 tabular-nums hover:bg-brand-tint">
+                                <strong>{count} / {cells.length}</strong> entered
+                                <span className="block text-xs text-ink-2">{cells.filter(c => c.final).length} final</span>
+                            </button>}
+                        </td>;
+                    })}
+                </tr>)}</tbody>
+            </table>
+        </Panel>
+    </>;
 }
