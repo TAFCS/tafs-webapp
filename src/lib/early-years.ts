@@ -1,6 +1,7 @@
 export type Skill = {
     id: number;
     code: string;
+    tracing?: boolean;
     domain: string;
     group: string;
     label: string;
@@ -8,6 +9,7 @@ export type Skill = {
     kind: "rating" | "english" | "urdu" | "numbers" | "names" | "backward" | "text" | "promotion";
 };
 export type ResponseCell = {
+    selectedLetters?: string[] | null;
     value: string;
     revision: number;
     assignment: number;
@@ -42,6 +44,15 @@ export type Target = { child: Child; skill: Skill; cell: ResponseCell };
 export type Action = "save" | "approve" | "correct";
 export const skillTitle = (s: Skill) =>
     [...new Set([s.group, s.label + (s.code === "EY2-english-4-2" ? " (upper and lower case)" : "")].filter(Boolean))].join(" / ");
+export function isTracing(skill: Skill) {
+    return skill.tracing === true || (skill.kind !== "rating" &&
+        ["EY1-english-4-3", "EY1-urdu-3-3", "EY2-english-4-3", "EY2-urdu-4-3"].includes(skill.code));
+}
+
+export function legacyTracing({ skill, cell }: Target) {
+    return isTracing(skill) && !!cell.value && (cell.selectedLetters === null || cell.value.includes(" – "));
+}
+
 export function editBody(action: Action, targets: Target[], value?: string, reason?: string) {
     return {
         action,
@@ -52,6 +63,7 @@ export function editBody(action: Action, targets: Target[], value?: string, reas
             revision: cell.revision,
             assignment: cell.assignment,
             value: value ?? cell.value,
+            ...(isTracing(skill) && { selectedLetters: (value ?? cell.value).split(", ").filter(Boolean) }),
         })),
     };
 }
