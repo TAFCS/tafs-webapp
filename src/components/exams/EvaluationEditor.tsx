@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Button, Modal, inputCls } from "@/components/ui";
-import { skillTitle, validRange, type Target, type Evaluation } from "@/lib/early-years";
+import { isTracing, legacyTracing, skillTitle, validRange, type Target, type Evaluation } from "@/lib/early-years";
 
 export const ratingLabels: Record<string, string> = { EXC: "Exceeding", EXP: "Expecting", EMG: "Emerging" };
 export function EvaluationEditor({
@@ -24,15 +24,21 @@ export function EvaluationEditor({
     const { skill, child, cell } = target;
     const { kind } = skill;
     const alphabet = kind === "english" || kind === "urdu" ? data.letters[kind] : undefined;
-    const [value, setValue] = useState(cell.value);
+    const tracing = isTracing(skill);
+    const legacy = legacyTracing(target);
+    const [selected, setSelected] = useState<string[]>(() => legacy ? [] :
+        cell.selectedLetters ?? (cell.value ? cell.value.split(", ") : []));
+    const [input, setValue] = useState(cell.value);
+    const value = tracing ? selected.join(", ") : input;
     const [reason, setReason] = useState("");
-    const [individual, setIndividual] = useState(!!alphabet && !!cell.value && !cell.value.includes(" – "));
+    const [individual, setIndividual] = useState(tracing || (!!alphabet && !!cell.value && !cell.value.includes(" – ")));
     const [first = "", last = ""] = value.split(" – ");
     const picks = value ? value.split(", ") : [];
     const numeric = kind === "numbers" || kind === "names" || kind === "backward";
     const valid = numeric ? validRange(kind, first, last) : alphabet && !individual ? !!first && !!last : !!value.trim();
     const choose = (letter: string) => {
-        if (individual) setValue((picks.includes(letter) ? picks.filter((l) => l !== letter) : [...picks, letter]).join(", "));
+        if (tracing) setSelected(previous => previous.includes(letter) ? previous.filter(l => l !== letter) : [...previous, letter]);
+        else if (individual) setValue((picks.includes(letter) ? picks.filter((l) => l !== letter) : [...picks, letter]).join(", "));
         else if (!first || last || alphabet!.indexOf(letter) < alphabet!.indexOf(first)) setValue(letter + " – ");
         else setValue(first + " – " + letter);
     };
@@ -101,7 +107,10 @@ export function EvaluationEditor({
                 )}
                 {alphabet && (
                     <>
-                        <div className="flex gap-2">
+                        {legacy && <p role="alert" className="font-medium text-warn">
+                            The previous response was {cell.value}. Confirm each traced letter. No letters have been assumed.
+                        </p>}
+                        {!tracing && <div className="flex gap-2">
                             {["Range", "Individual letters"].map((label, i) => (
                                 <Button
                                     key={label}
@@ -116,9 +125,9 @@ export function EvaluationEditor({
                                     {label}
                                 </Button>
                             ))}
-                        </div>
+                        </div>}
                         <p>
-                            {individual
+                            {tracing ? "Select each letter traced, in order. Select it again to remove it." : individual
                                 ? "Select letters in the order learned."
                                 : !first
                                   ? "Choose the first letter."
@@ -128,7 +137,7 @@ export function EvaluationEditor({
                         </p>
                         <div className="grid grid-cols-7 gap-1.5" dir={kind === "urdu" ? "rtl" : "ltr"}>
                             {alphabet.map((l) => {
-                                const selected = individual
+                                const pressed = individual
                                     ? picks.includes(l)
                                     : !!first &&
                                       alphabet.indexOf(l) >= alphabet.indexOf(first) &&
@@ -138,20 +147,20 @@ export function EvaluationEditor({
                                         key={l}
                                         className={
                                             "rounded-md border py-1.5 text-lg " +
-                                            (selected
-                                                ? "border-brand bg-brand-tint font-bold text-brand"
+                                            (pressed
+                                                ? "border-ink bg-fill font-bold text-ink"
                                                 : "border-line hover:bg-fill")
                                         }
-                                        aria-pressed={selected}
+                                        aria-pressed={pressed}
                                         onClick={() => choose(l)}
                                     >
-                                        {kind === "english" ? l + " " + l.toLowerCase() : l}
+                                        {kind === "english" ? l + " " + l.toLowerCase() : l}{pressed && <span aria-hidden="true" className="text-xs"> ✓</span>}
                                     </button>
                                 );
                             })}
                         </div>
-                        <p className="font-semibold" dir="auto">
-                            {value}
+                        <p className="font-semibold" aria-live="polite" dir="auto">
+                            {tracing && !value ? "No letters selected" : value}
                         </p>
                     </>
                 )}
