@@ -44,6 +44,8 @@ type FormState = {
   employee_id: string;
   /** TAFSD-919: a staff holiday that is part of the summer or winter vacation. */
   is_vacation: boolean;
+  /** TAFSD-919: a staff holiday that is a public holiday, paid in full even inside a vacation. */
+  is_public_holiday: boolean;
 };
 
 const emptyForm = (): FormState => ({
@@ -57,6 +59,7 @@ const emptyForm = (): FormState => ({
   staff_category_id: "",
   employee_id: "",
   is_vacation: false,
+  is_public_holiday: false,
 });
 
 type ModalMode = "holiday" | "weekend-open";
@@ -347,6 +350,7 @@ export default function CalendarPage() {
       staff_category_id: day.staff_category_id ? String(day.staff_category_id) : "",
       employee_id: day.employee_id ? String(day.employee_id) : "",
       is_vacation: day.is_vacation === true,
+      is_public_holiday: day.is_public_holiday === true,
     });
     setShowModal(true);
   };
@@ -435,6 +439,7 @@ export default function CalendarPage() {
                 staff_category_id: formData.staff_category_id ? parseInt(formData.staff_category_id, 10) : undefined,
                 employee_id: formData.employee_id ? parseInt(formData.employee_id, 10) : undefined,
                 is_vacation: formData.day_type === "HOLIDAY" && formData.is_vacation,
+                is_public_holiday: formData.day_type === "HOLIDAY" && formData.is_public_holiday,
               }),
         };
         const updated = await hrService.updateCalendarDay(editingDay.id, { ...payload, ...notice });
@@ -940,6 +945,7 @@ export default function CalendarPage() {
                     <td className="px-6 py-4 text-sm">
                       {day.description || (day.day_type === "WORKDAY" ? "School Open" : "Holiday")}
                       {day.is_vacation && <span className="ml-2"><Tag tone="brand" title="Staff under 10 months of service are paid only part of this day">Vacation</Tag></span>}
+                      {day.is_public_holiday && <span className="ml-2"><Tag tone="ok" title="Paid in full, even inside a vacation">Public holiday</Tag></span>}
                     </td>
                     <td className="px-6 py-4 text-sm text-zinc-500">{scopeLabel(day)}</td>
                     <td className="px-6 py-4 text-right space-x-1">
@@ -971,12 +977,13 @@ export default function CalendarPage() {
       {showModal && !isStudentTab && !editingDay ? (
         <StaffHolidayDialog campuses={campuses} initialCampus={selectedCampusId}
           onClose={() => setShowModal(false)}
-          onSaved={(campus, date, created, skipped, vacationJoined) => {
+          onSaved={(campus, date, created, skipped, vacationJoined, publicJoined) => {
             setShowModal(false);
             setError(null);
-            setSuccess(created || vacationJoined
+            setSuccess(created || vacationJoined || publicJoined
               ? [created ? `Saved ${created} staff calendar ${created === 1 ? "entry" : "entries"}. Attendance sync is running.` : "",
-                vacationJoined ? `${vacationJoined} existing ${vacationJoined === 1 ? "holiday is" : "holidays are"} now part of the vacation.` : ""].filter(Boolean).join(" ")
+                vacationJoined ? `${vacationJoined} existing ${vacationJoined === 1 ? "holiday is" : "holidays are"} now part of the vacation.` : "",
+                publicJoined ? `${publicJoined} existing ${publicJoined === 1 ? "day is" : "days are"} now ${publicJoined === 1 ? "a public holiday" : "public holidays"}.` : ""].filter(Boolean).join(" ")
               : null);
             setWarning(skipped ? `Kept ${skipped} existing ${skipped === 1 ? "entry" : "entries"} unchanged.` : null);
             setViewMonth(date.slice(0, 7));
@@ -1251,14 +1258,30 @@ export default function CalendarPage() {
                         <span className="mt-0.5">
                           <Checkbox
                             checked={formData.is_vacation}
-                            onChange={(v) => setFormData({ ...formData, is_vacation: v })}
+                            onChange={(v) => setFormData({ ...formData, is_vacation: v, is_public_holiday: v ? false : formData.is_public_holiday })}
                             label="Summer or winter vacation"
                           />
                         </span>
                         <span>
                           <span className="font-medium">Summer or winter vacation</span>
                           <br />
-                          <span className="text-xs text-zinc-500">Staff with under 10 months of service are paid only part of this day.</span>
+                          <span className="text-xs text-ink-3">Staff with under 10 months of service are paid only part of this day, unless it is one of their days off or HR marks them in to work.</span>
+                        </span>
+                      </label>
+                    )}
+                    {formData.day_type === "HOLIDAY" && (
+                      <label className="flex items-start gap-2 text-sm">
+                        <span className="mt-0.5">
+                          <Checkbox
+                            checked={formData.is_public_holiday}
+                            onChange={(v) => setFormData({ ...formData, is_public_holiday: v, is_vacation: v ? false : formData.is_vacation })}
+                            label="Public holiday"
+                          />
+                        </span>
+                        <span>
+                          <span className="font-medium">Public holiday</span>
+                          <br />
+                          <span className="text-xs text-ink-3">Eid, a national day. Paid in full for everyone, even inside a vacation.</span>
                         </span>
                       </label>
                     )}

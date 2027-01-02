@@ -517,6 +517,8 @@ export interface CalendarDay {
   employee?: { id: number; full_name: string | null; employee_code: string | null } | null;
   /** TAFSD-919: a staff holiday that is part of the summer or winter vacation. */
   is_vacation?: boolean;
+  /** TAFSD-919: a staff holiday that is a public holiday, paid in full even inside a vacation. */
+  is_public_holiday?: boolean;
   /** Present on create/update/delete responses only, when the follow-up attendance re-sync failed. */
   sync_warning?: string | null;
   /** Present on create/update responses only, when this entry has no effect due to a mandatory Saturday override. */
@@ -1930,9 +1932,12 @@ export const hrService = {
     individual: boolean; day_type: "HOLIDAY" | "WORKDAY"; date: string; end_date: string; description: string;
     /** TAFSD-919: part of the summer or winter vacation. */
     is_vacation?: boolean;
+    /** TAFSD-919: a public holiday, paid in full even inside a vacation. */
+    is_public_holiday?: boolean;
   }) {
     // vacation_joined: holidays already saved for these staff that became part of the vacation.
-    const { data } = await api.post<ApiEnvelope<{ created: number; skipped: number; vacation_joined?: number }>>('/v1/hr/calendar/bulk-staff', payload);
+    // public_holiday_joined: days already saved for these staff that became public holidays.
+    const { data } = await api.post<ApiEnvelope<{ created: number; skipped: number; vacation_joined?: number; public_holiday_joined?: number }>>('/v1/hr/calendar/bulk-staff', payload);
     return data.data;
   },
   async createEmployeeCalendarDays(payload: {
