@@ -1,6 +1,7 @@
 "use client";
 
 import { EarlyEvaluation } from "@/components/exams/EarlyEvaluation";
+import { juniorTabulationFilename } from "@/lib/junior-tabulation";
 import { JuniorTabulation } from "@/components/exams/JuniorTabulation";
 import { use, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useSocket } from "@/context/SocketContext";
@@ -334,6 +335,7 @@ function Marks({ id, role, initialBackfill = false }: { id: number; role: EntryR
                     {!admin && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
                         <p className="min-w-0 flex-1 basis-60">{allFinal ? maker ? "All marks are locked." : "All marks are final. Use Override to record a correction." : next}</p>
                         {role === "checker" && !backfill && <CheckerTabulation id={id} initialGroup={group} initialPaper={paper ?? undefined} sort={sort}
+                            preferClass={!!roster && !!juniorTabulationFilename(roster.className, roster.name, roster.year)}
                             disabled={working || dirty || stale || offline || !students.length} />}
                         {!paired && <>
                             <Button size="sm" disabled={working || dirty} onClick={() => { setEdits({}); setBackfill(!backfill); }}>
