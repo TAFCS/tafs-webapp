@@ -204,6 +204,14 @@ export interface SoeImportResult {
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data);
 const campusParam = (campusId?: number | null) => (campusId ? { campus_id: campusId } : {});
 
+export type PrintRole = "admin" | "checker";
+
+async function downloadTabulation(path: string, params: object) {
+    const { data: pdf } = await api.get<Blob>(path, { params, responseType: "blob", timeout: 120000 });
+    if (pdf.type !== "application/pdf" || !pdf.size) throw new Error("Invalid PDF response");
+    return pdf;
+}
+
 const sheetPath = (id: number, role: EntryRole) => `/v1/exam-runs/${id}/${role === "maker" ? "maker-drafts" : role === "admin" ? "admin-marks" : "marks"}`;
 
 export const examRunsService = {
@@ -218,13 +226,12 @@ export const examRunsService = {
             role: string; revision: number; at: string; reason?: string | null }[] }>(
         api.get(sheetPath(id, "admin") + "/overview", { timeout: 65000 })),
     marks: (id: number, role: EntryRole, node?: number, campusId?: number) => data<Roster>(api.get(sheetPath(id, role), { params: { node, campusId } })),
-    juniorTabulation: async (id: number) =>
-        (await api.get<Blob>(`/v1/exam-runs/${id}/admin-marks/tabulation.pdf`, { responseType: "blob", timeout: 120000 })).data,
-    tabulations: (id: number) => data<TabulationOptions>(api.get(`/v1/exam-runs/${id}/marks/tabulations`, { timeout: 90000 })),
-    classTabulation: async (id: number, params: { version: string; sectionKey?: string }) =>
-        (await api.get<Blob>(`/v1/exam-runs/${id}/marks/class-tabulation.pdf`, { params, responseType: "blob", timeout: 120000 })).data,
-    tabulation: async (id: number, params: { node: number; campusId?: number; sectionKey?: string; version: string; sort: "cc" | "gr" }) =>
-        (await api.get<Blob>(`/v1/exam-runs/${id}/marks/tabulation.pdf`, { params, responseType: "blob" })).data,
+    tabulations: (id: number, role: PrintRole) =>
+        data<TabulationOptions>(api.get(sheetPath(id, role) + "/tabulations", { timeout: 90000 })),
+    classTabulation: (id: number, role: PrintRole, params: { version: string; sectionKey?: string }) =>
+        downloadTabulation(sheetPath(id, role) + "/class-tabulation.pdf", params),
+    tabulation: (id: number, role: PrintRole, params: { node: number; campusId?: number; sectionKey?: string; version: string; sort: "cc" | "gr" }) =>
+        downloadTabulation(sheetPath(id, role) + (role === "admin" ? "/subject-tabulation.pdf" : "/tabulation.pdf"), params),
     evaluate: (id:number,role:EntryRole,body:ReturnType<typeof import("./early-years").editBody>) =>
         data<{saved:number}>(api.put(sheetPath(id,role)+"/evaluation",body)),
     saveMarks: (id: number, role: EntryRole, body: {
