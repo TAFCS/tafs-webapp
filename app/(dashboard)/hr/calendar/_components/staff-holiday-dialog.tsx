@@ -14,7 +14,7 @@ type Props = {
   campuses: Campus[];
   initialCampus: number | null;
   onClose: () => void;
-  onSaved: (campus: number, date: string, created: number, skipped: number, vacationJoined: number) => void;
+  onSaved: (campus: number, date: string, created: number, skipped: number, vacationJoined: number, publicJoined: number) => void;
 };
 
 const input = "mt-1 h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm font-normal dark:border-zinc-600 dark:bg-zinc-900";
@@ -31,6 +31,7 @@ export function StaffHolidayDialog({ campuses, initialCampus, onClose, onSaved }
   const [end, setEnd] = useState(date);
   const [holiday, setHoliday] = useState(true);
   const [vacation, setVacation] = useState(false);
+  const [publicHoliday, setPublicHoliday] = useState(false);
   const [description, setDescription] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -73,12 +74,13 @@ export function StaffHolidayDialog({ campuses, initialCampus, onClose, onSaved }
     setSaving(true);
     setError("");
     try {
-      const { created, skipped, vacation_joined } = await hrService.createStaffCalendarDays({
+      const { created, skipped, vacation_joined, public_holiday_joined } = await hrService.createStaffCalendarDays({
         ...payload, date, end_date: to, day_type: holiday ? "HOLIDAY" : "WORKDAY", description: description.trim(),
         is_vacation: holiday && vacation,
+        is_public_holiday: holiday && publicHoliday,
       });
       const campus = matches.find(e => e.campus_id === initialCampus)?.campus_id ?? matches[0].campus_id;
-      onSaved(campus, date, created, skipped, vacation_joined ?? 0);
+      onSaved(campus, date, created, skipped, vacation_joined ?? 0, public_holiday_joined ?? 0);
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } }).response?.data?.message;
       setError(typeof message === "string" ? message : "Could not confirm the save. Refresh the calendar before retrying.");
@@ -114,9 +116,14 @@ export function StaffHolidayDialog({ campuses, initialCampus, onClose, onSaved }
                   value={description} onChange={e => setDescription(e.target.value)} />
               </label>
               {holiday && <label className="col-span-full flex items-start gap-2 font-normal">
-                <span className="mt-0.5"><Checkbox checked={vacation} onChange={setVacation} label="Summer or winter vacation" /></span>
+                <span className="mt-0.5"><Checkbox checked={vacation} onChange={v => { setVacation(v); if (v) setPublicHoliday(false); }} label="Summer or winter vacation" /></span>
                 <span><span className="font-medium">Summer or winter vacation</span><br />
-                  <span className={muted}>Staff with under 10 months of service are paid only part of these days. Holidays already saved for the same staff in these dates become part of the vacation.</span></span>
+                  <span className={muted}>Staff with under 10 months of service are paid only part of these days. Their own days off, public holidays and days HR marks them in to work are paid in full. Holidays already saved for the same staff in these dates become part of the vacation, except public holidays.</span></span>
+              </label>}
+              {holiday && <label className="col-span-full flex items-start gap-2 font-normal">
+                <span className="mt-0.5"><Checkbox checked={publicHoliday} onChange={v => { setPublicHoliday(v); if (v) setVacation(false); }} label="Public holiday" /></span>
+                <span><span className="font-medium">Public holiday</span><br />
+                  <span className={muted}>Eid, a national day. Paid in full for everyone, even inside a vacation. Days already saved for the same staff in these dates become public holidays.</span></span>
               </label>}
             </div>
             <ChipMultiSelect label="Campuses" options={campuses.map(c => ({ id: c.id, label: c.campus_name }))}
