@@ -14,7 +14,6 @@ import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, monthRange, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
-import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
@@ -132,7 +131,6 @@ function DepositsReport() {
     payment_method: f.method.length ? f.method.join(",") : undefined,
     bank_name: f.bank.length ? f.bank.join(",") : undefined,
     student_id: f.student.length ? f.student.join(",") : undefined,
-    ...defaulterCriteriaParams(f),
   }), [f, fromDate, toDate]);
   const buildParams = useCallback(() => filterParams, [filterParams]);
 
@@ -227,7 +225,6 @@ function DepositsReport() {
           choices("Payment method", f.method, PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label })), (method) => set({ method }), "All methods"),
           choices("Bank", f.bank, bankOptions, (bank) => set({ bank }), "All banks"),
           studentPickFilter(f.student, studentNames, (student) => set({ student })),
-          ...defaulterCriteriaFilters({ idPrefix: "deposits-defaulters", values: f, set, today: todayPk() }),
         ]}
         search={
           <StudentSearch
@@ -239,7 +236,7 @@ function DepositsReport() {
             }}
           />
         }
-        onClear={() => set({ method: [], bank: [], student: [], ...NO_DEFAULTER_CRITERIA })}
+        onClear={() => set({ method: [], bank: [], student: [] })}
         show={<SortBy options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />}
         exportSlot={
           access.can("export") ? (

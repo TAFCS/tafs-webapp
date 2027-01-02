@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     STUDENT_FILTER_SCHEMA,
+    cleanReportQuery,
     decodeParams,
     encodeParams,
     defaultsOf,
@@ -113,4 +114,27 @@ test("a list with a default: absent = default, cleared = all", () => {
     assert.deepEqual(decodeParams(schema, "student_status=LEFT,EXPELLED").student_status, ["LEFT", "EXPELLED"]);
     assert.equal(anySet(schema, decodeParams(schema, ""), ["student_status"]), false);
     assert.equal(anySet(schema, decodeParams(schema, "student_status=all"), ["student_status"]), true);
+});
+
+test("old debtor filters disappear on load and stay gone after edits and reset", () => {
+    const schema = { ...SCHEMA, student: { kind: "ids" }, money: { kind: "list" } };
+    const valid = "campus=2&student=81&from=2026-09-01&money=DEFAULTERS&pm=cash";
+    const stale = "min=1&max=3&severity=WATCH&severity=CRITICAL&arrear_month=2026-08&last_billed=2026-09&defaulter_min_months=1";
+    const cleaned = cleanReportQuery(schema, valid + "&" + stale);
+    assert.equal(cleaned, valid);
+    const values = decodeParams(schema, cleaned);
+    assert.deepEqual(values, decodeParams(schema, valid + "&" + stale));
+    assert.equal(studentFilterParams(values).campus_id, "2");
+    assert.deepEqual(values.method, ["cash"]);
+    const reset = encodeParams(schema, { ...values, ...defaultsOf(STUDENT_FILTER_SCHEMA), student: [], money: [], method: [] });
+    assert.equal(reset, "from=2026-09-01");
+    assert.equal(cleanReportQuery(schema, stale), "");
+});
+
+test("the Defaulters tab keeps the debtor criteria it declares", () => {
+    const schema = { min: { kind: "text" }, max: { kind: "text" }, severity: { kind: "list" },
+        arrear_month: { kind: "text" }, last_billed: { kind: "list" } };
+    const query = "min=2&max=4&severity=WATCH&arrear_month=2026-08&last_billed=2026-09";
+    assert.equal(cleanReportQuery(schema, query), query);
+    assert.equal(encodeParams(schema, decodeParams(schema, query)), query);
 });

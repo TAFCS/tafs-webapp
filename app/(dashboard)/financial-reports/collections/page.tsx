@@ -13,7 +13,6 @@ import { fetchBanks } from "@/store/slices/banksSlice";
 import { encodeParams, defaultsOf, studentFilterParams, todayPk } from "@/lib/report-url-params";
 import { ReportFilterBar } from "../_components/report-filter-bar";
 import { StudentSearch, studentPickFilter } from "../_components/student-pick";
-import { NO_DEFAULTER_CRITERIA, defaulterCriteriaFilters, defaulterCriteriaParams } from "../_components/defaulter-criteria";
 import { QuickReports } from "../_components/quick-reports";
 import { useReportUrlState } from "../_components/use-report-url-state";
 import { ReportPager } from "../_components/report-pager";
@@ -153,7 +152,6 @@ function CollectionsSummary() {
     bank_name: f.bank.length ? f.bank.join(",") : undefined,
     bucket: buckets.length ? buckets.join(",") : undefined,
     student_id: studentIds.length ? studentIds.join(",") : undefined,
-    ...defaulterCriteriaParams(f),
     group_by: "money",
   }), [f, fromDate, toDate, buckets, studentIds]);
   const buildParams = useCallback(() => filterParams, [filterParams]);
@@ -254,7 +252,6 @@ function CollectionsSummary() {
           choices("Payment method", f.method, PAYMENT_METHODS.map((m) => ({ id: m.value, label: m.label })), (method) => set({ method }), "All methods"),
           choices("Bank", f.bank, bankOptions, (bank) => set({ bank }), "All banks"),
           studentPickFilter(studentIds, studentNames, (student) => set({ student })),
-          ...defaulterCriteriaFilters({ idPrefix: "collections-defaulters", values: f, set, today: today }),
         ]}
         search={
           <StudentSearch
@@ -266,7 +263,7 @@ function CollectionsSummary() {
             }}
           />
         }
-        onClear={() => set({ money: [], method: [], bank: [], student: [], ...NO_DEFAULTER_CRITERIA })}
+        onClear={() => set({ money: [], method: [], bank: [], student: [] })}
         show={<SortBy options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />}
         exportSlot={
           access.can("export") ? (

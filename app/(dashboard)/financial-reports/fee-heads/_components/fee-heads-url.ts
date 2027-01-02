@@ -6,7 +6,6 @@ import {
   type ValuesOf,
 } from "@/lib/report-url-params";
 import type { QuickReport } from "../../_components/quick-reports";
-import { DEFAULTER_CRITERIA_SCHEMA } from "../../_components/defaulter-criteria";
 
 export const FEE_STATUSES = [
   { id: "NOT_ISSUED", label: "Not issued" },
@@ -37,8 +36,6 @@ export const FEE_HEADS_SCHEMA = {
   fee_status: { kind: "list", allowed: FEE_STATUSES.map((s) => s.id) },
   // TAFSD-813: picked students (C.C. #s), as on Collections.
   student: { kind: "ids" },
-  // TAFSD-813: the Defaulters filters: who is behind, and by how much.
-  ...DEFAULTER_CRITERIA_SCHEMA,
   // TAFSD-853: a day to compare the totals with, and the order of the rows on the page.
   compare: { kind: "text" },
   sort: { kind: "text" },

@@ -1,6 +1,5 @@
 import { STUDENT_FILTER_SCHEMA, monthRange, type Schema, type ValuesOf } from "@/lib/report-url-params";
 import type { QuickReport } from "../../_components/quick-reports";
-import { DEFAULTER_CRITERIA_SCHEMA } from "../../_components/defaulter-criteria";
 
 /**
  * TAFSD-710: the group each payment is listed under, one per payment: arrears
@@ -28,8 +27,6 @@ export const COLLECTIONS_SCHEMA = {
   method: { kind: "list" },
   bank: { kind: "list" },
   student: { kind: "ids" },
-  // TAFSD-813: the Defaulters filters: who is behind, and by how much.
-  ...DEFAULTER_CRITERIA_SCHEMA,
   // TAFSD-853: a day to compare the totals with, and the order of the rows on the page.
   compare: { kind: "text" },
   sort: { kind: "text" },
